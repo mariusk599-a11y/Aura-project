@@ -1,0 +1,260 @@
+// Couche de données de l'interface.
+// RemoteBackend : Supabase (Auth anonyme puis compte e-mail, Postgres protégé par RLS, Storage privé, Edge Functions).
+// LocalBackend : tout sur l'appareil (localStorage), avec les outils hors ligne de demo.js.
+import { createClient } from '@supabase/supabase-js';
+import { demoAnswer } from './demo.js';
+
+const uuid = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+
+/** Lit un flux SSE envoyé par aura-ask et appelle onEvent(nom, données) pour chaque événement. */
+export async function readSse(response, onEvent) {
+  const reader = response.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, idx); buf = buf.slice(idx + 2);
+      const ev = /^event: (.+)$/m.exec(block)?.[1];
+      const data = /^data: (.*)$/m.exec(block)?.[1];
+      if (ev && data !== undefined) { try { onEvent(ev, JSON.parse(data)); } catch { /* événement illisible ignoré */ } }
+    }
+  }
+}
+
+export class RemoteBackend {
+  constructor({ supabaseUrl, supabaseKey }) {
+    this.kind = 'remote';
+    this.url = supabaseUrl.replace(/\/$/, '');
+    this.key = supabaseKey;
+    this.db = createClient(this.url, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  }
+  async init() {
+    let { data: { session } } = await this.db.auth.getSession();
+    if (!session) {
+      const { data, error } = await this.db.auth.signInAnonymously();
+      if (error) throw new Error('Connexion impossible : ' + error.message);
+      session = data.session;
+    }
+    this.user = session.user;
+    return { user: { id: this.user.id, email: this.user.email ?? null, anonymous: Boolean(this.user.is_anonymous) } };
+  }
+  /** Réglages publics fixés dans la console d'administration (bandeau, maintenance, quota gratuit). */
+  async publicSettings() {
+    const { data } = await this.db.from('app_settings').select('key,value');
+    const out = Object.fromEntries((data ?? []).map((r) => [r.key, r.value]));
+    if (Number.isInteger(out.free_per_day)) this.freePerDay = out.free_per_day;
+    return out;
+  }
+  async token() { const { data } = await this.db.auth.getSession(); return data.session?.access_token ?? ''; }
+  must({ data, error }) { if (error) throw new Error(error.message); return data; }
+
+  // Profil et consentements
+  async profile() { return this.must(await this.db.from('profiles').select('display_name,memory_enabled,proactive_enabled,private_docs_enabled,voice_enabled,is_anonymous').eq('id', this.user.id).maybeSingle()) ?? {}; }
+  async updateProfile(patch) { this.must(await this.db.from('profiles').update(patch).eq('id', this.user.id)); }
+  async balance() {
+    // Le solde est calculé par le serveur ; ici on le reconstitue en lecture seule à partir des tables visibles par l'utilisateur.
+    const day = new Date().toISOString().slice(0, 10);
+    const [ledger, usage] = await Promise.all([
+      this.db.from('credit_ledger').select('delta,expires_at'),
+      this.db.from('daily_usage').select('free_used').eq('day', day).maybeSingle(),
+    ]);
+    const paid = Math.max(0, (ledger.data ?? []).filter((l) => !l.expires_at || Date.parse(l.expires_at) > Date.now()).reduce((a, l) => a + l.delta, 0));
+    const freePerDay = this.freePerDay ?? 3;
+    return { paid, free_left: Math.max(0, freePerDay - (usage.data?.free_used ?? 0)), free_per_day: freePerDay };
+  }
+  async plans() { return this.must(await this.db.from('plans').select('code,name,kind,price_xof,credits,period_days').eq('active', true).order('sort_order')); }
+  async buy(planCode, phone) {
+    const { data, error } = await this.db.functions.invoke('aura-pay', { body: { action: 'init', plan_code: planCode, phone } });
+    if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Paiement indisponible.'); }
+    return data;
+  }
+  async checkPayment(reference) { const { data } = await this.db.functions.invoke('aura-pay', { body: { action: 'check', reference } }); return data; }
+
+  // Compte : passage d'un compte invité à un compte e-mail (conserve conversations et crédits).
+  async upgradeEmail(email) { this.must(await this.db.auth.updateUser({ email })); }
+  async signInEmail(email) { this.must(await this.db.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] } })); }
+  async signOut() { await this.db.auth.signOut(); }
+
+  // Projets
+  async projects() { return this.must(await this.db.from('projects').select('id,name,description,instructions,updated_at').eq('archived', false).order('updated_at', { ascending: false })); }
+  async saveProject(p) {
+    const row = { name: p.name, description: p.description || null, instructions: p.instructions || null, updated_at: nowIso() };
+    if (p.id) { this.must(await this.db.from('projects').update(row).eq('id', p.id)); return p.id; }
+    return this.must(await this.db.from('projects').insert({ ...row, user_id: this.user.id }).select('id').single()).id;
+  }
+  async deleteProject(id) { this.must(await this.db.from('projects').delete().eq('id', id)); }
+
+  // Conversations
+  async conversations(projectId) {
+    let q = this.db.from('conversations').select('id,title,project_id,updated_at').order('updated_at', { ascending: false }).limit(60);
+    if (projectId) q = q.eq('project_id', projectId);
+    return this.must(await q);
+  }
+  async messages(conversationId) {
+    const rows = this.must(await this.db.from('messages').select('id,role,content,status,model,created_at,message_sources(position,source_type,url,title,publisher,snippet,cited)').eq('conversation_id', conversationId).order('created_at'));
+    return rows.filter((m) => m.status !== 'streaming').map((m) => ({ id: m.id, role: m.role, content: m.content, failed: m.status === 'failed', sources: (m.message_sources ?? []).sort((a, b) => a.position - b.position).map((s) => ({ n: s.position, type: s.source_type, url: s.url, title: s.title, publisher: s.publisher, snippet: s.snippet, cited: s.cited })) }));
+  }
+  async renameConversation(id, title) { this.must(await this.db.from('conversations').update({ title }).eq('id', id)); }
+  async moveConversation(id, projectId) { this.must(await this.db.from('conversations').update({ project_id: projectId }).eq('id', id)); }
+  async deleteConversation(id) { this.must(await this.db.from('conversations').delete().eq('id', id)); }
+  async feedback(messageId, rating, reason) { this.must(await this.db.from('feedback').upsert({ message_id: messageId, user_id: this.user.id, rating, reason: reason ?? null })); }
+
+  /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */
+  ask(payload, onEvent) {
+    const ctrl = new AbortController();
+    (async () => {
+      const res = await fetch(`${this.url}/functions/v1/aura-ask`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+      if (!res.ok || !res.body) {
+        const j = await res.json().catch(() => ({}));
+        onEvent('error', { code: j.code ?? 'http', message: j.error ?? `Le service a répondu ${res.status}.`, balance: j.balance });
+        return;
+      }
+      await readSse(res, onEvent);
+    })().catch((e) => { if (e.name !== 'AbortError') onEvent('error', { code: 'reseau', message: 'Connexion perdue. Vérifiez votre réseau et réessayez.' }); });
+    return () => ctrl.abort();
+  }
+
+  // Documents et code versionnés
+  async documents(projectId) {
+    let q = this.db.from('documents').select('id,title,kind,language,current_version,project_id,updated_at').order('updated_at', { ascending: false }).limit(100);
+    if (projectId) q = q.eq('project_id', projectId);
+    return this.must(await q);
+  }
+  async createDocument({ title, kind, language, projectId, conversationId, content, author = 'user', note }) {
+    const id = this.must(await this.db.from('documents').insert({ user_id: this.user.id, title, kind, language: language || null, project_id: projectId || null, conversation_id: conversationId || null }).select('id').single()).id;
+    await this.saveVersion(id, content, author, note);
+    return id;
+  }
+  async saveVersion(docId, content, author = 'user', note = null) {
+    this.must(await this.db.from('document_versions').insert({ document_id: docId, user_id: this.user.id, content, author, note, version: 1 }));
+  }
+  async versions(docId) { return this.must(await this.db.from('document_versions').select('version,author,note,created_at').eq('document_id', docId).order('version', { ascending: false })); }
+  async version(docId, v) { return this.must(await this.db.from('document_versions').select('content').eq('document_id', docId).eq('version', v).single()).content; }
+  async renameDocument(id, title) { this.must(await this.db.from('documents').update({ title }).eq('id', id)); }
+  async deleteDocument(id) { this.must(await this.db.from('documents').delete().eq('id', id)); }
+
+  // Fichiers privés
+  async files() { return this.must(await this.db.from('files').select('id,name,mime_type,size_bytes,status,error,chunk_count,project_id,created_at').order('created_at', { ascending: false })); }
+  async uploadFile(file, projectId) {
+    const id = uuid();
+    const name = file.name.replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200);
+    const up = await this.db.storage.from('aura-files').upload(`${this.user.id}/${id}/${name}`, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+    if (up.error) throw new Error(/mime|type/i.test(up.error.message) ? 'Format non accepté.' : /size|large/i.test(up.error.message) ? 'Fichier trop lourd (10 Mo maximum).' : up.error.message);
+    const { data, error } = await this.db.functions.invoke('aura-ingest', { body: { file_id: id, name, project_id: projectId || null } });
+    if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Import impossible.'); }
+    return data;
+  }
+  async deleteFile(f) {
+    const path = this.must(await this.db.from('files').select('storage_path').eq('id', f.id).single()).storage_path;
+    await this.db.storage.from('aura-files').remove([path]);
+    this.must(await this.db.from('files').delete().eq('id', f.id));
+  }
+
+  // Mémoire et rappels
+  async memories() { return this.must(await this.db.from('memories').select('id,content,origin,created_at').order('created_at', { ascending: false })); }
+  async addMemory(content, origin = 'user') { this.must(await this.db.from('memories').insert({ user_id: this.user.id, content, origin })); }
+  async deleteMemory(id) { this.must(await this.db.from('memories').delete().eq('id', id)); }
+  async reminders() { return this.must(await this.db.from('reminders').select('id,title,due_at,status,origin').neq('status', 'dismissed').order('due_at')); }
+  async addReminder(title, dueAt, origin = 'user') { this.must(await this.db.from('reminders').insert({ user_id: this.user.id, title, due_at: dueAt, origin })); }
+  async setReminderStatus(id, status) { this.must(await this.db.from('reminders').update({ status }).eq('id', id)); }
+
+  async deleteAllData() {
+    const files = await this.files();
+    const paths = [];
+    for (const f of files) { const p = await this.db.from('files').select('storage_path').eq('id', f.id).single(); if (p.data) paths.push(p.data.storage_path); }
+    if (paths.length) await this.db.storage.from('aura-files').remove(paths);
+    this.must(await this.db.rpc('aura_delete_my_data'));
+  }
+}
+
+// ---------------------------------------------------------------- Hors ligne : tout reste sur l'appareil
+const KEY = 'aura-local-v1';
+export class LocalBackend {
+  constructor() {
+    this.kind = 'local';
+    try { this.s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { this.s = null; }
+    this.s ??= { profile: { display_name: null, memory_enabled: false, proactive_enabled: false, private_docs_enabled: true, voice_enabled: false }, projects: [], conversations: [], messages: [], documents: [], versions: [], memories: [], reminders: [] };
+  }
+  save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* stockage plein : on continue en mémoire */ } }
+  async init() { return { user: { id: 'local', email: null, anonymous: true } }; }
+  async publicSettings() { return {}; }
+  async profile() { return { ...this.s.profile }; }
+  async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
+  async balance() { return null; }
+  async plans() { return []; }
+  async buy() { throw new Error('Le paiement nécessite la connexion au serveur Aura.'); }
+  async projects() { return [...this.s.projects].sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+  async saveProject(p) {
+    if (p.id) { Object.assign(this.s.projects.find((x) => x.id === p.id), { ...p, updated_at: nowIso() }); this.save(); return p.id; }
+    const id = uuid(); this.s.projects.push({ id, name: p.name, description: p.description || null, instructions: p.instructions || null, updated_at: nowIso() }); this.save(); return id;
+  }
+  async deleteProject(id) {
+    this.s.projects = this.s.projects.filter((p) => p.id !== id);
+    for (const c of this.s.conversations) if (c.project_id === id) c.project_id = null;
+    for (const d of this.s.documents) if (d.project_id === id) d.project_id = null;
+    this.save();
+  }
+  async conversations(projectId) { return this.s.conversations.filter((c) => !projectId || c.project_id === projectId).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+  async messages(id) { return this.s.messages.filter((m) => m.conversation_id === id); }
+  async renameConversation(id, title) { this.s.conversations.find((c) => c.id === id).title = title; this.save(); }
+  async moveConversation(id, projectId) { this.s.conversations.find((c) => c.id === id).project_id = projectId; this.save(); }
+  async deleteConversation(id) { this.s.conversations = this.s.conversations.filter((c) => c.id !== id); this.s.messages = this.s.messages.filter((m) => m.conversation_id !== id); this.save(); }
+  async feedback() {}
+  ask(payload, onEvent) {
+    let cancelled = false;
+    (async () => {
+      let convId = payload.conversation_id;
+      if (!convId) { convId = uuid(); this.s.conversations.push({ id: convId, title: payload.message.slice(0, 80), project_id: payload.project_id ?? null, updated_at: nowIso() }); }
+      this.s.messages.push({ id: uuid(), conversation_id: convId, role: 'user', content: payload.message, sources: [] });
+      onEvent('state', { state: 'routing' });
+      await new Promise((r) => setTimeout(r, 180));
+      const { text, sources } = demoAnswer(payload.message, payload.mode);
+      if (sources.length) { onEvent('state', { state: 'searching' }); await new Promise((r) => setTimeout(r, 250)); }
+      onEvent('sources', sources);
+      onEvent('state', { state: 'writing' });
+      const words = text.match(/\S+\s*/g) ?? [];
+      for (let i = 0; i < words.length && !cancelled; i += 6) { onEvent('delta', { text: words.slice(i, i + 6).join('') }); await new Promise((r) => setTimeout(r, 12)); }
+      if (cancelled) return;
+      const id = uuid();
+      this.s.messages.push({ id, conversation_id: convId, role: 'assistant', content: text, sources });
+      const c = this.s.conversations.find((x) => x.id === convId); c.updated_at = nowIso();
+      this.save();
+      onEvent('done', { message_id: id, conversation_id: convId, charged: 0, balance: null, suggestions: {}, offline: true, cited: sources.map((s) => s.n) });
+    })();
+    return () => { cancelled = true; };
+  }
+  async documents(projectId) { return this.s.documents.filter((d) => !projectId || d.project_id === projectId).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+  async createDocument({ title, kind, language, projectId, conversationId, content, author = 'user', note }) {
+    const id = uuid();
+    this.s.documents.push({ id, title, kind, language: language || null, project_id: projectId || null, conversation_id: conversationId || null, current_version: 0, updated_at: nowIso() });
+    await this.saveVersion(id, content, author, note);
+    return id;
+  }
+  async saveVersion(docId, content, author = 'user', note = null) {
+    const d = this.s.documents.find((x) => x.id === docId);
+    d.current_version += 1; d.updated_at = nowIso();
+    this.s.versions.push({ document_id: docId, version: d.current_version, content, author, note, created_at: nowIso() });
+    this.save();
+  }
+  async versions(docId) { return this.s.versions.filter((v) => v.document_id === docId).sort((a, b) => b.version - a.version).map(({ content: _c, ...v }) => v); }
+  async version(docId, v) { return this.s.versions.find((x) => x.document_id === docId && x.version === v)?.content ?? ''; }
+  async renameDocument(id, title) { this.s.documents.find((d) => d.id === id).title = title; this.save(); }
+  async deleteDocument(id) { this.s.documents = this.s.documents.filter((d) => d.id !== id); this.s.versions = this.s.versions.filter((v) => v.document_id !== id); this.save(); }
+  async files() { return []; }
+  async uploadFile() { throw new Error('L’import de fichiers nécessite la connexion au serveur Aura.'); }
+  async deleteFile() {}
+  async memories() { return [...this.s.memories]; }
+  async addMemory(content, origin = 'user') { this.s.memories.unshift({ id: uuid(), content, origin, created_at: nowIso() }); this.save(); }
+  async deleteMemory(id) { this.s.memories = this.s.memories.filter((m) => m.id !== id); this.save(); }
+  async reminders() { return this.s.reminders.filter((r) => r.status !== 'dismissed').sort((a, b) => a.due_at.localeCompare(b.due_at)); }
+  async addReminder(title, dueAt, origin = 'user') { this.s.reminders.push({ id: uuid(), title, due_at: dueAt, status: 'active', origin }); this.save(); }
+  async setReminderStatus(id, status) { this.s.reminders.find((r) => r.id === id).status = status; this.save(); }
+  async deleteAllData() { localStorage.removeItem(KEY); this.s = new LocalBackend().s; }
+  async upgradeEmail() { throw new Error('Disponible une fois Aura connectée à son serveur.'); }
+  async signInEmail() { throw new Error('Disponible une fois Aura connectée à son serveur.'); }
+}

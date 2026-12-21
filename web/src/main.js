@@ -1,0 +1,656 @@
+// AURA — interface principale.
+import { AuraEngine } from './aura-engine.js';
+import { renderMarkdown, speakable, esc } from './markdown.js';
+import { lineDiff, diffStats } from './diff.js';
+import { Dictation, Speaker, voiceSupport } from './voice.js';
+import { LocalBackend, RemoteBackend } from './backend.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, ' ');
+const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso));
+const ICON = {
+  copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+  doc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/></svg>',
+  up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 13V4h3v9zM17 13l-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17"/></svg>',
+  retry: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>',
+};
+const MODES = [
+  { id: 'courrier', label: 'Lettre pro', hint: 'Demande, réclamation, motivation', prompt: 'Rédige une lettre pour ' },
+  { id: 'rapport', label: 'Rapport', hint: 'Compte rendu, rapport d’activité', prompt: 'Rédige un rapport sur ' },
+  { id: 'reecriture', label: 'Réécrire', hint: 'Corriger et rendre professionnel', prompt: 'Corrige et améliore ce texte :\n' },
+  { id: 'presentation', label: 'Présentation', hint: 'Plan de diapositives', prompt: 'Prépare une présentation sur ' },
+  { id: 'panne', label: 'Panne', hint: 'Diagnostic pas à pas', prompt: 'Mon appareil a un problème : ' },
+  { id: 'devis', label: 'Devis', hint: 'Vérifier un devis ligne par ligne', prompt: 'Analyse ce devis :\n' },
+  { id: 'cours', label: 'Fiche de cours', hint: 'Préparation de leçon', prompt: 'Fais une fiche de cours sur ' },
+  { id: 'budget', label: 'Budget', hint: 'Tableau, totaux, pistes', prompt: 'Voici mes dépenses du mois :\n' },
+  { id: 'demarche', label: 'Démarche', hint: 'Pièces, étapes, coût, délai', prompt: 'Quelles sont les démarches pour ' },
+  { id: 'code', label: 'Code', hint: 'Site, application, correction', prompt: 'Crée ' },
+  { id: 'securite', label: 'Sécurité', hint: 'Protéger un compte ou un site', prompt: 'Comment sécuriser ' },
+];
+const EXAMPLES = [
+  'Quels documents pour un passeport ivoirien ?',
+  'Rédige une demande d’explication polie à un employé en retard',
+  'Crée une page web simple pour mon salon de coiffure à Yopougon',
+];
+const STATE_LABEL = { routing: 'Aura analyse votre demande…', searching: 'Recherche dans les sources…', thinking: 'Aura réfléchit…', writing: 'Aura écrit…', listening: 'Je vous écoute…', speaking: 'Lecture à voix haute', idle: '', error: '' };
+
+const S = {
+  backend: null, user: null, profile: {}, balance: null, projects: [], projectId: null,
+  conversationId: null, mode: null, documentId: null, documentTitle: null, streaming: null, lastFailed: null,
+};
+let engine, dictation, speaker;
+
+// ------------------------------------------------------------------ Démarrage
+async function boot() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const savedTheme = localStorage.getItem('aura-theme');
+  setTheme(savedTheme === 'light' ? 'light' : 'dark'); // sombre OLED par défaut
+  engine = new AuraEngine($('#aura'), { reducedMotion: reduced });
+  engine.setLight(document.documentElement.dataset.theme === 'light');
+  engine.bindInputs($('#thread'));
+  engine.start();
+
+  speaker = new Speaker({
+    onState: (st, id) => { setAura(st === 'speaking' ? 'speaking' : 'idle'); document.querySelectorAll('[data-act="listen"]').forEach((b) => { const on = st === 'speaking' && b.closest('.msg')?.dataset.id === id; b.setAttribute('aria-pressed', String(on)); b.innerHTML = `${on ? ICON.stop : ICON.play}<span>${on ? 'Arrêter' : 'Écouter'}</span>`; }); },
+    onBeat: () => engine.speechBeat(),
+  });
+  dictation = new Dictation({
+    onText: (text, final) => { const el = $('#input'); el.value = text; autosize(); if (final && text && localStorage.getItem('aura-voice-send') !== 'non') send(); },
+    onLevel: (lvl) => engine.setMicLevel(lvl),
+    onState: (st, msg) => { $('#micBtn').setAttribute('aria-pressed', String(st === 'listening')); setAura(st === 'listening' ? 'listening' : 'idle'); if (msg) toast(msg, true); },
+  });
+  if (!voiceSupport().dictation) $('#micBtn').title = 'Dictée non disponible sur ce navigateur';
+
+  renderModes(); renderExamples(); bindUi();
+  // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
+  new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`)).observe($('.dock'));
+  const cfg = window.AURA_CONFIG || {};
+  try {
+    S.backend = cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
+    ({ user: S.user } = await S.backend.init());
+  } catch (e) {
+    S.backend = new LocalBackend();
+    ({ user: S.user } = await S.backend.init());
+    banner(/anonymous/i.test(e.message) ? 'Aura ouvre bientôt ses portes : en attendant, le mode hors ligne est disponible.' : `Serveur Aura injoignable (${e.message}). Mode hors ligne activé.`);
+  }
+  if (S.backend.kind === 'local' && !$('#banner').textContent) banner('Mode hors ligne : réponses préparées sur votre appareil, sans IA. Vos données restent sur ce téléphone.');
+  const pub = await S.backend.publicSettings().catch(() => ({}));
+  if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
+  else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());
+  S.profile = await S.backend.profile().catch(() => ({}));
+  if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
+  await Promise.all([refreshBalance(), refreshDrawer()]);
+  checkPaymentReturn();
+  checkReminders(); setInterval(checkReminders, 30_000);
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('meta[name="theme-color"]').content = t === 'light' ? '#f5f7fb' : '#000000';
+  engine?.setLight(t === 'light');
+}
+function banner(text) { const b = $('#banner'); b.textContent = text; b.hidden = !text; }
+let toastTimer;
+function toast(text, error = false) {
+  const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3800);
+}
+function setAura(state) {
+  engine.setState(state);
+  $('#stateLabel').textContent = STATE_LABEL[state] ?? '';
+}
+function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, innerHeight * 0.4)}px`; }
+
+// ------------------------------------------------------------------ Accueil
+function renderModes() {
+  $('#modes').innerHTML = MODES.map((m) => `<button type="button" class="mode" role="listitem" data-mode="${m.id}" aria-pressed="false"><strong>${esc(m.label)}</strong><small>${esc(m.hint)}</small></button>`).join('');
+}
+function renderExamples() { $('#examples').innerHTML = EXAMPLES.map((e) => `<button type="button" class="example">${esc(e)}</button>`).join(''); }
+function setMode(id) {
+  S.mode = S.mode === id ? null : id;
+  document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
+  renderContext();
+  const m = MODES.find((x) => x.id === S.mode);
+  const input = $('#input');
+  if (m && !input.value.trim()) { input.value = m.prompt; autosize(); }
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+}
+function renderContext() {
+  const row = $('#contextRow'), parts = [];
+  const m = MODES.find((x) => x.id === S.mode);
+  if (m) parts.push(`<span class="ctx">Mode : ${esc(m.label)}<button type="button" data-clear="mode" aria-label="Retirer le mode ${esc(m.label)}">×</button></span>`);
+  if (S.documentId) parts.push(`<span class="ctx">Modifier : ${esc(S.documentTitle)}<button type="button" data-clear="doc" aria-label="Ne plus modifier ce document">×</button></span>`);
+  row.innerHTML = parts.join(''); row.hidden = !parts.length;
+}
+
+// ------------------------------------------------------------------ Interactions générales
+function bindUi() {
+  const input = $('#input');
+  input.addEventListener('input', autosize);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); send(); }
+  });
+  $('#composer').addEventListener('submit', (e) => { e.preventDefault(); S.streaming ? stopStreaming() : send(); });
+  $('#modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
+  $('#examples').addEventListener('click', (e) => { const b = e.target.closest('.example'); if (b) { input.value = b.textContent; autosize(); send(); } });
+  $('#contextRow').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-clear]'); if (!b) return;
+    if (b.dataset.clear === 'mode') setMode(S.mode); else { S.documentId = null; S.documentTitle = null; renderContext(); }
+  });
+  $('#micBtn').addEventListener('click', async () => {
+    if (dictation.active) return dictation.stop();
+    speaker.stop();
+    try { await dictation.start(); } catch (e) { toast(e.message, true); }
+  });
+  $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); $('#fileInput').click(); });
+  $('#fileInput').addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await uploadFile(f); });
+  $('#newChatBtn').addEventListener('click', newConversation);
+  $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
+  $('#creditsPill').addEventListener('click', () => openPanel('credits'));
+  $('#projectChip').addEventListener('click', () => openPanel('projects'));
+  $('#menuBtn').addEventListener('click', openDrawer);
+  $('#scrim').addEventListener('click', closeOverlays);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeOverlays(); });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close]')) closeOverlays();
+    const p = e.target.closest('[data-panel]'); if (p) { closeDrawer(); openPanel(p.dataset.panel); }
+  });
+  $('#drawer').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-conv]'); if (c) { closeDrawer(); loadConversation(c.dataset.conv); }
+    const p = e.target.closest('[data-project]'); if (p) { closeDrawer(); selectProject(p.dataset.project || null); }
+  });
+  $('#messages').addEventListener('click', onMessageClick);
+  addEventListener('online', () => banner(S.backend?.kind === 'local' ? $('#banner').textContent : ''));
+  addEventListener('offline', () => banner('Vous êtes hors connexion. Les réponses reprendront au retour du réseau.'));
+}
+
+let lastFocus = null;
+function openDrawer() {
+  lastFocus = document.activeElement;
+  $('#drawer').hidden = false; $('#scrim').hidden = false; $('#menuBtn').setAttribute('aria-expanded', 'true');
+  refreshDrawer(); $('#drawer button').focus();
+}
+function closeDrawer() { $('#drawer').hidden = true; if ($('#sheet').hidden) $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); }
+function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden) $('#scrim').hidden = true; lastFocus?.focus?.(); }
+function closeOverlays() { if (!$('#sheet').hidden) closeSheet(); else closeDrawer(); }
+function openSheet(title, html, { wide = false } = {}) {
+  if ($('#sheet').hidden) lastFocus = document.activeElement;
+  $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html;
+  const s = $('#sheet'); s.classList.toggle('wide', wide); s.hidden = false; $('#scrim').hidden = false;
+  ($('#sheetBody [autofocus]') || $('#sheet [data-close]')).focus();
+  return $('#sheetBody');
+}
+
+async function refreshDrawer() {
+  try {
+    S.projects = await S.backend.projects();
+    const convs = await S.backend.conversations(S.projectId);
+    $('#projectList').innerHTML = [`<li><button type="button" data-project="" aria-current="${!S.projectId}">Espace personnel</button></li>`]
+      .concat(S.projects.map((p) => `<li><button type="button" data-project="${p.id}" aria-current="${S.projectId === p.id}">${esc(p.name)}</button></li>`)).join('');
+    $('#convList').innerHTML = convs.length ? convs.map((c) => `<li><button type="button" data-conv="${c.id}" aria-current="${S.conversationId === c.id}" title="${esc(c.title)}">${esc(c.title)}</button></li>`).join('') : '<li class="empty">Aucune conversation pour l’instant.</li>';
+    const p = S.projects.find((x) => x.id === S.projectId);
+    $('#projectLabel').textContent = p ? p.name : 'Personnel';
+  } catch (e) { toast(`Chargement impossible : ${e.message}`, true); }
+}
+async function selectProject(id) { S.projectId = id; newConversation(); await refreshDrawer(); toast(id ? `Projet : ${S.projects.find((p) => p.id === id)?.name}` : 'Espace personnel'); }
+
+async function refreshBalance(b) {
+  if (b !== undefined) S.balance = b; else S.balance = await S.backend.balance().catch(() => null);
+  const pill = $('#creditsPill');
+  if (!S.balance) { pill.textContent = 'Hors ligne'; pill.classList.remove('low'); pill.setAttribute('aria-label', 'Mode hors ligne'); return; }
+  const free = S.balance.free_left ?? 0, paid = S.balance.paid ?? 0;
+  pill.textContent = paid > 0 ? `${fmt(paid)} crédits${free ? ` + ${free}` : ''}` : `${free} gratuite${free > 1 ? 's' : ''}`;
+  pill.classList.toggle('low', free + paid <= 1);
+  pill.setAttribute('aria-label', `Solde : ${free} questions gratuites aujourd’hui et ${paid} crédits`);
+}
+
+// ------------------------------------------------------------------ Conversation
+function newConversation() {
+  stopStreaming(); speaker.stop();
+  S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null;
+  document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  $('#input').placeholder = 'Demandez à Aura…';
+  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true;
+  renderContext(); setAura('idle'); $('#input').focus();
+}
+async function loadConversation(id) {
+  stopStreaming(); speaker.stop();
+  try {
+    const msgs = await S.backend.messages(id);
+    S.conversationId = id; $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
+    for (const m of msgs) {
+      if (m.role === 'user') addUser(m.content);
+      else { const li = addAssistant(m.id); fillAssistant(li, m.content, m.sources ?? [], true); if (m.failed) li.querySelector('.body').insertAdjacentHTML('beforeend', '<p class="notice error">Réponse interrompue.</p>'); }
+    }
+    $('#thread').scrollTop = $('#thread').scrollHeight;
+  } catch (e) { toast(`Conversation introuvable : ${e.message}`, true); }
+}
+function addUser(text) {
+  const li = document.createElement('li'); li.className = 'msg user';
+  li.innerHTML = `<div class="bubble">${esc(text)}</div>`;
+  $('#messages').append(li); return li;
+}
+function addAssistant(id = '') {
+  const li = document.createElement('li'); li.className = 'msg assistant'; li.dataset.id = id;
+  li.innerHTML = '<div class="sources" hidden></div><div class="body"><span class="typing" aria-label="Aura prépare sa réponse"><i></i><i></i><i></i></span></div><div class="notices"></div><div class="msg-actions" hidden></div>';
+  $('#messages').append(li); return li;
+}
+function renderSources(li, sources) {
+  li._sources = sources;
+  const box = li.querySelector('.sources');
+  box.hidden = !sources.length;
+  box.innerHTML = sources.map((s) => {
+    const tag = s.type === 'local' ? '<span class="tag local">Vérifié</span>' : s.type === 'file' ? '<span class="tag file">Vos fichiers</span>' : '';
+    const warn = s.suspicious ? '<span class="tag warn" title="Cette page contient des consignes suspectes : Aura les a ignorées.">Suspect</span>' : '';
+    const inner = `<span class="src-top"><span class="num">${s.n}</span>${tag}${warn}<span>${esc(s.publisher ?? '')}</span></span><span class="ttl">${esc(s.title)}</span>`;
+    return s.url ? `<a class="source-card" data-src="${s.n}" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(s.snippet ?? '')}">${inner}</a>` : `<button type="button" class="source-card" data-src="${s.n}" title="${esc(s.snippet ?? '')}">${inner}</button>`;
+  }).join('');
+}
+function fillAssistant(li, text, sources, final) {
+  if (sources) renderSources(li, sources);
+  const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
+  li._text = text; li._blocks = blocks;
+  const body = li.querySelector('.body');
+  body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
+  body.classList.toggle('caret', !final && Boolean(html));
+  if (final) {
+    const acts = li.querySelector('.msg-actions');
+    const canListen = 'speechSynthesis' in window;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}<button type="button" data-act="save-doc">${ICON.doc}<span>Document</span></button>${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.hidden = false;
+  }
+}
+
+async function send() {
+  const input = $('#input');
+  const text = input.value.trim();
+  if (!text || S.streaming) return;
+  if (dictation.active) dictation.stop();
+  speaker.stop();
+  input.value = ''; autosize();
+  $('#welcome').hidden = true; $('#suggestion').hidden = true;
+  addUser(text);
+  const li = addAssistant();
+  $('#thread').scrollTop = $('#thread').scrollHeight;
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId };
+  S.lastFailed = null;
+  const st = { li, text: '', sources: [], pending: false, payload };
+  S.streaming = st;
+  $('#sendBtn').classList.add('stop'); $('#sendBtn').setAttribute('aria-label', 'Arrêter la réponse');
+  $('#sendBtn').innerHTML = ICON.stop;
+  const nearBottom = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight < 160; };
+  const paint = () => { st.pending = false; if (S.streaming !== st) return; const stick = nearBottom(); fillAssistant(li, st.text, null, false); if (stick) $('#thread').scrollTop = $('#thread').scrollHeight; };
+  st.abort = S.backend.ask(payload, (ev, data) => {
+    if (S.streaming !== st) return;
+    if (ev === 'state') setAura(data.state);
+    else if (ev === 'sources') { st.sources = data; renderSources(li, data); }
+    else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
+    else if (ev === 'delta') { st.text += data.text; engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'done') finish(st, data);
+    else if (ev === 'error') fail(st, data);
+  });
+}
+function resetSend() {
+  S.streaming = null;
+  $('#sendBtn').classList.remove('stop'); $('#sendBtn').setAttribute('aria-label', 'Envoyer');
+  $('#sendBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+}
+async function finish(st, data) {
+  const li = st.li;
+  li.dataset.id = data.message_id ?? '';
+  if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
+  fillAssistant(li, data.text ?? st.text, null, true);
+  if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
+  if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
+  if (S.documentId && li._blocks?.length) offerVersion(li);
+  resetSend(); setAura('idle');
+  if (data.balance) refreshBalance(data.balance);
+  showSuggestions(data.suggestions ?? {});
+  if (S.profile.voice_enabled) speaker.speak(speakable(li._text), li.dataset.id);
+}
+function fail(st, data) {
+  const li = st.li;
+  if (st.text) fillAssistant(li, st.text, null, true); else li.querySelector('.body').innerHTML = '';
+  li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice error">${esc(data.message ?? 'Erreur.')}</p>${data.code !== 'refus' ? `<div class="msg-actions"><button type="button" data-act="retry">${ICON.retry}<span>Réessayer</span></button>${data.code === 'credits' ? '<button type="button" data-panel="credits">Recharger</button>' : ''}</div>` : ''}`);
+  S.lastFailed = st.payload;
+  resetSend(); setAura('error'); setTimeout(() => { if (!S.streaming) setAura('idle'); }, 1800);
+  if (data.balance) refreshBalance(data.balance);
+}
+function stopStreaming() {
+  const st = S.streaming; if (!st) return;
+  st.abort?.();
+  fillAssistant(st.li, st.text || '*Réponse arrêtée.*', null, true);
+  resetSend(); setAura('idle');
+}
+
+function showSuggestions(sg) {
+  const box = $('#suggestion');
+  if (sg.reminder) {
+    box.innerHTML = `<div>Aura propose un rappel : <strong>${esc(sg.reminder.title)}</strong> — ${esc(dateFmt(sg.reminder.due_iso))}</div><div class="row"><button type="button" class="btn small primary" data-sg="reminder">Créer le rappel</button><button type="button" class="btn small" data-sg="ignore">Ignorer</button></div>`;
+  } else if (sg.memory) {
+    box.innerHTML = `<div>Retenir pour vos prochaines questions : <strong>« ${esc(sg.memory)} »</strong> ?</div><div class="row"><button type="button" class="btn small primary" data-sg="memory">Retenir</button><button type="button" class="btn small" data-sg="ignore">Non merci</button></div>`;
+  } else { box.hidden = true; return; }
+  box.hidden = false;
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-sg]'); if (!b) return;
+    try {
+      if (b.dataset.sg === 'reminder') { await S.backend.addReminder(sg.reminder.title, sg.reminder.due_iso, 'suggested'); toast('Rappel créé.'); askNotificationPermission(); }
+      if (b.dataset.sg === 'memory') { await S.backend.addMemory(sg.memory, 'suggested'); toast('C’est noté. Vous pouvez le retirer dans Mémoire.'); }
+    } catch (err) { toast(err.message, true); }
+    box.hidden = true;
+  };
+}
+
+async function onMessageClick(e) {
+  const li = e.target.closest('.msg'); if (!li) return;
+  const cite = e.target.closest('.cite');
+  if (cite) {
+    const card = li.querySelector(`[data-src="${cite.dataset.n}"]`);
+    if (card) { card.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1400); card.focus(); }
+    return;
+  }
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const act = btn.dataset.act;
+  const fig = btn.closest('figure.code');
+  const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
+  if (act === 'copy') { await copy(li._text); return; }
+  if (act === 'copy-code' && block) { await copy(block.code); return; }
+  if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
+  if (act === 'preview' && block) { openPreview(block.code, 'Aperçu'); return; }
+  if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
+  if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.textContent ?? 'Document').slice(0, 80) }); return; }
+  if (act === 'review-version') { openVersionReview(li); return; }
+  if (act === 'retry' && S.lastFailed) { $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
+  if ((act === 'up' || act === 'down') && li.dataset.id) {
+    const rating = act === 'up' ? 1 : -1;
+    try { await S.backend.feedback(li.dataset.id, rating, rating > 0 ? 'utile' : null); li.querySelectorAll('[data-act="up"],[data-act="down"]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn))); toast(rating > 0 ? 'Merci pour votre retour.' : 'Merci : ce retour aide à améliorer Aura.'); } catch (err) { toast(err.message, true); }
+  }
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie impossible sur ce navigateur.', true); }
+}
+function guessTitle(block) {
+  const t = /<title>([^<]{1,80})<\/title>/i.exec(block.code)?.[1];
+  const ext = { html: 'html', javascript: 'js', js: 'js', typescript: 'ts', python: 'py', css: 'css', sql: 'sql', json: 'json', php: 'php' }[block.lang] ?? 'txt';
+  return t ? `${t}.${ext}` : `fichier.${ext}`;
+}
+async function saveAsDocument(doc) {
+  try {
+    const id = await S.backend.createDocument({ ...doc, projectId: S.projectId, conversationId: S.conversationId, author: 'assistant', note: 'Créé depuis la conversation' });
+    toast('Enregistré dans l’Atelier (version 1).');
+    openDocument(id);
+  } catch (e) { toast(e.message, true); }
+}
+
+// ------------------------------------------------------------------ Atelier : documents, code, versions, aperçu isolé
+function previewDoc(code) {
+  // Exécution isolée : iframe sandbox sans même origine, réseau coupé par une politique de sécurité dédiée.
+  const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data: blob:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; font-src data:; media-src data: blob:; connect-src \'none\'; form-action \'none\'">';
+  const src = /<head[^>]*>/i.test(code) ? code.replace(/<head[^>]*>/i, (m) => `${m}${csp}`) : `<!doctype html><html><head><meta charset="utf-8">${csp}<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>${code}</body></html>`;
+  return `<iframe class="preview-frame" title="Aperçu isolé (sans accès au réseau)" sandbox="allow-scripts allow-modals" referrerpolicy="no-referrer" srcdoc="${esc(src)}"></iframe><p class="small muted">Aperçu exécuté dans un espace isolé : pas d’accès au réseau, à vos données ni à cette page.</p>`;
+}
+function openPreview(code, title) { openSheet(title, previewDoc(code), { wide: true }); }
+
+async function renderWorkshop(body) {
+  const docs = await S.backend.documents(S.projectId);
+  body.innerHTML = `<div class="row-gap" style="margin-bottom:12px"><button type="button" class="btn small primary" data-w="new-doc">+ Document</button><button type="button" class="btn small" data-w="new-code">+ Fichier de code</button></div>
+    ${docs.length ? `<ul class="list">${docs.map((d) => `<li class="item"><div class="grow"><div class="t">${esc(d.title)}</div><div class="s">${d.kind === 'code' ? `Code ${esc(d.language ?? '')}` : 'Document'} · v${d.current_version} · ${esc(dateFmt(d.updated_at))}</div></div><button type="button" class="btn small" data-open="${d.id}">Ouvrir</button></li>`).join('')}</ul>` : '<p class="muted">Aucun document. Enregistrez une réponse ou un bloc de code depuis la conversation, ou créez-en un ici.</p>'}`;
+  body.onclick = async (e) => {
+    const o = e.target.closest('[data-open]'); if (o) return openDocument(o.dataset.open);
+    const w = e.target.closest('[data-w]'); if (!w) return;
+    const isCode = w.dataset.w === 'new-code';
+    try {
+      const id = await S.backend.createDocument({ kind: isCode ? 'code' : 'document', language: isCode ? 'html' : 'markdown', title: isCode ? 'index.html' : 'Nouveau document', content: isCode ? '<!doctype html>\n<html lang="fr">\n<head><meta charset="utf-8"><title>Ma page</title></head>\n<body>\n  <h1>Bonjour</h1>\n</body>\n</html>' : '# Titre\n\n', projectId: S.projectId });
+      openDocument(id);
+    } catch (err) { toast(err.message, true); }
+  };
+}
+
+async function openDocument(id) {
+  const docs = await S.backend.documents(null);
+  const d = docs.find((x) => x.id === id); if (!d) return toast('Document introuvable.', true);
+  const content = await S.backend.version(id, d.current_version);
+  const canPreview = d.kind === 'code' && ['html', 'htm', 'svg'].includes(d.language ?? '');
+  const body = openSheet(d.title, `<div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" data-tab="edit">Modifier</button>${canPreview ? '<button type="button" role="tab" aria-selected="false" data-tab="preview">Aperçu</button>' : ''}<button type="button" role="tab" aria-selected="false" data-tab="versions">Versions (${d.current_version})</button></div><div id="docPane"></div>`, { wide: true });
+  const pane = $('#docPane', body);
+  let draft = content;
+  const showEdit = () => {
+    pane.innerHTML = `<div class="field"><label for="docTitle">Titre</label><input id="docTitle" class="input" value="${esc(d.title)}" maxlength="120"></div>
+      <div class="field"><label for="docText">${d.kind === 'code' ? `Code (${esc(d.language ?? '')})` : 'Contenu (Markdown)'}</label><textarea id="docText" class="textarea ${d.kind === 'code' ? 'mono' : ''}" spellcheck="${d.kind !== 'code'}">${esc(draft)}</textarea></div>
+      <div class="row-gap"><button type="button" class="btn primary" data-d="save">Enregistrer la version ${d.current_version + 1}</button><button type="button" class="btn" data-d="ask">Demander à Aura de modifier</button><button type="button" class="btn" data-d="download">Télécharger</button><button type="button" class="btn danger" data-d="delete">Supprimer</button></div>`;
+    $('#docText', pane).addEventListener('input', (e) => { draft = e.target.value; });
+  };
+  const tab = async (name) => {
+    body.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    if (name === 'edit') showEdit();
+    if (name === 'preview') pane.innerHTML = previewDoc(draft);
+    if (name === 'versions') {
+      const vs = await S.backend.versions(id);
+      pane.innerHTML = `<ul class="list">${vs.map((v) => `<li class="item"><div class="grow"><div class="t">Version ${v.version}${v.version === d.current_version ? ' (actuelle)' : ''}</div><div class="s">${v.author === 'assistant' ? 'Aura' : 'Vous'} · ${esc(dateFmt(v.created_at))}${v.note ? ` · ${esc(v.note)}` : ''}</div></div>${v.version !== d.current_version ? `<button type="button" class="btn small" data-cmp="${v.version}">Comparer</button><button type="button" class="btn small" data-restore="${v.version}">Restaurer</button>` : ''}</li>`).join('')}</ul><div id="cmpOut" style="margin-top:12px"></div>`;
+    }
+  };
+  showEdit();
+  body.onclick = async (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) return tab(t.dataset.tab);
+    const cmp = e.target.closest('[data-cmp]');
+    if (cmp) { const old = await S.backend.version(id, Number(cmp.dataset.cmp)); const df = lineDiff(old, content); const st = diffStats(df); $('#cmpOut', pane).innerHTML = `<p class="small muted">De la version ${cmp.dataset.cmp} à la version ${d.current_version} : ${st.added} ligne(s) ajoutée(s), ${st.removed} retirée(s).</p>${renderDiff(df)}`; return; }
+    const rs = e.target.closest('[data-restore]');
+    if (rs) { const old = await S.backend.version(id, Number(rs.dataset.restore)); await S.backend.saveVersion(id, old, 'user', `Restauration de la version ${rs.dataset.restore}`); toast('Version restaurée (nouvelle version créée).'); return openDocument(id); }
+    const a = e.target.closest('[data-d]'); if (!a) return;
+    if (a.dataset.d === 'save') {
+      const title = $('#docTitle', pane)?.value.trim();
+      try {
+        if (title && title !== d.title) await S.backend.renameDocument(id, title);
+        if (draft === content) { toast(title !== d.title ? 'Titre mis à jour.' : 'Aucune modification à enregistrer.'); return; }
+        await S.backend.saveVersion(id, draft, 'user', null); toast(`Version ${d.current_version + 1} enregistrée.`); openDocument(id);
+      } catch (err) { toast(err.message, true); }
+    }
+    if (a.dataset.d === 'ask') {
+      if (S.backend.kind === 'local') return toast('La modification par Aura nécessite la connexion au serveur.', true);
+      if (draft !== content) await S.backend.saveVersion(id, draft, 'user', 'Avant modification par Aura');
+      S.documentId = id; S.documentTitle = d.title; renderContext(); closeSheet();
+      $('#input').value = ''; $('#input').placeholder = `Que faut-il changer dans « ${d.title} » ?`; $('#input').focus();
+    }
+    if (a.dataset.d === 'download') {
+      const blob = new Blob([draft], { type: 'text/plain;charset=utf-8' });
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: d.kind === 'document' && !/\.\w+$/.test(d.title) ? `${d.title}.md` : d.title });
+      link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    }
+    if (a.dataset.d === 'delete' && confirm(`Supprimer « ${d.title} » et toutes ses versions ?`)) { await S.backend.deleteDocument(id); toast('Document supprimé.'); openPanel('workshop'); }
+  };
+}
+function renderDiff(df) { return `<div class="diff" role="region" aria-label="Différences">${df.map((x) => `<div class="${x.op}">${esc(x.text)}</div>`).join('')}</div>`; }
+
+function offerVersion(li) {
+  const acts = li.querySelector('.msg-actions');
+  acts.insertAdjacentHTML('afterbegin', `<button type="button" data-act="review-version">${ICON.doc}<span>Comparer et enregistrer</span></button>`);
+}
+async function openVersionReview(li) {
+  const id = S.documentId; if (!id) return toast('Aucun document en cours de modification.', true);
+  const docs = await S.backend.documents(null); const d = docs.find((x) => x.id === id);
+  const current = await S.backend.version(id, d.current_version);
+  const proposed = li._blocks.reduce((a, b) => (b.code.length > a.length ? b.code : a), '');
+  const df = lineDiff(current, proposed); const st = diffStats(df);
+  const body = openSheet(`Modification proposée — ${d.title}`, `<p class="small">${st.added} ligne(s) ajoutée(s), ${st.removed} retirée(s). Rien n’est enregistré sans votre accord.</p>${renderDiff(df)}<div class="row-gap" style="margin-top:12px"><button type="button" class="btn primary" data-v="accept">Enregistrer comme version ${d.current_version + 1}</button>${d.kind === 'code' && ['html', 'htm'].includes(d.language) ? '<button type="button" class="btn" data-v="preview">Aperçu</button>' : ''}<button type="button" class="btn" data-close>Annuler</button></div>`, { wide: true });
+  body.onclick = async (e) => {
+    const v = e.target.closest('[data-v]'); if (!v) return;
+    if (v.dataset.v === 'preview') { body.insertAdjacentHTML('beforeend', previewDoc(proposed)); v.remove(); return; }
+    try { await S.backend.saveVersion(id, proposed, 'assistant', 'Modification proposée par Aura'); toast(`Version ${d.current_version + 1} enregistrée.`); openDocument(id); } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ------------------------------------------------------------------ Panneaux
+async function openPanel(name) {
+  try {
+    if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
+    if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
+    if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
+    if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));
+    if (name === 'credits') return renderCredits(openSheet('Crédits', '<p class="muted">Chargement…</p>'));
+    if (name === 'settings') return renderSettings(openSheet('Réglages', ''));
+    if (name === 'projects') return renderProjects(openSheet('Projets', ''));
+    if (name === 'project-new') return renderProjectForm(openSheet('Nouveau projet', ''), null);
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderProjects(body) {
+  const cur = S.projects.find((p) => p.id === S.projectId);
+  body.innerHTML = `<p class="small muted">Un projet regroupe conversations, documents et fichiers, avec ses propres consignes pour Aura.</p>
+    <ul class="list"><li class="item"><div class="grow"><div class="t">Espace personnel</div></div><button type="button" class="btn small" data-pick="">${S.projectId ? 'Choisir' : 'Actuel'}</button></li>
+    ${S.projects.map((p) => `<li class="item"><div class="grow"><div class="t">${esc(p.name)}</div>${p.description ? `<div class="s">${esc(p.description)}</div>` : ''}</div><button type="button" class="btn small" data-pick="${p.id}">${S.projectId === p.id ? 'Actuel' : 'Choisir'}</button></li>`).join('')}</ul>
+    <div class="row-gap" style="margin-top:12px"><button type="button" class="btn primary" data-panel="project-new">+ Nouveau projet</button>${cur ? '<button type="button" class="btn" data-edit-project>Modifier le projet actuel</button>' : ''}</div>`;
+  body.onclick = (e) => {
+    const p = e.target.closest('[data-pick]'); if (p) { closeSheet(); selectProject(p.dataset.pick || null); }
+    if (e.target.closest('[data-edit-project]')) renderProjectForm(openSheet('Modifier le projet', ''), cur);
+  };
+}
+function renderProjectForm(body, p) {
+  body.innerHTML = `<form id="projForm"><div class="field"><label for="pName">Nom</label><input id="pName" class="input" required maxlength="80" value="${esc(p?.name ?? '')}" autofocus></div>
+    <div class="field"><label for="pDesc">Description</label><input id="pDesc" class="input" maxlength="500" value="${esc(p?.description ?? '')}"></div>
+    <div class="field"><label for="pInstr">Consignes pour Aura</label><textarea id="pInstr" class="textarea" maxlength="4000" placeholder="Ex. : Réponds en tant que conseiller d’une PME de BTP à Abidjan, ton formel, montants en FCFA HT.">${esc(p?.instructions ?? '')}</textarea><span class="help">Appliquées à toutes les questions posées dans ce projet.</span></div>
+    <div class="row-gap"><button class="btn primary" type="submit">${p ? 'Enregistrer' : 'Créer le projet'}</button>${p ? '<button type="button" class="btn danger" data-del>Supprimer le projet</button>' : ''}</div></form>`;
+  $('#pName', body).focus();
+  $('#projForm', body).onsubmit = async (e) => {
+    e.preventDefault();
+    try { const id = await S.backend.saveProject({ id: p?.id, name: $('#pName', body).value.trim(), description: $('#pDesc', body).value.trim(), instructions: $('#pInstr', body).value.trim() }); closeSheet(); await selectProject(id); } catch (err) { toast(err.message, true); }
+  };
+  body.querySelector('[data-del]')?.addEventListener('click', async () => {
+    if (!confirm('Supprimer ce projet ? Ses conversations et documents sont conservés dans l’espace personnel.')) return;
+    await S.backend.deleteProject(p.id); closeSheet(); selectProject(null);
+  });
+}
+
+async function renderFiles(body) {
+  const files = await S.backend.files();
+  const st = { ready: 'Prêt', processing: 'Analyse…', uploaded: 'Envoyé', failed: 'Échec' };
+  body.innerHTML = `<p class="small muted">PDF, Word, texte, CSV ou HTML — 10 Mo maximum. Vos fichiers sont privés : seul votre compte peut les lire, et Aura ne les consulte que si « Mes fichiers » est coché.</p>
+    <button type="button" class="btn primary" data-up ${S.backend.kind === 'local' ? 'disabled' : ''}>Importer un fichier</button>
+    <ul class="list" style="margin-top:12px">${files.map((f) => `<li class="item"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${st[f.status] ?? f.status} · ${Math.max(1, Math.round(f.size_bytes / 1024))} Ko${f.status === 'ready' ? ` · ${f.chunk_count} passages` : ''}${f.error ? ` · ${esc(f.error)}` : ''}</div></div><button type="button" class="btn small danger" data-del="${f.id}" aria-label="Supprimer ${esc(f.name)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucun fichier.</li>'}</ul>`;
+  body.onclick = async (e) => {
+    if (e.target.closest('[data-up]')) $('#fileInput').click();
+    const d = e.target.closest('[data-del]');
+    if (d && confirm('Supprimer définitivement ce fichier ?')) { await S.backend.deleteFile(files.find((f) => f.id === d.dataset.del)); renderFiles(body); }
+  };
+}
+async function uploadFile(file) {
+  if (file.size > 10 * 1024 * 1024) return toast('Fichier trop lourd (10 Mo maximum).', true);
+  toast(`Import de « ${file.name} »…`);
+  setAura('searching');
+  try {
+    const r = await S.backend.uploadFile(file, S.projectId);
+    toast(`« ${file.name} » est prêt (${r.chunks} passages).${r.semantic ? '' : ' Recherche par mots-clés uniquement.'}`);
+    $('#filesToggle').checked = true;
+    if (!$('#sheet').hidden && $('#sheetTitle').textContent === 'Mes fichiers') renderFiles($('#sheetBody'));
+  } catch (e) { toast(e.message, true); }
+  setAura('idle');
+}
+
+async function renderReminders(body) {
+  const list = await S.backend.reminders();
+  const now = Date.now();
+  const local = new Date(Date.now() + 86400e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+  body.innerHTML = `<form id="remForm" class="field"><label for="remTitle">Nouveau rappel</label><input id="remTitle" class="input" required maxlength="160" placeholder="Ex. : Déposer le dossier à la CNPS"><input id="remDate" class="input" type="datetime-local" required value="${local}" aria-label="Date et heure du rappel"><button class="btn primary" type="submit">Ajouter</button></form>
+    <p class="small muted">Les rappels s’affichent quand Aura est ouverte${'Notification' in window ? ' et, si vous l’autorisez, en notification' : ''}. Aura peut en proposer, jamais en créer sans votre accord.</p>
+    <ul class="list">${list.map((r) => `<li class="item ${r.status === 'active' && Date.parse(r.due_at) <= now ? 'due' : ''}"><div class="grow"><div class="t" style="${r.status === 'done' ? 'text-decoration:line-through' : ''}">${esc(r.title)}</div><div class="s">${esc(dateFmt(r.due_at))}${r.origin === 'suggested' ? ' · proposé par Aura' : ''}</div></div>${r.status === 'active' ? `<button type="button" class="btn small" data-done="${r.id}">Fait</button>` : ''}<button type="button" class="btn small" data-dismiss="${r.id}" aria-label="Supprimer le rappel">×</button></li>`).join('') || '<li class="muted small">Aucun rappel.</li>'}</ul>`;
+  $('#remForm', body).onsubmit = async (e) => {
+    e.preventDefault();
+    const when = new Date($('#remDate', body).value);
+    if (!(when > new Date())) return toast('Choisissez une date future.', true);
+    await S.backend.addReminder($('#remTitle', body).value.trim(), when.toISOString(), 'user'); askNotificationPermission(); renderReminders(body);
+  };
+  body.onclick = async (e) => {
+    const d = e.target.closest('[data-done]'), x = e.target.closest('[data-dismiss]');
+    if (d) { await S.backend.setReminderStatus(d.dataset.done, 'done'); renderReminders(body); }
+    if (x) { await S.backend.setReminderStatus(x.dataset.dismiss, 'dismissed'); renderReminders(body); }
+  };
+}
+function askNotificationPermission() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
+const notified = new Set(JSON.parse(sessionStorage.getItem('aura-notified') || '[]'));
+async function checkReminders() {
+  if (!S.backend) return;
+  const due = (await S.backend.reminders().catch(() => [])).filter((r) => r.status === 'active' && Date.parse(r.due_at) <= Date.now() && !notified.has(r.id));
+  for (const r of due) {
+    notified.add(r.id);
+    toast(`Rappel : ${r.title}`);
+    if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('Rappel Aura', { body: r.title, tag: r.id }); } catch { /* notifications indisponibles */ } }
+  }
+  sessionStorage.setItem('aura-notified', JSON.stringify([...notified]));
+}
+
+async function renderMemory(body) {
+  const list = await S.backend.memories();
+  const on = Boolean(S.profile.memory_enabled);
+  body.innerHTML = `<label class="switch"><span><strong>Utiliser la mémoire</strong><br><span class="s">Aura tient compte des informations ci-dessous et peut proposer d’en retenir de nouvelles. Rien n’est retenu sans votre accord.</span></span><input type="checkbox" id="memOn" ${on ? 'checked' : ''}></label>
+    <form id="memForm" class="field" style="margin-top:12px"><label for="memText">Ajouter une information</label><input id="memText" class="input" maxlength="300" minlength="3" required placeholder="Ex. : Je suis comptable dans une PME à San-Pédro"><button class="btn" type="submit">Retenir</button></form>
+    <ul class="list">${list.map((m) => `<li class="item"><div class="grow"><div>${esc(m.content)}</div><div class="s">${m.origin === 'suggested' ? 'Proposé par Aura, accepté par vous' : 'Ajouté par vous'}</div></div><button type="button" class="btn small" data-forget="${m.id}">Oublier</button></li>`).join('') || '<li class="muted small">Aura ne retient rien pour l’instant.</li>'}</ul>`;
+  $('#memOn', body).onchange = async (e) => { await saveProfile({ memory_enabled: e.target.checked }); };
+  $('#memForm', body).onsubmit = async (e) => { e.preventDefault(); await S.backend.addMemory($('#memText', body).value.trim()); if (!S.profile.memory_enabled) await saveProfile({ memory_enabled: true }); renderMemory(body); };
+  body.onclick = async (e) => { const f = e.target.closest('[data-forget]'); if (f) { await S.backend.deleteMemory(f.dataset.forget); renderMemory(body); } };
+}
+async function saveProfile(patch) {
+  try { await S.backend.updateProfile(patch); Object.assign(S.profile, patch); toast('Préférence enregistrée.'); } catch (e) { toast(e.message, true); }
+}
+
+async function renderCredits(body) {
+  if (S.backend.kind === 'local') { body.innerHTML = '<p>En mode hors ligne, les outils locaux sont gratuits et illimités. Les réponses de l’IA, la recherche sourcée et les paiements Mobile Money nécessitent la connexion au serveur Aura.</p>'; return; }
+  const [plans] = await Promise.all([S.backend.plans(), refreshBalance()]);
+  const b = S.balance ?? { free_left: 0, paid: 0, free_per_day: 3 };
+  body.innerHTML = `<p><strong>${b.free_left}</strong> question${b.free_left > 1 ? 's' : ''} gratuite${b.free_left > 1 ? 's' : ''} restante${b.free_left > 1 ? 's' : ''} aujourd’hui (sur ${b.free_per_day}) · <strong>${fmt(b.paid)}</strong> crédit${b.paid > 1 ? 's' : ''}.</p>
+    <p class="small muted">1 crédit : question simple · 2 : réponse sourcée, rédaction, analyse ou code · 3 : long document ou code complet. Modifier un gros fichier : +1 par tranche de 10 000 caractères. Aucun crédit n’est décompté si la réponse échoue.</p>
+    ${S.user?.anonymous ? '<p class="notice">Créez votre compte (Réglages → Compte) avant d’acheter, pour retrouver vos crédits sur un autre téléphone.</p>' : ''}
+    <div class="field"><label for="payPhone">Numéro Mobile Money (facultatif)</label><input id="payPhone" class="input" inputmode="tel" maxlength="20" placeholder="07 00 00 00 00"></div>
+    <div class="plans">${plans.map((p) => `<div class="plan"><div><strong>${esc(p.name)}</strong><div class="small muted">${p.credits} crédits · ${p.kind === 'subscription' ? `${p.period_days} jours` : `valables ${p.period_days} jours`}</div></div><button type="button" class="btn primary" data-buy="${p.code}"><span class="price">${fmt(p.price_xof)} F</span></button></div>`).join('')}</div>
+    <p class="small muted">Paiement sécurisé par CinetPay : Orange Money, MTN MoMo, Moov Money, Wave. Prix TTC en FCFA.</p>`;
+  body.onclick = async (e) => {
+    const b2 = e.target.closest('[data-buy]'); if (!b2) return;
+    b2.disabled = true;
+    try { const r = await S.backend.buy(b2.dataset.buy, $('#payPhone', body).value); sessionStorage.setItem('aura-pay-ref', r.reference); location.href = r.payment_url; } catch (err) { toast(err.message, true); b2.disabled = false; }
+  };
+}
+async function checkPaymentReturn() {
+  const m = /paiement=(AURA-[A-Z0-9-]+)/.exec(location.hash); if (!m || S.backend.kind === 'local') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  toast('Vérification du paiement…');
+  for (let i = 0; i < 6; i++) {
+    const r = await S.backend.checkPayment(m[1]).catch(() => null);
+    if (r?.paid || r?.already) { await refreshBalance(); toast('Paiement confirmé : vos crédits sont disponibles.'); return; }
+    await new Promise((res) => setTimeout(res, 4000));
+  }
+  toast('Paiement en attente de confirmation par l’opérateur. Vos crédits apparaîtront automatiquement.');
+}
+
+function renderSettings(body) {
+  const p = S.profile;
+  const remote = S.backend.kind === 'remote';
+  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Le thème sombre économise la batterie des écrans OLED.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix française de votre téléphone.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
+    <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
+    <h3>Compte</h3>
+    ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
+    <h3>Vos données</h3>
+    <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
+    <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>`;
+  $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
+  $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
+  $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
+  $('#setProactive', body).onchange = (e) => saveProfile({ proactive_enabled: e.target.checked });
+  $('#setDocs', body).onchange = (e) => { saveProfile({ private_docs_enabled: e.target.checked }); $('#filesToggle').checked = e.target.checked; };
+  $('#setName', body).onchange = (e) => { const v = e.target.value.trim() || null; saveProfile({ display_name: v }); $('#helloName').textContent = v ? `, ${v}` : ''; };
+  $('#acctForm', body)?.addEventListener('submit', async (e) => { e.preventDefault(); try { await S.backend.upgradeEmail($('#acctEmail', body).value.trim()); toast('Vérifiez votre boîte mail pour confirmer votre compte.'); } catch (err) { toast(err.message, true); } });
+  body.querySelector('[data-login]')?.addEventListener('click', async () => { const email = $('#acctEmail', body).value.trim(); if (!email) return toast('Saisissez votre e-mail.', true); try { await S.backend.signInEmail(email); toast('Lien de connexion envoyé par e-mail.'); } catch (err) { toast(err.message, true); } });
+  body.querySelector('[data-logout]')?.addEventListener('click', async () => { await S.backend.signOut(); location.reload(); });
+  body.querySelector('[data-wipe]').addEventListener('click', async () => {
+    if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire et rappels ?')) return;
+    try { await S.backend.deleteAllData(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
+  });
+}
+
+// Fermer proprement la dictée et la lecture quand l'application passe en arrière-plan.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { dictation?.active && dictation.stop(); } });
+boot();

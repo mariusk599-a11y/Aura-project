@@ -1,0 +1,221 @@
+// AURA — console d'administration (page séparée de l'application).
+import { createClient } from '@supabase/supabase-js';
+import { esc } from '../src/markdown.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const cfg = window.AURA_CONFIG || {};
+const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)).replace(/\u202f/g, ' ');
+const dt = (iso) => (iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso)) : '—');
+const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fiscalite: 'Fiscalité', entreprise: 'Entreprise', education: 'Éducation', sante: 'Santé', autre: 'Autre' };
+const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
+let db, me = { role: 'user' };
+
+function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
+async function api(action, payload = {}) {
+  const { data, error } = await db.functions.invoke('aura-admin', { body: { action, ...payload } });
+  if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || error.message); }
+  return data;
+}
+
+// ------------------------------------------------------------------ Connexion
+async function boot() {
+  if (!cfg.supabaseUrl || !cfg.supabaseKey) { $('#main').innerHTML = '<p class="notice error">Console non configurée : renseignez l’adresse du serveur dans window.AURA_CONFIG.</p>'; return; }
+  db = createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { persistSession: true, storageKey: 'aura-admin-auth' } });
+  const { data: { session } } = await db.auth.getSession();
+  if (!session || session.user.is_anonymous) return showLogin();
+  await enter();
+}
+function showLogin(message = '') {
+  $('#nav').hidden = true; $('#who').textContent = '';
+  $('#main').innerHTML = `<section class="card narrow"><h1>Console d’administration</h1>
+    <p class="muted small">Accès réservé. Les utilisateurs d’Aura n’ont pas accès à cette page.</p>${message ? `<p class="notice">${esc(message)}</p>` : ''}
+    <form id="loginForm"><div class="field"><label for="email">E-mail</label><input id="email" class="input" type="email" required autocomplete="username"></div>
+    <div class="field"><label for="pwd">Mot de passe</label><input id="pwd" class="input" type="password" required minlength="10" autocomplete="current-password"></div>
+    <div class="row-gap"><button class="btn primary" type="submit">Se connecter</button><button class="btn" type="button" data-signup>Créer le compte</button><button class="link-btn" type="button" data-reset>Mot de passe oublié</button></div></form></section>`;
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { error } = await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#pwd').value });
+    if (error) return toast(/confirm/i.test(error.message) ? 'Confirmez d’abord votre e-mail (lien reçu).' : 'E-mail ou mot de passe incorrect.', true);
+    enter();
+  };
+  $('[data-signup]').onclick = async () => {
+    const email = $('#email').value.trim(), password = $('#pwd').value;
+    if (!email || password.length < 10) return toast('Saisissez un e-mail et un mot de passe d’au moins 10 caractères.', true);
+    const { data, error } = await db.auth.signUp({ email, password });
+    if (error) return toast(error.message, true);
+    if (data.session) return enter();
+    showLogin('Compte créé. Ouvrez le lien reçu par e-mail pour confirmer votre adresse, puis revenez ici vous connecter.');
+  };
+  $('[data-reset]').onclick = async () => {
+    const email = $('#email').value.trim(); if (!email) return toast('Saisissez votre e-mail.', true);
+    await db.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] }); toast('Lien de réinitialisation envoyé si le compte existe.');
+  };
+}
+async function enter() {
+  try { me = await api('me'); } catch (e) { return showLogin(e.message); }
+  const { data: { user } } = await db.auth.getUser();
+  $('#who').innerHTML = `${esc(user?.email ?? '')} · ${esc(me.role)} <button class="link-btn" type="button" id="logout">Déconnexion</button>`;
+  $('#logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
+  if (me.role === 'user') {
+    $('#main').innerHTML = `<section class="card narrow"><h1>Activer l’administration</h1><p>Ce compte n’est pas encore administrateur. Si aucun administrateur n’existe, le premier compte confirmé peut le devenir.</p><button class="btn primary" id="claim">Devenir administrateur</button></section>`;
+    $('#claim').onclick = async () => { const { error } = await db.rpc('aura_claim_admin'); if (error) return toast(error.message, true); toast('Vous êtes administrateur.'); enter(); };
+    return;
+  }
+  const allowed = me.role === 'admin' ? TABS : TABS.filter(([k]) => k === 'kb');
+  $('#nav').innerHTML = allowed.map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('');
+  $('#nav').hidden = false;
+  $('#nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+  go(location.hash.slice(1) && allowed.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : allowed[0][0]);
+}
+async function go(tab) {
+  history.replaceState(null, '', `#${tab}`);
+  document.querySelectorAll('#nav [data-tab]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === tab)));
+  $('#main').innerHTML = '<p class="muted">Chargement…</p>';
+  try { await VIEWS[tab]($('#main')); } catch (e) { $('#main').innerHTML = `<p class="notice error">${esc(e.message)}</p>`; }
+}
+
+// ------------------------------------------------------------------ Écrans
+const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${heads.length}" class="muted">Aucune donnée.</td></tr>`}</tbody></table></div>`;
+const yes = (b) => (b ? '<span class="tag local">Oui</span>' : '<span class="tag warn">Non</span>');
+
+const VIEWS = {
+  async dash(el) {
+    const s = await api('status');
+    const auth = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, { headers: { apikey: cfg.supabaseKey } }).then((r) => r.json()).catch(() => ({}));
+    const k = { ...s.keys, invites: auth?.external?.anonymous_users === true };
+    const ready = k.anthropic && k.invites;
+    el.innerHTML = `<section class="card ${ready ? '' : 'alert'}"><h2>${ready ? 'Aura est en ligne' : 'Aura n’est pas encore activée'}</h2>
+      ${ready ? '<p>Les utilisateurs reçoivent des réponses de l’IA.</p>' : `<ol>${k.invites ? '' : '<li>Supabase → <strong>Authentication</strong> → <strong>Sign In / Providers</strong> → activez <strong>Allow anonymous sign-ins</strong> (accès sans inscription pour les visiteurs).</li>'}${k.anthropic ? '' : '<li>Supabase → <strong>Edge Functions</strong> → <strong>Secrets</strong> → ajoutez <strong>ANTHROPIC_API_KEY</strong> (clé créée sur console.anthropic.com).</li>'}</ol><p class="small muted">Rechargez cette page ensuite : ce tableau passe au vert.</p>`}
+      ${table(['Service', 'Configuré', 'Rôle'], [
+        `<tr><td>Connexion invitée</td><td>${yes(k.invites)}</td><td>Indispensable : accès des visiteurs sans inscription</td></tr>`,
+        `<tr><td>Anthropic (IA)</td><td>${yes(k.anthropic)}</td><td>Indispensable : réponses</td></tr>`,
+        `<tr><td>Recherche web (Brave ou Tavily)</td><td>${yes(k.recherche_web)}</td><td>Réponses sourcées sur l’actualité</td></tr>`,
+        `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
+        `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Vente de crédits</td></tr>`])}</section>
+      <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
+      <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
+  },
+
+  async kb(el) {
+    const list = await api('sources_list');
+    el.innerHTML = `<section class="card"><div class="row-between"><h2>Base de connaissances vérifiée</h2><button class="btn primary" id="newSrc">+ Nouvelle fiche</button></div>
+      <p class="muted small">Aura n’utilise que les fiches <strong>publiées</strong>, de confiance ≥ 3, non expirées. Chaque fiche doit citer sa source officielle et sa date de vérification.</p>
+      ${table(['Titre', 'Catégorie', 'Confiance', 'Statut', 'Vérifiée le', 'Expire', ''], list.map((s) => `<tr><td>${esc(s.title)}<br><span class="muted small">${esc(s.publisher)}</span></td><td>${CATS[s.category]}</td><td>${s.trust_level}/5</td><td>${STATUS[s.status]}</td><td>${dt(s.reviewed_at)}</td><td>${s.valid_until ?? '—'}</td><td><button class="btn small" data-edit="${s.id}">Modifier</button></td></tr>`))}</section>`;
+    $('#newSrc').onclick = () => sourceForm(el, null);
+    el.onclick = async (e) => { const b = e.target.closest('[data-edit]'); if (b) sourceForm(el, await api('source_get', { id: b.dataset.edit })); };
+  },
+
+  async plans(el) {
+    const plans = await api('plans_list');
+    el.innerHTML = `<section class="card"><h2>Offres et prix</h2><p class="muted small">Prix TTC en FCFA, multiples de 5. Les modifications s’appliquent immédiatement dans l’application.</p>
+      <div class="plan-grid">${plans.map((p) => planCard(p)).join('')}${planCard({ code: '', name: '', kind: 'pack', price_xof: 1000, credits: 25, period_days: 60, active: false, sort_order: plans.length + 1 }, true)}</div></section>`;
+    el.onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      const plan = { code: f.code.value.trim(), name: f.pname.value.trim(), kind: f.kind.value, price_xof: Number(f.price.value), credits: Number(f.credits.value), period_days: Number(f.days.value), active: f.active.checked, sort_order: Number(f.sort.value) };
+      try { await api('plan_save', { plan }); toast('Offre enregistrée.'); go('plans'); } catch (err) { toast(err.message, true); }
+    };
+  },
+
+  async settings(el) {
+    const { values: v, models } = await api('settings_get');
+    const mlabel = { 'claude-opus-5-5': 'Claude Opus 5.5 (recommandé, meilleure qualité)', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 (≈ 2 fois moins cher)' };
+    el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans redéploiement.</p>
+      <div class="grid2">
+      <div class="field"><label for="s_free">Questions gratuites par jour</label><input id="s_free" class="input" type="number" min="0" max="50" value="${v.free_per_day}"></div>
+      <div class="field"><label for="s_budget">Plafond de dépense du gratuit (USD par jour)</label><input id="s_budget" class="input" type="number" min="0" step="0.5" value="${v.daily_free_budget_usd}"><span class="help">0 = sans plafond. 8 $ ≈ 144 000 FCFA par mois au maximum.</span></div>
+      <div class="field"><label for="s_model">Modèle principal</label><select id="s_model" class="select">${models.map((m) => `<option value="${m}" ${v.model === m ? 'selected' : ''}>${mlabel[m] ?? m}</option>`).join('')}</select></div>
+      <div class="field"><label for="s_fmodel">Modèle des questions gratuites</label><select id="s_fmodel" class="select"><option value="">Le même que le modèle principal</option>${models.map((m) => `<option value="${m}" ${v.free_model === m ? 'selected' : ''}>${mlabel[m] ?? m}</option>`).join('')}</select></div>
+      <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="1" max="60" value="${v.max_per_minute}"></div>
+      <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Désactivez-la pour réduire les coûts.</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
+      </div>
+      <div class="field"><label for="s_banner">Message affiché en haut de l’application</label><input id="s_banner" class="input" maxlength="200" value="${esc(v.banner ?? '')}" placeholder="Ex. : Nouveau : importez vos PDF !"></div>
+      <label class="switch"><span><strong>Mode maintenance</strong><br><span class="s">Suspend les questions à l’IA. Les outils hors ligne restent disponibles.</span></span><input id="s_maint" type="checkbox" ${v.maintenance?.active ? 'checked' : ''}></label>
+      <div class="field"><label for="s_maintmsg">Message de maintenance</label><input id="s_maintmsg" class="input" maxlength="300" value="${esc(v.maintenance?.message ?? '')}"></div>
+      <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
+    $('#setForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), model: $('#s_model').value, free_model: $('#s_fmodel').value, max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
+    };
+  },
+
+  async users(el, query = '') {
+    const list = await api('users_list', { query });
+    el.innerHTML = `<section class="card"><h2>Utilisateurs</h2><form id="uq" class="row-gap"><input id="q" class="input grow" placeholder="Rechercher un e-mail" value="${esc(query)}"><button class="btn" type="submit">Rechercher</button></form>
+      ${table(['Compte', 'Rôle', 'Crédits', 'Réponses', 'Inscrit', 'Actions'], list.map((u) => `<tr><td>${u.is_anonymous ? '<span class="muted">Invité</span>' : esc(u.email)}<br><span class="muted small">${u.id.slice(0, 8)}</span></td><td>${esc(u.role ?? 'user')}</td><td>${u.paid}</td><td>${u.questions}</td><td>${dt(u.created_at)}</td><td class="row-gap"><button class="btn small" data-credit="${u.id}">Crédits</button>${!u.is_anonymous ? `<select class="select small" data-role="${u.id}" aria-label="Rôle"><option value="user" ${u.role === 'user' ? 'selected' : ''}>Utilisateur</option><option value="editor" ${u.role === 'editor' ? 'selected' : ''}>Éditeur (fiches)</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrateur</option></select>` : ''}</td></tr>`))}</section>`;
+    $('#uq').onsubmit = (e) => { e.preventDefault(); VIEWS.users(el, $('#q').value.trim()); };
+    el.onclick = async (e) => {
+      const b = e.target.closest('[data-credit]'); if (!b) return;
+      const n = Number(prompt('Crédits à ajouter (nombre négatif pour retirer) :', '10'));
+      if (!Number.isInteger(n) || n === 0) return;
+      try { await api('credit_grant', { user_id: b.dataset.credit, credits: n, note: 'console' }); toast('Crédits mis à jour.'); VIEWS.users(el, query); } catch (err) { toast(err.message, true); }
+    };
+    el.onchange = async (e) => {
+      const s = e.target.closest('[data-role]'); if (!s) return;
+      if (!confirm(`Changer le rôle en « ${s.options[s.selectedIndex].text} » ?`)) return VIEWS.users(el, query);
+      try { await api('set_role', { user_id: s.dataset.role, role: s.value }); toast('Rôle mis à jour.'); } catch (err) { toast(err.message, true); VIEWS.users(el, query); }
+    };
+  },
+
+  async payments(el) {
+    const list = await api('payments_list');
+    const st = { initiated: 'Créé', pending: 'En attente', paid: 'Payé', failed: 'Échoué', refunded: 'Remboursé' };
+    el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
+  },
+  async feedback(el) {
+    const list = await api('feedback_list');
+    el.innerHTML = `<section class="card"><h2>Réponses jugées mauvaises</h2><p class="muted small">À relire chaque semaine : corrigez une fiche, ajoutez une source ou signalez le problème.</p>${table(['Date', 'Question', 'Réponse', 'Motif'], list.map((f) => `<tr><td>${dt(f.created_at)}</td><td>${esc(f.question ?? '')}</td><td class="small">${esc(f.reponse ?? '')}</td><td>${esc(f.reason ?? '—')}</td></tr>`))}</section>`;
+  },
+  async safety(el) {
+    const list = await api('safety_list');
+    const k = { injection_suspectee: 'Injection suspectée', refus_modele: 'Refus du modèle', limite_debit: 'Limite de débit', contenu_bloque: 'Contenu bloqué', erreur_fournisseur: 'Erreur fournisseur' };
+    el.innerHTML = `<section class="card"><h2>Événements de sécurité</h2>${table(['Date', 'Type', 'Détail'], list.map((s) => `<tr><td>${dt(s.created_at)}</td><td>${k[s.kind] ?? s.kind}</td><td class="small">${esc(s.detail ?? '')}</td></tr>`))}</section>`;
+  },
+  async log(el) {
+    const list = await api('log_list');
+    el.innerHTML = `<section class="card"><h2>Journal des actions d’administration</h2>${table(['Date', 'Action', 'Détail'], list.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${esc(l.action)}</td><td class="small"><code>${esc(JSON.stringify(l.detail ?? {})).slice(0, 300)}</code></td></tr>`))}</section>`;
+  },
+};
+
+function planCard(p, isNew = false) {
+  return `<form class="plan-form"><h3>${isNew ? 'Nouvelle offre' : esc(p.name)}</h3>
+    <div class="grid2"><div class="field"><label>Code</label><input name="code" class="input" value="${esc(p.code)}" ${isNew ? '' : 'readonly'} pattern="[a-z0-9_]{3,30}" required placeholder="pack_2000"></div>
+    <div class="field"><label>Nom</label><input name="pname" class="input" value="${esc(p.name)}" required></div>
+    <div class="field"><label>Type</label><select name="kind" class="select"><option value="pack" ${p.kind === 'pack' ? 'selected' : ''}>Pack de crédits</option><option value="subscription" ${p.kind === 'subscription' ? 'selected' : ''}>Abonnement</option></select></div>
+    <div class="field"><label>Prix TTC (FCFA)</label><input name="price" class="input" type="number" min="100" step="5" value="${p.price_xof}" required></div>
+    <div class="field"><label>Crédits</label><input name="credits" class="input" type="number" min="1" value="${p.credits}" required></div>
+    <div class="field"><label>Validité (jours)</label><input name="days" class="input" type="number" min="1" value="${p.period_days ?? 30}" required></div>
+    <div class="field"><label>Ordre</label><input name="sort" class="input" type="number" min="0" value="${p.sort_order}"></div>
+    <label class="switch"><span>Visible dans l’application</span><input name="active" type="checkbox" ${p.active ? 'checked' : ''}></label></div>
+    <p class="muted small">≈ ${(p.price_xof / 1.18 * 0.97 / p.credits).toFixed(1)} FCFA nets par crédit (coût moyen ≈ 14 FCFA avec Opus).</p>
+    <button class="btn primary small" type="submit">Enregistrer</button></form>`;
+}
+
+function sourceForm(el, s) {
+  const today = new Date().toISOString().slice(0, 10);
+  const v = s ?? { title: '', publisher: '', canonical_url: '', category: 'demarche', trust_level: 5, reviewed_at: today, valid_until: '', license_note: 'Information publique reformulée, avec lien vers la source', body: '## Section\n\n', status: 'draft' };
+  el.innerHTML = `<form id="srcForm" class="card"><div class="row-between"><h2>${s ? 'Modifier la fiche' : 'Nouvelle fiche'}</h2><button type="button" class="btn small" id="back">← Retour</button></div>
+    <div class="grid2">
+    <div class="field"><label for="f_title">Titre</label><input id="f_title" class="input" required minlength="3" maxlength="200" value="${esc(v.title)}"></div>
+    <div class="field"><label for="f_pub">Éditeur de la source</label><input id="f_pub" class="input" required maxlength="160" value="${esc(v.publisher)}" placeholder="Service Public de Côte d’Ivoire"></div>
+    <div class="field"><label for="f_url">Adresse officielle (https)</label><input id="f_url" class="input" type="url" value="${esc(v.canonical_url ?? '')}" placeholder="https://servicepublic.gouv.ci/…"></div>
+    <div class="field"><label for="f_cat">Catégorie</label><select id="f_cat" class="select">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${v.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_trust">Confiance</label><select id="f_trust" class="select">${[[5, '5 — texte ou site officiel'], [4, '4 — source institutionnelle'], [3, '3 — source sérieuse non officielle'], [2, '2 — non utilisée'], [1, '1 — non utilisée']].map(([n, l]) => `<option value="${n}" ${Number(v.trust_level) === n ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="field"><label for="f_rev">Vérifiée le</label><input id="f_rev" class="input" type="date" required value="${String(v.reviewed_at ?? today).slice(0, 10)}"></div>
+    <div class="field"><label for="f_until">Valable jusqu’au</label><input id="f_until" class="input" type="date" value="${v.valid_until ?? ''}"><span class="help">Après cette date, Aura ignore la fiche jusqu’à une nouvelle vérification.</span></div>
+    <div class="field"><label for="f_lic">Droit d’utilisation</label><input id="f_lic" class="input" maxlength="300" value="${esc(v.license_note ?? '')}"></div>
+    </div>
+    <div class="field"><label for="f_body">Contenu (Markdown : une section « ## Titre » par sujet)</label><textarea id="f_body" class="textarea" style="min-height:40vh" required>${esc(v.body ?? '')}</textarea><span class="help">Reformulez avec vos mots. Montants, délais et pièces exactement comme sur la source officielle.</span></div>
+    <div class="row-gap"><select id="f_status" class="select" style="width:auto"><option value="draft" ${v.status === 'draft' ? 'selected' : ''}>Brouillon</option><option value="published" ${v.status === 'published' ? 'selected' : ''}>Publiée</option><option value="retired" ${v.status === 'retired' ? 'selected' : ''}>Retirée</option></select>
+    <button class="btn primary" type="submit">Enregistrer</button>${s && me.role === 'admin' ? '<button class="btn danger" type="button" id="delSrc">Supprimer</button>' : ''}</div></form>`;
+  $('#back').onclick = () => go('kb');
+  $('#delSrc')?.addEventListener('click', async () => { if (!confirm('Supprimer définitivement cette fiche ?')) return; await api('source_delete', { id: s.id }); toast('Fiche supprimée.'); go('kb'); });
+  $('#srcForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const source = { id: s?.id ?? null, title: $('#f_title').value, publisher: $('#f_pub').value, canonical_url: $('#f_url').value.trim(), category: $('#f_cat').value, trust_level: Number($('#f_trust').value), reviewed_at: $('#f_rev').value, valid_until: $('#f_until').value, license_note: $('#f_lic').value, body: $('#f_body').value, status: $('#f_status').value };
+    try { const r = await api('source_save', { source }); toast(`Fiche enregistrée : ${r.chunks} passage(s)${r.semantic ? '' : ' (sans vecteurs : clé Voyage absente)'}.`); go('kb'); } catch (err) { toast(err.message, true); }
+  };
+}
+
+boot();

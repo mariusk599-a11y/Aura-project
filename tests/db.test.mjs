@@ -1,0 +1,191 @@
+// Test hors ligne des migrations Aura sur un vrai Postgres (PGlite + pgvector + unaccent + pgcrypto).
+import { PGlite } from '@electric-sql/pglite';
+import { vector } from '@electric-sql/pglite-pgvector';
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const db = new PGlite({ extensions: { vector, unaccent, pgcrypto } });
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+let passed = 0;
+const ok = (name) => { passed++; console.log('  ✓', name); };
+async function as(role, uid, fn) {
+  await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub', '${uid ?? ''}', false);`);
+  try { return await fn(); } finally { await db.exec('reset role;'); }
+}
+async function fails(promise, re) {
+  try { await promise; } catch (e) { if (re && !re.test(e.message)) throw new Error('Erreur inattendue : ' + e.message); return e.message; }
+  throw new Error('Une erreur était attendue');
+}
+
+await db.exec(read('./shim_supabase.sql'));
+await db.exec(read('../supabase/migrations/001_aura.sql'));
+await db.exec(read('../supabase/migrations/002_stockage.sql'));
+await db.exec(`grant select, insert, update, delete on all tables in schema public to anon, authenticated, service_role;
+  grant usage, select on all sequences in schema public to anon, authenticated, service_role;
+  grant select, insert, update, delete on storage.objects to authenticated, service_role;`);
+await db.exec(read('../supabase/migrations/003_metriques.sql'));
+await db.exec(read('../supabase/migrations/004_administration.sql'));
+await db.exec(`grant select, insert, update, delete on public.app_settings, public.admin_log to service_role; grant select on public.app_settings to anon, authenticated;`);
+ok('migrations 001 à 004 appliquées sans erreur');
+
+const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222';
+await db.exec(`insert into auth.users (id, email, raw_user_meta_data, is_anonymous) values
+  ('${A}', 'a@test.ci', '{"display_name":"Awa"}', false), ('${B}', null, '{}', true);`);
+const prof = await db.query('select id, display_name, is_anonymous, memory_enabled, proactive_enabled from public.profiles order by id');
+assert.equal(prof.rows.length, 2); assert.equal(prof.rows[0].display_name, 'Awa'); assert.equal(prof.rows[1].is_anonymous, true);
+assert.equal(prof.rows[0].memory_enabled, false); assert.equal(prof.rows[0].proactive_enabled, false);
+ok('profil créé automatiquement ; mémoire et proactivité désactivées par défaut');
+
+// Conversations et messages (écrits par le serveur)
+const conv = (await db.query(`insert into public.conversations (user_id, title) values ($1, 'Passeport') returning id`, [A])).rows[0].id;
+const msgs = [];
+for (let i = 0; i < 6; i++) msgs.push((await db.query(`insert into public.messages (conversation_id, user_id, role, content) values ($1, $2, 'assistant', 'Réponse ' || $3) returning id`, [conv, A, i])).rows[0].id);
+const seenA = await as('authenticated', A, () => db.query('select count(*)::int n from public.messages'));
+const seenB = await as('authenticated', B, () => db.query('select count(*)::int n from public.messages'));
+assert.equal(seenA.rows[0].n, 6); assert.equal(seenB.rows[0].n, 0);
+ok('RLS : un utilisateur ne voit que ses propres messages');
+await as('authenticated', A, () => fails(db.query(`insert into public.messages (conversation_id, user_id, role, content) values ($1, $2, 'assistant', 'faux')`, [conv, A]), /row-level security|permission/));
+ok('RLS : le navigateur ne peut pas écrire de message (réservé au serveur)');
+
+// Crédits
+await as('authenticated', A, () => fails(db.query(`select public.aura_charge($1, 1, $2)`, [A, msgs[0]]), /permission denied/));
+await as('anon', null, () => fails(db.query(`select public.aura_balance($1)`, [A]), /permission denied/));
+ok('fonctions de crédits interdites au navigateur (anon et authenticated)');
+const charge = async (m, c) => (await as('service_role', null, () => db.query(`select public.aura_charge($1, $2, $3) r`, [A, c, m]))).rows[0].r;
+let r = await charge(msgs[0], 2); assert.equal(r.free_left, 1); assert.equal(r.from_free, 2);
+r = await charge(msgs[0], 2); assert.equal(r.free_left, 1, 'double facturation');
+ok('débit sur le quota gratuit, idempotent (une réponse facturée une seule fois)');
+await fails(as('service_role', null, () => db.query(`select public.aura_charge($1, 2, $2)`, [A, msgs[1]])), /credits_insuffisants/);
+const free = await db.query(`select free_used from public.daily_usage where user_id = $1`, [A]);
+assert.equal(free.rows[0].free_used, 2, 'le débit refusé ne doit rien consommer');
+ok('crédits insuffisants : refus sans consommation partielle');
+
+// Paiement
+await db.query(`insert into public.payments (user_id, plan_code, amount_xof, provider_reference) values ($1, 'pack_500', 500, 'AURA-T1')`, [A]);
+await fails(as('service_role', null, () => db.query(`select public.aura_confirm_payment('AURA-T1', 100, 'X')`)), /montant_non_conforme/);
+r = (await as('service_role', null, () => db.query(`select public.aura_confirm_payment('AURA-T1', 500, 'OM-1') r`))).rows[0].r;
+assert.equal(r.credits, 12);
+r = (await as('service_role', null, () => db.query(`select public.aura_confirm_payment('AURA-T1', 500, 'OM-1') r`))).rows[0].r;
+assert.equal(r.already, true);
+r = (await as('service_role', null, () => db.query(`select public.aura_balance($1) r`, [A]))).rows[0].r;
+assert.equal(r.paid, 12);
+ok('paiement : montant contrôlé, crédité une seule fois (12 crédits)');
+r = await charge(msgs[1], 3); assert.equal(r.from_free, 1); assert.equal(r.from_paid, 2); assert.equal(r.paid, 10); assert.equal(r.free_left, 0);
+ok('débit mixte : gratuit restant puis crédits payés');
+await db.query(`insert into public.payments (user_id, plan_code, amount_xof, provider_reference) values ($1, 'pro_mois', 3500, 'AURA-T2')`, [A]);
+await as('service_role', null, () => db.query(`select public.aura_confirm_payment('AURA-T2', 3500, 'W-9')`));
+r = (await as('service_role', null, () => db.query(`select public.aura_balance($1) r`, [A]))).rows[0].r;
+assert.equal(r.paid, 110); assert.ok(r.pro_until);
+ok('abonnement Pro : 100 crédits + date de fin');
+const ledgerB = await as('authenticated', B, () => db.query('select count(*)::int n from public.credit_ledger'));
+assert.equal(ledgerB.rows[0].n, 0);
+ok('RLS : grand livre et paiements invisibles pour un autre utilisateur');
+
+// Débit limité
+for (let i = 0; i < 3; i++) assert.equal((await as('service_role', null, () => db.query(`select public.aura_rate_ok($1, 3) r`, [B]))).rows[0].r, true);
+assert.equal((await as('service_role', null, () => db.query(`select public.aura_rate_ok($1, 3) r`, [B]))).rows[0].r, false);
+ok('limitation de débit : 4e requête de la minute refusée');
+
+// Connaissances locales : recherche hybride
+const emb = (i) => '[' + Array.from({ length: 1024 }, (_, k) => (k === i ? 1 : 0.001)).join(',') + ']';
+const s1 = (await db.query(`insert into public.knowledge_sources (title, publisher, canonical_url, category, trust_level, status, reviewed_at)
+  values ('Créer son entreprise', 'CEPICI', 'https://cepici.ci/creation-entreprise', 'entreprise', 5, 'published', now()) returning id`)).rows[0].id;
+const s2 = (await db.query(`insert into public.knowledge_sources (title, publisher, category, trust_level, status) values ('Brouillon', 'X', 'entreprise', 5, 'draft') returning id`)).rows[0].id;
+const s3 = (await db.query(`insert into public.knowledge_sources (title, publisher, category, trust_level, status, valid_until) values ('Périmé', 'X', 'entreprise', 5, 'published', '2020-01-01') returning id`)).rows[0].id;
+await db.query(`insert into public.knowledge_chunks (source_id, chunk_index, heading, content, embedding) values
+  ($1, 0, 'Guichet unique', 'La création d''une entreprise se fait au guichet unique du CEPICI, avec les statuts et une pièce d''identité.', $4),
+  ($2, 0, 'Brouillon', 'Création entreprise brouillon non vérifié, ne doit jamais sortir.', $4),
+  ($3, 0, 'Périmé', 'Création entreprise ancienne procédure périmée.', $4)`, [s1, s2, s3, emb(5)]);
+const m1 = (await as('service_role', null, () => db.query(`select * from public.aura_match_chunks('creation entreprise', $1::extensions.vector, 5, 3::smallint, null)`, [emb(5)]))).rows;
+assert.equal(m1.length, 1); assert.equal(m1[0].publisher, 'CEPICI');
+ok('recherche hybride : sans accents, seules les sources publiées et à jour ressortent');
+const m2 = (await as('service_role', null, () => db.query(`select * from public.aura_match_chunks('guichet unique', null, 5, 3::smallint, null)`))).rows;
+assert.equal(m2.length, 1);
+ok('recherche plein texte seule (sans vecteur) fonctionne');
+await as('authenticated', A, () => fails(db.query(`select * from public.aura_match_chunks('x', null, 5, 3::smallint, null)`), /permission denied/));
+const kc = await as('authenticated', A, () => db.query('select count(*)::int n from public.knowledge_chunks'));
+assert.equal(kc.rows[0].n, 0);
+ok('base de connaissances brute inaccessible au navigateur');
+
+// Fichiers privés
+const fA = (await db.query(`insert into public.files (user_id, name, mime_type, size_bytes, storage_path, status) values ($1::uuid, 'contrat.txt', 'text/plain', 100, $1::text || '/f1/contrat.txt', 'ready') returning id`, [A])).rows[0].id;
+const fB = (await db.query(`insert into public.files (user_id, name, mime_type, size_bytes, storage_path, status) values ($1::uuid, 'secret.txt', 'text/plain', 100, $1::text || '/f2/secret.txt', 'ready') returning id`, [B])).rows[0].id;
+await db.query(`insert into public.file_chunks (file_id, user_id, chunk_index, content, embedding) values ($1, $2, 0, 'Clause de préavis : un mois pour l''employé.', $5), ($3, $4, 0, 'Préavis secret de B.', $5)`, [fA, A, fB, B, emb(9)]);
+const mine = (await as('service_role', null, () => db.query(`select * from public.aura_match_my_chunks($1, 'préavis', $2::extensions.vector, 5, null)`, [A, emb(9)]))).rows;
+assert.equal(mine.length, 1); assert.equal(mine[0].file_name, 'contrat.txt');
+ok('fichiers privés : la recherche ne renvoie que les fichiers de l\'utilisateur');
+const fcA = await as('authenticated', A, () => db.query('select count(*)::int n from public.files'));
+assert.equal(fcA.rows[0].n, 1);
+await as('authenticated', A, () => fails(db.query(`insert into public.files (user_id, name, mime_type, size_bytes, storage_path) values ($1, 'x', 'text/plain', 1, 'x')`, [A]), /row-level security/));
+ok('fichiers : lecture des siens uniquement, création réservée au serveur');
+
+// Stockage
+await db.exec(`insert into storage.buckets (id, name, public) values ('aura-files', 'aura-files', false) on conflict do nothing`);
+await as('authenticated', A, () => db.query(`insert into storage.objects (bucket_id, name) values ('aura-files', $1)`, [`${A}/f9/a.txt`]));
+await as('authenticated', A, () => fails(db.query(`insert into storage.objects (bucket_id, name) values ('aura-files', $1)`, [`${B}/f9/a.txt`]), /row-level security/));
+const objB = await as('authenticated', B, () => db.query(`select count(*)::int n from storage.objects`));
+assert.equal(objB.rows[0].n, 0);
+ok('stockage : dépôt uniquement dans son propre dossier, aucun accès aux fichiers des autres');
+
+// Projets, documents versionnés
+const proj = (await as('authenticated', A, () => db.query(`insert into public.projects (user_id, name) values ($1, 'Site boutique') returning id`, [A]))).rows[0].id;
+const doc = (await as('authenticated', A, () => db.query(`insert into public.documents (user_id, project_id, kind, language, title) values ($1, $2, 'code', 'html', 'index.html') returning id`, [A, proj]))).rows[0].id;
+for (const c of ['<h1>v1</h1>', '<h1>v2</h1>']) await as('authenticated', A, () => db.query(`insert into public.document_versions (document_id, user_id, content, author) values ($1, $2, $3, 'assistant')`, [doc, A, c]));
+const d = (await as('authenticated', A, () => db.query(`select current_version from public.documents where id = $1`, [doc]))).rows[0];
+assert.equal(d.current_version, 2);
+ok('documents : chaque enregistrement crée une nouvelle version (v1, v2)');
+await as('authenticated', B, () => fails(db.query(`insert into public.document_versions (document_id, user_id, content, author) values ($1, $2, 'piratage', 'user')`, [doc, B]), /document_introuvable|row-level/));
+await as('authenticated', B, () => fails(db.query(`insert into public.documents (user_id, project_id, kind, title) values ($1, $2, 'document', 'intrus')`, [B, proj]), /row-level security/));
+ok('documents : impossible d\'écrire dans le document ou le projet d\'un autre');
+await as('authenticated', A, () => fails(db.query(`update public.profiles set role = 'admin' where id = $1`, [A]), /permission denied/));
+await as('authenticated', A, () => db.query(`update public.profiles set display_name = 'Awa K.' where id = $1`, [A]));
+ok('profil : préférences modifiables, rôle admin impossible à s\'attribuer');
+
+// Administration
+const pub = await as('anon', null, () => db.query('select key from public.app_settings order by key'));
+assert.deepEqual(pub.rows.map((r) => r.key), ['banner', 'free_per_day', 'maintenance']);
+ok('réglages : seuls bandeau, maintenance et quota gratuit sont lisibles par l\'application');
+await as('authenticated', B, () => fails(db.query('select public.aura_claim_admin()'), /Confirmez/));
+await as('authenticated', A, () => fails(db.query('select public.aura_claim_admin()'), /Confirmez/));
+await db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [A]);
+assert.equal((await as('authenticated', A, () => db.query('select public.aura_claim_admin() r'))).rows[0].r, 'ok');
+const C = '44444444-4444-4444-8444-444444444444';
+await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'c@test.ci', now())`, [C]);
+await as('authenticated', C, () => fails(db.query('select public.aura_claim_admin()'), /existe déjà/));
+assert.equal((await db.query(`select role from public.profiles where id = $1`, [A])).rows[0].role, 'admin');
+ok('premier administrateur : compte e-mail confirmé requis, un seul possible ensuite');
+const users = (await as('service_role', null, () => db.query(`select * from public.aura_admin_users('test.ci', 10)`))).rows;
+assert.ok(users.length >= 2);
+await as('authenticated', A, () => fails(db.query(`select * from public.aura_admin_users(null, 10)`), /permission denied/));
+ok('liste des utilisateurs : réservée au serveur d\'administration');
+
+// Tableau de bord qualité
+await db.query(`update public.messages set status = 'complete', used_web = true, latency_ms = 3000, cost_usd = 0.03, model = 'claude-opus-5-5' where id = $1`, [msgs[0]]);
+await db.query(`insert into public.message_sources (message_id, position, source_type, title, cited) values ($1, 1, 'web', 'Source', true)`, [msgs[0]]);
+await db.query(`insert into public.feedback (message_id, user_id, rating) values ($1, $2, 1), ($3, $2, -1)`, [msgs[0], A, msgs[1]]);
+const q = (await as('service_role', null, () => db.query('select * from public.aura_quality_daily'))).rows[0];
+assert.equal(Number(q.reponses), 6); assert.equal(Number(q.pct_sourcees_avec_citation), 100); assert.equal(Number(q.pct_satisfaction), 50);
+await as('authenticated', A, () => fails(db.query('select * from public.aura_quality_daily'), /permission denied/));
+const rev = (await as('service_role', null, () => db.query('select * from public.aura_feedback_a_revoir'))).rows;
+assert.equal(rev.length, 1);
+ok('tableau qualité : citations, satisfaction, coûts — réservé à l\'équipe');
+const spent = (await as('service_role', null, () => db.query('select public.aura_spent_today() v'))).rows[0].v;
+assert.equal(Number(spent), 0.03);
+await as('authenticated', A, () => fails(db.query('select public.aura_spent_today()'), /permission denied/));
+ok('dépense du jour calculée (plafond du gratuit), réservée au serveur');
+
+// Mémoire, rappels, effacement
+await as('authenticated', A, () => db.query(`insert into public.memories (user_id, content) values ($1, 'Je suis enseignante à Bouaké')`, [A]));
+await as('authenticated', A, () => db.query(`insert into public.reminders (user_id, title, due_at, origin) values ($1, 'Déposer le dossier CNPS', now() + interval '2 days', 'suggested')`, [A]));
+assert.equal((await as('authenticated', B, () => db.query('select count(*)::int n from public.memories'))).rows[0].n, 0);
+ok('mémoire et rappels : visibles par leur seul propriétaire');
+await as('authenticated', A, () => db.query('select public.aura_delete_my_data()'));
+for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 'memories', 'reminders']) {
+  assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);
+}
+assert.equal((await db.query(`select count(*)::int n from public.files where user_id = $1`, [B])).rows[0].n, 1);
+ok('droit à l\'effacement : toutes les données de A supprimées, celles de B intactes');
+
+console.log(`\n${passed} vérifications réussies.`);

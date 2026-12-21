@@ -1,0 +1,13 @@
+# Paquets installés et fichiers construits
+node_modules/
+dist/
+# Résultats d'évaluation (générés)
+eval/resultats/
+# Secrets : ne jamais enregistrer
+.env
+.env.*
+*.pem
+*.key
+# Divers
+*.log
+.DS_Store

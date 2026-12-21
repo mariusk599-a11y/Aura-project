@@ -1,0 +1,80 @@
+// Rendu Markdown sûr : tout le texte est échappé AVANT la mise en forme ; seuls les liens http(s) sont acceptés.
+// Les citations [n] deviennent des pastilles cliquables reliées aux sources de la réponse.
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function inline(text, sourceCount) {
+  let s = esc(text);
+  const codes = [];
+  s = s.replace(/`([^`\n]+)`/g, (_m, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  s = s.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${label}</a>`);
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
+  s = s.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (m, list) => {
+    const nums = list.split(',').map((x) => Number(x.trim())).filter((n) => n >= 1 && n <= sourceCount);
+    return nums.length ? nums.map((n) => `<button type="button" class="cite" data-n="${n}" aria-label="Voir la source ${n}">${n}</button>`).join('') : m;
+  });
+  s = s.replace(/\u0000(\d+)\u0000/g, (_m, i) => `<code>${codes[Number(i)]}</code>`);
+  return s;
+}
+
+/** Transforme du Markdown en HTML sûr. Renvoie aussi les blocs de code pour les actions (copier, atelier, aperçu). */
+export function renderMarkdown(md, sourceCount = 0) {
+  const blocks = [];
+  const lines = String(md ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  let list = null; // 'ul' | 'ol'
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  while (i < lines.length) {
+    const line = lines[i];
+    const fence = /^```\s*([\w+#.-]*)\s*$/.exec(line);
+    if (fence) {
+      closeList();
+      const lang = fence[1].toLowerCase();
+      const body = [];
+      i++;
+      while (i < lines.length && !/^```\s*$/.test(lines[i])) body.push(lines[i++]);
+      i++;
+      const code = body.join('\n');
+      blocks.push({ lang, code });
+      const idx = blocks.length - 1;
+      const canPreview = ['html', 'htm', 'svg'].includes(lang) || /^\s*<!doctype html|^\s*<html/i.test(code);
+      out.push(`<figure class="code" data-block="${idx}"><figcaption><span>${esc(lang || 'texte')}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button><button type="button" data-act="to-workshop">Atelier</button>${canPreview ? '<button type="button" data-act="preview">Aperçu</button>' : ''}</span></figcaption><pre><code>${esc(code)}</code></pre></figure>`);
+      continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      closeList();
+      const row = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const head = row(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(row(lines[i++]));
+      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${inline(h, sourceCount)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, sourceCount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.+)$/.exec(line);
+    if (h) { closeList(); const lvl = Math.min(4, h[1].length + 1); out.push(`<h${lvl}>${inline(h[2], sourceCount)}</h${lvl}>`); i++; continue; }
+    const ul = /^\s*[-*•]\s+(.+)$/.exec(line), ol = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+    if (ul || ol) {
+      const type = ul ? 'ul' : 'ol';
+      if (list !== type) { closeList(); out.push(`<${type}>`); list = type; }
+      out.push(`<li>${inline((ul || ol)[1], sourceCount)}</li>`);
+      i++; continue;
+    }
+    if (/^\s*>\s?/.test(line)) { closeList(); out.push(`<blockquote>${inline(line.replace(/^\s*>\s?/, ''), sourceCount)}</blockquote>`); i++; continue; }
+    if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) { closeList(); out.push('<hr>'); i++; continue; }
+    if (!line.trim()) { closeList(); i++; continue; }
+    closeList();
+    const para = [line];
+    i++;
+    while (i < lines.length && lines[i].trim() && !/^(```|#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s|\s*>|\s*\|)/.test(lines[i])) para.push(lines[i++]);
+    out.push(`<p>${para.map((p) => inline(p, sourceCount)).join('<br>')}</p>`);
+  }
+  closeList();
+  return { html: out.join(''), blocks };
+}
+
+/** Texte brut pour la lecture à voix haute (sans code, sans balises, sans numéros de source). */
+export function speakable(md) {
+  return String(md ?? '').replace(/```[\s\S]*?```/g, ' (bloc de code) ').replace(/`([^`]+)`/g, '$1').replace(/\[(\d{1,2}(,\s*\d{1,2})*)\]/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[#>*_|]/g, ' ').replace(/\s+/g, ' ').trim();
+}

@@ -1,0 +1,46 @@
+// Construit dist/aura.html : un seul fichier, sans dépendance externe, léger pour la 3G.
+// Configuration : AURA_SUPABASE_URL et AURA_SUPABASE_KEY (clé publique « publishable/anon », jamais la clé de service).
+// Sans configuration, Aura démarre en mode hors ligne ; la configuration peut aussi être saisie plus tard
+// dans la balise <script id="aura-config"> du fichier construit.
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+
+const url = process.env.AURA_SUPABASE_URL ?? '';
+const key = process.env.AURA_SUPABASE_KEY ?? '';
+if (/service_role|sb_secret_/.test(key)) { console.error('Refusé : ne mettez jamais la clé de service dans le site.'); process.exit(1); }
+
+const js = await build({ entryPoints: ['web/src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
+const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, minify: true, write: false, loader: { '.css': 'css' } });
+
+// Politique de sécurité : aucun script ni style externe ; réseau limité à Supabase.
+// 'unsafe-inline' est nécessaire au fichier unique et à l'aperçu de code (qui ajoute sa propre politique sans réseau) ;
+// le rendu des réponses échappe tout le HTML, et aucune donnée ne passe par innerHTML sans échappement.
+const csp = [
+  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src 'self' data: blob:",
+  "connect-src https://*.supabase.co wss://*.supabase.co", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+].join('; ');
+const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key })};`;
+const html = readFileSync('web/src/index.html', 'utf8')
+  .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<meta name="referrer" content="strict-origin-when-cross-origin">`)
+  .replace('/*CSS*/', () => css.outputFiles[0].text)
+  .replace('<script>/*CONFIG*/</script>', () => `<script id="aura-config">\n${config}\n</script>`)
+  .replace('/*JS*/', () => js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'));
+mkdirSync('dist', { recursive: true });
+const out = process.env.AURA_OUT ?? 'dist/aura.html';
+writeFileSync(out, html);
+console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
+
+// Console d'administration : page séparée (dist/admin.html), mêmes règles de sécurité, aucune action sans compte administrateur.
+if (!process.env.AURA_OUT) {
+  const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
+  const acss = readFileSync('web/src/style.css', 'utf8') + '\n' + readFileSync('web/admin/admin.css', 'utf8');
+  const acssMin = (await build({ stdin: { contents: acss, loader: 'css' }, minify: true, write: false })).outputFiles[0].text;
+  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'");
+  const ahtml = readFileSync('web/admin/index.html', 'utf8')
+    .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${adminCsp}">\n<meta name="referrer" content="no-referrer">`)
+    .replace('/*CSS*/', () => acssMin)
+    .replace('<script>/*CONFIG*/</script>', () => `<script id="aura-config">\n${config}\n</script>`)
+    .replace('/*JS*/', () => ajs.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'));
+  writeFileSync('dist/admin.html', ahtml);
+  console.log(`dist/admin.html : ${(ahtml.length / 1024).toFixed(0)} Ko`);
+}

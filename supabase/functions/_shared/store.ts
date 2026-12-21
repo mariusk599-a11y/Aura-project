@@ -1,0 +1,114 @@
+// Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { WebResult } from "./search.ts";
+
+export interface Balance { paid: number; free_left: number; free_per_day: number; pro_until: string | null }
+export interface Profile { display_name: string | null; memory_enabled: boolean; proactive_enabled: boolean; private_docs_enabled: boolean; is_anonymous: boolean }
+export interface LocalChunk { chunk_id: string; source_id: string; title: string; publisher: string; url: string | null; heading: string | null; content: string; reviewed_at: string | null; trust_level: number; score: number }
+export interface FileChunk { chunk_id: string; file_id: string; file_name: string; content: string; score: number }
+export interface SourceRow { position: number; source_type: "web" | "local" | "file"; knowledge_source_id?: string | null; file_id?: string | null; url: string | null; title: string; publisher: string | null; snippet: string; cited: boolean }
+
+export interface Store {
+  userFromJwt(jwt: string): Promise<{ id: string; is_anonymous: boolean } | null>;
+  rateOk(user: string, max: number): Promise<boolean>;
+  balance(user: string, freePerDay: number): Promise<Balance>;
+  charge(user: string, credits: number, messageId: string, freePerDay: number): Promise<Balance & { charged?: number }>;
+  profile(user: string): Promise<Profile>;
+  memories(user: string): Promise<string[]>;
+  project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
+  conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
+  createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
+  history(conversationId: string, limit: number): Promise<{ role: "user" | "assistant"; content: string }[]>;
+  insertMessage(row: Record<string, unknown>): Promise<string>;
+  updateMessage(id: string, patch: Record<string, unknown>): Promise<void>;
+  touchConversation(id: string): Promise<void>;
+  insertSources(messageId: string, rows: SourceRow[]): Promise<void>;
+  matchLocal(query: string, embedding: string | null, count: number, category: string | null): Promise<LocalChunk[]>;
+  matchFiles(user: string, query: string, embedding: string | null, count: number, projectId: string | null): Promise<FileChunk[]>;
+  cacheGet(key: string, maxAgeSeconds: number): Promise<WebResult[] | null>;
+  cachePut(key: string, provider: string, results: WebResult[]): Promise<void>;
+  safety(kind: string, user: string | null, messageId: string | null, detail: string): Promise<void>;
+  spentToday(): Promise<number>;
+  settings(): Promise<Record<string, unknown>>;
+  document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
+}
+
+export function adminClient(): SupabaseClient {
+  const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) throw new Error("Configuration serveur incomplète (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
+
+export class SupabaseStore implements Store {
+  constructor(private db: SupabaseClient) {}
+  async userFromJwt(jwt: string) {
+    const { data, error } = await this.db.auth.getUser(jwt);
+    if (error || !data?.user) return null;
+    return { id: data.user.id, is_anonymous: Boolean((data.user as { is_anonymous?: boolean }).is_anonymous) };
+  }
+  async rateOk(user: string, max: number) { return Boolean(must(await this.db.rpc("aura_rate_ok", { p_user: user, p_max: max }))); }
+  async balance(user: string, free: number) { return must(await this.db.rpc("aura_balance", { p_user: user, p_free_per_day: free })) as Balance; }
+  async charge(user: string, credits: number, messageId: string, free: number) {
+    return must(await this.db.rpc("aura_charge", { p_user: user, p_credits: credits, p_message: messageId, p_free_per_day: free })) as Balance & { charged?: number };
+  }
+  async profile(user: string) {
+    const d = must(await this.db.from("profiles").select("display_name,memory_enabled,proactive_enabled,private_docs_enabled,is_anonymous").eq("id", user).maybeSingle());
+    return (d as Profile | null) ?? { display_name: null, memory_enabled: false, proactive_enabled: false, private_docs_enabled: true, is_anonymous: true };
+  }
+  async memories(user: string) {
+    const d = must(await this.db.from("memories").select("content").eq("user_id", user).order("created_at", { ascending: false }).limit(20));
+    return (d ?? []).map((m: { content: string }) => m.content);
+  }
+  async project(user: string, id: string) {
+    return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());
+  }
+  async conversation(user: string, id: string) {
+    return must(await this.db.from("conversations").select("id,project_id").eq("id", id).eq("user_id", user).maybeSingle());
+  }
+  async createConversation(user: string, title: string, projectId: string | null, mode: string | null) {
+    const d = must(await this.db.from("conversations").insert({ user_id: user, title, project_id: projectId, mode }).select("id").single());
+    return (d as { id: string }).id;
+  }
+  async history(conversationId: string, limit: number) {
+    const d = must(await this.db.from("messages").select("role,content,status").eq("conversation_id", conversationId).eq("status", "complete").order("created_at", { ascending: false }).limit(limit));
+    return ((d ?? []) as { role: "user" | "assistant"; content: string }[]).reverse().map(({ role, content }) => ({ role, content }));
+  }
+  async insertMessage(row: Record<string, unknown>) {
+    const d = must(await this.db.from("messages").insert(row).select("id").single());
+    return (d as { id: string }).id;
+  }
+  async updateMessage(id: string, patch: Record<string, unknown>) { must(await this.db.from("messages").update(patch).eq("id", id)); }
+  async touchConversation(id: string) { must(await this.db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", id)); }
+  async insertSources(messageId: string, rows: SourceRow[]) {
+    if (rows.length) must(await this.db.from("message_sources").insert(rows.map((r) => ({ message_id: messageId, ...r }))));
+  }
+  async matchLocal(query: string, embedding: string | null, count: number, category: string | null) {
+    return (must(await this.db.rpc("aura_match_chunks", { query_text: query, query_embedding: embedding, match_count: count, min_trust: 3, p_category: category })) ?? []) as LocalChunk[];
+  }
+  async matchFiles(user: string, query: string, embedding: string | null, count: number, projectId: string | null) {
+    return (must(await this.db.rpc("aura_match_my_chunks", { p_user: user, query_text: query, query_embedding: embedding, match_count: count, p_project: projectId })) ?? []) as FileChunk[];
+  }
+  async cacheGet(key: string, maxAge: number) {
+    const d = must(await this.db.from("search_cache").select("results,created_at").eq("query_hash", key).maybeSingle()) as { results: WebResult[]; created_at: string } | null;
+    return d && Date.now() - Date.parse(d.created_at) < maxAge * 1000 ? d.results : null;
+  }
+  async cachePut(key: string, provider: string, results: WebResult[]) {
+    await this.db.from("search_cache").upsert({ query_hash: key, provider, results, created_at: new Date().toISOString() });
+  }
+  async settings() {
+    const rows = must(await this.db.from("app_settings").select("key,value")) as { key: string; value: unknown }[] | null;
+    return Object.fromEntries((rows ?? []).map((r) => [r.key, r.value]));
+  }
+  async spentToday() { return Number(must(await this.db.rpc("aura_spent_today")) ?? 0); }
+  async document(user: string, id: string) {
+    const d = must(await this.db.from("documents").select("title,kind,language,current_version").eq("id", id).eq("user_id", user).maybeSingle()) as { title: string; kind: string; language: string | null; current_version: number } | null;
+    if (!d) return null;
+    const v = d.current_version ? must(await this.db.from("document_versions").select("content").eq("document_id", id).eq("version", d.current_version).maybeSingle()) as { content: string } | null : null;
+    return { title: d.title, kind: d.kind, language: d.language, version: d.current_version, content: v?.content ?? "" };
+  }
+  async safety(kind: string, user: string | null, messageId: string | null, detail: string) {
+    await this.db.from("safety_events").insert({ kind, user_id: user, message_id: messageId, detail: detail.slice(0, 1000) });
+  }
+}

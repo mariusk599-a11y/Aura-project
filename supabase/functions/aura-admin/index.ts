@@ -1,0 +1,186 @@
+// AURA — serveur de la console d'administration.
+// Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
+// Toutes les modifications sont inscrites au journal admin_log.
+import { z } from "npm:zod@4.6.7";
+import { corsHeaders, json } from "../_shared/sse.ts";
+import { adminClient } from "../_shared/store.ts";
+import { ALLOWED_MODELS } from "../_shared/config.ts";
+import { chunkSheet } from "../_shared/chunk.ts";
+import { embed, toPgVector } from "../_shared/search.ts";
+
+const db = adminClient();
+const cors = corsHeaders(Deno.env.get("AURA_ADMIN_ORIGIN") || Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
+const VOYAGE = Deno.env.get("VOYAGE_API_KEY") ?? "";
+const EDITOR_ACTIONS = new Set(["me", "sources_list", "source_get", "source_save", "source_status"]);
+const CATEGORIES = ["demarche", "travail", "ohada", "fiscalite", "entreprise", "education", "sante", "autre"] as const;
+
+const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
+const log = (admin: string, action: string, detail: unknown) => db.from("admin_log").insert({ admin_id: admin, action, detail });
+
+const SourceSchema = z.object({
+  id: z.string().uuid().nullish(),
+  title: z.string().trim().min(3).max(200),
+  publisher: z.string().trim().min(2).max(160),
+  canonical_url: z.string().trim().regex(/^https:\/\/\S+$/, "L'adresse doit commencer par https://").max(500).nullish().or(z.literal("")),
+  category: z.enum(CATEGORIES),
+  trust_level: z.number().int().min(1).max(5),
+  reviewed_at: z.string().regex(/^\d{4}-\d{2}-\d{2}/, "Date de vérification obligatoire"),
+  valid_until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullish().or(z.literal("")),
+  license_note: z.string().max(300).nullish(),
+  body: z.string().trim().min(40, "Contenu trop court").max(60000),
+  status: z.enum(["draft", "published", "retired"]),
+});
+const PlanSchema = z.object({
+  code: z.string().regex(/^[a-z0-9_]{3,30}$/), name: z.string().trim().min(2).max(60), kind: z.enum(["pack", "subscription"]),
+  price_xof: z.number().int().min(100).max(1_000_000).refine((v) => v % 5 === 0, "Multiple de 5 FCFA (exigence Mobile Money)"),
+  credits: z.number().int().min(1).max(100_000), period_days: z.number().int().min(1).max(730), active: z.boolean(), sort_order: z.number().int().min(0).max(99),
+});
+const SettingsSchema = z.object({
+  free_per_day: z.number().int().min(0).max(50),
+  daily_free_budget_usd: z.number().min(0).max(10000),
+  model: z.enum(ALLOWED_MODELS),
+  free_model: z.union([z.literal(""), z.enum(ALLOWED_MODELS)]),
+  max_per_minute: z.number().int().min(1).max(60),
+  web_search: z.boolean(),
+  maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
+  banner: z.string().max(200),
+}).partial();
+
+async function indexSource(id: string, title: string, body: string) {
+  const chunks = chunkSheet(body);
+  const vectors = VOYAGE && chunks.length ? await embed(VOYAGE, chunks.map((c) => `${title}. ${c.heading ?? ""}\n${c.content}`), "document").catch(() => null) : null;
+  must(await db.from("knowledge_chunks").delete().eq("source_id", id));
+  if (chunks.length) must(await db.from("knowledge_chunks").insert(chunks.map((c, i) => ({ source_id: id, chunk_index: i, heading: c.heading, content: c.content, embedding: toPgVector(vectors?.[i]), token_count: Math.ceil(c.content.length / 4) }))));
+  return { chunks: chunks.length, semantic: Boolean(vectors) };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: who } = jwt ? await db.auth.getUser(jwt) : { data: null };
+  const user = who?.user;
+  if (!user || (user as { is_anonymous?: boolean }).is_anonymous) return json({ error: "Connectez-vous avec votre compte administrateur." }, 401, cors);
+  const { data: prof } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const role = prof?.role ?? "user";
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const action = String(body.action ?? "");
+  if (role !== "admin" && !(role === "editor" && EDITOR_ACTIONS.has(action))) {
+    if (action === "me") return json({ role, email: user.email }, 200, cors);
+    return json({ error: "Accès réservé aux administrateurs." }, 403, cors);
+  }
+
+  try {
+    switch (action) {
+      case "me": return json({ role, email: user.email }, 200, cors);
+
+      case "status": {
+        const day = new Date(); day.setUTCHours(0, 0, 0, 0);
+        const month = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
+        const [quality, safety, spent, users, paid, sources] = await Promise.all([
+          db.from("aura_quality_daily").select("*").order("jour", { ascending: false }).limit(14),
+          db.from("aura_safety_daily").select("*").order("jour", { ascending: false }).limit(30),
+          db.rpc("aura_spent_today"),
+          db.from("profiles").select("id", { count: "exact", head: true }),
+          db.from("payments").select("amount_xof").eq("status", "paid").gte("paid_at", month.toISOString()),
+          db.from("knowledge_sources").select("status"),
+        ]);
+        return json({
+          keys: {
+            anthropic: Boolean(Deno.env.get("ANTHROPIC_API_KEY")),
+            recherche_web: Boolean(Deno.env.get("BRAVE_API_KEY") || Deno.env.get("TAVILY_API_KEY")),
+            voyage: Boolean(VOYAGE),
+            cinetpay: Boolean(Deno.env.get("CINETPAY_APIKEY") && Deno.env.get("CINETPAY_SITE_ID") && Deno.env.get("AURA_SITE_URL")),
+          },
+          quality: quality.data ?? [], safety: safety.data ?? [], spent_today_usd: Number(spent.data ?? 0),
+          users: users.count ?? 0, revenue_month_xof: (paid.data ?? []).reduce((a: number, p: { amount_xof: number }) => a + p.amount_xof, 0),
+          sources: { published: (sources.data ?? []).filter((s: { status: string }) => s.status === "published").length, draft: (sources.data ?? []).filter((s: { status: string }) => s.status === "draft").length },
+        }, 200, cors);
+      }
+
+      case "sources_list":
+        return json(must(await db.from("knowledge_sources").select("id,title,publisher,canonical_url,category,trust_level,status,reviewed_at,valid_until,updated_at").order("updated_at", { ascending: false })), 200, cors);
+      case "source_get":
+        return json(must(await db.from("knowledge_sources").select("*").eq("id", String(body.id)).single()), 200, cors);
+      case "source_save": {
+        const s = SourceSchema.parse(body.source);
+        if (s.status === "published" && s.trust_level < 3) return json({ error: "Une fiche publiée doit avoir une confiance d'au moins 3." }, 400, cors);
+        const row = { title: s.title, publisher: s.publisher, canonical_url: s.canonical_url || null, category: s.category, trust_level: s.trust_level,
+          reviewed_at: s.reviewed_at, reviewed_by: user.id, valid_until: s.valid_until || null, license_note: s.license_note || null, body: s.body, status: s.status, updated_at: new Date().toISOString() };
+        const id = s.id ? (must(await db.from("knowledge_sources").update(row).eq("id", s.id).select("id").single()) as { id: string }).id
+          : (must(await db.from("knowledge_sources").insert(row).select("id").single()) as { id: string }).id;
+        const idx = await indexSource(id, s.title, s.body);
+        await log(user.id, s.id ? "fiche_modifiee" : "fiche_creee", { id, title: s.title, status: s.status, ...idx });
+        return json({ ok: true, id, ...idx }, 200, cors);
+      }
+      case "source_status": {
+        const status = z.enum(["draft", "published", "retired"]).parse(body.status);
+        const id = String(body.id);
+        if (status === "published") {
+          const src = must(await db.from("knowledge_sources").select("trust_level,body,reviewed_at").eq("id", id).single()) as { trust_level: number; body: string | null; reviewed_at: string | null };
+          if (src.trust_level < 3 || !src.reviewed_at) return json({ error: "Publication impossible : confiance ≥ 3 et date de vérification obligatoires." }, 400, cors);
+        }
+        must(await db.from("knowledge_sources").update({ status, updated_at: new Date().toISOString() }).eq("id", id));
+        await log(user.id, "fiche_statut", { id, status });
+        return json({ ok: true }, 200, cors);
+      }
+      case "source_delete": {
+        must(await db.from("knowledge_sources").delete().eq("id", String(body.id)));
+        await log(user.id, "fiche_supprimee", { id: body.id });
+        return json({ ok: true }, 200, cors);
+      }
+
+      case "plans_list": return json(must(await db.from("plans").select("*").order("sort_order")), 200, cors);
+      case "plan_save": {
+        const p = PlanSchema.parse(body.plan);
+        must(await db.from("plans").upsert(p));
+        await log(user.id, "offre_enregistree", p);
+        return json({ ok: true }, 200, cors);
+      }
+
+      case "settings_get": {
+        const rows = must(await db.from("app_settings").select("key,value,updated_at")) as { key: string; value: unknown }[];
+        return json({ values: Object.fromEntries(rows.map((r) => [r.key, r.value])), models: ALLOWED_MODELS }, 200, cors);
+      }
+      case "settings_save": {
+        const values = SettingsSchema.parse(body.values ?? {});
+        const now = new Date().toISOString();
+        must(await db.from("app_settings").upsert(Object.entries(values).map(([key, value]) => ({ key, value, updated_at: now, updated_by: user.id }))));
+        await log(user.id, "reglages", values);
+        return json({ ok: true, note: "Appliqué dans la minute qui suit." }, 200, cors);
+      }
+
+      case "users_list":
+        return json(must(await db.rpc("aura_admin_users", { p_query: String(body.query ?? "").slice(0, 100) || null, p_limit: 100 })), 200, cors);
+      case "credit_grant": {
+        const g = z.object({ user_id: z.string().uuid(), credits: z.number().int().min(-1000).max(1000).refine((v) => v !== 0), note: z.string().max(200).optional(), days: z.number().int().min(1).max(365).default(90) }).parse(body);
+        must(await db.from("credit_ledger").insert({ user_id: g.user_id, delta: g.credits, reason: g.credits > 0 ? "bonus" : "adjustment", expires_at: g.credits > 0 ? new Date(Date.now() + g.days * 86400e3).toISOString() : null, idempotency_key: `admin:${crypto.randomUUID()}` }));
+        await log(user.id, "credits", g);
+        return json({ ok: true }, 200, cors);
+      }
+      case "set_role": {
+        const r = z.object({ user_id: z.string().uuid(), role: z.enum(["user", "editor", "admin"]) }).parse(body);
+        if (r.user_id === user.id) return json({ error: "Vous ne pouvez pas modifier votre propre rôle." }, 400, cors);
+        const { data: target } = await db.auth.admin.getUserById(r.user_id);
+        if (r.role !== "user" && (!target?.user?.email || !target.user.email_confirmed_at)) return json({ error: "Ce compte n'a pas d'e-mail confirmé." }, 400, cors);
+        must(await db.from("profiles").update({ role: r.role }).eq("id", r.user_id));
+        await log(user.id, "role", r);
+        return json({ ok: true }, 200, cors);
+      }
+
+      case "payments_list":
+        return json(must(await db.from("payments").select("id,plan_code,amount_xof,status,channel,provider_reference,paid_at,created_at,user_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      case "feedback_list":
+        return json(must(await db.from("aura_feedback_a_revoir").select("*").limit(100)), 200, cors);
+      case "safety_list":
+        return json(must(await db.from("safety_events").select("kind,detail,created_at").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      case "log_list":
+        return json(must(await db.from("admin_log").select("action,detail,created_at,admin_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      default:
+        return json({ error: "Action inconnue." }, 400, cors);
+    }
+  } catch (e) {
+    const msg = e instanceof z.ZodError ? e.issues.map((i) => `${i.path.join(".")} : ${i.message}`).join(" · ") : e instanceof Error ? e.message : "Erreur";
+    return json({ error: msg }, 400, cors);
+  }
+});
