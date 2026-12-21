@@ -77,6 +77,7 @@ async function boot() {
     banner(/anonymous/i.test(e.message) ? 'Aura ouvre bientôt ses portes : en attendant, le mode hors ligne est disponible.' : `Serveur Aura injoignable (${e.message}). Mode hors ligne activé.`);
   }
   if (S.backend.kind === 'local' && !$('#banner').textContent) banner('Mode hors ligne : réponses préparées sur votre appareil, sans IA. Vos données restent sur ce téléphone.');
+  S.backend.onModeChange = (m) => { if (m === 'sans_ia') banner('Aura fonctionne pour l’instant sans IA : réponses tirées des fiches vérifiées et des outils intégrés, gratuitement.'); };
   const pub = await S.backend.publicSettings().catch(() => ({}));
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
   else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());

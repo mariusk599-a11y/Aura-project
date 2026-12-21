@@ -1,6 +1,6 @@
 // Mode hors ligne (aucun serveur configuré ou pas de réseau) : outils locaux réellement utiles, sans IA.
 // Chaque réponse l'indique clairement : il ne s'agit pas d'une réponse de l'intelligence artificielle.
-const OFFICIAL = [
+export const OFFICIAL = [
   { n: 1, type: 'local', title: 'Service Public de Côte d’Ivoire — démarches des particuliers', url: 'https://servicepublic.gouv.ci/', publisher: 'Gouvernement de Côte d’Ivoire', snippet: 'Portail officiel des démarches administratives.' },
   { n: 2, type: 'local', title: 'CEPICI — guichet unique de création d’entreprise', url: 'https://cepici.ci/creation-entreprise', publisher: 'CEPICI', snippet: 'Création d’entreprise et formalités.' },
   { n: 3, type: 'local', title: 'Ministère de la Fonction publique', url: 'https://www.fonctionpublique.gouv.ci/', publisher: 'Gouvernement de Côte d’Ivoire', snippet: 'Concours, carrière et démarches des agents publics.' },
@@ -49,9 +49,10 @@ export function frenchTypography(text) {
 }
 
 /** Réponse locale : { text, sources } — texte en Markdown. */
-export function demoAnswer(message, mode) {
+export const OFFLINE_HEADER = '> **Mode hors ligne** — réponse préparée sur votre appareil, sans intelligence artificielle ni recherche. Connectez Aura à son serveur pour des réponses complètes et sourcées.\n\n';
+export function demoAnswer(message, mode, header = OFFLINE_HEADER) {
   const kind = demoModeOf(message, mode);
-  const head = '> **Mode hors ligne** — réponse préparée sur votre appareil, sans intelligence artificielle ni recherche. Connectez Aura à son serveur pour des réponses complètes et sourcées.\n\n';
+  const head = header;
   switch (kind) {
     case 'budget': {
       const rows = budgetTable(message);

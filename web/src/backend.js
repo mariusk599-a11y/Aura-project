@@ -104,11 +104,17 @@ export class RemoteBackend {
   async deleteConversation(id) { this.must(await this.db.from('conversations').delete().eq('id', id)); }
   async feedback(messageId, rating, reason) { this.must(await this.db.from('feedback').upsert({ message_id: messageId, user_id: this.user.id, rating, reason: reason ?? null })); }
 
-  /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */
+  /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation.
+   *  Tant que l'IA n'est pas configurée sur le serveur (réponse « config »), Aura bascule sur le mode sans IA (aura-fiches). */
   ask(payload, onEvent) {
     const ctrl = new AbortController();
+    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
     (async () => {
-      const res = await fetch(`${this.url}/functions/v1/aura-ask`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+      let res = this.sansIA ? await call('aura-fiches') : await call('aura-ask');
+      if (!this.sansIA && res.status === 503) {
+        const j = await res.clone().json().catch(() => ({}));
+        if (j.code === 'config') { this.sansIA = true; this.onModeChange?.('sans_ia'); res = await call('aura-fiches'); }
+      }
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({}));
         onEvent('error', { code: j.code ?? 'http', message: j.error ?? `Le service a répondu ${res.status}.`, balance: j.balance });

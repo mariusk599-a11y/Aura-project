@@ -85,11 +85,13 @@ const VIEWS = {
     const auth = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, { headers: { apikey: cfg.supabaseKey } }).then((r) => r.json()).catch(() => ({}));
     const k = { ...s.keys, invites: auth?.external?.anonymous_users === true };
     const ready = k.anthropic && k.invites;
-    el.innerHTML = `<section class="card ${ready ? '' : 'alert'}"><h2>${ready ? 'Aura est en ligne' : 'Aura n’est pas encore activée'}</h2>
+    const sansIA = k.invites && !k.anthropic;
+    el.innerHTML = `<section class="card ${ready ? '' : 'alert'}"><h2>${ready ? 'Aura est en ligne' : sansIA ? 'Aura est en ligne, sans IA' : 'Aura n’est pas encore activée'}</h2>
+      ${sansIA ? '<p>Les visiteurs reçoivent des réponses tirées des <strong>fiches vérifiées publiées</strong> et des outils intégrés (budget, lettre, fiche de cours, panne, résumé, page web), gratuitement. Publiez des fiches dans « Base de connaissances » pour enrichir les réponses. Ajoutez la clé Anthropic pour activer l’IA.</p>' : ''}
       ${ready ? '<p>Les utilisateurs reçoivent des réponses de l’IA.</p>' : `<ol>${k.invites ? '' : '<li>Supabase → <strong>Authentication</strong> → <strong>Sign In / Providers</strong> → activez <strong>Allow anonymous sign-ins</strong> (accès sans inscription pour les visiteurs).</li>'}${k.anthropic ? '' : '<li>Supabase → <strong>Edge Functions</strong> → <strong>Secrets</strong> → ajoutez <strong>ANTHROPIC_API_KEY</strong> (clé créée sur console.anthropic.com).</li>'}</ol><p class="small muted">Rechargez cette page ensuite : ce tableau passe au vert.</p>`}
       ${table(['Service', 'Configuré', 'Rôle'], [
         `<tr><td>Connexion invitée</td><td>${yes(k.invites)}</td><td>Indispensable : accès des visiteurs sans inscription</td></tr>`,
-        `<tr><td>Anthropic (IA)</td><td>${yes(k.anthropic)}</td><td>Indispensable : réponses</td></tr>`,
+        `<tr><td>Anthropic (IA)</td><td>${yes(k.anthropic)}</td><td>Réponses rédigées par l’IA (sinon : mode sans IA, fiches vérifiées)</td></tr>`,
         `<tr><td>Recherche web (Brave ou Tavily)</td><td>${yes(k.recherche_web)}</td><td>Réponses sourcées sur l’actualité</td></tr>`,
         `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Vente de crédits</td></tr>`])}</section>

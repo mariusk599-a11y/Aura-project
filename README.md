@@ -30,6 +30,16 @@ eval/                             20 questions types et script d'évaluation sur
 tests/                            tests de la base (Postgres réel en mémoire) et de l'interface (Chromium)
 ```
 
+## Aura sans IA (fonction `aura-fiches`)
+
+Tant que la clé `ANTHROPIC_API_KEY` n'est pas posée, l'application bascule automatiquement sur ce mode, sans aucun coût :
+- les questions sont cherchées dans les **fiches vérifiées publiées**, et la réponse reprend les phrases pertinentes avec leur source [n] ;
+- s'il n'y a pas de fiche, Aura le dit honnêtement et oriente vers les portails officiels, sans rien inventer ;
+- le budget, les lettres, les fiches de cours, les pannes, les résumés et les pages web passent par les outils intégrés ;
+- aucun crédit n'est décompté.
+
+Dès que la clé est ajoutée, l'IA reprend la main, sans redéploiement.
+
 ## Console d'administration (`dist/admin.html`)
 
 Toutes les mises à jour se font ici, jamais dans l'application. La console est accessible sur ordinateur et sur mobile, avec un compte e-mail administrateur.
@@ -64,6 +74,7 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
    supabase functions deploy aura-ask
    supabase functions deploy aura-ingest
    supabase functions deploy aura-admin
+   supabase functions deploy aura-fiches                # Aura sans IA (aucun secret requis)
    supabase functions deploy aura-pay --no-verify-jwt   # reçoit les notifications de CinetPay
    ```
 4. **Interface**, avec la clé **publique** uniquement (`sb_publishable_…`) :
@@ -86,7 +97,7 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
 | Commande | Ce qui est vérifié |
 |---|---|
 | `npm run test:db` | 28 vérifications sur un vrai Postgres avec pgvector : RLS, crédits atomiques et idempotents, paiements, recherche hybride, isolement des fichiers, versions, effacement, tableau qualité |
-| `npm run test:serveur` | 17 tests du serveur : routage et repli, citations contrôlées, injection repérée, refus et surcharge sans facturation, crédits, plafond du gratuit, extraction PDF et Word |
-| `npm run test:ui` | 21 tests dans Chromium à 360 px : hors ligne et connecté (Supabase simulé), énergie de l'aura, citations, aperçu isolé sans réseau, atelier v1 → v2, import, crédits, XSS, contraste, clavier, mouvement réduit |
+| `npm run test:serveur` | 24 tests du serveur (dont 7 pour Aura sans IA) : routage et repli, citations contrôlées, injection repérée, refus et surcharge sans facturation, crédits, plafond du gratuit, extraction PDF et Word |
+| `npm run test:ui` | 22 tests dans Chromium à 360 px : hors ligne et connecté (Supabase simulé), énergie de l'aura, citations, aperçu isolé sans réseau, atelier v1 → v2, import, crédits, XSS, contraste, clavier, mouvement réduit |
 
 Les captures d'écran produites par les tests se trouvent dans `tests/captures/`.

@@ -1,0 +1,76 @@
+// Tests du mode « Aura sans IA » (aucun réseau, base simulée).
+import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { bestSentences, composeFromFiches, handleFiches, keywords } from "../aura-fiches/fiches.ts";
+import type { LocalChunk, Store } from "../_shared/store.ts";
+
+const UID = "11111111-1111-4111-8111-111111111111";
+const FICHE: LocalChunk = { chunk_id: "k1", source_id: "s1", title: "Passeport ordinaire", publisher: "Service Public CI", url: "https://servicepublic.gouv.ci/", heading: "Pièces à fournir",
+  content: "La demande de passeport se fait en ligne puis au centre d'enrôlement. Il faut un extrait d'acte de naissance et la carte nationale d'identité. Le délai est donné à titre indicatif. Les tarifs sont affichés sur le portail officiel.", reviewed_at: "2026-12-01T00:00:00Z", trust_level: 5, score: 0.03 };
+
+function store(chunks: LocalChunk[]) {
+  const log = { messages: [] as Record<string, unknown>[], sources: [] as unknown[], queries: [] as string[] };
+  const s = {
+    userFromJwt: (t: string) => Promise.resolve(t === "ok" ? { id: UID, is_anonymous: true } : null),
+    rateOk: () => Promise.resolve(true),
+    conversation: () => Promise.resolve({ id: "c1", project_id: null }),
+    project: () => Promise.resolve(null),
+    createConversation: () => Promise.resolve("c-new"),
+    insertMessage: (row: Record<string, unknown>) => { log.messages.push(row); return Promise.resolve(row.role === "user" ? "m-u" : "m-a"); },
+    insertSources: (_m: string, rows: unknown[]) => { log.sources.push(...rows); return Promise.resolve(); },
+    touchConversation: () => Promise.resolve(),
+    matchLocal: (q: string) => { log.queries.push(q); return Promise.resolve(chunks); },
+  } as unknown as Store;
+  return { s, log };
+}
+const req = (body: unknown, token = "ok") => new Request("http://x", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function events(res: Response) {
+  return (await res.text()).split("\n\n").filter(Boolean).map((b) => ({ ev: /^event: (.+)$/m.exec(b)![1], data: JSON.parse(/^data: (.+)$/m.exec(b)![1]) }));
+}
+
+Deno.test("mots-clés : mots vides retirés", () => {
+  assertEquals(keywords("Quels documents faut-il pour un passeport ivoirien ?"), ["documents", "passeport"]);
+});
+
+Deno.test("phrases les plus pertinentes du passage", () => {
+  const s = bestSentences(FICHE.content, ["acte", "naissance"]);
+  assertMatch(s, /^Il faut un extrait d'acte de naissance/);
+  assert(!s.includes("La demande de passeport"), "les phrases précédentes, hors sujet, sont écartées");
+});
+
+Deno.test("réponse composée à partir des fiches, avec citation et source", () => {
+  const r = composeFromFiches("Quelles pièces pour le passeport ? acte de naissance", [FICHE]);
+  assertMatch(r.text, /Aura sans IA/);
+  assertMatch(r.text, /\*\*Pièces à fournir\*\*\n.*acte de naissance.*\[1\]/);
+  assertEquals(r.sources.length, 1); assertEquals(r.sources[0].publisher, "Service Public CI");
+});
+
+Deno.test("parcours complet : fiches trouvées, réponse enregistrée, aucun crédit", async () => {
+  const { s, log } = store([FICHE]);
+  const ev = await events(await handleFiches(req({ message: "Quels documents pour un passeport ?" }), { store: s, allowedOrigin: "*" }));
+  assertEquals(log.queries[0], "documents or passeport");
+  const done = ev.find((e) => e.ev === "done")!.data;
+  assertEquals(done.charged, 0); assertEquals(done.sans_ia, true); assertEquals(done.intent, "fiches");
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /acte de naissance/);
+  assertEquals(log.messages[1].intent, "sans_ia:fiches"); assertEquals(log.sources.length, 1);
+});
+
+Deno.test("aucune fiche : réponse honnête et portails officiels, rien d'inventé", async () => {
+  const { s } = store([]);
+  const ev = await events(await handleFiches(req({ message: "Quel est le prix du ciment à Bouaké ?" }), { store: s, allowedOrigin: "*" }));
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /pas encore de fiche vérifiée/);
+  assertEquals(ev.find((e) => e.ev === "sources")!.data.length, 3);
+});
+
+Deno.test("outil intégré : budget calculé sans IA", async () => {
+  const { s, log } = store([]);
+  const ev = await events(await handleFiches(req({ message: "Loyer 75000\nTransport 30000" }), { store: s, allowedOrigin: "*" }));
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /105 000/); assertEquals(log.queries.length, 0);
+});
+
+Deno.test("sans session : 401", async () => {
+  const { s } = store([]);
+  assertEquals((await handleFiches(req({ message: "x" }, "mauvais"), { store: s, allowedOrigin: "*" })).status, 401);
+});

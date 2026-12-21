@@ -32,6 +32,7 @@ function fakeSupabase() {
     credit_ledger: [], daily_usage: [], projects: [], conversations: [], messages: [], documents: [], document_versions: [], memories: [], reminders: [], files: [], feedback: [],
   };
   const calls = { ask: [], inserts: [] };
+  const state = { noAI: false };
   let n = 0;
   const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
   const filterRows = (rows, params) => rows.filter((r) => [...params].every(([k, v]) => {
@@ -51,6 +52,13 @@ function fakeSupabase() {
     }
     if (url.pathname.startsWith('/storage/v1/object/')) return json(200, { Key: url.pathname.slice(19), Id: id() });
     if (url.pathname === '/functions/v1/aura-ingest') { db.files.unshift({ id: id(), name: 'contrat.pdf', mime_type: 'application/pdf', size_bytes: 20480, status: 'ready', error: null, chunk_count: 3, project_id: null, created_at: new Date().toISOString() }); return json(200, { ok: true, chunks: 3, semantic: true }); }
+    if (url.pathname === '/functions/v1/aura-ask' && state.noAI) return json(503, { code: 'config', error: 'clé IA absente' });
+    if (url.pathname === '/functions/v1/aura-fiches') {
+      calls.fiches = (calls.fiches ?? 0) + 1;
+      const text = '> **Aura sans IA** — réponse composée uniquement à partir des fiches vérifiées.\n\nD’après les fiches vérifiées :\n\n**Pièces à fournir**\nIl faut un extrait d’acte de naissance. [1]';
+      const src = [{ n: 1, type: 'local', title: 'Passeport ordinaire', url: 'https://servicepublic.gouv.ci/', publisher: 'Service Public CI', snippet: 'Pièces' }];
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse([['state', { state: 'searching' }], ['sources', src], ['state', { state: 'writing' }], ['delta', { text }], ['done', { message_id: id(), conversation_id: 'conv-sans-ia', cited: [1], charged: 0, balance: null, sans_ia: true, suggestions: {} }]]) });
+    }
     if (url.pathname === '/functions/v1/aura-ask') return askHandler(route, JSON.parse(req.postData() || '{}'), cors);
     const m = /^\/rest\/v1\/(\w+)$/.exec(url.pathname);
     if (m) {
@@ -118,7 +126,7 @@ function fakeSupabase() {
     events.push(['done', { message_id: msgId, conversation_id: convId, cited: [1, 2], charged: sources.length ? 2 : 1, balance: { paid: 0, free_left: 1, free_per_day: 3, pro_until: null }, model: 'claude-opus-5-5', fallback: false, suggestions: sources.length ? { reminder: { title: 'Rendez-vous passeport', due_iso: new Date(Date.now() + 2 * 86400e3).toISOString() } } : {} }]);
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(events) });
   }
-  return { handle, db, calls };
+  return { handle, db, calls, state };
 }
 
 // ----------------------------------------------------------------------------- Scénarios
@@ -357,6 +365,18 @@ function fakeSupabase() {
       assert(outline !== 'none', 'contour de focus : ' + outline);
       const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.textContent.trim() && !b.getAttribute('aria-label')).length);
       assert(unnamed === 0, `${unnamed} bouton(s) sans nom accessible`);
+    });
+    await t('sans clé IA : bascule automatique sur « Aura sans IA » (fiches vérifiées), sans crédit', async () => {
+      sb.state.noAI = true;
+      await page.click('#newChatBtn');
+      await page.fill('#input', 'Quels documents pour un passeport ?'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /fiches vérifiées/.test(document.querySelector('.msg.assistant:last-child .body')?.textContent ?? '') && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);
+      assert(/sans IA/.test(await page.textContent('#banner')), 'bandeau sans IA');
+      assert((await page.locator('.msg.assistant:last-child .source-card').count()) === 1);
+      await page.fill('#input', 'Et pour un enfant ?'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.querySelectorAll('.msg.assistant').length === 2 && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);
+      assert(sb.calls.fiches === 2, 'la 2e question va directement au mode sans IA');
+      sb.state.noAI = false;
     });
     await t('aucune erreur JavaScript (connecté)', async () => assert(page.errors.length === 0, page.errors.join(' | ')));
     await ctx.close();
