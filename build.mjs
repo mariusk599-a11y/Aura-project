@@ -3,10 +3,12 @@
 // Sans configuration, Aura démarre en mode hors ligne ; la configuration peut aussi être saisie plus tard
 // dans la balise <script id="aura-config"> du fichier construit.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const url = process.env.AURA_SUPABASE_URL ?? '';
-const key = process.env.AURA_SUPABASE_KEY ?? '';
+// Adresse et clé PUBLIQUE du serveur : variables d'environnement, sinon aura.config.json. AURA_OFFLINE=1 force le mode hors ligne.
+const fileCfg = !process.env.AURA_OFFLINE && existsSync('aura.config.json') ? JSON.parse(readFileSync('aura.config.json', 'utf8')) : {};
+const url = process.env.AURA_OFFLINE ? '' : (process.env.AURA_SUPABASE_URL ?? fileCfg.supabaseUrl ?? '');
+const key = process.env.AURA_OFFLINE ? '' : (process.env.AURA_SUPABASE_KEY ?? fileCfg.supabaseKey ?? '');
 if (/service_role|sb_secret_/.test(key)) { console.error('Refusé : ne mettez jamais la clé de service dans le site.'); process.exit(1); }
 
 const js = await build({ entryPoints: ['web/src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
@@ -28,6 +30,7 @@ const html = readFileSync('web/src/index.html', 'utf8')
 mkdirSync('dist', { recursive: true });
 const out = process.env.AURA_OUT ?? 'dist/aura.html';
 writeFileSync(out, html);
+if (!process.env.AURA_OUT) writeFileSync('dist/index.html', html); // page d'accueil du site (Vercel, tout hébergeur statique)
 console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
 
 // Console d'administration : page séparée (dist/admin.html), mêmes règles de sécurité, aucune action sans compte administrateur.

@@ -8,7 +8,9 @@ const fs = require('node:fs');
 const ROOT = path.join(__dirname, '..');
 const SHOTS = process.env.AURA_SHOTS || path.join(ROOT, 'tests', 'captures');
 fs.mkdirSync(SHOTS, { recursive: true });
-const OFFLINE = 'file://' + path.join(ROOT, 'dist', 'aura.html');
+const OFFLINE_FILE = path.join(ROOT, 'dist', 'aura-test-horsligne.html');
+execFileSync('node', ['build.mjs'], { cwd: ROOT, env: { ...process.env, AURA_OFFLINE: '1', AURA_OUT: OFFLINE_FILE } });
+const OFFLINE = 'file://' + OFFLINE_FILE;
 const ONLINE_FILE = path.join(ROOT, 'dist', 'aura-test-connecte.html');
 execFileSync('node', ['build.mjs'], { cwd: ROOT, env: { ...process.env, AURA_SUPABASE_URL: 'https://essai.supabase.co', AURA_SUPABASE_KEY: 'sb_publishable_essai', AURA_OUT: ONLINE_FILE } });
 const ONLINE = 'file://' + ONLINE_FILE;
@@ -383,7 +385,7 @@ function fakeSupabase() {
   }
 
   await browser.close();
-  fs.rmSync(ONLINE_FILE, { force: true });
+  fs.rmSync(ONLINE_FILE, { force: true }); fs.rmSync(OFFLINE_FILE, { force: true });
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
 })();
