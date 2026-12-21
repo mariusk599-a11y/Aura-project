@@ -74,3 +74,9 @@ Deno.test("sans session : 401", async () => {
   const { s } = store([]);
   assertEquals((await handleFiches(req({ message: "x" }, "mauvais"), { store: s, allowedOrigin: "*" })).status, 401);
 });
+
+Deno.test("les adresses web (servicepublic.gouv.ci) ne coupent pas les phrases", () => {
+  const t = "Le portail Service Public de Côte d'Ivoire (servicepublic.gouv.ci) regroupe les démarches des particuliers : identité, passeport. Vérifiez la liste des documents avant de vous déplacer.";
+  const s = bestSentences(t, ["documents", "passeport"]);
+  assertMatch(s, /^Le portail Service Public de Côte d'Ivoire \(servicepublic\.gouv\.ci\) regroupe/);
+});

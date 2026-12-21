@@ -35,7 +35,9 @@ export function keywords(message: string): string[] {
 
 /** Les phrases du passage qui répondent le mieux à la question (dans l'ordre du texte). */
 export function bestSentences(passage: string, words: string[], max = 3): string {
-  const sentences = passage.replace(/\s+/g, " ").match(/[^.!?]+[.!?]*/g)?.map((s) => s.trim()).filter((s) => s.length > 15) ?? [passage];
+  // Fin de phrase = « . ! ? » suivi d'un espace puis d'une majuscule (les adresses comme servicepublic.gouv.ci ne coupent pas).
+  const sentences = passage.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+(?=[A-ZÀ-ÖØ-Ý«"(0-9])/u).map((s) => s.trim()).filter((s) => s.length > 15);
+  if (!sentences.length) sentences.push(passage.trim());
   const stems = words.map((w) => norm(w).slice(0, 6));
   const scored = sentences.map((s, i) => ({ s, i, score: stems.filter((st) => norm(s).includes(st)).length }));
   const hits = scored.filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
