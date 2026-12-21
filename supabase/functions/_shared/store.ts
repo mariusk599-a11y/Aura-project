@@ -29,6 +29,7 @@ export interface Store {
   cachePut(key: string, provider: string, results: WebResult[]): Promise<void>;
   safety(kind: string, user: string | null, messageId: string | null, detail: string): Promise<void>;
   spentToday(): Promise<number>;
+  matchNews(query: string, days: number, count: number): Promise<import("./savoir.ts").NewsHit[]>;
   settings(): Promise<Record<string, unknown>>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
 }
@@ -100,6 +101,9 @@ export class SupabaseStore implements Store {
   async settings() {
     const rows = must(await this.db.from("app_settings").select("key,value")) as { key: string; value: unknown }[] | null;
     return Object.fromEntries((rows ?? []).map((r) => [r.key, r.value]));
+  }
+  async matchNews(query: string, days: number, count: number) {
+    return (must(await this.db.rpc("aura_match_news", { query_text: query, p_days: days, match_count: count })) ?? []) as import("./savoir.ts").NewsHit[];
   }
   async spentToday() { return Number(must(await this.db.rpc("aura_spent_today")) ?? 0); }
   async document(user: string, id: string) {

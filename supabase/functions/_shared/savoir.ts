@@ -1,0 +1,56 @@
+// AURA — sources de savoir ouvertes : Wikipédia (encyclopédie libre, 300+ langues) et actualités recoupées.
+// Wikipédia est sous licence CC BY-SA : chaque extrait est cité avec son lien.
+type Fetch = typeof fetch;
+const UA = "AuraAssistant/1.0 (assistant francophone ; contact via le site Aura)";
+
+export interface WikiResult { title: string; extract: string; url: string; lang: string }
+
+const EN = /\b(the|what|who|how|when|where|why|is|are|does|which|please|hello|hi)\b/gi;
+/** Langue de la question (français par défaut, anglais si la question est manifestement en anglais). */
+export function guessLang(text: string): "fr" | "en" {
+  const en = (text.match(EN) ?? []).length;
+  const fr = (text.match(/\b(le|la|les|des|est|quel|quelle|qui|comment|pourquoi|bonjour|merci|une|du)\b/gi) ?? []).length;
+  return en >= 2 && en > fr ? "en" : "fr";
+}
+
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** Cherche l'article Wikipédia le plus pertinent et renvoie son résumé officiel (premiers paragraphes). */
+export async function wikipediaLookup(question: string, keywords: string[], opts: { lang?: "fr" | "en"; fetchImpl?: Fetch } = {}): Promise<WikiResult | null> {
+  const f = opts.fetchImpl ?? fetch;
+  const lang = opts.lang ?? guessLang(question);
+  const q = question.replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (q.length < 3) return null;
+  const sp = new URLSearchParams({ action: "query", list: "search", srsearch: q, srlimit: "3", format: "json", utf8: "1", origin: "*" });
+  const r = await f(`https://${lang}.wikipedia.org/w/api.php?${sp}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
+  if (!r.ok) return null;
+  const hits = ((await r.json())?.query?.search ?? []) as { title: string; snippet: string }[];
+  const stems = keywords.map((k) => norm(k).slice(0, 6)).filter((k) => k.length >= 3);
+  // Pertinence : le titre ou l'extrait doit contenir au moins un mot important de la question.
+  const hit = hits.find((h) => stems.length === 0 || stems.some((st) => norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`).includes(st)));
+  if (!hit) return null;
+  const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
+  if (!s.ok) return null;
+  const j = await s.json();
+  if (j?.type === "disambiguation" || !j?.extract) return null;
+  const extract = String(j.extract).replace(/\s+/g, " ").trim();
+  return { title: String(j.title ?? hit.title), extract: extract.length > 900 ? extract.slice(0, 900).replace(/\s+\S*$/, "") + "…" : extract, url: j.content_urls?.desktop?.page ?? `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(hit.title)}`, lang };
+}
+
+export interface NewsHit { id: string; title: string; summary: string | null; url: string; published_at: string; publisher: string; trust: number; official: boolean; corroboration: number; score: number }
+
+export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois|derni[eè]re?s? (nouvelles?|infos?|informations?)|nouvelles?|infos?\b|news|r[ée]cent|en ce moment|se passe|quoi de neuf|annonc)/i;
+export const GREETING = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|hey|bjr|slt|bonne (journ[ée]e|soir[ée]e))\b[\s!.,]*(aura)?[\s!.,]*$/i;
+
+const dateFr = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Abidjan" }).format(new Date(iso));
+
+/** Libellé de vérification d'une actualité, compréhensible par tous. */
+export function verificationLabel(n: NewsHit): string {
+  if (n.corroboration >= 2) return `✅ recoupée par ${n.corroboration} médias`;
+  if (n.official) return "🏛️ source officielle";
+  return "⚠️ source unique, à confirmer";
+}
+
+export function newsLine(n: NewsHit, ref: number): string {
+  return `- **${n.title}** — ${n.publisher}, ${dateFr(n.published_at)} · ${verificationLabel(n)} [${ref}]`;
+}

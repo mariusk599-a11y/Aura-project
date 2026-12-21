@@ -38,6 +38,7 @@ function makeStore(opts: { balance?: Balance; foreignConversation?: boolean; spe
     cachePut: () => Promise.resolve(),
     safety: (kind) => { log.safety.push(kind); return Promise.resolve(); },
     spentToday: () => Promise.resolve(opts.spent ?? 0),
+    matchNews: () => Promise.resolve([]),
     settings: () => Promise.resolve(opts.settings ?? {}),
     document: (_u, id) => Promise.resolve(id === DOC ? { title: "index.html", kind: "code", language: "html", version: 2, content: "<h1>Boutique</h1>" } : null),
   };

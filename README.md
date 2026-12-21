@@ -40,6 +40,14 @@ Tant que la clé `ANTHROPIC_API_KEY` n'est pas posée, l'application bascule aut
 
 Dès que la clé est ajoutée, l'IA reprend la main, sans redéploiement.
 
+## Encyclopédie et actualités vérifiées
+
+- **Encyclopédie** : Wikipédia, en français ou en anglais selon la question, est citée dans les réponses.
+- **Veille d'actualités** : la fonction `aura-veille`, lancée par pg_cron toutes les 30 minutes, relève les fils RSS de l'AIP, de RFI Afrique, de Jeune Afrique et du Monde Afrique.
+- **Recoupement** : un même sujet publié par au moins 2 médias est marqué « recoupé ».
+- **Gestion des sources** : rubrique « Veille » de la console.
+- **Suite du projet** : voir `docs/FEUILLE-DE-ROUTE-SAVOIR.md`.
+
 ## Console d'administration (`dist/admin.html`)
 
 Toutes les mises à jour se font ici, jamais dans l'application. La console est accessible sur ordinateur et sur mobile, avec un compte e-mail administrateur.
@@ -60,7 +68,7 @@ Premier administrateur : créez le compte dans la console, confirmez l'e-mail, r
 Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de service.
 
 1. **Projet Supabase.**
-   - Créez le projet, puis appliquez les migrations dans l'ordre : `supabase db push`, ou collez `001` à `005` dans l'éditeur SQL.
+   - Créez le projet, puis appliquez les migrations dans l'ordre : `supabase db push`, ou collez `001` à `009` dans l'éditeur SQL (dans `007`, remplacez `<PROJET>` et `<CLE_ANON_JWT>`).
    - Dans Authentication, activez **Anonymous sign-ins** et un **captcha**, puis renseignez l'**URL du site**.
 2. **Secrets**, sur votre poste (jamais dans le code) :
    ```bash
@@ -75,6 +83,7 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
    supabase functions deploy aura-ingest
    supabase functions deploy aura-admin
    supabase functions deploy aura-fiches                # Aura sans IA (aucun secret requis)
+   supabase functions deploy aura-veille                # veille d'actualités (puis migration 007 pour la planifier)
    supabase functions deploy aura-pay --no-verify-jwt   # reçoit les notifications de CinetPay
    ```
 4. **Interface**, avec la clé **publique** uniquement (`sb_publishable_…`) :
@@ -96,8 +105,8 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
 
 | Commande | Ce qui est vérifié |
 |---|---|
-| `npm run test:db` | 28 vérifications sur un vrai Postgres avec pgvector : RLS, crédits atomiques et idempotents, paiements, recherche hybride, isolement des fichiers, versions, effacement, tableau qualité |
-| `npm run test:serveur` | 24 tests du serveur (dont 7 pour Aura sans IA) : routage et repli, citations contrôlées, injection repérée, refus et surcharge sans facturation, crédits, plafond du gratuit, extraction PDF et Word |
+| `npm run test:db` | 29 vérifications sur un vrai Postgres avec pgvector : RLS, crédits atomiques et idempotents, paiements, recherche hybride, isolement des fichiers, versions, effacement, tableau qualité |
+| `npm run test:serveur` | 31 tests du serveur (dont Aura sans IA, encyclopédie, actualités, veille) : routage et repli, citations contrôlées, injection repérée, refus et surcharge sans facturation, crédits, plafond du gratuit, extraction PDF et Word |
 | `npm run test:ui` | 22 tests dans Chromium à 360 px : hors ligne et connecté (Supabase simulé), énergie de l'aura, citations, aperçu isolé sans réseau, atelier v1 → v2, import, crédits, XSS, contraste, clavier, mouvement réduit |
 
 Les captures d'écran produites par les tests se trouvent dans `tests/captures/`.

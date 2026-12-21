@@ -168,6 +168,33 @@ Deno.serve(async (req) => {
         return json({ ok: true }, 200, cors);
       }
 
+      case "feeds_list": {
+        const feeds = must(await db.from("news_feeds").select("id,label,publisher,url,country,trust,official,enabled,last_fetched_at,last_error").order("publisher")) as { id: string }[];
+        const counts = must(await db.from("news_items").select("feed_id")) as { feed_id: string }[];
+        const recent = must(await db.from("news_items").select("title,url,published_at,corroboration,feed_id").order("published_at", { ascending: false }).limit(30));
+        return json({ feeds: feeds.map((f) => ({ ...f, articles: counts.filter((c) => c.feed_id === f.id).length })), recent }, 200, cors);
+      }
+      case "feed_save": {
+        const f = z.object({ id: z.string().uuid().nullish(), label: z.string().trim().min(2).max(120), publisher: z.string().trim().min(2).max(120),
+          url: z.string().trim().regex(/^https:\/\/\S+$/, "Adresse https obligatoire").max(500), country: z.string().trim().max(3).default("CI"),
+          trust: z.number().int().min(1).max(5), official: z.boolean(), enabled: z.boolean() }).parse(body.feed);
+        const row = { label: f.label, publisher: f.publisher, url: f.url, country: f.country, trust: f.trust, official: f.official, enabled: f.enabled };
+        if (f.id) must(await db.from("news_feeds").update(row).eq("id", f.id)); else must(await db.from("news_feeds").insert(row));
+        await log(user.id, "veille_source", row);
+        return json({ ok: true }, 200, cors);
+      }
+      case "feed_delete": {
+        must(await db.from("news_feeds").delete().eq("id", String(body.id)));
+        await log(user.id, "veille_source_supprimee", { id: body.id });
+        return json({ ok: true }, 200, cors);
+      }
+      case "veille_run": {
+        const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/aura-veille?force=1`, { method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" }, body: "{}" });
+        const res = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+        await log(user.id, "veille_manuelle", res);
+        return json(res, r.ok ? 200 : 502, cors);
+      }
+
       case "payments_list":
         return json(must(await db.from("payments").select("id,plan_code,amount_xof,status,channel,provider_reference,paid_at,created_at,user_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
       case "feedback_list":

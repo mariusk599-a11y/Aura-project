@@ -4,6 +4,7 @@
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
+import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 
@@ -68,6 +69,36 @@ export function composeFromFiches(message: string, chunks: LocalChunk[]): { text
   return { text, sources };
 }
 
+/** Réponse complète : fiches vérifiées, encyclopédie, actualités recoupées — chaque élément avec sa source. */
+export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wiki: WikiResult | null; news: NewsHit[]; newsFirst: boolean }): { text: string; sources: PublicSource[] } | null {
+  const words = keywords(message);
+  const sources: PublicSource[] = [];
+  const add = (s: Omit<PublicSource, "n">) => { sources.push({ ...s, n: sources.length + 1 }); return sources.length; };
+  const sections: string[] = [];
+  if (k.chunks.length) {
+    const bySource = new Map<string, number>();
+    const parts = k.chunks.map((c) => {
+      let n = bySource.get(c.source_id);
+      if (!n) { n = add({ type: "local", title: c.title, url: c.url, publisher: c.publisher, snippet: c.content.slice(0, 240), date: c.reviewed_at ? `vérifié le ${c.reviewed_at.slice(0, 10)}` : null, trust: c.trust_level }); bySource.set(c.source_id, n); }
+      return `**${c.heading ?? c.title}**\n${bestSentences(c.content, words)} [${n}]`;
+    });
+    sections.push(`## Fiches vérifiées\n\n${parts.join("\n\n")}`);
+  }
+  const newsPart = k.news.length ? `## Actualités${k.news.some((n) => n.corroboration >= 2) ? " (vérifiées par recoupement)" : ""}\n\n${k.news.map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }))).join("\n")}\n\n*✅ recoupée = publiée par plusieurs médias indépendants · 🏛️ source officielle · ⚠️ une seule source pour l'instant.*` : "";
+  const wikiPart = k.wiki ? `## Encyclopédie\n\n**${k.wiki.title}** — ${k.wiki.extract} [${add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 })}]` : "";
+  if (k.newsFirst) { if (newsPart) sections.push(newsPart); if (wikiPart) sections.push(wikiPart); } else { if (wikiPart) sections.push(wikiPart); if (newsPart) sections.push(newsPart); }
+  if (!sections.length) return null;
+  return { text: `${HEADER}${sections.join("\n\n")}\n\nCes informations proviennent de sources citées : vérifiez auprès du service ou du média concerné avant toute décision. Pour une réponse rédigée, raisonnée et adaptée à votre situation, Aura aura besoin de son intelligence artificielle.`, sources };
+}
+
+/** « Bonjour » : présentation chaleureuse et complète, avec les titres du jour quand il y en a. */
+export function greetingAnswer(headlines: NewsHit[]): { text: string; sources: PublicSource[] } {
+  const sources: PublicSource[] = [];
+  const lines = headlines.slice(0, 4).map((n) => { sources.push({ n: sources.length + 1, type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }); return newsLine(n, sources.length); });
+  const text = `${HEADER}Bonjour et bienvenue ! Je suis **Aura**, votre assistant conçu en Côte d'Ivoire. Pour l'instant je fonctionne **sans intelligence artificielle** : je ne vous réponds qu'à partir de sources que vous pouvez vérifier.\n\n**Ce que je peux faire dès maintenant :**\n- vous orienter dans vos **démarches** grâce aux fiches vérifiées ;\n- vous donner la définition ou le résumé d'un sujet tiré de **Wikipédia**, avec le lien ;\n- vous présenter les **actualités** relevées toutes les 30 minutes, en indiquant si elles sont confirmées par plusieurs médias ;\n- calculer un **budget**, préparer une **lettre** ou une **fiche de cours**, guider un **diagnostic de panne**, **résumer** un texte, créer une **page web**.\n${lines.length ? `\n**À la une :**\n${lines.join("\n")}\n` : ""}\nPosez votre question, à l'écrit ou à la voix.`;
+  return { text, sources };
+}
+
 export function noFicheAnswer(): { text: string; sources: PublicSource[] } {
   return {
     text: `${HEADER}Je n'ai pas encore de fiche vérifiée sur ce sujet, et Aura fonctionne pour l'instant sans intelligence artificielle : je préfère ne rien inventer.\n\nVous pouvez consulter les portails officiels :\n\n- **Démarches des particuliers** [1]\n- **Création d'entreprise** [2]\n- **Fonction publique** [3]\n\nJe sais aussi, dès maintenant : calculer un **budget** (une ligne « poste montant » par dépense), préparer une **lettre** ou une **fiche de cours**, guider un **diagnostic de panne**, **résumer** un long texte et créer une **page web** de départ.`,
@@ -75,7 +106,7 @@ export function noFicheAnswer(): { text: string; sources: PublicSource[] } {
   };
 }
 
-export async function handleFiches(req: Request, deps: { store: Store; allowedOrigin: string; maxPerMinute?: number }): Promise<Response> {
+export async function handleFiches(req: Request, deps: { store: Store; allowedOrigin: string; maxPerMinute?: number; fetchImpl?: typeof fetch }): Promise<Response> {
   const { store } = deps;
   const cors = corsHeaders(deps.allowedOrigin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -104,20 +135,30 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const kind = demoModeOf(body.message, body.mode ?? null) as string;
   let answer: { text: string; sources: PublicSource[] };
   let used = "outil";
-  if (TOOL_KINDS.has(kind)) {
+  if (GREETING.test(body.message)) {
+    const top = await store.matchNews("cote ivoire or abidjan or gouvernement or afrique", 2, 8).catch(() => []);
+    answer = greetingAnswer(top.filter((n) => n.corroboration >= 2 || n.official).concat(top.filter((n) => !(n.corroboration >= 2 || n.official))));
+    used = "accueil";
+  } else if (TOOL_KINDS.has(kind)) {
     answer = demoAnswer(body.message, kind, HEADER) as { text: string; sources: PublicSource[] };
   } else {
     const words = keywords(body.message);
-    const chunks = words.length ? await store.matchLocal(words.join(" or "), null, 4, null).catch(() => []) : [];
-    used = chunks.length ? "fiches" : "aucune_fiche";
-    answer = chunks.length ? composeFromFiches(body.message, chunks) : noFicheAnswer();
+    const q = words.join(" or ");
+    const newsFirst = NEWS_QUESTION.test(body.message);
+    const [chunks, news, wiki] = await Promise.all([
+      words.length ? store.matchLocal(q, null, 3, null).catch(() => []) : Promise.resolve([]),
+      words.length ? store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).catch(() => []) : Promise.resolve([]),
+      newsFirst && words.length < 2 ? Promise.resolve(null) : wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }).catch(() => null),
+    ]);
+    const composed = composeKnowledge(body.message, { chunks, wiki, news, newsFirst });
+    used = composed ? [chunks.length && "fiches", wiki && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
+    answer = composed ?? noFicheAnswer();
   }
-
   const messageId = await store.insertMessage({
     conversation_id: conversationId, user_id: user.id, role: "assistant", content: answer.text.slice(0, 60000), status: "complete",
-    mode: body.mode ?? null, intent: `sans_ia:${used}`, used_local: used === "fiches", model: "aucun (fiches vérifiées)", cost_usd: 0, credits_charged: 0, latency_ms: Date.now() - t0,
+    mode: body.mode ?? null, intent: `sans_ia:${used}`, used_local: used.includes("fiches"), used_web: used.includes("encyclopedie") || used.includes("actualites"), model: "aucun (fiches vérifiées)", cost_usd: 0, credits_charged: 0, latency_ms: Date.now() - t0,
   });
-  await store.insertSources(messageId, answer.sources.map((s) => ({ position: s.n, source_type: "local", url: s.url, title: s.title.slice(0, 300), publisher: s.publisher, snippet: s.snippet, cited: true, file_id: null, knowledge_source_id: null }))).catch(() => {});
+  await store.insertSources(messageId, answer.sources.map((s) => ({ position: s.n, url: s.url, title: s.title.slice(0, 300), publisher: s.publisher, snippet: s.snippet, cited: true, file_id: null, knowledge_source_id: null, source_type: s.type === "local" ? "local" : "web" }))).catch(() => {});
   await store.touchConversation(conversationId).catch(() => {});
 
   const sse = sseStream();

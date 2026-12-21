@@ -3,10 +3,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { vector } from '@electric-sql/pglite-pgvector';
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
+import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const db = new PGlite({ extensions: { vector, unaccent, pgcrypto } });
+const db = new PGlite({ extensions: { vector, unaccent, pgcrypto, pg_trgm } });
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 let passed = 0;
 const ok = (name) => { passed++; console.log('  ✓', name); };
@@ -27,6 +28,11 @@ await db.exec(`grant select, insert, update, delete on all tables in schema publ
   grant select, insert, update, delete on storage.objects to authenticated, service_role;`);
 await db.exec(read('../supabase/migrations/003_metriques.sql'));
 await db.exec(read('../supabase/migrations/004_administration.sql'));
+await db.exec(read('../supabase/migrations/005_fiches.sql'));
+await db.exec(read('../supabase/migrations/006_veille_actualites.sql'));
+await db.exec(read('../supabase/migrations/008_pertinence_actualites.sql'));
+await db.exec(read('../supabase/migrations/009_mots_generiques_actualites.sql'));
+await db.exec(`grant select, insert, update, delete on public.news_feeds, public.news_items to service_role; grant select on public.news_feeds, public.news_items to anon, authenticated;`);
 await db.exec(`grant select, insert, update, delete on public.app_settings, public.admin_log to service_role; grant select on public.app_settings to anon, authenticated;`);
 ok('migrations 001 à 004 appliquées sans erreur');
 
@@ -175,6 +181,30 @@ const spent = (await as('service_role', null, () => db.query('select public.aura
 assert.equal(Number(spent), 0.03);
 await as('authenticated', A, () => fails(db.query('select public.aura_spent_today()'), /permission denied/));
 ok('dépense du jour calculée (plafond du gratuit), réservée au serveur');
+
+// Veille d'actualités : recoupement entre médias
+const feeds = (await db.query(`select id, publisher from public.news_feeds order by publisher`)).rows;
+assert.equal(feeds.length, 4);
+const [f1, f2, f3] = feeds.map((f) => f.id);
+await db.query(`insert into public.news_items (feed_id, url, title, summary, published_at) values
+  ($1, 'https://a.ci/1', 'Côte d''Ivoire : le gouvernement annonce la gratuité des pièces d''état civil', 'Annonce officielle.', now() - interval '3 hours'),
+  ($2, 'https://b.fr/1', 'Côte d''Ivoire : le gouvernement annonce la gratuité des pièces d''état civil', 'Reprise.', now() - interval '2 hours'),
+  ($3, 'https://c.fr/1', 'Football : victoire des Éléphants en match amical', 'Sport.', now() - interval '1 hours')`, [f1, f2, f3]);
+assert.equal((await as('service_role', null, () => db.query('select public.aura_news_recluster() n'))).rows[0].n, 2);
+const news = (await as('service_role', null, () => db.query(`select title, corroboration from public.aura_match_news('gratuite etat civil', 14, 5)`))).rows;
+assert.equal(news.length, 2); assert.equal(news[0].corroboration, 2);
+const foot = (await as('service_role', null, () => db.query(`select corroboration from public.aura_match_news('elephants match', 14, 5)`))).rows;
+assert.equal(foot[0].corroboration, 1);
+const strict = (await as('service_role', null, () => db.query(`select title from public.aura_match_news('gratuite or football', 14, 5)`))).rows;
+assert.equal(strict.length, 0, 'un article qui ne contient qu\'un des deux mots est écarté');
+const one = (await as('service_role', null, () => db.query(`select title from public.aura_match_news('football', 14, 5)`))).rows;
+assert.equal(one.length, 1, 'question à un seul mot : un mot suffit');
+const generic = (await as('service_role', null, () => db.query(`select title from public.aura_match_news('dernières or nouvelles or football', 14, 5)`))).rows;
+assert.equal(generic.length, 1, 'les mots génériques ne comptent pas : « football » suffit');
+assert.equal((await as('anon', null, () => db.query('select count(*)::int n from public.news_items'))).rows[0].n, 3);
+await as('anon', null, () => fails(db.query(`insert into public.news_items (feed_id, url, title, published_at) values ($1, 'https://x', 'faux titre', now())`, [f1]), /row-level security|permission/));
+await as('authenticated', A, () => fails(db.query(`select * from public.aura_match_news('x', 14, 5)`), /permission denied/));
+ok('veille : même sujet chez 2 médias = recoupé (2), sujet isolé = 1 ; lecture publique, écriture serveur');
 
 // Mémoire, rappels, effacement
 await as('authenticated', A, () => db.query(`insert into public.memories (user_id, content) values ($1, 'Je suis enseignante à Bouaké')`, [A]));

@@ -8,7 +8,7 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) ||
 const dt = (iso) => (iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso)) : '—');
 const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fiscalite: 'Fiscalité', entreprise: 'Entreprise', education: 'Éducation', sante: 'Santé', autre: 'Autre' };
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -106,6 +106,38 @@ const VIEWS = {
       ${table(['Titre', 'Catégorie', 'Confiance', 'Statut', 'Vérifiée le', 'Expire', ''], list.map((s) => `<tr><td>${esc(s.title)}<br><span class="muted small">${esc(s.publisher)}</span></td><td>${CATS[s.category]}</td><td>${s.trust_level}/5</td><td>${STATUS[s.status]}</td><td>${dt(s.reviewed_at)}</td><td>${s.valid_until ?? '—'}</td><td><button class="btn small" data-edit="${s.id}">Modifier</button></td></tr>`))}</section>`;
     $('#newSrc').onclick = () => sourceForm(el, null);
     el.onclick = async (e) => { const b = e.target.closest('[data-edit]'); if (b) sourceForm(el, await api('source_get', { id: b.dataset.edit })); };
+  },
+
+  async veille(el) {
+    const { feeds, recent } = await api('feeds_list');
+    const pub = new Map(feeds.map((f) => [f.id, f.publisher]));
+    el.innerHTML = `<section class="card"><div class="row-between"><h2>Veille d’actualités</h2><button class="btn primary" id="runVeille">Relever maintenant</button></div>
+      <p class="muted small">Les fils sont relevés automatiquement toutes les 30 minutes. Une actualité est marquée « recoupée » quand au moins deux médias distincts publient le même sujet. N’ajoutez que des sources reconnues (agences de presse, médias établis, sites officiels).</p>
+      ${table(['Source', 'Fiabilité', 'Officielle', 'Articles', 'Dernier relevé', 'État', ''], feeds.map((f) => `<tr><td><strong>${esc(f.publisher)}</strong><br><span class="muted small">${esc(f.url)}</span></td><td>${f.trust}/5</td><td>${f.official ? 'Oui' : '—'}</td><td>${f.articles}</td><td>${dt(f.last_fetched_at)}</td><td>${!f.enabled ? '<span class="tag">Désactivée</span>' : f.last_error ? `<span class="tag warn">${esc(f.last_error)}</span>` : '<span class="tag local">OK</span>'}</td><td><button class="btn small" data-feed="${f.id}">Modifier</button></td></tr>`))}</section>
+      <form id="feedForm" class="card"><h2 id="feedTitle">Ajouter une source</h2><input type="hidden" id="fd_id"><div class="grid2">
+      <div class="field"><label for="fd_pub">Média ou organisme</label><input id="fd_pub" class="input" required maxlength="120" placeholder="Agence Ivoirienne de Presse"></div>
+      <div class="field"><label for="fd_label">Nom du fil</label><input id="fd_label" class="input" required maxlength="120" placeholder="AIP — Économie"></div>
+      <div class="field"><label for="fd_url">Adresse du flux RSS (https)</label><input id="fd_url" class="input" type="url" required placeholder="https://…/feed/"></div>
+      <div class="field"><label for="fd_country">Pays (code)</label><input id="fd_country" class="input" maxlength="3" value="CI"></div>
+      <div class="field"><label for="fd_trust">Fiabilité</label><select id="fd_trust" class="select"><option value="5">5 — officielle ou agence de référence</option><option value="4" selected>4 — média reconnu</option><option value="3">3 — média sérieux</option><option value="2">2 — à surveiller</option><option value="1">1 — peu fiable</option></select></div>
+      <label class="switch"><span>Source officielle</span><input id="fd_official" type="checkbox"></label>
+      <label class="switch"><span>Activée</span><input id="fd_enabled" type="checkbox" checked></label></div>
+      <div class="row-gap"><button class="btn primary" type="submit">Enregistrer</button><button class="btn danger" type="button" id="fd_delete" hidden>Supprimer</button></div></form>
+      <section class="card"><h2>Derniers articles relevés</h2>${table(['Date', 'Titre', 'Source', 'Vérification'], recent.map((r) => `<tr><td>${dt(r.published_at)}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></td><td>${esc(pub.get(r.feed_id) ?? '')}</td><td>${r.corroboration >= 2 ? `<span class="tag local">Recoupée (${r.corroboration})</span>` : '<span class="tag">Source unique</span>'}</td></tr>`))}</section>`;
+    $('#runVeille').onclick = async (e) => { e.target.disabled = true; try { const r = await api('veille_run'); toast(`Relevé terminé : ${r.feeds} sources, ${r.errors} erreur(s).`); go('veille'); } catch (err) { toast(err.message, true); e.target.disabled = false; } };
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-feed]'); if (!b) return;
+      const f = feeds.find((x) => x.id === b.dataset.feed);
+      $('#feedTitle').textContent = 'Modifier la source'; $('#fd_id').value = f.id; $('#fd_pub').value = f.publisher; $('#fd_label').value = f.label; $('#fd_url').value = f.url;
+      $('#fd_country').value = f.country; $('#fd_trust').value = String(f.trust); $('#fd_official').checked = f.official; $('#fd_enabled').checked = f.enabled; $('#fd_delete').hidden = false;
+      $('#feedForm').scrollIntoView({ behavior: 'smooth' });
+    };
+    $('#fd_delete').onclick = async () => { if (!confirm('Supprimer cette source et ses articles ?')) return; await api('feed_delete', { id: $('#fd_id').value }); toast('Source supprimée.'); go('veille'); };
+    $('#feedForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const feed = { id: $('#fd_id').value || null, publisher: $('#fd_pub').value, label: $('#fd_label').value, url: $('#fd_url').value.trim(), country: $('#fd_country').value.trim() || 'CI', trust: Number($('#fd_trust').value), official: $('#fd_official').checked, enabled: $('#fd_enabled').checked };
+      try { await api('feed_save', { feed }); toast('Source enregistrée. Elle sera relevée au prochain passage.'); go('veille'); } catch (err) { toast(err.message, true); }
+    };
   },
 
   async plans(el) {

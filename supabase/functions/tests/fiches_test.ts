@@ -1,13 +1,25 @@
 // Tests du mode « Aura sans IA » (aucun réseau, base simulée).
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { bestSentences, composeFromFiches, handleFiches, keywords } from "../aura-fiches/fiches.ts";
+import type { NewsHit } from "../_shared/savoir.ts";
+import { guessLang, wikipediaLookup } from "../_shared/savoir.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
 
 const UID = "11111111-1111-4111-8111-111111111111";
 const FICHE: LocalChunk = { chunk_id: "k1", source_id: "s1", title: "Passeport ordinaire", publisher: "Service Public CI", url: "https://servicepublic.gouv.ci/", heading: "Pièces à fournir",
   content: "La demande de passeport se fait en ligne puis au centre d'enrôlement. Il faut un extrait d'acte de naissance et la carte nationale d'identité. Le délai est donné à titre indicatif. Les tarifs sont affichés sur le portail officiel.", reviewed_at: "2026-12-01T00:00:00Z", trust_level: 5, score: 0.03 };
 
-function store(chunks: LocalChunk[]) {
+const NEWS: NewsHit[] = [
+  { id: "n1", title: "Le gouvernement annonce la gratuité des pièces d'état civil", summary: "Annonce.", url: "https://www.aip.ci/a1/", published_at: new Date(Date.now() - 3600e3).toISOString(), publisher: "Agence Ivoirienne de Presse", trust: 4, official: true, corroboration: 3, score: 1 },
+  { id: "n2", title: "Rumeur sur une hausse du carburant", summary: null, url: "https://ex.fr/r", published_at: new Date(Date.now() - 7200e3).toISOString(), publisher: "Jeune Afrique", trust: 3, official: false, corroboration: 1, score: 0.5 },
+];
+// Wikipédia simulé (aucun appel réseau pendant les tests).
+const noWiki = (() => Promise.resolve(new Response(JSON.stringify({ query: { search: [] } })))) as unknown as typeof fetch;
+const wikiFetch = ((u: string) => Promise.resolve(new Response(JSON.stringify(u.includes("list=search")
+  ? { query: { search: [{ title: "Abidjan", snippet: "<span>Abidjan</span> est la capitale économique" }] } }
+  : { type: "standard", title: "Abidjan", extract: "Abidjan est la capitale économique de la Côte d'Ivoire et la ville la plus peuplée du pays.", content_urls: { desktop: { page: "https://fr.wikipedia.org/wiki/Abidjan" } } })))) as unknown as typeof fetch;
+
+function store(chunks: LocalChunk[], news: NewsHit[] = []) {
   const log = { messages: [] as Record<string, unknown>[], sources: [] as unknown[], queries: [] as string[] };
   const s = {
     userFromJwt: (t: string) => Promise.resolve(t === "ok" ? { id: UID, is_anonymous: true } : null),
@@ -19,6 +31,7 @@ function store(chunks: LocalChunk[]) {
     insertSources: (_m: string, rows: unknown[]) => { log.sources.push(...rows); return Promise.resolve(); },
     touchConversation: () => Promise.resolve(),
     matchLocal: (q: string) => { log.queries.push(q); return Promise.resolve(chunks); },
+    matchNews: () => Promise.resolve(news),
   } as unknown as Store;
   return { s, log };
 }
@@ -40,13 +53,14 @@ Deno.test("phrases les plus pertinentes du passage", () => {
 Deno.test("réponse composée à partir des fiches, avec citation et source", () => {
   const r = composeFromFiches("Quelles pièces pour le passeport ? acte de naissance", [FICHE]);
   assertMatch(r.text, /Aura sans IA/);
+  assert(r.sources.length === 1);
   assertMatch(r.text, /\*\*Pièces à fournir\*\*\n.*acte de naissance.*\[1\]/);
   assertEquals(r.sources.length, 1); assertEquals(r.sources[0].publisher, "Service Public CI");
 });
 
 Deno.test("parcours complet : fiches trouvées, réponse enregistrée, aucun crédit", async () => {
   const { s, log } = store([FICHE]);
-  const ev = await events(await handleFiches(req({ message: "Quels documents pour un passeport ?" }), { store: s, allowedOrigin: "*" }));
+  const ev = await events(await handleFiches(req({ message: "Quels documents pour un passeport ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
   assertEquals(log.queries[0], "documents or passeport");
   const done = ev.find((e) => e.ev === "done")!.data;
   assertEquals(done.charged, 0); assertEquals(done.sans_ia, true); assertEquals(done.intent, "fiches");
@@ -57,7 +71,7 @@ Deno.test("parcours complet : fiches trouvées, réponse enregistrée, aucun cr�
 
 Deno.test("aucune fiche : réponse honnête et portails officiels, rien d'inventé", async () => {
   const { s } = store([]);
-  const ev = await events(await handleFiches(req({ message: "Quel est le prix du ciment à Bouaké ?" }), { store: s, allowedOrigin: "*" }));
+  const ev = await events(await handleFiches(req({ message: "Quel est le prix du ciment à Bouaké ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
   assertMatch(text, /pas encore de fiche vérifiée/);
   assertEquals(ev.find((e) => e.ev === "sources")!.data.length, 3);
@@ -65,18 +79,51 @@ Deno.test("aucune fiche : réponse honnête et portails officiels, rien d'invent
 
 Deno.test("outil intégré : budget calculé sans IA", async () => {
   const { s, log } = store([]);
-  const ev = await events(await handleFiches(req({ message: "Loyer 75000\nTransport 30000" }), { store: s, allowedOrigin: "*" }));
+  const ev = await events(await handleFiches(req({ message: "Loyer 75000\nTransport 30000" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
   assertMatch(text, /105 000/); assertEquals(log.queries.length, 0);
 });
 
 Deno.test("sans session : 401", async () => {
   const { s } = store([]);
-  assertEquals((await handleFiches(req({ message: "x" }, "mauvais"), { store: s, allowedOrigin: "*" })).status, 401);
+  assertEquals((await handleFiches(req({ message: "x" }, "mauvais"), { store: s, allowedOrigin: "*", fetchImpl: noWiki })).status, 401);
 });
 
 Deno.test("les adresses web (servicepublic.gouv.ci) ne coupent pas les phrases", () => {
   const t = "Le portail Service Public de Côte d'Ivoire (servicepublic.gouv.ci) regroupe les démarches des particuliers : identité, passeport. Vérifiez la liste des documents avant de vous déplacer.";
   const s = bestSentences(t, ["documents", "passeport"]);
   assertMatch(s, /^Le portail Service Public de Côte d'Ivoire \(servicepublic\.gouv\.ci\) regroupe/);
+});
+
+Deno.test("encyclopédie : résumé Wikipédia cité avec lien et licence", async () => {
+  const { s } = store([]);
+  const ev = await events(await handleFiches(req({ message: "Parle-moi d'Abidjan" }), { store: s, allowedOrigin: "*", fetchImpl: wikiFetch }));
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /## Encyclopédie\n\n\*\*Abidjan\*\* — Abidjan est la capitale économique.*\[1\]/);
+  const src = ev.find((e) => e.ev === "sources")!.data[0];
+  assertEquals(src.url, "https://fr.wikipedia.org/wiki/Abidjan"); assertMatch(src.publisher, /CC BY-SA/);
+  assertEquals(ev.find((e) => e.ev === "done")!.data.intent, "encyclopedie");
+});
+
+Deno.test("Wikipédia : article hors sujet écarté, langue détectée", async () => {
+  assertEquals(await wikipediaLookup("Prix du ciment à Bouaké", ["ciment", "bouake"], { fetchImpl: wikiFetch }), null);
+  assertEquals(guessLang("What is the capital of Ivory Coast?"), "en");
+  assertEquals(guessLang("Quelle est la capitale de la Côte d'Ivoire ?"), "fr");
+});
+
+Deno.test("actualités : en tête pour une question d'actualité, avec niveau de vérification", async () => {
+  const { s } = store([], NEWS);
+  const ev = await events(await handleFiches(req({ message: "Quelles sont les dernières nouvelles sur l'état civil ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /## Actualités \(vérifiées par recoupement\)/);
+  assertMatch(text, /gratuité des pièces d'état civil\*\* — Agence Ivoirienne de Presse, .* ✅ recoupée par 3 médias \[1\]/);
+  assertMatch(text, /Rumeur sur une hausse du carburant.*⚠️ source unique, à confirmer \[2\]/);
+});
+
+Deno.test("« bonjour » : présentation complète et titres du jour vérifiés", async () => {
+  const { s } = store([], NEWS);
+  const ev = await events(await handleFiches(req({ message: "Bonjour" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+  const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
+  assertMatch(text, /Bonjour et bienvenue/); assertMatch(text, /\*\*À la une :\*\*/); assertMatch(text, /✅ recoupée par 3 médias/);
+  assertEquals(ev.find((e) => e.ev === "done")!.data.intent, "accueil");
 });
