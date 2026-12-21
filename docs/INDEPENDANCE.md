@@ -69,3 +69,18 @@ Supabase prépare aussi un service d'IA hébergé pour les fonctions Edge (accè
 
 - Un modèle de 0,5 à 1,5 milliard de paramètres reste loin des grands modèles en ligne pour le raisonnement complexe. Sa valeur est d'être gratuit, privé et indépendant.
 - Le premier téléchargement est lourd. Proposez-le en Wi-Fi : l'application l'indique.
+
+## Vos modèles d'IA, sur votre serveur (catalogue de l'administrateur)
+
+Les utilisateurs ne téléchargent rien. Vous installez les modèles **une fois** sur votre serveur, et ils les choisissent à côté de la conversation (nom seulement).
+
+1. **Sur l'ordinateur serveur** (Windows, Mac ou Linux, allumé en permanence, 16 Go de mémoire ou plus ; une carte graphique de 8 Go ou plus rend les réponses bien plus rapides) : installez Ollama depuis ollama.com.
+2. **Rendez-le joignable en https** avec Cloudflare Tunnel (gratuit), par exemple à l'adresse `https://modeles.votredomaine.com`, et protégez-le par un mot de passe : par exemple un proxy qui exige l'en-tête `Authorization: Bearer <votre mot de passe>`, ou Cloudflare Access.
+3. **Console `/admin` → Modèles d'IA** : enregistrez l'adresse et le mot de passe, puis cliquez « Enregistrer et tester ».
+4. **Téléchargez** les modèles voulus depuis la console (par exemple Aura Pro = `qwen2.5:7b`, Aura Mistral = `mistral`). Donnez-leur un nom affiché, cochez « Proposé », puis enregistrez.
+5. Les utilisateurs voient alors un menu de choix à côté de la zone de saisie. Ils ne peuvent ni télécharger ni supprimer un modèle.
+
+Garanties :
+- chaque réponse s'appuie d'abord sur les sources vérifiées (fiches, Wikipédia, actualités recoupées) ;
+- tout nom ou chiffre absent des sources est signalé « À vérifier » ;
+- si votre serveur est éteint, Aura donne la réponse sourcée sans IA.
