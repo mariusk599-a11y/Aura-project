@@ -40,6 +40,19 @@ Tant que la clé `ANTHROPIC_API_KEY` n'est pas posée, l'application bascule aut
 
 Dès que la clé est ajoutée, l'IA reprend la main, sans redéploiement.
 
+## IA sur l'appareil (indépendante, sans clé)
+
+Dans Réglages → « IA sur votre appareil », l'utilisateur télécharge une seule fois un modèle ouvert :
+- **Qwen 2.5 léger**, environ 400 Mo ;
+- **Qwen 2.5 standard**, environ 1 Go.
+
+Le modèle tourne ensuite dans son navigateur (carte graphique via WebGPU, sinon processeur), même hors connexion. Il :
+- reformule les réponses **uniquement à partir des sources citées** ;
+- rédige les lettres et corrige les textes ;
+- ne répond jamais de mémoire à une question de fait.
+
+Le moteur ONNX est servi par le site (`dist/ia/`). Voir `docs/INDEPENDANCE.md`.
+
 ## Encyclopédie et actualités vérifiées
 
 - **Encyclopédie** : Wikipédia, en français ou en anglais selon la question, est citée dans les réponses.
@@ -107,6 +120,7 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
 |---|---|
 | `npm run test:db` | 29 vérifications sur un vrai Postgres avec pgvector : RLS, crédits atomiques et idempotents, paiements, recherche hybride, isolement des fichiers, versions, effacement, tableau qualité |
 | `npm run test:serveur` | 31 tests du serveur (dont Aura sans IA, encyclopédie, actualités, veille) : routage et repli, citations contrôlées, injection repérée, refus et surcharge sans facturation, crédits, plafond du gratuit, extraction PDF et Word |
+| `npm run test:ia` | Règles de l'IA locale : quand elle intervient, ce qu'elle reçoit, citations inventées retirées |
 | `npm run test:ui` | 22 tests dans Chromium à 360 px : hors ligne et connecté (Supabase simulé), énergie de l'aura, citations, aperçu isolé sans réseau, atelier v1 → v2, import, crédits, XSS, contraste, clavier, mouvement réduit |
 
 Les captures d'écran produites par les tests se trouvent dans `tests/captures/`.

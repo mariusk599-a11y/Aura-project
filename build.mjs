@@ -3,7 +3,7 @@
 // Sans configuration, Aura démarre en mode hors ligne ; la configuration peut aussi être saisie plus tard
 // dans la balise <script id="aura-config"> du fichier construit.
 import { build } from 'esbuild';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 // Adresse et clé PUBLIQUE du serveur : variables d'environnement, sinon aura.config.json. AURA_OFFLINE=1 force le mode hors ligne.
 const fileCfg = !process.env.AURA_OFFLINE && existsSync('aura.config.json') ? JSON.parse(readFileSync('aura.config.json', 'utf8')) : {};
@@ -19,7 +19,7 @@ const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, mini
 // le rendu des réponses échappe tout le HTML, et aucune donnée ne passe par innerHTML sans échappement.
 const csp = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src 'self' data: blob:",
-  "connect-src https://*.supabase.co wss://*.supabase.co", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
+  "connect-src https://*.supabase.co wss://*.supabase.co", "worker-src 'self' blob:", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join('; ');
 const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key })};`;
 const html = readFileSync('web/src/index.html', 'utf8')
@@ -32,6 +32,14 @@ const out = process.env.AURA_OUT ?? 'dist/aura.html';
 writeFileSync(out, html);
 if (!process.env.AURA_OUT) writeFileSync('dist/index.html', html); // page d'accueil du site (Vercel, tout hébergeur statique)
 console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
+
+// IA locale : module chargé seulement à l'activation (dist/ia/worker.js) + moteur ONNX servi par le site lui-même.
+if (!process.env.AURA_OUT) {
+  mkdirSync('dist/ia', { recursive: true });
+  await build({ entryPoints: ['web/ia/worker.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', outfile: 'dist/ia/worker.js', legalComments: 'none', logLevel: 'error' });
+  for (const f of readdirSync('node_modules/onnxruntime-web/dist').filter((f) => /^ort-wasm-simd-threaded\.(jsep|asyncify)?\.?(mjs|wasm)$/.test(f))) copyFileSync(`node_modules/onnxruntime-web/dist/${f}`, `dist/ia/${f}`);
+  console.log(`dist/ia : ${readdirSync('dist/ia').length} fichiers (IA locale)`);
+}
 
 // Console d'administration : page séparée (dist/admin.html), mêmes règles de sécurité, aucune action sans compte administrateur.
 if (!process.env.AURA_OUT) {

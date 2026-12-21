@@ -1,0 +1,67 @@
+# Aura indépendante — sans aucune clé d'API
+
+Objectif : Aura fonctionne sans dépendre d'aucun fournisseur payant d'IA ni de recherche.
+
+## Ce qui tourne aujourd'hui sans aucune clé
+
+| Brique | Où elle tourne | Coût |
+|---|---|---|
+| Base de données, comptes, fichiers, console | Supabase (votre projet) | offre gratuite |
+| Fiches vérifiées | Votre base Supabase | 0 |
+| Encyclopédie | Wikipédia (libre, CC BY-SA) | 0 |
+| Actualités vérifiées par recoupement | Fils RSS publics relevés par votre serveur | 0 |
+| Outils (budget, lettre, cours, panne, résumé, page web) | Votre serveur et l'appareil de l'utilisateur | 0 |
+| **IA de rédaction** | **Dans le navigateur de l'utilisateur** (Qwen 2.5, modèle ouvert sous licence Apache 2.0) | 0 |
+| Site | Vercel (offre gratuite) | 0 |
+
+## L'IA sur l'appareil
+
+- **Activation.** Dans Réglages → « IA sur votre appareil », choisissez un modèle :
+  - **Léger** : environ 400 Mo, pour les téléphones ;
+  - **Standard** : environ 1 Go, pour les ordinateurs.
+
+  Le modèle est téléchargé **une seule fois** (le Wi-Fi est conseillé), puis gardé dans le navigateur. Il fonctionne ensuite même hors connexion.
+- **Matériel utilisé.** Le modèle utilise la carte graphique quand le navigateur le permet (WebGPU), sinon le processeur.
+- **Indépendance.** Le moteur (ONNX Runtime) est servi par le site Aura lui-même (dossier `/ia/`), pas par un service tiers. Seuls les fichiers du modèle viennent de Hugging Face, au premier téléchargement.
+
+### Ce qu'elle a le droit de faire (règles codées et testées)
+
+1. **Reformuler** une réponse **à partir des extraits sourcés** (fiches, Wikipédia, actualités), en citant [n]. Les numéros de source inventés sont retirés automatiquement.
+2. **Rédiger** une lettre ou corriger un texte, en laissant des champs [Nom], [Date] pour ce qu'elle ne sait pas.
+3. **Résumer** un texte fourni par l'utilisateur.
+
+### Ce qu'elle ne fait pas
+
+- Elle ne répond pas de mémoire à une question de fait.
+- Elle n'intervient pas sur les calculs, comme le budget.
+
+Les essais l'ont montré : sans source, un petit modèle invente. Par exemple, sur la photosynthèse, il a affirmé de la « chlorophylle bleue » et de l'« air comprimé ». D'où cette règle stricte.
+
+### Mesures réelles
+
+| Mesure | Résultat |
+|---|---|
+| Matériel du test | Processeur seul, sans carte graphique |
+| Chargement du modèle léger | 4 à 10 s une fois téléchargé |
+| Réponse sourcée de 2 phrases | ≈ 8 s |
+| Lettre (modèle standard) | ≈ 35 s |
+
+Sur un téléphone récent avec WebGPU, c'est généralement plus rapide ; sur un téléphone ancien, plus lent.
+
+## Étape suivante : votre propre serveur d'IA (quand vous le voudrez)
+
+Pour des réponses de bien meilleure qualité, rédigées et raisonnées, sans clé et sans dépendre d'une entreprise :
+
+1. **Le matériel.** Il faut un ordinateur avec une carte graphique d'au moins 8 Go de mémoire (environ 250 000 à 500 000 FCFA d'occasion), ou un serveur loué avec carte graphique.
+2. **Installer Ollama** (gratuit, libre), puis un modèle ouvert. Pour le français, par exemple :
+   - `ollama pull qwen2.5:7b`
+   - ou `ollama pull mistral` (modèle conçu en France).
+3. **Le rendre joignable** de façon sécurisée, par exemple avec Cloudflare Tunnel (gratuit).
+4. **Brancher Aura dessus.** Il suffira d'ajouter une adresse (pas une clé) dans les secrets de Supabase. Aura utilisera alors votre serveur pour tous les utilisateurs, y compris les téléphones trop faibles pour l'IA locale.
+
+Supabase prépare aussi un service d'IA hébergé pour les fonctions Edge (accès anticipé sur inscription). Il pourra remplacer l'étape 1 sans clé supplémentaire.
+
+## Limites honnêtes
+
+- Un modèle de 0,5 à 1,5 milliard de paramètres reste loin des grands modèles en ligne pour le raisonnement complexe. Sa valeur est d'être gratuit, privé et indépendant.
+- Le premier téléchargement est lourd. Proposez-le en Wi-Fi : l'application l'indique.

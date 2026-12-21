@@ -4,6 +4,8 @@ import { renderMarkdown, speakable, esc } from './markdown.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
 import { LocalBackend, RemoteBackend } from './backend.js';
+import { demoModeOf } from './demo.js';
+import { keepValidCitations, LOCAL_MODELS, LocalAI, localPrompt, unfaithfulParts } from './local-ai.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, ' ');
@@ -42,6 +44,7 @@ const S = {
   conversationId: null, mode: null, documentId: null, documentTitle: null, streaming: null, lastFailed: null,
 };
 let engine, dictation, speaker;
+const localAI = new LocalAI();
 
 // ------------------------------------------------------------------ Démarrage
 async function boot() {
@@ -85,6 +88,8 @@ async function boot() {
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
+  // IA locale déjà téléchargée : rechargée en arrière-plan depuis le cache du navigateur.
+  if (LocalAI.saved() && LocalAI.available()) activateLocalAI(LocalAI.saved(), true);
   checkReminders(); setInterval(checkReminders, 30_000);
 }
 
@@ -307,11 +312,67 @@ async function finish(st, data) {
   if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
   if (S.documentId && li._blocks?.length) offerVersion(li);
+  if (localAI.ready && (data.sans_ia || data.offline)) await localRewrite(st, data);
   resetSend(); setAura('idle');
   if (data.balance) refreshBalance(data.balance);
   showSuggestions(data.suggestions ?? {});
   if (S.profile.voice_enabled) speaker.speak(speakable(li._text), li.dataset.id);
 }
+// ------------------------------------------------------------------ IA locale (sur l'appareil, sans clé)
+async function localRewrite(st, data) {
+  const li = st.li;
+  const kind = demoModeOf(st.payload.message, st.payload.mode);
+  const req = localPrompt({ question: st.payload.message, kind, sources: li._sources ?? [], serverText: li._text, intent: data.intent, model: localAI.model });
+  if (!req) return;
+  const original = li._text;
+  setAura('thinking');
+  $('#stateLabel').textContent = req.grounded ? 'L’IA de votre appareil reformule et vérifie…' : 'L’IA de votre appareil rédige…';
+  let out = '', first = true;
+  try {
+    const text = await localAI.generate(req.messages, { maxTokens: req.maxTokens, onToken: (t) => {
+      out += t; engine.impulse(0.03);
+      // Rédaction (lettre, correction) : affichée en direct. Reformulation de sources : montrée seulement après contrôle.
+      if (!req.grounded) { if (first) { first = false; setAura('writing'); } fillAssistant(li, out, null, false); }
+    } });
+    const final = keepValidCitations((text || out).trim(), (li._sources ?? []).length);
+    if (req.grounded) {
+      const bad = unfaithfulParts(final, req.extracts, st.payload.message);
+      if (bad.length) {
+        fillAssistant(li, original, null, true);
+        li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">La reformulation de l’IA locale a été écartée car elle n’était pas fidèle aux sources (${esc(bad.slice(0, 3).join(', '))}). Réponse sourcée d’origine conservée.</p>`);
+        return;
+      }
+      fillAssistant(li, `${final}\n\n*Reformulé sur votre appareil par l’IA locale (Qwen 2.5) à partir des sources citées, puis contrôlé.*`, null, true);
+      li.querySelector('.notices').insertAdjacentHTML('beforeend', `<details class="extraits"><summary>Voir les extraits d’origine</summary><div class="body">${renderMarkdown(original, (li._sources ?? []).length).html}</div></details>`);
+    } else {
+      fillAssistant(li, `${final}\n\n*Rédigé sur votre appareil par l’IA locale (Qwen 2.5). Relisez et complétez les champs entre crochets avant d’envoyer.*`, null, true);
+    }
+  } catch (e) {
+    fillAssistant(li, original, null, true);
+    toast(`IA locale : ${e.message}`, true);
+  }
+}
+
+async function activateLocalAI(model, silent = false) {
+  const status = (t) => { const el = $('#iaStatus'); if (el) el.textContent = t; };
+  const bar = () => $('#iaProgress');
+  try {
+    if (!silent) status('Téléchargement du modèle… (une seule fois, Wi-Fi conseillé)');
+    await localAI.load(model, (loaded, total) => {
+      const b = bar(); if (b && total) { b.hidden = false; b.max = total; b.value = loaded; }
+      if (total) status(`Téléchargement : ${Math.round((loaded / total) * 100)} % (${Math.round(loaded / 1e6)} Mo sur ${Math.round(total / 1e6)} Mo)`);
+    });
+    status(`Active sur votre appareil (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).`);
+    if (bar()) bar().hidden = true;
+    if (!silent) toast('IA locale prête. Elle rédigera vos réponses à partir des sources.');
+    document.querySelectorAll('[data-ia-off]').forEach((b) => { b.hidden = false; });
+  } catch (e) {
+    LocalAI.forget(); localAI.unload();
+    status(`Impossible d’activer : ${e.message}`);
+    if (!silent) toast(`IA locale : ${e.message}`, true);
+  }
+}
+
 function fail(st, data) {
   const li = st.li;
   if (st.text) fillAssistant(li, st.text, null, true); else li.querySelector('.body').innerHTML = '';
@@ -632,11 +693,18 @@ function renderSettings(body) {
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
+    <h3>IA sur votre appareil</h3>
+    <p class="small muted">Gratuite et indépendante : un modèle d’IA ouvert (Qwen 2.5) est téléchargé une seule fois, puis fonctionne directement sur ce téléphone ou cet ordinateur, même hors connexion. Aucune clé, aucun envoi de vos questions à une IA extérieure. Il rédige vos lettres et reformule les réponses <strong>uniquement à partir des sources citées</strong> ; il peut se tromper sur des questions complexes.</p>
+    ${LocalAI.available() ? `<div class="field">${Object.entries(LOCAL_MODELS).map(([k, m]) => `<label class="toggle"><input type="radio" name="iaModel" value="${k}" ${(LocalAI.saved() ?? ((navigator.deviceMemory ?? 8) <= 4 || innerWidth < 700 ? 'leger' : 'standard')) === k ? 'checked' : ''}><span>${esc(m.label)} — ${esc(m.size)}, ${esc(m.advice)}</span></label>`).join('')}</div>
+    <div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Changer de modèle' : 'Télécharger et activer'}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
+    <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Non activée.'}</p>` : '<p class="small notice">Disponible depuis le site en ligne, dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}
     <h3>Compte</h3>
     ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
     <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>`;
+  body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = body.querySelector('input[name="iaModel"]:checked')?.value ?? 'leger'; activateLocalAI(m); });
+  body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
