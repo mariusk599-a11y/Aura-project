@@ -113,11 +113,12 @@ Deno.test("Wikipédia : article hors sujet écarté, langue détectée", async (
 
 Deno.test("actualités : en tête pour une question d'actualité, avec niveau de vérification", async () => {
   const { s } = store([], NEWS);
-  const ev = await events(await handleFiches(req({ message: "Quelles sont les dernières nouvelles sur l'état civil ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+  const ev = await events(await handleFiches(req({ message: "Quelles sont les dernières nouvelles sur l'état civil ?" }), { store: s, allowedOrigin: "*", fetchImpl: wikiFetch }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
   assertMatch(text, /## Actualités \(vérifiées par recoupement\)/);
   assertMatch(text, /gratuité des pièces d'état civil\*\* — Agence Ivoirienne de Presse, .* ✅ recoupée par 3 médias \[1\]/);
   assertMatch(text, /Rumeur sur une hausse du carburant.*⚠️ source unique, à confirmer \[2\]/);
+  assert(!text.includes("## Encyclopédie"), "pas d'encyclopédie quand une question d'actualité trouve des articles");
 });
 
 Deno.test("« bonjour » : présentation complète et titres du jour vérifiés", async () => {

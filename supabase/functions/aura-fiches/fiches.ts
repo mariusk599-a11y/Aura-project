@@ -150,8 +150,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       words.length ? store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).catch(() => []) : Promise.resolve([]),
       newsFirst && words.length < 2 ? Promise.resolve(null) : wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }).catch(() => null),
     ]);
-    const composed = composeKnowledge(body.message, { chunks, wiki, news, newsFirst });
-    used = composed ? [chunks.length && "fiches", wiki && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
+    // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
+    const wikiUsed = newsFirst && news.length ? null : wiki;
+    const composed = composeKnowledge(body.message, { chunks, wiki: wikiUsed, news, newsFirst });
+    used = composed ? [chunks.length && "fiches", wikiUsed && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
   }
   const messageId = await store.insertMessage({
