@@ -8,7 +8,7 @@ let n = 0; const ok = (m) => { n++; console.log('  ✓', m); };
 const SRC = [{ n: 1 }, { n: 2 }];
 const server = "> **Aura sans IA** — réponse composée…\n\n## Fiches vérifiées\n\n**Démarches**\nLe portail regroupe les démarches. [1]\n\nCes informations proviennent de sources citées : vérifiez.";
 const g = localPrompt({ question: 'Passeport ?', kind: 'demarche', sources: SRC, serverText: server, intent: 'fiches', model: 'standard' });
-assert.equal(localPrompt({ question: 'Passeport ?', kind: 'demarche', sources: SRC, serverText: server, intent: 'fiches', model: 'leger' }), null, 'modèle léger : pas de reformulation de sources');
+assert.equal(localPrompt({ question: 'Passeport ?', kind: 'demarche', sources: SRC, serverText: server, intent: 'fiches', model: 'leger' }), null, 'modèle léger : jamais utilisé');
 assert.ok(g && g.grounded);
 assert.match(g.messages[0].content, /UNIQUEMENT sur les extraits/);
 assert.match(g.messages[1].content, /^Extraits vérifiés :\n## Fiches vérifiées/);
@@ -22,6 +22,7 @@ assert.equal(localPrompt({ question: 'Loyer 75000\nTransport 30000', kind: 'budg
 ok('sans source, accueil ou calcul : l’IA locale n’intervient pas (aucune réponse de mémoire)');
 
 const w = localPrompt({ question: 'Rédige une lettre de congé', kind: 'courrier', sources: [], serverText: 'modèle', intent: 'outil' });
+assert.equal(localPrompt({ question: 'Rédige une lettre de congé', kind: 'courrier', sources: [], serverText: 'modèle', intent: 'outil', model: 'leger' }), null);
 assert.ok(w && !w.grounded); assert.match(w.messages[0].content, /N’invente aucun fait/);
 assert.equal(localPrompt({ question: 'Résume', kind: 'resume', sources: [], serverText: '', intent: 'outil' }), null, 'résumé sans texte fourni : rien');
 ok('lettre et correction : rédaction autorisée, avec champs [Nom] et sans fait inventé');

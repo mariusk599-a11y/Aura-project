@@ -16,9 +16,7 @@ Objectif : Aura fonctionne sans dépendre d'aucun fournisseur payant d'IA ni de 
 
 ## L'IA sur l'appareil
 
-- **Activation.** Dans Réglages → « IA sur votre appareil », choisissez un modèle :
-  - **Léger** : environ 400 Mo, pour les téléphones ;
-  - **Standard** : environ 1 Go, pour les ordinateurs.
+- **Activation.** Dans Réglages → « IA sur votre appareil » : modèle Qwen 2.5 de 1,5 milliard de paramètres (environ 1 Go). Le modèle léger (0,5 milliard) a été essayé puis écarté : ses lettres étaient incohérentes et il inventait des organismes.
 
   Le modèle est téléchargé **une seule fois** (le Wi-Fi est conseillé), puis gardé dans le navigateur. Il fonctionne ensuite même hors connexion.
 - **Matériel utilisé.** Le modèle utilise la carte graphique quand le navigateur le permet (WebGPU), sinon le processeur.
@@ -42,9 +40,8 @@ Les essais l'ont montré : sans source, un petit modèle invente. Par exemple, s
 | Mesure | Résultat |
 |---|---|
 | Matériel du test | Processeur seul, sans carte graphique |
-| Chargement du modèle léger | 4 à 10 s une fois téléchargé |
-| Réponse sourcée de 2 phrases | ≈ 8 s |
-| Lettre (modèle standard) | ≈ 35 s |
+| Chargement du modèle une fois téléchargé | ≈ 25 s |
+| Lettre courte (modèle standard, Node) | ≈ 35 s |
 
 Sur un téléphone récent avec WebGPU, c'est généralement plus rapide ; sur un téléphone ancien, plus lent.
 

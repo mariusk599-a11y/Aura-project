@@ -89,7 +89,7 @@ async function boot() {
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
   // IA locale déjà téléchargée : rechargée en arrière-plan depuis le cache du navigateur.
-  if (LocalAI.saved() && LocalAI.available()) activateLocalAI(LocalAI.saved(), true);
+  if (LocalAI.saved() === 'standard' && LocalAI.available()) activateLocalAI('standard', true);
   checkReminders(); setInterval(checkReminders, 30_000);
 }
 
@@ -695,7 +695,7 @@ function renderSettings(body) {
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
     <h3>IA sur votre appareil</h3>
     <p class="small muted">Gratuite et indépendante : un modèle d’IA ouvert (Qwen 2.5) est téléchargé une seule fois, puis fonctionne directement sur ce téléphone ou cet ordinateur, même hors connexion. Aucune clé, aucun envoi de vos questions à une IA extérieure. Il rédige vos lettres et reformule les réponses <strong>uniquement à partir des sources citées</strong> ; il peut se tromper sur des questions complexes.</p>
-    ${LocalAI.available() ? `<div class="field">${Object.entries(LOCAL_MODELS).map(([k, m]) => `<label class="toggle"><input type="radio" name="iaModel" value="${k}" ${(LocalAI.saved() ?? ((navigator.deviceMemory ?? 8) <= 4 || innerWidth < 700 ? 'leger' : 'standard')) === k ? 'checked' : ''}><span>${esc(m.label)} — ${esc(m.size)}, ${esc(m.advice)}</span></label>`).join('')}</div>
+    ${LocalAI.available() ? `<div class="field">${Object.entries(LOCAL_MODELS).map(([k, m]) => `<label class="toggle"><input type="radio" name="iaModel" value="${k}" checked><span>${esc(m.label)} — ${esc(m.size)}, ${esc(m.advice)}</span></label>`).join('')}</div>
     <div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Changer de modèle' : 'Télécharger et activer'}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
     <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Non activée.'}</p>` : '<p class="small notice">Disponible depuis le site en ligne, dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}
     <h3>Compte</h3>
@@ -703,7 +703,7 @@ function renderSettings(body) {
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
     <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>`;
-  body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = body.querySelector('input[name="iaModel"]:checked')?.value ?? 'leger'; activateLocalAI(m); });
+  body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });

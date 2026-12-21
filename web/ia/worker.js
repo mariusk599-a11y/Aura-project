@@ -11,7 +11,6 @@ env.backends.onnx.wasm.wasmPaths = new URL('./', self.location.href).href;
 env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1)) : 1;
 
 export const MODELS = {
-  leger: 'onnx-community/Qwen2.5-0.5B-Instruct',
   standard: 'onnx-community/Qwen2.5-1.5B-Instruct',
 };
 let generator = null;

@@ -2,7 +2,6 @@
 // Règle d'or : un petit modèle peut se tromper. Il ne fait que REFORMULER des extraits sourcés
 // (fiches vérifiées, Wikipédia, actualités) ou RÉDIGER un texte demandé (lettre, correction, résumé d'un texte fourni).
 export const LOCAL_MODELS = {
-  leger: { label: 'Léger — Qwen 2.5 (0,5 milliard de paramètres)', size: 'environ 400 Mo', advice: 'téléphones : rédaction de lettres et corrections' },
   standard: { label: 'Standard — Qwen 2.5 (1,5 milliard de paramètres)', size: 'environ 1 Go', advice: 'ordinateurs : rédaction et reformulation contrôlée des réponses sourcées' },
 };
 const KEY = 'aura-ia-locale';
@@ -53,11 +52,11 @@ const WRITING = 'Tu es Aura, assistant de rédaction professionnelle en françai
 
 /** Prépare la demande à l'IA locale, ou null si elle ne doit pas intervenir (calcul, liste, absence de source…). */
 export function localPrompt({ question, kind, sources, serverText, intent, model = 'standard' }) {
+  // Seul le modèle standard est assez fiable (le léger, mesuré en test, écrit des lettres incohérentes et invente).
+  if (model !== 'standard') return null;
   if (['courrier', 'reecriture'].includes(kind)) return { messages: [{ role: 'system', content: WRITING }, { role: 'user', content: question }], maxTokens: 380, grounded: false };
   if (kind === 'resume' && question.length > 400) return { messages: [{ role: 'system', content: `${WRITING} Résume fidèlement le texte fourni, en 5 points maximum, sans rien ajouter.` }, { role: 'user', content: question }], maxTokens: 350, grounded: false };
   if (!sources?.length || ['accueil', 'aucune_source', 'outil'].includes(intent)) return null;
-  // Reformuler des sources demande de la fiabilité : réservé au modèle standard (le léger invente trop, mesuré en test).
-  if (model !== 'standard') return null;
   const extracts = String(serverText ?? '').replace(/^>.*\n+/m, '').replace(/\n+Ces informations proviennent[\s\S]*$/, '').replace(/^\*✅[\s\S]*?\*$/m, '').trim();
   if (extracts.length < 40) return null;
   return { messages: [{ role: 'system', content: GROUNDED }, { role: 'user', content: `Extraits vérifiés :\n${extracts.slice(0, 6000)}\n\nQuestion : ${question}` }], maxTokens: 320, grounded: true, extracts };

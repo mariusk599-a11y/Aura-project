@@ -42,9 +42,7 @@ Dès que la clé est ajoutée, l'IA reprend la main, sans redéploiement.
 
 ## IA sur l'appareil (indépendante, sans clé)
 
-Dans Réglages → « IA sur votre appareil », l'utilisateur télécharge une seule fois un modèle ouvert :
-- **Qwen 2.5 léger**, environ 400 Mo ;
-- **Qwen 2.5 standard**, environ 1 Go.
+Dans Réglages → « IA sur votre appareil », l'utilisateur télécharge une seule fois un modèle ouvert : **Qwen 2.5** (1,5 milliard de paramètres, environ 1 Go).
 
 Le modèle tourne ensuite dans son navigateur (carte graphique via WebGPU, sinon processeur), même hors connexion. Il :
 - reformule les réponses **uniquement à partir des sources citées** ;
