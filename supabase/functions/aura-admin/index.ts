@@ -7,6 +7,7 @@ import { adminClient } from "../_shared/store.ts";
 import { ALLOWED_MODELS } from "../_shared/config.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
+import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
 const db = adminClient();
 const cors = corsHeaders(Deno.env.get("AURA_ADMIN_ORIGIN") || Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
@@ -35,6 +36,11 @@ const PlanSchema = z.object({
   price_xof: z.number().int().min(100).max(1_000_000).refine((v) => v % 5 === 0, "Multiple de 5 FCFA (exigence Mobile Money)"),
   credits: z.number().int().min(1).max(100_000), period_days: z.number().int().min(1).max(730), active: z.boolean(), sort_order: z.number().int().min(0).max(99),
 });
+async function llmServer(): Promise<LlmServer | null> {
+  const row = must(await db.from("app_settings").select("value").eq("key", "llm_server").maybeSingle()) as { value: { url?: string; token?: string } } | null;
+  return row?.value?.url ? { url: row.value.url, token: row.value.token ?? "" } : null;
+}
+
 const SettingsSchema = z.object({
   free_per_day: z.number().int().min(0).max(50),
   daily_free_budget_usd: z.number().min(0).max(10000),
@@ -44,7 +50,7 @@ const SettingsSchema = z.object({
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
   banner: z.string().max(200),
-  local_ai: z.enum(["off", "admins", "everyone"]),
+  local_ai: z.enum(["off", "admins"]),
 }).partial();
 
 async function indexSource(id: string, title: string, body: string) {
@@ -141,7 +147,7 @@ Deno.serve(async (req) => {
 
       case "settings_get": {
         const rows = must(await db.from("app_settings").select("key,value,updated_at")) as { key: string; value: unknown }[];
-        return json({ values: Object.fromEntries(rows.map((r) => [r.key, r.value])), models: ALLOWED_MODELS }, 200, cors);
+        return json({ values: Object.fromEntries(rows.filter((r) => r.key !== "llm_server").map((r) => [r.key, r.value])), models: ALLOWED_MODELS }, 200, cors);
       }
       case "settings_save": {
         const values = SettingsSchema.parse(body.values ?? {});
@@ -149,6 +155,58 @@ Deno.serve(async (req) => {
         must(await db.from("app_settings").upsert(Object.entries(values).map(([key, value]) => ({ key, value, updated_at: now, updated_by: user.id }))));
         await log(user.id, "reglages", values);
         return json({ ok: true, note: "Appliqué dans la minute qui suit." }, 200, cors);
+      }
+
+      // ----- Serveur de modèles et catalogue (réservé aux administrateurs) -----
+      case "llm_server_get": {
+        const srv = await llmServer();
+        const version = srv ? await ollamaVersion(srv) : null;
+        return json({ configured: Boolean(srv), url: srv?.url ?? "", has_token: Boolean(srv?.token), reachable: Boolean(version), version }, 200, cors);
+      }
+      case "llm_server_save": {
+        const v = z.object({ url: z.string().trim().regex(/^https:\/\/[^\s/]+(\/\S*)?$/, "Adresse https obligatoire (ex. https://modeles.mondomaine.com)").max(300), token: z.string().max(300).optional() }).parse(body);
+        const prev = await llmServer();
+        const value = { url: v.url.replace(/\/+$/, ""), token: v.token === undefined || v.token === "" ? prev?.token ?? "" : v.token };
+        const version = await ollamaVersion(value);
+        must(await db.from("app_settings").upsert({ key: "llm_server", value, updated_at: new Date().toISOString(), updated_by: user.id }));
+        await log(user.id, "serveur_modeles", { url: value.url, joignable: Boolean(version) });
+        return json({ ok: true, reachable: Boolean(version), version }, 200, cors);
+      }
+      case "models_list": {
+        const rows = must(await db.from("ai_models").select("*").order("sort_order").order("label")) as { tag: string; status: string; size_bytes: number | null }[];
+        const srv = await llmServer();
+        let onServer: { name: string; size: number }[] = [], reachable = false;
+        if (srv) { try { onServer = await ollamaTags(srv); reachable = true; } catch { /* injoignable */ } }
+        return json({ models: rows, server: { configured: Boolean(srv), reachable }, on_server: onServer.filter((m) => !rows.some((r) => r.tag === m.name)) }, 200, cors);
+      }
+      case "model_pull": {
+        const v = z.object({ tag: z.string().trim().toLowerCase().regex(MODEL_TAG, "Nom de modèle invalide (ex. qwen2.5:7b)"), label: z.string().trim().min(2).max(60).optional(), description: z.string().trim().max(200).optional() }).parse(body);
+        const srv = await llmServer();
+        if (!srv) return json({ error: "Enregistrez d'abord l'adresse de votre serveur de modèles." }, 400, cors);
+        const existing = must(await db.from("ai_models").select("id,status").eq("tag", v.tag).maybeSingle()) as { id: string; status: string } | null;
+        if (!existing) must(await db.from("ai_models").insert({ tag: v.tag, label: v.label || v.tag, description: v.description ?? "", status: "telechargement" }));
+        // Le téléchargement avance par tranches ; la console relance l'appel jusqu'à la fin (il reprend où il s'était arrêté).
+        const r = await ollamaPull(srv, v.tag, 100_000);
+        let size: number | null = null;
+        if (r.done) size = (await ollamaTags(srv).catch(() => [])).find((m) => m.name === v.tag || m.name === `${v.tag}:latest`)?.size ?? null;
+        must(await db.from("ai_models").update({ status: r.done ? "pret" : r.error ? "erreur" : "telechargement", progress: r.progress, last_error: r.error ?? null, size_bytes: size, updated_at: new Date().toISOString() }).eq("tag", v.tag));
+        if (r.done || r.error) await log(user.id, r.done ? "modele_telecharge" : "modele_erreur", { tag: v.tag, error: r.error });
+        return json({ done: r.done, progress: r.progress, error: r.error ?? null }, r.error ? 502 : 200, cors);
+      }
+      case "model_save": {
+        const v = z.object({ id: z.string().uuid(), label: z.string().trim().min(2).max(60), description: z.string().trim().max(200), enabled: z.boolean(), sort_order: z.number().int().min(0).max(99) }).parse(body.model);
+        must(await db.from("ai_models").update({ label: v.label, description: v.description, enabled: v.enabled, sort_order: v.sort_order, updated_at: new Date().toISOString() }).eq("id", v.id));
+        await log(user.id, "modele_modifie", v);
+        return json({ ok: true }, 200, cors);
+      }
+      case "model_delete": {
+        const id = z.string().uuid().parse(body.id);
+        const row = must(await db.from("ai_models").select("tag").eq("id", id).single()) as { tag: string };
+        const srv = await llmServer();
+        if (srv) await ollamaDelete(srv, row.tag);
+        must(await db.from("ai_models").delete().eq("id", id));
+        await log(user.id, "modele_supprime", { tag: row.tag });
+        return json({ ok: true }, 200, cors);
       }
 
       case "users_list":

@@ -8,7 +8,7 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) ||
 const dt = (iso) => (iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso)) : '—');
 const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fiscalite: 'Fiscalité', entreprise: 'Entreprise', education: 'Éducation', sante: 'Santé', autre: 'Autre' };
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -108,6 +108,64 @@ const VIEWS = {
     el.onclick = async (e) => { const b = e.target.closest('[data-edit]'); if (b) sourceForm(el, await api('source_get', { id: b.dataset.edit })); };
   },
 
+  async modeles(el) {
+    const [srv, { models, server, on_server: orphans }] = await Promise.all([api('llm_server_get'), api('models_list')]);
+    const gb = (b) => (b ? `${(b / 1e9).toFixed(1).replace('.', ',')} Go` : '—');
+    const SUGG = [['qwen2.5:7b', 'Aura Pro', '≈ 4,7 Go · très bon en français, recommandé'], ['mistral', 'Aura Mistral', '≈ 4,1 Go · conçu en France'], ['llama3.1:8b', 'Aura Llama', '≈ 4,9 Go · polyvalent'], ['gemma2:9b', 'Aura Gemma', '≈ 5,4 Go · rédaction soignée'], ['qwen2.5:3b', 'Aura Rapide', '≈ 1,9 Go · rapide, pour petit serveur']];
+    const statut = (m) => (m.status === 'pret' ? '<span class="pill ok">Prêt</span>' : m.status === 'erreur' ? `<span class="pill bad" title="${esc(m.last_error ?? '')}">Erreur</span>` : `<span class="pill">Téléchargement ${Math.round(m.progress * 100)} %</span>`);
+    el.innerHTML = `<section class="card"><h2>Serveur de modèles</h2>
+      <p class="muted small">Vos modèles d’IA tournent sur <strong>votre</strong> serveur (logiciel libre Ollama), pas chez les utilisateurs. Vous seul téléchargez, activez ou supprimez les modèles ; les utilisateurs ne font que choisir parmi ceux que vous activez. Le mot de passe d’accès n’est jamais renvoyé ni montré.</p>
+      <p>${srv.configured ? (srv.reachable ? `<span class="pill ok">Connecté</span> Ollama ${esc(srv.version ?? '')}` : '<span class="pill bad">Injoignable</span> Vérifiez que l’ordinateur serveur est allumé et le tunnel actif.') : '<span class="pill">Non configuré</span>'}</p>
+      <form id="srvForm" class="grid2"><div class="field"><label for="srv_url">Adresse du serveur (https)</label><input id="srv_url" class="input" required placeholder="https://modeles.mondomaine.com" value="${esc(srv.url)}"></div>
+      <div class="field"><label for="srv_tok">Mot de passe d’accès ${srv.has_token ? '(déjà enregistré : laissez vide pour le garder)' : '(facultatif)'}</label><input id="srv_tok" class="input" type="password" autocomplete="new-password"></div>
+      <button class="btn primary" type="submit">Enregistrer et tester</button></form></section>
+
+      <section class="card"><h2>Catalogue proposé aux utilisateurs</h2>
+      <p class="muted small">Un modèle « Prêt » et « Proposé » apparaît dans l’application comme une option (sous le nom affiché). Les utilisateurs ne voient ni le nom technique, ni la taille, ni le serveur.</p>
+      ${table(['Nom affiché', 'Description', 'Modèle', 'Taille', 'État', 'Proposé', 'Ordre', ''], models.map((m) => `<tr data-id="${m.id}"><td><input class="input small" data-f="label" maxlength="60" value="${esc(m.label)}"></td><td><input class="input small" data-f="description" maxlength="200" value="${esc(m.description)}"></td><td class="small">${esc(m.tag)}</td><td>${gb(m.size_bytes)}</td><td>${statut(m)}</td><td><input type="checkbox" data-f="enabled" ${m.enabled ? 'checked' : ''} ${m.status !== 'pret' ? 'disabled' : ''} aria-label="Proposer ce modèle"></td><td><input class="input small" type="number" min="0" max="99" data-f="sort_order" value="${m.sort_order}" style="width:64px"></td><td class="row-gap"><button class="btn small" data-save>Enregistrer</button>${m.status !== 'pret' ? '<button class="btn small" data-resume>Reprendre</button>' : ''}<button class="btn small danger" data-del>Supprimer</button></td></tr>`))}
+      ${orphans.length ? `<p class="small muted">Déjà présents sur le serveur mais pas au catalogue : ${orphans.map((o) => `<button class="btn small" data-adopt="${esc(o.name)}">Ajouter ${esc(o.name)}</button>`).join(' ')}</p>` : ''}
+      </section>
+
+      <section class="card"><h2>Télécharger un modèle sur votre serveur</h2>
+      <p class="muted small">Le téléchargement se fait sur votre serveur, une seule fois. Gardez cette page ouverte pendant le téléchargement (quelques minutes à une heure selon la taille et la connexion du serveur).</p>
+      <div class="row-gap">${SUGG.map(([t, l, d]) => `<button type="button" class="btn small" data-sugg="${t}" data-label="${l}" title="${d}">${l} · ${t}</button>`).join('')}</div>
+      <form id="pullForm" class="grid2" style="margin-top:12px"><div class="field"><label for="p_tag">Nom technique du modèle (catalogue Ollama)</label><input id="p_tag" class="input" required placeholder="qwen2.5:7b"></div>
+      <div class="field"><label for="p_label">Nom affiché aux utilisateurs</label><input id="p_label" class="input" maxlength="60" placeholder="Aura Pro"></div>
+      <div class="field"><label for="p_desc">Description courte</label><input id="p_desc" class="input" maxlength="200" placeholder="Réponses détaillées et raisonnées"></div>
+      <button class="btn primary" type="submit" ${server.reachable ? '' : 'disabled'}>Télécharger sur le serveur</button></form>
+      <progress id="pullBar" max="1" value="0" hidden style="width:100%"></progress><p id="pullMsg" class="small" aria-live="polite"></p></section>`;
+
+    $('#srvForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await api('llm_server_save', { url: $('#srv_url').value.trim(), token: $('#srv_tok').value }); toast(r.reachable ? `Serveur connecté (Ollama ${r.version}).` : 'Adresse enregistrée, mais le serveur ne répond pas.', !r.reachable); go('modeles'); } catch (err) { toast(err.message, true); }
+    };
+    const pull = async (tag, label, description) => {
+      const bar = $('#pullBar'), msg = $('#pullMsg'); bar.hidden = false;
+      for (let i = 0; i < 200; i++) {
+        msg.textContent = `Téléchargement de ${tag} sur le serveur…`;
+        let r;
+        try { r = await api('model_pull', { tag, label: label || undefined, description: description || undefined }); } catch (err) { msg.textContent = `Erreur : ${err.message}`; toast(err.message, true); return go('modeles'); }
+        bar.value = r.progress; msg.textContent = `Téléchargement de ${tag} : ${Math.round(r.progress * 100)} %`;
+        if (r.done) { toast(`${tag} est prêt. Cochez « Proposé » pour l’offrir aux utilisateurs.`); return go('modeles'); }
+      }
+    };
+    el.querySelectorAll('[data-sugg]').forEach((b) => { b.onclick = () => { $('#p_tag').value = b.dataset.sugg; $('#p_label').value = b.dataset.label; $('#p_desc').value = b.title.split('·').slice(1).join('·').trim(); }; });
+    $('#pullForm').onsubmit = (e) => { e.preventDefault(); pull($('#p_tag').value.trim().toLowerCase(), $('#p_label').value.trim(), $('#p_desc').value.trim()); };
+    el.querySelectorAll('[data-adopt]').forEach((b) => { b.onclick = () => pull(b.dataset.adopt, b.dataset.adopt, ''); });
+    el.querySelectorAll('tr[data-id]').forEach((tr) => {
+      const m = models.find((x) => x.id === tr.dataset.id);
+      const val = (f) => tr.querySelector(`[data-f="${f}"]`);
+      tr.querySelector('[data-save]').onclick = async () => {
+        try { await api('model_save', { model: { id: m.id, label: val('label').value.trim(), description: val('description').value.trim(), enabled: val('enabled').checked, sort_order: Number(val('sort_order').value) } }); toast('Modèle enregistré. Visible par les utilisateurs au prochain chargement de l’application.'); go('modeles'); } catch (err) { toast(err.message, true); }
+      };
+      tr.querySelector('[data-resume]')?.addEventListener('click', () => pull(m.tag));
+      tr.querySelector('[data-del]').onclick = async () => {
+        if (!confirm(`Supprimer « ${m.label} » du catalogue ET du serveur ? Les utilisateurs ne pourront plus le choisir.`)) return;
+        try { await api('model_delete', { id: m.id }); toast('Modèle supprimé.'); go('modeles'); } catch (err) { toast(err.message, true); }
+      };
+    });
+  },
+
   async veille(el) {
     const { feeds, recent } = await api('feeds_list');
     const pub = new Map(feeds.map((f) => [f.id, f.publisher]));
@@ -167,11 +225,11 @@ const VIEWS = {
       <label class="switch"><span><strong>Mode maintenance</strong><br><span class="s">Suspend les questions à l’IA. Les outils hors ligne restent disponibles.</span></span><input id="s_maint" type="checkbox" ${v.maintenance?.active ? 'checked' : ''}></label>
       <div class="field"><label for="s_maintmsg">Message de maintenance</label><input id="s_maintmsg" class="input" maxlength="300" value="${esc(v.maintenance?.message ?? '')}"></div>
       <h3>IA sur l’appareil des utilisateurs</h3>
-      <p class="muted small">Modèle ouvert Qwen 2.5 (≈ 1 Go), téléchargé une fois sur l’appareil de chaque personne qui l’active, puis exécuté dans son navigateur. Les utilisateurs ne voient ni le nom du modèle ni les détails techniques ; vous seul les voyez.</p>
-      <div class="field"><label for="s_localai">Qui peut l’activer ?</label><select id="s_localai" class="select">
-        <option value="off" ${v.local_ai === 'off' ? 'selected' : ''}>Personne (option masquée)</option>
-        <option value="admins" ${(v.local_ai ?? 'admins') === 'admins' ? 'selected' : ''}>Administrateurs seulement (pour essayer)</option>
-        <option value="everyone" ${v.local_ai === 'everyone' ? 'selected' : ''}>Tous les utilisateurs</option></select></div>
+      <p class="muted small">Modèle ouvert Qwen 2.5 (≈ 1 Go) exécuté dans <strong>votre</strong> navigateur, pour vos essais hors connexion. Réservé aux administrateurs.</p>
+      <div class="field"><label for="s_localai">IA dans le navigateur de l’administrateur</label><select id="s_localai" class="select">
+        <option value="off" ${v.local_ai === 'off' ? 'selected' : ''}>Désactivée</option>
+        <option value="admins" ${v.local_ai !== 'off' ? 'selected' : ''}>Activée pour les administrateurs</option>
+</select><span class="help">Les utilisateurs ne téléchargent rien : ils choisissent parmi vos modèles (rubrique « Modèles d’IA »).</span></div>
       <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();

@@ -50,6 +50,11 @@ export class RemoteBackend {
     if (Number.isInteger(out.free_per_day)) this.freePerDay = out.free_per_day;
     return out;
   }
+  /** Modèles proposés par l'administrateur (nom d'affichage et description seulement). */
+  async models() {
+    const { data } = await this.db.rpc('aura_models_public');
+    return data ?? [];
+  }
   async token() { const { data } = await this.db.auth.getSession(); return data.session?.access_token ?? ''; }
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
@@ -110,7 +115,8 @@ export class RemoteBackend {
     const ctrl = new AbortController();
     const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
     (async () => {
-      let res = this.sansIA ? await call('aura-fiches') : await call('aura-ask');
+      // Un modèle du catalogue de l'administrateur est choisi : réponse rédigée par ce modèle à partir des sources vérifiées.
+      let res = (this.sansIA || payload.model_id) ? await call('aura-fiches') : await call('aura-ask');
       if (!this.sansIA && res.status === 503) {
         const j = await res.clone().json().catch(() => ({}));
         if (j.code === 'config') { this.sansIA = true; this.onModeChange?.('sans_ia'); res = await call('aura-fiches'); }
@@ -189,6 +195,7 @@ export class LocalBackend {
   save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* stockage plein : on continue en mémoire */ } }
   async init() { return { user: { id: 'local', email: null, anonymous: true } }; }
   async publicSettings() { return {}; }
+  async models() { return []; }
   async profile() { return { ...this.s.profile }; }
   async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
   async balance() { return null; }

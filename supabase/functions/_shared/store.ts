@@ -31,6 +31,10 @@ export interface Store {
   spentToday(): Promise<number>;
   matchNews(query: string, days: number, count: number): Promise<import("./savoir.ts").NewsHit[]>;
   settings(): Promise<Record<string, unknown>>;
+  /** Modèle du catalogue de l'administrateur, seulement s'il est prêt et activé. */
+  aiModel?(id: string): Promise<{ id: string; tag: string; label: string } | null>;
+  /** Serveur de modèles de l'administrateur (réglage privé), ou null s'il n'est pas configuré. */
+  llmServer?(): Promise<{ url: string; token: string } | null>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
 }
 
@@ -97,6 +101,13 @@ export class SupabaseStore implements Store {
   }
   async cachePut(key: string, provider: string, results: WebResult[]) {
     await this.db.from("search_cache").upsert({ query_hash: key, provider, results, created_at: new Date().toISOString() });
+  }
+  async aiModel(id: string) {
+    return must(await this.db.from("ai_models").select("id,tag,label").eq("id", id).eq("enabled", true).eq("status", "pret").maybeSingle()) as { id: string; tag: string; label: string } | null;
+  }
+  async llmServer() {
+    const row = must(await this.db.from("app_settings").select("value").eq("key", "llm_server").maybeSingle()) as { value: { url?: string; token?: string } } | null;
+    return row?.value?.url ? { url: row.value.url, token: row.value.token ?? "" } : null;
   }
   async settings() {
     const rows = must(await this.db.from("app_settings").select("key,value")) as { key: string; value: unknown }[] | null;

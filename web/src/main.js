@@ -82,10 +82,11 @@ async function boot() {
   if (S.backend.kind === 'local' && !$('#banner').textContent) banner('Mode hors ligne : réponses préparées sur votre appareil, sans IA. Vos données restent sur ce téléphone.');
   S.backend.onModeChange = (m) => { if (m === 'sans_ia') banner('Aura fonctionne pour l’instant sans IA : réponses tirées des fiches vérifiées et des outils intégrés, gratuitement.'); };
   const pub = await S.backend.publicSettings().catch(() => ({}));
-  S.localAiPolicy = ['off', 'admins', 'everyone'].includes(pub.local_ai) ? pub.local_ai : 'admins';
+  S.localAiPolicy = pub.local_ai === 'off' ? 'off' : 'admins';
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
   else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());
   S.profile = await S.backend.profile().catch(() => ({}));
+  await loadModels();
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
@@ -96,10 +97,22 @@ async function boot() {
 }
 
 const isAdmin = () => S.profile?.role === 'admin';
+
+/** Modèles proposés par l'administrateur : choisis comme une option, ni téléchargés ni supprimables par l'utilisateur. */
+async function loadModels() {
+  const pick = $('#modelPick');
+  const list = await S.backend.models().catch(() => []);
+  if (!list.length) { pick.hidden = true; pick.innerHTML = ''; return; }
+  pick.innerHTML = `<option value="">Aura — sources seules</option>${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
+  const saved = localStorage.getItem('aura-modele');
+  pick.value = list.some((m) => m.id === saved) ? saved : list[0].id;
+  pick.hidden = false;
+  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : 'Réponses composées uniquement à partir des sources, sans IA.'); };
+}
 /** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
 function localAiAllowed() {
-  if (S.localAiPolicy === 'everyone') return true;
-  return S.localAiPolicy === 'admins' && isAdmin();
+  // Les utilisateurs ne téléchargent jamais de modèle : seuls les administrateurs peuvent l'essayer dans leur navigateur.
+  return S.localAiPolicy !== 'off' && isAdmin();
 }
 
 function setTheme(t) {
@@ -290,7 +303,7 @@ async function send() {
   addUser(text);
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
-  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId };
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null };
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
   S.streaming = st;
@@ -304,7 +317,8 @@ async function send() {
     else if (ev === 'sources') { st.sources = data; renderSources(li, data); }
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
     else if (ev === 'delta') { st.text += data.text; engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
-    else if (ev === 'done') finish(st, data);
+    else if (ev === 'replace') { if (data && data.text) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'done') { if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
   });
 }
@@ -387,6 +401,7 @@ function fail(st, data) {
   if (st.text) fillAssistant(li, st.text, null, true); else li.querySelector('.body').innerHTML = '';
   li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice error">${esc(data.message ?? 'Erreur.')}</p>${data.code !== 'refus' ? `<div class="msg-actions"><button type="button" data-act="retry">${ICON.retry}<span>Réessayer</span></button>${data.code === 'credits' ? '<button type="button" data-panel="credits">Recharger</button>' : ''}</div>` : ''}`);
   S.lastFailed = st.payload;
+  if (data.code === 'modele') loadModels();
   resetSend(); setAura('error'); setTimeout(() => { if (!S.streaming) setAura('idle'); }, 1800);
   if (data.balance) refreshBalance(data.balance);
 }
@@ -703,7 +718,7 @@ function renderSettings(body) {
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
     ${localAiAllowed() ? (isAdmin() ? `<h3>IA sur votre appareil <span class="small muted">(administrateur)</span></h3>
-    <p class="small muted">Modèle ouvert Qwen 2.5 (1,5 milliard de paramètres, ≈ 1 Go), exécuté dans le navigateur (WebGPU, sinon processeur). Fichiers du modèle : Hugging Face ; moteur ONNX servi par le site. Qui peut l’activer se règle dans la console, rubrique Réglages. Réglage actuel : <strong>${S.localAiPolicy === 'everyone' ? 'tous les utilisateurs' : 'administrateurs seulement'}</strong>.</p>` : `<h3>Rédaction améliorée</h3>
+    <p class="small muted">Modèle ouvert Qwen 2.5 (1,5 milliard de paramètres, ≈ 1 Go), exécuté dans le navigateur (WebGPU, sinon processeur). Fichiers du modèle : Hugging Face ; moteur ONNX servi par le site. Réservé aux administrateurs : les utilisateurs choisissent parmi les modèles de votre serveur (console, rubrique « Modèles d’IA »).</p>` : `<h3>Rédaction améliorée</h3>
     <p class="small muted">Aura peut rédiger vos lettres et reformuler ses réponses directement sur cet appareil, à partir des sources citées. Un fichier d’environ 1 Go est téléchargé une seule fois : utilisez le Wi-Fi.</p>`) + `
     ${LocalAI.available() ? `<div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Recharger' : (isAdmin() ? 'Télécharger et activer' : 'Activer')}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
     <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? (isAdmin() ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Active.') : 'Non activée.'}</p>` : '<p class="small notice">Disponible dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}` : ''}

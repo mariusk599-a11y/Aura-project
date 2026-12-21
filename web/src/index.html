@@ -47,6 +47,8 @@
       <button id="sendBtn" class="send-btn" type="submit" aria-label="Envoyer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
     </form>
     <div class="dock-meta">
+      <label for="modelPick" class="sr-only">Modèle d’IA</label>
+      <select id="modelPick" class="model-pick" hidden></select>
       <label class="toggle"><input id="webToggle" type="checkbox" checked><span>Web</span></label>
       <label class="toggle"><input id="filesToggle" type="checkbox" checked><span>Mes fichiers</span></label>
       <span id="stateLabel" class="state-label" aria-live="polite"></span>

@@ -72,7 +72,8 @@ const COMMON = new Set(['aura', 'je', 'vous', 'pour', 'selon', 'en', 'le', 'la',
  */
 export function unfaithfulParts(answer, extracts, question) {
   const ref = nrm(`${extracts} ${question}`);
-  const body = String(answer).replace(/\[\d{1,2}\]/g, ' ');
+  // Les numéros de liste (« 1. », « ### 2) ») ne sont pas des faits.
+  const body = String(answer).replace(/\[\d{1,2}\]/g, ' ').replace(/\*\*|__/g, '').replace(/^[ \t]*(?:#{1,6}[ \t]*)?(?:[-*•][ \t]+|\d{1,2}[.)][ \t]+)?/gm, '\n');
   const bad = [];
   if (!/\[\d{1,2}\]/.test(answer)) bad.push('aucune source citée');
   for (const n of body.match(/\d[\d\s.,]*\d|\d/g) ?? []) if (!ref.includes(nrm(n.replace(/\s/g, '')).slice(0, 6)) && !ref.replace(/\s/g, '').includes(nrm(n.replace(/\s/g, '')))) bad.push(n.trim());

@@ -39,4 +39,6 @@ assert.deepEqual(unfaithfulParts(fidele, extraits, 'Quelles sont les démarches 
 ok('reformulation fidèle aux extraits et citée : acceptée');
 assert.deepEqual(unfaithfulParts('Le délai est de 15 jours [1].', 'Le délai est de 10 jours [1].', 'délai ?'), ['15']);
 ok('chiffre modifié (15 au lieu de 10) : rejeté');
+assert.deepEqual(unfaithfulParts('1. Consultez le portail [1].\n2. Préparez les pièces [1].\n### 3. Délai', 'Consultez le portail des pièces. délai [1]', 'passeport'), []);
+ok('numéros de liste ignorés');
 console.log(`\n${n} vérifications réussies.`);
