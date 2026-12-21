@@ -44,6 +44,7 @@ const SettingsSchema = z.object({
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
   banner: z.string().max(200),
+  local_ai: z.enum(["off", "admins", "everyone"]),
 }).partial();
 
 async function indexSource(id: string, title: string, body: string) {

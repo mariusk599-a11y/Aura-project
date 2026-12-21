@@ -54,7 +54,7 @@ export class RemoteBackend {
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
   // Profil et consentements
-  async profile() { return this.must(await this.db.from('profiles').select('display_name,memory_enabled,proactive_enabled,private_docs_enabled,voice_enabled,is_anonymous').eq('id', this.user.id).maybeSingle()) ?? {}; }
+  async profile() { return this.must(await this.db.from('profiles').select('display_name,memory_enabled,proactive_enabled,private_docs_enabled,voice_enabled,is_anonymous,role').eq('id', this.user.id).maybeSingle()) ?? {}; }
   async updateProfile(patch) { this.must(await this.db.from('profiles').update(patch).eq('id', this.user.id)); }
   async balance() {
     // Le solde est calculé par le serveur ; ici on le reconstitue en lecture seule à partir des tables visibles par l'utilisateur.

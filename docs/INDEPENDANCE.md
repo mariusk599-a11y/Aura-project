@@ -16,6 +16,13 @@ Objectif : Aura fonctionne sans dépendre d'aucun fournisseur payant d'IA ni de 
 
 ## L'IA sur l'appareil
 
+**Pilotage réservé à l'administrateur.** Dans la console (`/admin` → Réglages → « IA sur l'appareil des utilisateurs »), vous choisissez qui peut l'activer :
+- personne ;
+- administrateurs seulement (réglage par défaut, pour essayer) ;
+- tous les utilisateurs.
+
+Les utilisateurs standard ne voient qu'une option simple, « Rédaction améliorée », sans nom de modèle ni détail technique. Ces détails (modèle, taille, carte graphique ou processeur, motif d'un rejet) ne s'affichent qu'aux administrateurs.
+
 - **Activation.** Dans Réglages → « IA sur votre appareil » : modèle Qwen 2.5 de 1,5 milliard de paramètres (environ 1 Go). Le modèle léger (0,5 milliard) a été essayé puis écarté : ses lettres étaient incohérentes et il inventait des organismes.
 
   Le modèle est téléchargé **une seule fois** (le Wi-Fi est conseillé), puis gardé dans le navigateur. Il fonctionne ensuite même hors connexion.

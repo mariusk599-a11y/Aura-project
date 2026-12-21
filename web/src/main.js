@@ -82,6 +82,7 @@ async function boot() {
   if (S.backend.kind === 'local' && !$('#banner').textContent) banner('Mode hors ligne : réponses préparées sur votre appareil, sans IA. Vos données restent sur ce téléphone.');
   S.backend.onModeChange = (m) => { if (m === 'sans_ia') banner('Aura fonctionne pour l’instant sans IA : réponses tirées des fiches vérifiées et des outils intégrés, gratuitement.'); };
   const pub = await S.backend.publicSettings().catch(() => ({}));
+  S.localAiPolicy = ['off', 'admins', 'everyone'].includes(pub.local_ai) ? pub.local_ai : 'admins';
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
   else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());
   S.profile = await S.backend.profile().catch(() => ({}));
@@ -89,8 +90,16 @@ async function boot() {
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
   // IA locale déjà téléchargée : rechargée en arrière-plan depuis le cache du navigateur.
-  if (LocalAI.saved() === 'standard' && LocalAI.available()) activateLocalAI('standard', true);
+  if (localAiAllowed() && LocalAI.saved() === 'standard' && LocalAI.available()) activateLocalAI('standard', true);
+  else if (!localAiAllowed()) LocalAI.forget();
   checkReminders(); setInterval(checkReminders, 30_000);
+}
+
+const isAdmin = () => S.profile?.role === 'admin';
+/** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
+function localAiAllowed() {
+  if (S.localAiPolicy === 'everyone') return true;
+  return S.localAiPolicy === 'admins' && isAdmin();
 }
 
 function setTheme(t) {
@@ -309,10 +318,10 @@ async function finish(st, data) {
   li.dataset.id = data.message_id ?? '';
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
   fillAssistant(li, data.text ?? st.text, null, true);
-  if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
+  if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours${isAdmin() ? ` (${esc(data.model ?? '')})` : ''}.</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
   if (S.documentId && li._blocks?.length) offerVersion(li);
-  if (localAI.ready && (data.sans_ia || data.offline)) await localRewrite(st, data);
+  if (localAI.ready && localAiAllowed() && (data.sans_ia || data.offline)) await localRewrite(st, data);
   resetSend(); setAura('idle');
   if (data.balance) refreshBalance(data.balance);
   showSuggestions(data.suggestions ?? {});
@@ -339,17 +348,17 @@ async function localRewrite(st, data) {
       const bad = unfaithfulParts(final, req.extracts, st.payload.message);
       if (bad.length) {
         fillAssistant(li, original, null, true);
-        li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">La reformulation de l’IA locale a été écartée car elle n’était pas fidèle aux sources (${esc(bad.slice(0, 3).join(', '))}). Réponse sourcée d’origine conservée.</p>`);
+        li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${isAdmin() ? `Reformulation de l’IA locale écartée : non fidèle aux sources (${esc(bad.slice(0, 3).join(', '))}).` : 'Reformulation écartée car elle n’était pas fidèle aux sources.'} Réponse sourcée d’origine conservée.</p>`);
         return;
       }
-      fillAssistant(li, `${final}\n\n*Reformulé sur votre appareil par l’IA locale (Qwen 2.5) à partir des sources citées, puis contrôlé.*`, null, true);
+      fillAssistant(li, `${final}\n\n*Reformulé sur votre appareil à partir des sources citées, puis contrôlé.*`, null, true);
       li.querySelector('.notices').insertAdjacentHTML('beforeend', `<details class="extraits"><summary>Voir les extraits d’origine</summary><div class="body">${renderMarkdown(original, (li._sources ?? []).length).html}</div></details>`);
     } else {
-      fillAssistant(li, `${final}\n\n*Rédigé sur votre appareil par l’IA locale (Qwen 2.5). Relisez et complétez les champs entre crochets avant d’envoyer.*`, null, true);
+      fillAssistant(li, `${final}\n\n*Rédigé sur votre appareil. Relisez et complétez les champs entre crochets avant d’envoyer.*`, null, true);
     }
   } catch (e) {
     fillAssistant(li, original, null, true);
-    toast(`IA locale : ${e.message}`, true);
+    toast(isAdmin() ? `IA locale : ${e.message}` : 'La rédaction améliorée a rencontré un problème ; réponse d’origine conservée.', true);
   }
 }
 
@@ -360,16 +369,16 @@ async function activateLocalAI(model, silent = false) {
     if (!silent) status('Téléchargement du modèle… (une seule fois, Wi-Fi conseillé)');
     await localAI.load(model, (loaded, total) => {
       const b = bar(); if (b && total) { b.hidden = false; b.max = total; b.value = loaded; }
-      if (total) status(`Téléchargement : ${Math.round((loaded / total) * 100)} % (${Math.round(loaded / 1e6)} Mo sur ${Math.round(total / 1e6)} Mo)`);
+      if (total) status(`Téléchargement : ${Math.round((loaded / total) * 100)} %${isAdmin() ? ` (${Math.round(loaded / 1e6)} Mo sur ${Math.round(total / 1e6)} Mo)` : ''}`);
     });
-    status(`Active sur votre appareil (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).`);
+    status(isAdmin() ? `Active sur votre appareil (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Active sur cet appareil.');
     if (bar()) bar().hidden = true;
     if (!silent) toast('IA locale prête. Elle rédigera vos réponses à partir des sources.');
     document.querySelectorAll('[data-ia-off]').forEach((b) => { b.hidden = false; });
   } catch (e) {
     LocalAI.forget(); localAI.unload();
     status(`Impossible d’activer : ${e.message}`);
-    if (!silent) toast(`IA locale : ${e.message}`, true);
+    if (!silent) toast(isAdmin() ? `IA locale : ${e.message}` : 'La rédaction améliorée n’a pas pu démarrer sur cet appareil.', true);
   }
 }
 
@@ -693,11 +702,11 @@ function renderSettings(body) {
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
-    <h3>IA sur votre appareil</h3>
-    <p class="small muted">Gratuite et indépendante : un modèle d’IA ouvert (Qwen 2.5) est téléchargé une seule fois, puis fonctionne directement sur ce téléphone ou cet ordinateur, même hors connexion. Aucune clé, aucun envoi de vos questions à une IA extérieure. Il rédige vos lettres et reformule les réponses <strong>uniquement à partir des sources citées</strong> ; il peut se tromper sur des questions complexes.</p>
-    ${LocalAI.available() ? `<div class="field">${Object.entries(LOCAL_MODELS).map(([k, m]) => `<label class="toggle"><input type="radio" name="iaModel" value="${k}" checked><span>${esc(m.label)} — ${esc(m.size)}, ${esc(m.advice)}</span></label>`).join('')}</div>
-    <div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Changer de modèle' : 'Télécharger et activer'}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
-    <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Non activée.'}</p>` : '<p class="small notice">Disponible depuis le site en ligne, dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}
+    ${localAiAllowed() ? (isAdmin() ? `<h3>IA sur votre appareil <span class="small muted">(administrateur)</span></h3>
+    <p class="small muted">Modèle ouvert Qwen 2.5 (1,5 milliard de paramètres, ≈ 1 Go), exécuté dans le navigateur (WebGPU, sinon processeur). Fichiers du modèle : Hugging Face ; moteur ONNX servi par le site. Qui peut l’activer se règle dans la console, rubrique Réglages. Réglage actuel : <strong>${S.localAiPolicy === 'everyone' ? 'tous les utilisateurs' : 'administrateurs seulement'}</strong>.</p>` : `<h3>Rédaction améliorée</h3>
+    <p class="small muted">Aura peut rédiger vos lettres et reformuler ses réponses directement sur cet appareil, à partir des sources citées. Un fichier d’environ 1 Go est téléchargé une seule fois : utilisez le Wi-Fi.</p>`) + `
+    ${LocalAI.available() ? `<div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Recharger' : (isAdmin() ? 'Télécharger et activer' : 'Activer')}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
+    <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? (isAdmin() ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Active.') : 'Non activée.'}</p>` : '<p class="small notice">Disponible dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}` : ''}
     <h3>Compte</h3>
     ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
     <h3>Vos données</h3>

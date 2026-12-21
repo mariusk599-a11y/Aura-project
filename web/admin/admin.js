@@ -166,10 +166,16 @@ const VIEWS = {
       <div class="field"><label for="s_banner">Message affiché en haut de l’application</label><input id="s_banner" class="input" maxlength="200" value="${esc(v.banner ?? '')}" placeholder="Ex. : Nouveau : importez vos PDF !"></div>
       <label class="switch"><span><strong>Mode maintenance</strong><br><span class="s">Suspend les questions à l’IA. Les outils hors ligne restent disponibles.</span></span><input id="s_maint" type="checkbox" ${v.maintenance?.active ? 'checked' : ''}></label>
       <div class="field"><label for="s_maintmsg">Message de maintenance</label><input id="s_maintmsg" class="input" maxlength="300" value="${esc(v.maintenance?.message ?? '')}"></div>
+      <h3>IA sur l’appareil des utilisateurs</h3>
+      <p class="muted small">Modèle ouvert Qwen 2.5 (≈ 1 Go), téléchargé une fois sur l’appareil de chaque personne qui l’active, puis exécuté dans son navigateur. Les utilisateurs ne voient ni le nom du modèle ni les détails techniques ; vous seul les voyez.</p>
+      <div class="field"><label for="s_localai">Qui peut l’activer ?</label><select id="s_localai" class="select">
+        <option value="off" ${v.local_ai === 'off' ? 'selected' : ''}>Personne (option masquée)</option>
+        <option value="admins" ${(v.local_ai ?? 'admins') === 'admins' ? 'selected' : ''}>Administrateurs seulement (pour essayer)</option>
+        <option value="everyone" ${v.local_ai === 'everyone' ? 'selected' : ''}>Tous les utilisateurs</option></select></div>
       <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();
-      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), model: $('#s_model').value, free_model: $('#s_fmodel').value, max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), model: $('#s_model').value, free_model: $('#s_fmodel').value, max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
       try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
     };
   },
