@@ -45,6 +45,7 @@ const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture"
 const Body = z.object({
   message: z.string().trim().min(1, "Message vide.").max(8000, "Message trop long (8 000 caractères maximum)."),
   conversation_id: z.string().uuid().nullish(),
+  as_public: z.boolean().optional(),   // administrateur en mode « Voir comme le public »
   project_id: z.string().uuid().nullish(),
   mode: z.string().max(30).nullish(),
   use_files: z.boolean().optional(),
@@ -337,11 +338,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (!user) return json({ code: "auth", error: "Session expirée. Rechargez la page." }, 401, cors);
   // Le nom du fournisseur et du modèle n'est envoyé qu'à l'administrateur (le public voit seulement « Aura »).
   const showTech = await store.isAdmin?.(user.id).catch(() => false) ?? false;
-  const tech = (m: string) => (showTech ? m : null);
+  let tech = (m: string) => (showTech ? m : null);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(await req.json()); } catch (e) {
     return json({ code: "invalide", error: e instanceof z.ZodError ? e.issues[0]?.message : "Requête invalide." }, 400, cors);
   }
+  if (body.as_public) tech = () => null;
   if (!(await store.rateOk(user.id, deps.maxPerMinute ?? 12))) return json({ code: "debit", error: "Trop de questions en une minute. Patientez quelques secondes." }, 429, cors);
   const gate = await store.guard?.(req, user.is_anonymous) ?? { ok: true, status: 200, reason: "" };
   if (!gate.ok) return json({ code: "debit", error: gate.reason }, gate.status, cors);

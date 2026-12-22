@@ -60,6 +60,7 @@ async function enter() {
   const { data: { user } } = await db.auth.getUser();
   $('#who').innerHTML = `${esc(user?.email ?? '')} · ${esc(me.role)} <button class="link-btn" type="button" id="logout">Déconnexion</button>`;
   $('#logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
+  if (me.mfa === 'requise') return showMfa();
   if (me.role === 'user') {
     $('#main').innerHTML = `<section class="card narrow"><h1>Activer l’administration</h1><p>Ce compte n’est pas encore administrateur. Si aucun administrateur n’existe, le premier compte confirmé peut le devenir.</p><button class="btn primary" id="claim">Devenir administrateur</button></section>`;
     $('#claim').onclick = async () => { const { error } = await db.rpc('aura_claim_admin'); if (error) return toast(error.message, true); toast('Vous êtes administrateur.'); enter(); };
@@ -70,6 +71,41 @@ async function enter() {
   $('#nav').hidden = false;
   $('#nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
   go(location.hash.slice(1) && allowed.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : allowed[0][0]);
+}
+// Double authentification (application d'authentification : Google Authenticator, Microsoft Authenticator, Aegis…).
+async function showMfa() {
+  $('#nav').hidden = true;
+  const { data: f } = await db.auth.mfa.listFactors();
+  const verified = (f?.totp ?? [])[0];
+  if (verified) {
+    $('#main').innerHTML = `<section class="card narrow"><h1>Code de sécurité</h1><p class="muted small">Ouvrez votre application d’authentification et saisissez le code à 6 chiffres affiché pour « Aura ».</p>
+      <form id="mfaForm"><div class="field"><label for="mfaCode">Code</label><input id="mfaCode" class="input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div><button class="btn primary" type="submit">Valider</button></form></section>`;
+    $('#mfaForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId: verified.id, code: $('#mfaCode').value.trim() });
+      if (error) return toast('Code incorrect ou expiré. Réessayez avec le nouveau code.', true);
+      enter();
+    };
+    return;
+  }
+  for (const old of (f?.all ?? []).filter((x) => x.status !== 'verified')) await db.auth.mfa.unenroll({ factorId: old.id });
+  const { data: en, error } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Console Aura' });
+  if (error) { $('#main').innerHTML = `<p class="notice error">${esc(error.message)}</p>`; return; }
+  $('#main').innerHTML = `<section class="card narrow"><h1>Protégez votre compte administrateur</h1>
+    <p>La console exige désormais une <strong>double authentification</strong>. Une seule fois :</p>
+    <ol><li>Installez une application d’authentification (Google Authenticator, Microsoft Authenticator, Aegis…).</li>
+    <li>Scannez ce code QR avec elle.</li><li>Saisissez le code à 6 chiffres qu’elle affiche.</li></ol>
+    <img class="mfa-qr" src="${esc(en.totp.qr_code)}" alt="Code QR à scanner" width="200" height="200">
+    <p class="small muted">Impossible de scanner ? Saisissez cette clé dans l’application : <code>${esc(en.totp.secret)}</code></p>
+    <form id="mfaForm"><div class="field"><label for="mfaCode">Code à 6 chiffres</label><input id="mfaCode" class="input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><button class="btn primary" type="submit">Activer la double authentification</button></form>
+    <p class="small muted">Gardez votre téléphone en lieu sûr. En cas de perte, un autre administrateur (ou le tableau Supabase → Authentication → Users) peut réinitialiser vos facteurs.</p></section>`;
+  $('#mfaForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const { error: err } = await db.auth.mfa.challengeAndVerify({ factorId: en.id, code: $('#mfaCode').value.trim() });
+    if (err) return toast('Code incorrect. Vérifiez l’heure de votre téléphone et réessayez.', true);
+    toast('Double authentification activée.');
+    enter();
+  };
 }
 async function go(tab) {
   history.replaceState(null, '', `#${tab}`);
@@ -296,14 +332,32 @@ const VIEWS = {
 
   async users(el, query = '') {
     const list = await api('users_list', { query });
-    el.innerHTML = `<section class="card"><h2>Utilisateurs</h2><form id="uq" class="row-gap"><input id="q" class="input grow" placeholder="Rechercher un e-mail" value="${esc(query)}"><button class="btn" type="submit">Rechercher</button></form>
-      ${table(['Compte', 'Rôle', 'Crédits', 'Réponses', 'Inscrit', 'Actions'], list.map((u) => `<tr><td>${u.is_anonymous ? '<span class="muted">Invité</span>' : esc(u.email)}<br><span class="muted small">${u.id.slice(0, 8)}</span></td><td>${esc(u.role ?? 'user')}</td><td>${u.paid}</td><td>${u.questions}</td><td>${dt(u.created_at)}</td><td class="row-gap"><button class="btn small" data-credit="${u.id}">Crédits</button>${!u.is_anonymous ? `<select class="select small" data-role="${u.id}" aria-label="Rôle"><option value="user" ${u.role === 'user' ? 'selected' : ''}>Utilisateur</option><option value="editor" ${u.role === 'editor' ? 'selected' : ''}>Éditeur (fiches)</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Administrateur</option></select>` : ''}</td></tr>`))}</section>`;
+    const until = (u) => (u.premium_until ? `<span class="tag local">Premium</span><br><span class="small muted">jusqu’au ${dt(u.premium_until)}${u.premium_source === 'console' ? ' · offert' : u.premium_source === 'lemonsqueezy' ? ' · carte' : u.premium_source === 'cinetpay' ? ' · Mobile Money' : ''}</span>` : '<span class="muted">Gratuit</span>');
+    el.innerHTML = `<section class="card"><h2>Utilisateurs</h2>
+      <form id="uq" class="row-gap"><input id="q" class="input grow" placeholder="Rechercher un e-mail" value="${esc(query.startsWith(':') ? '' : query)}"><button class="btn" type="submit">Rechercher</button>
+      <button class="btn small" type="button" data-filter=":premium">Abonnés Premium</button><button class="btn small" type="button" data-filter=":admin">Équipe</button><button class="btn small" type="button" data-filter="">Tous</button></form>
+      ${table(['Compte', 'Rôle', 'Abonnement', 'Double auth.', 'Réponses', 'Inscrit', 'Actions'], list.map((u) => `<tr>
+        <td>${u.is_anonymous ? '<span class="muted">Invité</span>' : esc(u.email)}<br><span class="muted small">${u.id.slice(0, 8)}</span></td>
+        <td>${u.is_anonymous ? '—' : `<select class="select small" data-role="${u.id}">${['user', 'editor', 'admin'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${{ user: 'Utilisateur', editor: 'Éditeur', admin: 'Administrateur' }[r]}</option>`).join('')}</select>`}</td>
+        <td>${until(u)}</td>
+        <td>${u.mfa ? `<span class="tag local">Activée</span>${u.id !== me.id ? ` <button class="link-btn small" type="button" data-mfa="${u.id}">Réinitialiser</button>` : ''}` : (u.role === 'admin' || u.role === 'editor' ? '<span class="tag warn">À activer</span>' : '<span class="muted">—</span>')}</td>
+        <td>${fmt(u.questions)}</td><td>${dt(u.created_at)}</td>
+        <td>${u.is_anonymous ? '' : `<button class="btn small" type="button" data-premium="${u.id}" data-days="30">+30 jours Premium</button>${u.premium_source === 'console' ? ` <button class="btn small" type="button" data-premium="${u.id}" data-days="0">Retirer</button>` : ''}`}</td></tr>`))}</section>`;
     $('#uq').onsubmit = (e) => { e.preventDefault(); VIEWS.users(el, $('#q').value.trim()); };
     el.onclick = async (e) => {
-      const b = e.target.closest('[data-credit]'); if (!b) return;
-      const n = Number(prompt('Crédits à ajouter (nombre négatif pour retirer) :', '10'));
-      if (!Number.isInteger(n) || n === 0) return;
-      try { await api('credit_grant', { user_id: b.dataset.credit, credits: n, note: 'console' }); toast('Crédits mis à jour.'); VIEWS.users(el, query); } catch (err) { toast(err.message, true); }
+      const f = e.target.closest('[data-filter]'); if (f) return VIEWS.users(el, f.dataset.filter);
+      const p = e.target.closest('[data-premium]');
+      if (p) {
+        const days = Number(p.dataset.days);
+        if (!confirm(days ? 'Offrir 30 jours de Premium à ce compte ?' : 'Retirer le Premium offert à ce compte ? (les abonnements payés ne sont pas touchés)')) return;
+        try { await api('premium_grant', { user_id: p.dataset.premium, days }); toast(days ? 'Premium offert pour 30 jours.' : 'Premium offert retiré.'); VIEWS.users(el, query); } catch (err) { toast(err.message, true); }
+        return;
+      }
+      const m = e.target.closest('[data-mfa]');
+      if (m) {
+        if (!confirm('Réinitialiser la double authentification de ce compte ? La personne devra la reconfigurer à sa prochaine connexion à la console.')) return;
+        try { await api('mfa_reset', { user_id: m.dataset.mfa }); toast('Double authentification réinitialisée.'); VIEWS.users(el, query); } catch (err) { toast(err.message, true); }
+      }
     };
     el.onchange = async (e) => {
       const s = e.target.closest('[data-role]'); if (!s) return;
@@ -315,7 +369,7 @@ const VIEWS = {
   async payments(el) {
     const list = await api('payments_list');
     const st = { initiated: 'Créé', pending: 'En attente', paid: 'Payé', failed: 'Échoué', refunded: 'Remboursé' };
-    el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
+    el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2><p class="muted small">Les abonnements par carte sont visibles dans « Utilisateurs » (filtre Abonnés Premium) et dans votre espace Lemon Squeezy.</p>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
   },
   async feedback(el) {
     const [list, missing, q] = await Promise.all([api('feedback_list'), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [], reasons: {} }))]);

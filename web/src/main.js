@@ -97,7 +97,10 @@ async function boot() {
   checkReminders(); setInterval(checkReminders, 30_000);
 }
 
-const isAdmin = () => S.profile?.role === 'admin';
+const realAdmin = () => S.profile?.role === 'admin';
+/** « Voir comme le public » : l'administrateur voit l'application exactement comme un utilisateur (sans noms techniques ni outils d'administration). */
+const asPublic = () => localStorage.getItem('aura-voir-public') === 'oui';
+const isAdmin = () => realAdmin() && !asPublic();
 
 /** Modèles proposés par l'administrateur : choisis comme une option, ni téléchargés ni supprimables par l'utilisateur. */
 async function loadModels() {
@@ -221,7 +224,14 @@ function openSheet(title, html, { wide = false } = {}) {
   return $('#sheetBody');
 }
 
+function paintAccountChip() {
+  const c = $('#accountChip'); if (!c) return;
+  if (S.backend.kind !== 'remote') { c.hidden = true; return; }
+  const guest = S.user?.anonymous !== false;
+  c.innerHTML = guest ? '<strong>Se connecter</strong><span>ou créer un compte gratuit</span>' : `<strong>${esc(S.user?.email ?? 'Mon compte')}</strong><span>${realAdmin() ? 'Administrateur' : 'Compte'}</span>`;
+}
 async function refreshDrawer() {
+  paintAccountChip();
   try {
     S.projects = await S.backend.projects();
     const convs = await S.backend.conversations(S.projectId);
@@ -624,6 +634,7 @@ async function openPanel(name) {
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));
     if (name === 'credits') return renderCredits(openSheet('Aura Premium', '<p class="muted">Chargement…</p>'));
     if (name === 'settings') return renderSettings(openSheet('Réglages', ''));
+    if (name === 'account') return renderAccount(openSheet('Mon compte', ''));
     if (name === 'projects') return renderProjects(openSheet('Projets', ''));
     if (name === 'project-new') return renderProjectForm(openSheet('Nouveau projet', ''), null);
   } catch (e) { toast(e.message, true); }
@@ -752,6 +763,7 @@ async function renderCredits(body) {
   const until = st.premium_until ? new Date(st.premium_until).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : null;
   const rows = Object.entries(PREMIUM_LABELS).filter(([k]) => st.limits?.[k]).map(([k, label]) => `<tr><td>${esc(label)}</td><td>${st.limits[k].free}</td><td><strong>${st.limits[k].premium}</strong></td></tr>`).join('');
   body.innerHTML = `
+    ${realAdmin() ? '<p class="notice"><strong>Compte administrateur</strong> : vous utilisez Aura sans limite et sans payer.</p>' : ''}
     ${until ? `<p class="notice"><strong>✨ Vous êtes Premium</strong> jusqu’au ${esc(until)}${st.cancelled ? ' (abonnement résilié : il ne sera pas renouvelé)' : st.provider === 'carte' ? ' — renouvelé automatiquement' : ''}. Merci de soutenir Aura !</p>` : '<p>Aura reste <strong>gratuite pour tous</strong>. Premium vous donne beaucoup plus chaque jour, et vous n’êtes jamais bloqué quand le service gratuit est saturé.</p>'}
     <table class="premium-table"><thead><tr><th>Par jour</th><th>Gratuit</th><th>Premium</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="small muted">Premium : priorité quand le service est très demandé, et vous soutenez une IA indépendante.</p>
@@ -786,6 +798,31 @@ async function checkPaymentReturn() {
   toast('Paiement en attente de confirmation par l’opérateur. Premium s’activera automatiquement.');
 }
 
+/** Connexion en un seul geste : un e-mail, un lien. Les conversations de l'invité sont conservées. */
+function renderAccount(body) {
+  if (S.user?.anonymous === false) {
+    body.innerHTML = `<p>Connecté : <strong>${esc(S.user?.email ?? '')}</strong></p><p class="small muted">Vos conversations, fichiers et abonnement vous suivent sur tous vos appareils.</p>
+      <div class="row-gap"><button type="button" class="btn" data-panel-go="settings">Réglages</button><button type="button" class="btn" data-logout>Se déconnecter</button></div>`;
+    body.querySelector('[data-logout]').onclick = async () => { await S.backend.signOut(); location.reload(); };
+    body.querySelector('[data-panel-go]').onclick = () => openPanel('settings');
+    return;
+  }
+  body.innerHTML = `<p>Saisissez votre e-mail : vous recevez un <strong>lien de connexion</strong>. Pas de mot de passe à retenir.</p>
+    <form id="acctOne" class="field"><label for="acctOneEmail">E-mail</label><input id="acctOneEmail" class="input" type="email" required autocomplete="email" placeholder="vous@exemple.com">
+    <button class="btn primary" type="submit" style="margin-top:10px">Recevoir mon lien</button></form>
+    <p class="small muted">Nouveau ? Votre compte est créé automatiquement, et ce que vous avez déjà fait ici est conservé.</p>`;
+  body.querySelector('#acctOne').onsubmit = async (e) => {
+    e.preventDefault();
+    const email = body.querySelector('#acctOneEmail').value.trim();
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    try { await S.backend.upgradeEmail(email); body.innerHTML = `<p class="notice">Lien envoyé à <strong>${esc(email)}</strong>. Ouvrez-le pour confirmer votre compte.</p>`; }
+    catch {
+      try { await S.backend.signInEmail(email); body.innerHTML = `<p class="notice">Lien de connexion envoyé à <strong>${esc(email)}</strong>. Ouvrez-le sur cet appareil.</p>`; }
+      catch (err) { toast(err.message, true); btn.disabled = false; }
+    }
+  };
+}
+
 function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
@@ -800,6 +837,9 @@ function renderSettings(body) {
     <p class="small muted">Aura peut rédiger vos lettres et reformuler ses réponses directement sur cet appareil, à partir des sources citées. Un fichier d’environ 1 Go est téléchargé une seule fois : utilisez le Wi-Fi.</p>`) + `
     ${LocalAI.available() ? `<div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Recharger' : (isAdmin() ? 'Télécharger et activer' : 'Activer')}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
     <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? (isAdmin() ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Active.') : 'Non activée.'}</p>` : '<p class="small notice">Disponible dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}` : ''}
+    ${realAdmin() ? `<h3>Administration</h3>
+    <label class="switch"><span><strong>Voir comme le public</strong><br><span class="s">Affiche Aura exactement comme vos utilisateurs la voient : sans noms techniques ni outils d’administration. Votre usage reste illimité.</span></span><input type="checkbox" id="setAsPublic" ${asPublic() ? 'checked' : ''}></label>
+    <p class="small"><a href="/admin" target="_blank" rel="noopener">Ouvrir la console d’administration</a></p>` : ''}
     <h3>Compte</h3>
     ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
     <h3>Vos données</h3>
@@ -810,6 +850,7 @@ function renderSettings(body) {
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
+  const asPub = $('#setAsPublic', body); if (asPub) asPub.onchange = (e) => { localStorage.setItem('aura-voir-public', e.target.checked ? 'oui' : 'non'); toast(e.target.checked ? 'Vous voyez Aura comme le public.' : 'Vue administrateur rétablie.'); };
   $('#setProactive', body).onchange = (e) => saveProfile({ proactive_enabled: e.target.checked });
   $('#setDocs', body).onchange = (e) => { saveProfile({ private_docs_enabled: e.target.checked }); $('#filesToggle').checked = e.target.checked; };
   $('#setName', body).onchange = (e) => { const v = e.target.value.trim() || null; saveProfile({ display_name: v }); $('#helloName').textContent = v ? `, ${v}` : ''; };

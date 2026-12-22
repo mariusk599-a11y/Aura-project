@@ -61,6 +61,15 @@ async function indexSource(id: string, title: string, body: string) {
   return { chunks: chunks.length, semantic: Boolean(vectors) };
 }
 
+/** Niveau d'authentification du jeton (déjà vérifié par le serveur d'authentification) : « aal1 » ou « aal2 ». */
+export function jwtAal(jwt: string): string {
+  try {
+    const part = jwt.split(".")[1] ?? "";
+    const claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")));
+    return typeof claims.aal === "string" ? claims.aal : "aal1";
+  } catch { return "aal1"; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
@@ -76,10 +85,15 @@ Deno.serve(async (req) => {
     if (action === "me") return json({ role, email: user.email }, 200, cors);
     return json({ error: "Accès réservé aux administrateurs." }, 403, cors);
   }
+  // Double authentification obligatoire pour toute action d'administration (jeton de niveau « aal2 »).
+  if (jwtAal(jwt) !== "aal2") {
+    if (action === "me") return json({ role, email: user.email, mfa: "requise" }, 200, cors);
+    return json({ code: "mfa", error: "Double authentification requise : reconnectez-vous à la console." }, 403, cors);
+  }
 
   try {
     switch (action) {
-      case "me": return json({ role, email: user.email }, 200, cors);
+      case "me": return json({ role, email: user.email, id: user.id }, 200, cors);
 
       case "status": {
         const day = new Date(); day.setUTCHours(0, 0, 0, 0);
@@ -247,6 +261,22 @@ Deno.serve(async (req) => {
 
       case "users_list":
         return json(must(await db.rpc("aura_admin_users", { p_query: String(body.query ?? "").slice(0, 100) || null, p_limit: 100 })), 200, cors);
+      case "premium_grant": {
+        const g = z.object({ user_id: z.string().uuid(), days: z.number().int().min(0).max(366) }).parse(body);
+        must(await db.rpc("aura_console_premium", { p_user: g.user_id, p_days: g.days }));
+        await log(user.id, "premium", g);
+        return json({ ok: true }, 200, cors);
+      }
+      case "mfa_reset": {
+        // Téléphone perdu : supprime les facteurs de double authentification d'un compte (jamais le sien).
+        const g = z.object({ user_id: z.string().uuid() }).parse(body);
+        if (g.user_id === user.id) return json({ error: "Demandez à un autre administrateur de réinitialiser votre double authentification." }, 400, cors);
+        const { data: f, error: le } = await db.auth.admin.mfa.listFactors({ userId: g.user_id });
+        if (le) throw le;
+        for (const x of f?.factors ?? []) { const { error } = await db.auth.admin.mfa.deleteFactor({ userId: g.user_id, id: x.id }); if (error) throw error; }
+        await log(user.id, "mfa_reset", g);
+        return json({ ok: true, removed: f?.factors?.length ?? 0 }, 200, cors);
+      }
       case "credit_grant": {
         const g = z.object({ user_id: z.string().uuid(), credits: z.number().int().min(-1000).max(1000).refine((v) => v !== 0), note: z.string().max(200).optional(), days: z.number().int().min(1).max(365).default(90) }).parse(body);
         must(await db.from("credit_ledger").insert({ user_id: g.user_id, delta: g.credits, reason: g.credits > 0 ? "bonus" : "adjustment", expires_at: g.credits > 0 ? new Date(Date.now() + g.days * 86400e3).toISOString() : null, idempotency_key: `admin:${crypto.randomUUID()}` }));

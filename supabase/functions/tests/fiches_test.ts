@@ -533,3 +533,14 @@ Deno.test("Premium : limites, états d'abonnement carte, signature des notificat
   assert(!(await validSignature(raw, sig, "")));
   assert(!(await validSignature(raw, "abc", "secret123")));
 });
+
+Deno.test("Console : niveau d'authentification lu dans le jeton", async () => {
+  Deno.env.set("SUPABASE_URL", Deno.env.get("SUPABASE_URL") ?? "https://exemple.supabase.co");
+  const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const src = await Deno.readTextFile(new URL("../aura-admin/index.ts", import.meta.url));
+  const body = src.slice(src.indexOf("export function jwtAal"), src.indexOf("Deno.serve("));
+  const jwtAal = new Function(`${body.replace("export function jwtAal(jwt: string): string", "return function (jwt)")}`)() as (j: string) => string;
+  assertEquals(jwtAal(`x.${enc({ aal: "aal2", sub: "1" })}.y`), "aal2");
+  assertEquals(jwtAal(`x.${enc({ aal: "aal1" })}.y`), "aal1");
+  assertEquals(jwtAal("n'importe quoi"), "aal1");
+});

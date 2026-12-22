@@ -241,3 +241,9 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .premium-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .92rem; }
 .premium-table th, .premium-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
 .premium-table th:first-child, .premium-table td:first-child { text-align: left; }
+
+/* Compte dans le menu */
+.account-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: calc(100% - 24px); margin: 4px 12px 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.account-chip span { font-size: .82rem; opacity: .7; }
+.account-chip strong { overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
+.account-chip:hover { border-color: var(--accent, #2563eb); }

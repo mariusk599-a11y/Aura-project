@@ -119,7 +119,7 @@ export class RemoteBackend {
   /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */
   ask(payload, onEvent) {
     const ctrl = new AbortController();
-    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
+    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
     (async () => {
       const res = await call('aura-fiches');
       if (!res.ok || !res.body) {
