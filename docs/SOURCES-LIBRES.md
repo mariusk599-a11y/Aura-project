@@ -100,3 +100,11 @@ Wikipédia rédige ces sujets de façon neutre et sourcée ; Aura les présente 
 ## Place disque
 Migration 027 : vecteurs de sens en demi-précision (halfvec) et articles encyclopédiques limités à 10 passages (12 000 caractères) :
 la base est passée de 203 Mo à 117 Mo ; capacité gratuite 500 Mo.
+
+## Premières fiches officielles : Union européenne (décembre 2026)
+Six fiches rédigées à partir du portail « L'Europe est à vous » (europa.eu/youreurope, Commission européenne ; réutilisation
+autorisée avec mention de la source, CC BY 4.0, sans laisser croire à un soutien de l'UE). Confiance 5, juridiction « UE »,
+à revérifier tous les 6 mois (champ « Expire »), créées en brouillon pour relecture :
+voyager dans l'UE (citoyens européens) ; entrer dans l'espace Schengen (passeport et visa, ressortissants hors UE) ;
+soins à l'étranger et CEAM ; travailler dans un autre pays de l'UE ; séjour de plus de 3 mois des travailleurs ;
+études à l'université dans un autre pays de l'UE.
