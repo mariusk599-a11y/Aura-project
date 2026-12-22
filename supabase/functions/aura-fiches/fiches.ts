@@ -59,6 +59,11 @@ const Body = z.object({
   lang: z.string().max(30).regex(/^[\p{L} ()-]+$/u).optional(),
 }).passthrough();
 
+/** Attend une recherche au plus `ms` millisecondes ; au-delà, on continue sans elle (une source lente ne bloque jamais la réponse). */
+export function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p.catch(() => fallback), new Promise<T>((ok) => setTimeout(() => ok(fallback), ms))]);
+}
+
 export const TONES: Record<string, string> = {
   amical: "Ton chaleureux et complice, comme un ami bienveillant.",
   professionnel: "Ton professionnel, posé et précis, vouvoiement par défaut.",
@@ -360,15 +365,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const user = jwt ? await store.userFromJwt(jwt).catch(() => null) : null;
   if (!user) return json({ code: "auth", error: "Session expirée. Rechargez la page." }, 401, cors);
   // Le nom du fournisseur et du modèle n'est envoyé qu'à l'administrateur (le public voit seulement « Aura »).
-  const showTech = await store.isAdmin?.(user.id).catch(() => false) ?? false;
-  let tech = (m: string) => (showTech ? m : null);
+  const adminP = store.isAdmin?.(user.id).catch(() => false) ?? Promise.resolve(false);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(await req.json()); } catch (e) {
     return json({ code: "invalide", error: e instanceof z.ZodError ? e.issues[0]?.message : "Requête invalide." }, 400, cors);
   }
-  if (body.as_public) tech = () => null;
-  if (!(await store.rateOk(user.id, deps.maxPerMinute ?? 12))) return json({ code: "debit", error: "Trop de questions en une minute. Patientez quelques secondes." }, 429, cors);
-  const gate = await store.guard?.(req, user.is_anonymous) ?? { ok: true, status: 200, reason: "" };
+  // Vérifications de départ en parallèle (rôle, débit, protection anti-abus).
+  const [showTech, rateOk, gate] = await Promise.all([adminP, store.rateOk(user.id, deps.maxPerMinute ?? 12), store.guard?.(req, user.is_anonymous) ?? Promise.resolve({ ok: true, status: 200, reason: "" })]);
+  let tech = (m: string) => (showTech && !body.as_public ? m : null);
+  if (!rateOk) return json({ code: "debit", error: "Trop de questions en une minute. Patientez quelques secondes." }, 429, cors);
   lap("garde");
   if (!gate.ok) return json({ code: "debit", error: gate.reason }, gate.status, cors);
 
@@ -437,10 +442,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
-    const qvec = embeddingsAvailable() ? await embed([searchText], { timeoutMs: 4000 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
+    const qvec = embeddingsAvailable() ? await embed([searchText], { timeoutMs: body.voice ? 1500 : 2500 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
     lap("vecteur");
+    // Délais maximum : plus courts à l'oral, où chaque seconde d'attente se sent.
+    const budget = body.voice ? 1800 : 3500;
     const [chunks, news, wiki] = await Promise.all([
-      words.length || qvec ? store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
+      words.length || qvec ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
         const picked = pickChunks(all.filter(closeEnough), words, 3, searchText);
@@ -452,9 +459,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
         return picked;
-      }).catch(() => []) : Promise.resolve([]),
-      words.length ? store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).catch(() => []) : Promise.resolve([]),
-      newsFirst && words.length < 2 ? Promise.resolve(null) : wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }).catch(() => null),
+      }).catch(() => []), budget + 1000, [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
+      words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), budget, []) : Promise.resolve([]),
+      newsFirst && words.length < 2 ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), budget, null),
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
@@ -524,11 +531,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
     const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
-      const hits = await webSearch(`${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`).catch(() => []);
+      const hits = await within(webSearch(`${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`), body.voice ? 3000 : 6000, []);
       for (const h of hits) {
         const n = found.length + 1;
         found.push({ n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: 2 });

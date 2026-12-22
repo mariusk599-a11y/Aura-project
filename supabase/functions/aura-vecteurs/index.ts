@@ -21,12 +21,25 @@ Deno.serve(async (req) => {
   if (!isService && !isCron) return json({ error: "Accès refusé." }, 401);
   if (!embeddingsAvailable()) return json({ error: "Cloudflare non configuré (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)." }, 503);
 
+  // Quota gratuit de Cloudflare épuisé (HTTP 429) : pause d'une heure, pour laisser le quota à la conversation et aux images.
+  const { data: pause } = await db.from("app_settings").select("value").eq("key", "vecteurs_pause_until").maybeSingle();
+  if (pause?.value && Date.parse(String(pause.value)) > Date.now()) return json({ en_pause_jusqua: pause.value });
+
   const { data: rows, error } = await db.from("knowledge_chunks").select("id,heading,content,knowledge_sources(title)").is("embedding", null).limit(120);
   if (error) return json({ error: error.message }, 500);
   let done = 0;
   for (let i = 0; i < (rows ?? []).length; i += 40) {
     const batch = rows!.slice(i, i + 40) as unknown as { id: string; heading: string | null; content: string; knowledge_sources: { title: string } | null }[];
-    const vectors = await embed(batch.map((r) => `${r.knowledge_sources?.title ?? ""} — ${r.heading ?? ""}\n${r.content}`));
+    let vectors: number[][];
+    try { vectors = await embed(batch.map((r) => `${r.knowledge_sources?.title ?? ""} — ${r.heading ?? ""}\n${r.content}`)); }
+    catch (e) {
+      if (e instanceof Error && /429/.test(e.message)) {
+        const until = new Date(Date.now() + 3600e3).toISOString();
+        await db.from("app_settings").upsert({ key: "vecteurs_pause_until", value: until, updated_at: new Date().toISOString() });
+        return json({ calcules: done, pause_jusqua: until });
+      }
+      throw e;
+    }
     for (let k = 0; k < batch.length; k++) {
       const { error: e } = await db.from("knowledge_chunks").update({ embedding: toPgVector(vectors[k]) }).eq("id", batch[k].id);
       if (!e) done++;
