@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
       }
 
       case "sources_list":
-        return json(must(await db.from("knowledge_sources").select("id,title,publisher,canonical_url,category,trust_level,status,reviewed_at,valid_until,updated_at").order("updated_at", { ascending: false })), 200, cors);
+        return json(must(await db.from("knowledge_sources").select("id,title,publisher,canonical_url,category,trust_level,status,reviewed_at,valid_until,updated_at").order("status", { ascending: true }).order("updated_at", { ascending: false }).limit(5000)), 200, cors);
       case "source_get":
         return json(must(await db.from("knowledge_sources").select("*").eq("id", String(body.id)).single()), 200, cors);
       case "source_save": {

@@ -8,6 +8,8 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) ||
 const dt = (iso) => (iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso)) : '—');
 const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fiscalite: 'Fiscalité', entreprise: 'Entreprise', education: 'Éducation', sante: 'Santé', autre: 'Autre' };
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
+/** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
+const kbFilter = { q: '', st: 'draft', t: 0 };
 const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
@@ -112,7 +114,12 @@ const VIEWS = {
         <label class="switch"><span><strong>Publier directement</strong><br><span class="s">Seulement pour des documents que vous avez déjà vérifiés.</span></span><input id="imp_direct" type="checkbox"></label></div>
         <button class="btn primary" id="imp_go" type="button">Importer</button><p id="imp_msg" class="small" aria-live="polite"></p></div>
       <p class="muted small">Aura n’utilise que les fiches <strong>publiées</strong>, de confiance ≥ 3, non expirées. Chaque fiche doit citer sa source officielle et sa date de vérification.</p>
-      ${table(['Titre', 'Catégorie', 'Confiance', 'Statut', 'Vérifiée le', 'Expire', ''], list.map((s) => `<tr><td>${esc(s.title)}<br><span class="muted small">${esc(s.publisher)}</span></td><td>${CATS[s.category]}</td><td>${s.trust_level}/5</td><td>${STATUS[s.status]}</td><td>${dt(s.reviewed_at)}</td><td>${s.valid_until ?? '—'}</td><td><button class="btn small" data-edit="${s.id}">Modifier</button></td></tr>`))}</section>`;
+      <div class="row-gap" style="margin:8px 0"><label class="sr-only" for="kb_q">Rechercher</label><input id="kb_q" class="input" style="max-width:280px" placeholder="Rechercher un titre…" value="${esc(kbFilter.q)}">
+        <label class="sr-only" for="kb_st">Statut</label><select id="kb_st" class="select" style="width:auto">${[['', 'Tous les statuts'], ['draft', `Brouillons (${list.filter((x) => x.status === 'draft').length})`], ['published', 'Publiées'], ['retired', 'Retirées']].map(([v, l]) => `<option value="${v}" ${kbFilter.st === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <span class="muted small">${list.length} fiches au total</span></div>
+      ${table(['Titre', 'Catégorie', 'Confiance', 'Statut', 'Vérifiée le', 'Expire', ''], list.filter((x) => (!kbFilter.st || x.status === kbFilter.st) && (!kbFilter.q || `${x.title} ${x.publisher}`.toLowerCase().includes(kbFilter.q.toLowerCase()))).slice(0, 200).map((s) => `<tr><td>${esc(s.title)}<br><span class="muted small">${esc(s.publisher)}</span></td><td>${CATS[s.category]}</td><td>${s.trust_level}/5</td><td>${STATUS[s.status]}</td><td>${dt(s.reviewed_at)}</td><td>${s.valid_until ?? '—'}</td><td><button class="btn small" data-edit="${s.id}">Modifier</button></td></tr>`))}</section>`;
+    $('#kb_q').oninput = (e) => { kbFilter.q = e.target.value; clearTimeout(kbFilter.t); kbFilter.t = setTimeout(() => { const pos = e.target.selectionStart; this.kb(el).then(() => { const i = $('#kb_q'); i.focus(); i.setSelectionRange(pos, pos); }); }, 250); };
+    $('#kb_st').onchange = (e) => { kbFilter.st = e.target.value; this.kb(el); };
     $('#newSrc').onclick = () => sourceForm(el, null);
     $('#importDoc').onclick = () => { $('#importBox').hidden = !$('#importBox').hidden; };
     $('#imp_go').onclick = async () => {
