@@ -552,3 +552,13 @@ Deno.test("Conversation orale : consignes de langue, de ton et de réponse parl�
   assert(o.includes("lue à voix haute") && o.includes("anglais") && o.includes(TONES.enfant));
   assert(!oralStyle({ tone: "inconnu" }).includes("Ton demandé"));
 });
+
+Deno.test("Apprendre : lecture de la leçon, questions mal formées écartées, refus", async () => {
+  const { parseLecon, LECON_SYSTEM } = await import("../_shared/apprendre.ts");
+  const l = parseLecon('```json\n{"ok": true, "titre": "Les volcans", "objectifs": ["Savoir ce qu\'est un volcan"], "sections": [{"titre": "Définition", "texte": "Un volcan est une ouverture.", "exemple": "Le Vésuve"}], "a_retenir": ["Le magma remonte"], "quiz": [{"question": "Qu\'est-ce que le magma ?", "choix": ["Roche fondue", "Eau", "Glace", "Sable"], "bonne": 0, "explication": "C\'est de la roche fondue."}, {"question": "Trois choix", "choix": ["a", "b", "c"], "bonne": 0}, {"question": "Index faux", "choix": ["a", "b", "c", "d"], "bonne": 7}]}\n```');
+  assert(l.ok && l.quiz.length === 1 && l.sections.length === 1 && l.titre === "Les volcans");
+  assert(!parseLecon('{"ok": false, "raison": "Sujet inadapté"}').ok);
+  let err = false; try { parseLecon('{"ok": true, "sections": [], "quiz": []}'); } catch { err = true; }
+  assert(err);
+  assert(LECON_SYSTEM("6-8", "français", 4).includes("6 à 8 ans") && LECON_SYSTEM("6-8", "français", 4).includes("exactement 4 questions"));
+});

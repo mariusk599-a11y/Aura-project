@@ -78,6 +78,14 @@ export class RemoteBackend {
     if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Paiement indisponible.'); }
     return data;
   }
+  /** Mode Apprendre : leçon, révision ou enregistrement d'un résultat. */
+  async apprendre(payload) {
+    const res = await fetch(`${this.url}/functions/v1/aura-apprendre`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Le mode Apprendre est indisponible pour le moment.');
+    return j;
+  }
+  async progres() { return this.must(await this.db.from('learning_progress').select('id,sujet,titre,niveau,score,total,revision,erreurs,created_at').order('created_at', { ascending: false }).limit(30)); }
   /** Aura Premium : état (« statut ») ou lien de paiement par carte (« carte »). */
   async premium(action = 'statut') {
     const { data, error } = await this.db.functions.invoke('aura-abonnement', { body: { action } });
@@ -220,6 +228,8 @@ export class LocalBackend {
   async models() { return []; }
   async profile() { return { ...this.s.profile }; }
   async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
+  async apprendre() { throw new Error('Le mode Apprendre nécessite la connexion au serveur Aura.'); }
+  async progres() { return []; }
   async premium() { throw new Error('Aura Premium nécessite la connexion au serveur Aura.'); }
   async payStatus() { return { configured: false }; }
   async balance() { return null; }

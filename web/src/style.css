@@ -306,3 +306,37 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 .try { margin: 22px 0 8px; color: var(--muted); font-size: 13.5px; }
 @media (max-width: 560px) { .welcome { padding-top: clamp(12px, 4vh, 40px); } .welcome .orb { width: 72px; height: 72px; margin-bottom: 14px; } .hero-cta { margin-bottom: 16px; } .cap { padding: 12px; } }
+
+/* Mode Apprendre */
+.ap-idees { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+.ap-idees .example { font-size: 13px; padding: 6px 12px; }
+.ap-histo { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.ap-histo li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
+.ap-score { font-weight: 700; } .ap-score.ok { color: var(--ok); } .ap-score.moy { color: var(--warn); } .ap-score.bas { color: var(--danger); }
+.ap-wait { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 0; }
+.ap-spin { width: 46px; height: 46px; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--accent); animation: orbit 0.9s linear infinite; }
+.ap-lecon h2 { margin: 0 0 12px; font-size: 1.5rem; }
+.ap-obj, .ap-retenir { padding: 12px 16px; border-radius: 14px; margin: 12px 0; }
+.ap-obj { background: var(--surface-2); }
+.ap-retenir { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+.ap-obj ul, .ap-retenir ul { margin: 6px 0 0; padding-left: 20px; }
+.ap-sec { animation: rise .5s calc(var(--k) * .08s) ease-out both; }
+.ap-sec h3 { margin: 16px 0 4px; font-size: 1.08rem; }
+.ap-sec p { margin: 0 0 6px; line-height: 1.6; }
+.ap-ex { color: var(--muted); font-style: italic; }
+.ap-bar { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.ap-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--cyan)); transition: width .4s; }
+.ap-quiz h3 { font-size: 1.15rem; margin: 6px 0 14px; }
+.ap-choix { display: flex; flex-direction: column; gap: 8px; }
+.ap-c { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: border-color .15s, transform .15s; }
+.ap-c span { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-weight: 700; font-size: 13px; }
+.ap-c:not([disabled]):hover { border-color: var(--accent); transform: translateX(3px); }
+.ap-c.juste { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--surface)); }
+.ap-c.faux { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.ap-c[disabled] { cursor: default; }
+.ap-fb { margin: 14px 0 10px; padding: 12px 14px; border-radius: 14px; line-height: 1.5; animation: rise .35s ease-out both; }
+.ap-fb.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); } .ap-fb.ko { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); }
+.ap-bilan { text-align: center; padding: 20px 0; }
+.ap-medaille { font-size: 64px; animation: pop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes pop { from { transform: scale(.2); opacity: 0; } }
+.ap-bilan h2 { font-size: 2.2rem; margin: 6px 0; }

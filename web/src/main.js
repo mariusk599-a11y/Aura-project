@@ -3,6 +3,7 @@ import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
+import { renderApprendre } from './apprendre.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
@@ -156,7 +157,7 @@ function animateWelcome() {
     setTimeout(() => { i = (i + 1) % ROTATE.length; r.textContent = ROTATE[i]; r.classList.remove('out'); }, 320);
   }, 2600);
 }
-const CAP_PROMPTS = { image: 'Crée une image réaliste de ', demarche: 'Quelles sont les démarches pour ', apprendre: 'Explique-moi simplement ', ecrit: 'Rédige ' };
+const CAP_PROMPTS = { image: 'Crée une image réaliste de ', demarche: 'Quelles sont les démarches pour ', ecrit: 'Rédige ' };
 function setMode(id) {
   S.mode = S.mode === id ? null : id;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
@@ -190,6 +191,7 @@ function bindUi() {
     if (k === 'parler') return $('#oralBtn').click();
     if (k === 'film') return openPanel('production');
     if (k === 'studio') return openPanel('studio');
+    if (k === 'apprendre') return openPanel('apprendre');
     if (CAP_PROMPTS[k]) { input.value = CAP_PROMPTS[k]; autosize(); }
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
   });
@@ -669,6 +671,7 @@ async function openVersionReview(li) {
 async function openPanel(name) {
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
+    if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
     if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));

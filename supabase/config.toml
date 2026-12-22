@@ -19,3 +19,6 @@ verify_jwt = true
 
 [functions.aura-abonnement]
 verify_jwt = false   # notifications signées de Lemon Squeezy ; la session est vérifiée dans le code
+
+[functions.aura-apprendre]
+verify_jwt = true
