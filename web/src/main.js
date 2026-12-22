@@ -36,6 +36,7 @@ const EXAMPLES = [
   'Explique-moi simplement comment fonctionne un trou noir',
   'Rédige un e-mail poli pour demander un délai',
   'Aide-moi à préparer un entretien d’embauche',
+  'Raconte-moi l’histoire de la Rose-Croix',
 ];
 const STATE_LABEL = { routing: 'Aura analyse votre demande…', searching: 'Recherche dans les sources…', thinking: 'Aura réfléchit…', writing: 'Aura écrit…', listening: 'Je vous écoute…', speaking: 'Lecture à voix haute', idle: '', error: '' };
 
@@ -230,6 +231,7 @@ async function refreshBalance(b) {
   const free = S.balance.free_left ?? 0, paid = S.balance.paid ?? 0;
   pill.textContent = paid > 0 ? `${fmt(paid)} crédits${free ? ` + ${free}` : ''}` : `${free} gratuite${free > 1 ? 's' : ''}`;
   pill.classList.toggle('low', free + paid <= 1);
+  pill.hidden = paid <= 0;   // Aura est gratuite : le compteur n'apparaît que pour un compte qui a des crédits
   pill.setAttribute('aria-label', `Solde : ${free} questions gratuites aujourd’hui et ${paid} crédits`);
 }
 
@@ -238,6 +240,7 @@ function newConversation() {
   stopStreaming(); speaker.stop();
   S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+  document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
   $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true;
   renderContext(); setAura('idle'); $('#input').focus();

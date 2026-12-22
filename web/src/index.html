@@ -17,7 +17,7 @@
     <button id="menuBtn" class="icon-btn" type="button" aria-label="Ouvrir le menu" aria-controls="drawer" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
     <button id="projectChip" class="chip" type="button" aria-haspopup="dialog"><span class="chip-dot" aria-hidden="true"></span><span id="projectLabel">Personnel</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     <span class="spacer"></span>
-    <button id="creditsPill" class="pill" type="button" aria-label="Crédits">…</button>
+    <button id="creditsPill" class="pill" type="button" aria-label="Crédits" hidden>…</button>
     <button id="workshopBtn" class="icon-btn" type="button" aria-label="Ouvrir l’atelier (documents et code)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 4 12l4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></button>
     <button id="newChatBtn" class="icon-btn" type="button" aria-label="Nouvelle conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   </header>
@@ -27,11 +27,9 @@
     <section id="welcome" class="welcome" aria-labelledby="hello">
       <div class="orb" aria-hidden="true"></div>
       <h1 id="hello">Bonjour<span id="helloName"></span>.</h1>
-      <p class="lead">Posez votre question, à l’écrit ou à la voix. Aura cite ses sources et vous dit quand elle n’est pas sûre.</p>
-      <h2 class="section-title">Modes Travailleurs</h2>
-      <div id="modes" class="modes" role="list"></div>
-      <h2 class="section-title">Pour commencer</h2>
-      <div id="examples" class="examples"></div>
+      <p class="lead">Je suis Aura. Discutons, posez-moi une question ou confiez-moi une tâche.</p>
+      <div id="examples" class="examples" aria-label="Idées pour commencer"></div>
+      <details class="tools"><summary>Outils : lettre, rapport, budget, code…</summary><div id="modes" class="modes" role="list"></div></details>
     </section>
     <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions"></ol>
   </main>

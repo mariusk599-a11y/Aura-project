@@ -149,7 +149,7 @@ function fakeSupabase() {
   {
     const { ctx, page } = await newPage();
     await page.goto(OFFLINE);
-    await page.waitForSelector('#modes .mode');
+    await page.waitForSelector('#modes .mode', { state: 'attached' });
     await t('accueil : 11 modes Travailleurs, aucun bandeau sur le fonctionnement interne', async () => {
       assert((await page.locator('#modes .mode').count()) === 11);
       assert(!/hors ligne|sans IA/i.test(await page.textContent('#banner')));
@@ -179,6 +179,7 @@ function fakeSupabase() {
     });
     await t('mode Démarche : renvoi au portail officiel du pays, sans liste nationale imposée', async () => {
       await page.click('#newChatBtn');
+      if (!(await page.locator('.tools').getAttribute('open') !== null)) await page.click('.tools > summary');
       await page.click('[data-mode="demarche"]');
       await page.fill('#input', 'Quelles sont les démarches pour un passeport ?');
       await page.click('#sendBtn');
