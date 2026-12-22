@@ -194,7 +194,7 @@ const VIEWS = {
       tr.querySelector('[data-resume]')?.addEventListener('click', () => pull(m.tag));
       tr.querySelector('[data-del]').onclick = async () => {
         if (!confirm(`Supprimer « ${m.label} » du catalogue ET du serveur ? Les utilisateurs ne pourront plus le choisir.`)) return;
-        try { await api('model_delete', { id: m.id }); toast('Modèle supprimé.'); go('modeles'); } catch (err) { toast(err.message, true); }
+        try { await api('model_delete', { id: m.id, confirm: m.tag }); toast('Modèle supprimé.'); go('modeles'); } catch (err) { toast(err.message, true); }
       };
     });
   },

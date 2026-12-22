@@ -54,3 +54,20 @@ Ils ont été comparés au code réel d'Aura avant toute modification.
 | OpenAI (`OPENAI_API_KEY`, gpt-4o-mini) | Non retenu : service payant, contraire à l'indépendance voulue. Le modèle reste celui de votre serveur Ollama. |
 | Réponse au format JSON | Non retenu : empêche l'affichage au fil de l'eau et les petits modèles ouverts le respectent mal ; les citations [n] sont vérifiées à la place. |
 | Fonction sans contrôle d'accès, RPC `search_fiche_chunks` | Non retenu : la proposition n'avait ni authentification ni limite de débit, et cette RPC n'existe pas dans Aura. |
+
+## Cinquième série (garde-fous Ollama)
+
+| Garde-fou | État |
+|---|---|
+| Ollama jamais exposé directement | Guide `docs/OLLAMA-SERVEUR-SECURISE.md` (écoute sur 127.0.0.1, nginx en HTTPS avec jeton). |
+| Adresse du serveur fixée côté serveur, jamais par le navigateur d'un utilisateur | Déjà le cas : seul l'administrateur l'enregistre ; les utilisateurs n'envoient qu'un identifiant de modèle du catalogue. |
+| Droits avant chaque opération, téléchargement et suppression réservés à l'admin, trace d'audit | Déjà le cas (journal en ajout seul). Ajouté : liste de modèles autorisés facultative (`OLLAMA_ALLOWED_MODELS`), un seul téléchargement à la fois, confirmation explicite (nom exact du modèle) pour supprimer. |
+| Protection SSRF sur chat, pull, tags et delete | Déjà le cas (`_shared/ssrf.ts`, redirections refusées). |
+| Mot de passe jamais exposé | Déjà le cas : rangé dans Vault, jamais renvoyé ni journalisé. Testé : absent de la réponse même quand le flux échoue. |
+| Flux NDJSON converti en SSE, délai maximal | Déjà le cas. Ajouté : taille maximale de la réponse (20 000 caractères) et arrêt de la génération quand l'utilisateur quitte. |
+| Options du modèle et choix du modèle bornés côté serveur | Déjà le cas : options fixées par le serveur, modèle choisi seulement parmi ceux activés par l'admin. |
+| Limites avant tout appel au modèle, générations simultanées | Ajouté : quota par utilisateur et global à la minute, et au plus 4 générations simultanées par instance (réglables). Au-delà, la réponse sourcée est donnée. |
+| Modèle facultatif, erreur générique réessayable | Déjà le cas pour le modèle. Ajouté : toute erreur imprévue renvoie « Une erreur est survenue. Réessayez dans un instant. », sans détail interne. |
+| Tests | Ajoutés : flux coupé, réponse trop longue, quota atteint, absence de fuite du mot de passe. Déjà présents : adresses locales et privées, IPv6, redirections, noms résolus vers une adresse interne, limites de débit, fonctionnement sans Ollama. |
+
+Distinction entre réponse sourcée et réponse du modèle : chaque message garde en base le modèle qui l'a produit (« aucun (fiches vérifiées) » ou le nom du modèle), et une réponse sourcée affiche toujours son lien de source.

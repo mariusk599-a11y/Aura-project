@@ -16,6 +16,10 @@ export const HEADER = "";
 /** Le modèle a répondu sans citer aucune source valide. */
 class NonSourcee extends Error { constructor() { super("réponse du modèle sans citation valide"); } }
 
+/** Générations simultanées par instance de la fonction (le reste reçoit la réponse sourcée). */
+let generating = 0;
+const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 4);
+
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
 const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture", "resume", "code"]);
 
@@ -322,7 +326,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   };
 
   // Réponse rédigée par un modèle du catalogue de l'administrateur, à partir des mêmes sources vérifiées.
-  if (model && server && kind !== "budget" && used !== "calcul" && used !== "detresse") {
+  // Génération par le modèle seulement si la place et le quota le permettent ; sinon, réponse sourcée habituelle.
+  const canGenerate = Boolean(model && server && kind !== "budget" && used !== "calcul" && used !== "detresse") &&
+    generating < maxGenerations() && (await store.modelQuota?.(user.id).catch(() => false) ?? true);
+  if (canGenerate) {
+    generating++;
     const sources = answer.sources.filter((s) => used !== "aucune_source");
     const extracts = extractsFor(sources, used === "outil" ? null : answer.text);
     const history = await store.history(conversationId, 6).catch(() => []);
@@ -337,7 +345,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       sse.send({ event: "state", data: { state: "writing" } });
       let text = "";
       try {
-        text = await ollamaChat(server!, model!.tag, messages, (t) => sse.send({ event: "delta", data: { text: t } }), { fetchImpl: deps.fetchImpl, timeoutMs: 140000 });
+        text = await ollamaChat(server!, model!.tag, messages, (t) => sse.send({ event: "delta", data: { text: t } }), { fetchImpl: deps.fetchImpl, timeoutMs: 140000, signal: sse.signal, maxChars: 20000 });
         text = keepValidCitations(text.trim(), sources.length);
         // Réponse factuelle sans aucune citation valide : on ne la garde pas, la réponse sourcée la remplace.
         if (extracts && sources.length && !WRITING_KINDS.has(kind) && !/\[\d{1,2}\]/.test(text)) throw new NonSourcee();
@@ -359,6 +367,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         sse.send({ event: "replace", data: { text: answer.text } });
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: "sans IA", fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
       }
+      generating--;
       sse.close();
     })();
     return new Response(sse.stream, { headers });

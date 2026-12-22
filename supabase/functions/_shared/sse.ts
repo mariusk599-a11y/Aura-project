@@ -14,10 +14,13 @@ export function sseStream() {
   const enc = new TextEncoder();
   let ctrl!: ReadableStreamDefaultController<Uint8Array>;
   let closed = false;
-  const stream = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; }, cancel() { closed = true; } });
+  const gone = new AbortController();   // déclenché quand le navigateur ferme la connexion
+  const stream = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; }, cancel() { closed = true; gone.abort(); } });
   return {
     stream,
     get closed() { return closed; },
+    /** Annulé quand l'utilisateur quitte : sert à arrêter une génération en cours. */
+    signal: gone.signal,
     send(e: AuraEvent) {
       if (closed) return;
       try { ctrl.enqueue(enc.encode(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`)); } catch { closed = true; }

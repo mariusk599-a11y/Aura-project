@@ -185,8 +185,13 @@ Deno.serve(async (req) => {
       }
       case "model_pull": {
         const v = z.object({ tag: z.string().trim().toLowerCase().regex(MODEL_TAG, "Nom de modèle invalide (ex. qwen2.5:7b)"), label: z.string().trim().min(2).max(60).optional(), description: z.string().trim().max(200).optional() }).parse(body);
+        const allowedModels = (Deno.env.get("OLLAMA_ALLOWED_MODELS") ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+        if (allowedModels.length && !allowedModels.some((a) => v.tag === a || v.tag.startsWith(`${a}:`))) return json({ error: "Ce modèle n'est pas dans la liste autorisée (OLLAMA_ALLOWED_MODELS)." }, 400, cors);
         const srv = await llmServer();
         if (!srv) return json({ error: "Enregistrez d'abord l'adresse de votre serveur de modèles." }, 400, cors);
+        // Un seul téléchargement à la fois : un autre modèle encore actif depuis moins de 3 minutes bloque celui-ci.
+        const busy = must(await db.from("ai_models").select("tag").eq("status", "telechargement").neq("tag", v.tag).gte("updated_at", new Date(Date.now() - 180_000).toISOString()).limit(1)) as { tag: string }[];
+        if (busy.length) return json({ error: `Un autre téléchargement est en cours (${busy[0].tag}). Attendez qu'il se termine.` }, 409, cors);
         const existing = must(await db.from("ai_models").select("id,status").eq("tag", v.tag).maybeSingle()) as { id: string; status: string } | null;
         if (!existing) must(await db.from("ai_models").insert({ tag: v.tag, label: v.label || v.tag, description: v.description ?? "", status: "telechargement" }));
         // Le téléchargement avance par tranches ; la console relance l'appel jusqu'à la fin (il reprend où il s'était arrêté).
@@ -206,6 +211,8 @@ Deno.serve(async (req) => {
       case "model_delete": {
         const id = z.string().uuid().parse(body.id);
         const row = must(await db.from("ai_models").select("tag").eq("id", id).single()) as { tag: string };
+        // Confirmation explicite : la console renvoie le nom exact du modèle à supprimer.
+        if (body.confirm !== row.tag) return json({ error: "Suppression non confirmée." }, 400, cors);
         const srv = await llmServer();
         if (srv) await ollamaDelete(srv, row.tag);
         must(await db.from("ai_models").delete().eq("id", id));

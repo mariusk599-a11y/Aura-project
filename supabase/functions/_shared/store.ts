@@ -39,6 +39,8 @@ export interface Store {
   llmServer?(): Promise<{ url: string; token: string } | null>;
   /** Note une question restée sans source fiable (sans identifiant d'utilisateur). */
   unanswered?(question: string): Promise<void>;
+  /** Quota de générations par le modèle : par utilisateur et global, à la minute (absent dans les tests). */
+  modelQuota?(userId: string): Promise<boolean>;
   /** Limites de débit par IP et plafond global (absent dans les tests). */
   guard?(req: Request, isAnonymous: boolean): Promise<{ ok: boolean; status: number; reason: string }>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
@@ -121,6 +123,11 @@ export class SupabaseStore implements Store {
   }
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
+  }
+  async modelQuota(userId: string) {
+    const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 60 })).data === true;
+    return (await hit(`modele:user:${userId}`, Number(Deno.env.get("AURA_MODEL_PER_USER_MIN") ?? 6))) &&
+      (await hit("modele:global", Number(Deno.env.get("AURA_MODEL_GLOBAL_MIN") ?? 60)));
   }
   async guard(req: Request, isAnonymous: boolean) {
     const { guardAsk } = await import("./guard.ts");

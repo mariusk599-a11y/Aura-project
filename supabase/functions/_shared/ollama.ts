@@ -75,9 +75,10 @@ export async function ollamaDelete(s: LlmServer, tag: string, fetchImpl: typeof 
 }
 
 /** Conversation en flux : appelle onToken pour chaque morceau de texte, renvoie le texte complet. */
-export async function ollamaChat(s: LlmServer, tag: string, messages: ChatMessage[], onToken: (t: string) => void, opts: { fetchImpl?: typeof fetch; timeoutMs?: number; maxTokens?: number } = {}): Promise<string> {
+export async function ollamaChat(s: LlmServer, tag: string, messages: ChatMessage[], onToken: (t: string) => void, opts: { fetchImpl?: typeof fetch; timeoutMs?: number; maxTokens?: number; signal?: AbortSignal; maxChars?: number } = {}): Promise<string> {
   const r = await (opts.fetchImpl ?? guardedFetch(s, (opts.timeoutMs ?? 120000) + 5000))(`${base(s)}/api/chat`, {
-    method: "POST", headers: headers(s), signal: AbortSignal.timeout(opts.timeoutMs ?? 120000),
+    method: "POST", headers: headers(s),
+    signal: opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(opts.timeoutMs ?? 120000)]) : AbortSignal.timeout(opts.timeoutMs ?? 120000),
     body: JSON.stringify({ model: tag, messages, stream: true, options: { temperature: 0.3, repeat_penalty: 1.15, num_predict: opts.maxTokens ?? 900, num_ctx: 8192 } }),
   });
   if (!r.ok) throw new Error(`Serveur de modèles : HTTP ${r.status}`);
@@ -86,6 +87,7 @@ export async function ollamaChat(s: LlmServer, tag: string, messages: ChatMessag
     if (o.error) throw new Error(String(o.error));
     const t = (o.message as { content?: string } | undefined)?.content ?? "";
     if (t) { text += t; onToken(t); }
+    if (text.length > (opts.maxChars ?? 20000)) throw new Error("réponse du modèle trop longue");   // flux borné
   });
   return text;
 }

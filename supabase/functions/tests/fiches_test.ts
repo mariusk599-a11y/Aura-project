@@ -291,3 +291,36 @@ Deno.test("modèle : une réponse factuelle sans citation valide est remplacée 
   assert(!/event: replace/.test(avec.body));
   assertEquals(avec.saved, ["Aura Pro"]);
 });
+
+Deno.test("modèle : flux coupé, réponse trop longue ou quota atteint → réponse sourcée, sans détail interne", async () => {
+  const setup = (chat: () => Response, quota = true) => {
+    const { s, log } = store([FICHE]);
+    const safety: string[] = [];
+    Object.assign(s as object, {
+      aiModel: () => Promise.resolve({ id: "m1", tag: "qwen2.5:7b", label: "Aura Pro" }),
+      llmServer: () => Promise.resolve({ url: "https://modeles.exemple.ci", token: "secret-ne-pas-montrer" }),
+      history: () => Promise.resolve([]),
+      safety: (k: string) => { safety.push(k); return Promise.resolve(); },
+      modelQuota: () => Promise.resolve(quota),
+    });
+    const fetchImpl = ((u: string) => Promise.resolve(u.includes("/api/chat") ? chat() : new Response(JSON.stringify({ query: { search: [] } })))) as unknown as typeof fetch;
+    return { s, log, safety, fetchImpl };
+  };
+  const ask = async (x: ReturnType<typeof setup>) => await (await handleFiches(req({ message: "Quels documents pour un passeport ?", model_id: "00000000-0000-4000-8000-000000000001" }), { store: x.s, allowedOrigin: "*", fetchImpl: x.fetchImpl })).text();
+  // Flux coupé au milieu (ligne JSON tronquée)
+  const cut = setup(() => new Response(JSON.stringify({ message: { content: "Il faut un extrait d'acte [1]" } }) + "\n{\"message\":{\"cont"));
+  let body = await ask(cut);
+  assertMatch(body, /event: replace/);
+  assert(!body.includes("secret-ne-pas-montrer"));
+  // Réponse démesurée
+  const big = setup(() => new Response(JSON.stringify({ message: { content: "a [1] ".repeat(5000) } }) + "\n"));
+  body = await ask(big);
+  assertMatch(body, /event: replace/);
+  // Quota atteint : le modèle n'est pas appelé du tout
+  let called = false;
+  const q = setup(() => { called = true; return new Response(""); }, false);
+  body = await ask(q);
+  assertEquals(called, false);
+  assert(!/event: replace/.test(body));
+  assertMatch(body, /Pièces à fournir|acte de naissance/);
+});
