@@ -1,6 +1,7 @@
 // AURA — interface principale.
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
+import { renderStudio } from './studio.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
 import { LocalBackend, RemoteBackend } from './backend.js';
@@ -606,6 +607,7 @@ async function openVersionReview(li) {
 async function openPanel(name) {
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
+    if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));

@@ -20,7 +20,9 @@ Réponds UNIQUEMENT par un objet JSON, sans texte autour :
 - si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image"}
 - sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
 Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante ; un faux document officiel (pièce d'identité, billet, diplôme).
-Choisis le meilleur style selon la demande : logo → vectoriel épuré sur fond uni ; portrait → photo réaliste en lumière douce ; affiche → composition claire avec espace pour le texte ; dessin pour enfant → illustration colorée et douce. N'écris jamais de texte dans l'image sauf s'il est demandé (et alors très court).`;
+Style PAR DÉFAUT : photographie ultra-réaliste, comme prise par un photographe professionnel (appareil plein format, objectif adapté au sujet, lumière naturelle crédible, textures et détails fins, profondeur de champ, couleurs justes, aucune apparence de dessin, de 3D ni de dessin animé). Ajoute ces précisions techniques dans le prompt (par exemple « photorealistic, shot on a full-frame camera, 50mm lens, natural light, highly detailed, sharp focus »).
+Ne choisis un autre style que si la personne le demande clairement : dessin, illustration, aquarelle, peinture, dessin animé, manga, 3D, logo (alors vectoriel épuré sur fond uni) ou affiche (alors composition claire avec espace pour le texte).
+Les personnes représentées doivent être imaginaires (jamais une personne réelle identifiable). N'écris jamais de texte dans l'image sauf s'il est demandé (et alors très court).`;
 
 export type ImagePlan = { ok: true; prompt: string; legende: string } | { ok: false; raison: string };
 
@@ -48,7 +50,7 @@ export async function generateImage(prompt: string, opts: { fetchImpl?: typeof f
   const res = await doFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` },
-    body: JSON.stringify({ prompt, steps: 6 }),
+    body: JSON.stringify({ prompt, steps: 8 }),   // 8 = qualité maximale de FLUX schnell
     signal: AbortSignal.timeout(55_000),
   });
   if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`image : HTTP ${res.status}`); }
