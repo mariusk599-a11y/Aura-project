@@ -2,6 +2,7 @@
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
+import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
 import { LocalBackend, RemoteBackend } from './backend.js';
@@ -310,6 +311,7 @@ function fillAssistant(li, text, sources, final) {
 }
 
 async function send() {
+  S.pendingProduction = PRODUCTION_REQUEST.test($('#input').value) && S.backend.kind !== 'local' ? $('#input').value.trim().slice(0, 1500) : null;
   const input = $('#input');
   const text = input.value.trim();
   if (!text || S.streaming) return;
@@ -433,6 +435,14 @@ function stopStreaming() {
 
 function showSuggestions(sg) {
   const box = $('#suggestion');
+  // Demande de film, dessin animé ou publicité : proposer de la produire pour de vrai.
+  if (S.pendingProduction && !sg.reminder && !sg.memory) {
+    const idea = S.pendingProduction; S.pendingProduction = null;
+    box.innerHTML = `<div>Voulez-vous qu’Aura <strong>produise cette vidéo</strong> (images, voix off, montage) ?</div><div class="row"><button type="button" class="btn small primary" data-sg="produce">🎬 Produire cette vidéo</button><button type="button" class="btn small" data-sg="ignore">Non merci</button></div>`;
+    box.hidden = false;
+    box.onclick = (e) => { const b = e.target.closest('[data-sg]'); if (!b) return; box.hidden = true; if (b.dataset.sg === 'produce') { S.productionPrefill = idea; openPanel('production'); } };
+    return;
+  }
   if (sg.reminder) {
     box.innerHTML = `<div>Aura propose un rappel : <strong>${esc(sg.reminder.title)}</strong> — ${esc(dateFmt(sg.reminder.due_iso))}</div><div class="row"><button type="button" class="btn small primary" data-sg="reminder">Créer le rappel</button><button type="button" class="btn small" data-sg="ignore">Ignorer</button></div>`;
   } else if (sg.memory) {
@@ -608,6 +618,7 @@ async function openPanel(name) {
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
+    if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));

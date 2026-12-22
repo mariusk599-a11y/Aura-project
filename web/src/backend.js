@@ -162,6 +162,13 @@ export class RemoteBackend {
     return data;
   }
   /** Transcription d'un audio ou d'une vidéo (fonction aura-media) ; le fichier n'est pas conservé. */
+  /** Production audiovisuelle : scénario (« scenario ») ou image d'une scène (« image »). */
+  async production(payload) {
+    const res = await fetch(`${this.url}/functions/v1/aura-production`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Production impossible pour le moment.');
+    return j;
+  }
   async transcribe(file) {
     const form = new FormData(); form.append('file', file, file.name);
     const res = await fetch(`${this.url}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });

@@ -230,3 +230,9 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .studio-move { display: flex; flex-direction: column; gap: 4px; }
 .studio-result { width: 100%; max-height: 60vh; margin: 12px 0 8px; border-radius: 14px; background: #000; }
 @media (max-width: 520px) { .studio-clip { grid-template-columns: 72px 1fr; } .studio-thumb img, .studio-thumb video { width: 72px; height: 54px; } .studio-move { grid-column: 1 / -1; flex-direction: row; } }
+
+/* Production audiovisuelle */
+.prod-scenes { padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.prod-scenes label { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.prod-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
+.prod-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }

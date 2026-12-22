@@ -41,6 +41,14 @@ if (!process.env.AURA_OUT) {
   console.log(`dist/ia : ${readdirSync('dist/ia').length} fichiers (IA locale)`);
 }
 
+// Voix de synthèse (Piper) : module chargé seulement quand on produit une vidéo ; phonémiseur servi par le site.
+if (!process.env.AURA_OUT) {
+  mkdirSync('dist/voix', { recursive: true });
+  await build({ entryPoints: ['web/voix/worker.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', outfile: 'dist/voix/worker.js', legalComments: 'none', logLevel: 'error', external: ['path', 'fs', 'crypto', 'url', 'module', 'worker_threads'] });
+  for (const f of ['piper_phonemize.data', 'piper_phonemize.wasm']) copyFileSync(`node_modules/@diffusionstudio/piper-wasm/build/${f}`, `dist/voix/${f}`);
+  console.log(`dist/voix : ${readdirSync('dist/voix').length} fichiers (voix)`);
+}
+
 // Console d'administration : page séparée (dist/admin.html), mêmes règles de sécurité, aucune action sans compte administrateur.
 if (!process.env.AURA_OUT) {
   const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });

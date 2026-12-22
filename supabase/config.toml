@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.aura-media]
 verify_jwt = true
+
+[functions.aura-production]
+verify_jwt = true
