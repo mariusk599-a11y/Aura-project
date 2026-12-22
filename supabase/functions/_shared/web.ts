@@ -12,7 +12,9 @@ export function needsWeb(message: string, foundLocally: boolean): boolean {
   const m = message.toLowerCase();
   if (m.trim().split(/\s+/).length < 3) return false;
   const recent = /\b(actualit|aujourd'hui|hier|cette (semaine|année)|en ce moment|derni[eè]re?s?|r[ée]cent|nouveau|nouvelle|sorti|lanc[ée]|r[ée]sultats?|score|match|élection|election|prix (actuel|de)|cours (de|du)|m[ée]t[ée]o|20(2[4-9]|3\d)|latest|news|today|current)\b/i.test(m);
-  return recent || !foundLocally;
+  // Sans sujet récent, on ne cherche que pour une vraie question (pas pour une présentation ou une confidence).
+  const question = /\?|^\s*(qui|que|qu'|quoi|quel|quelle|quels|quelles|comment|pourquoi|o[uù]|quand|combien|est-ce|existe|y a-t-il|what|who|how|why|when|where|which|is there|are there)\b/i.test(m);
+  return recent || (!foundLocally && question);
 }
 
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/<\/?\s*(sources?|instructions?|system|systeme|extraits?)\b[^>]*>/gi, "").replace(/\s+/g, " ").trim().slice(0, max);
