@@ -89,3 +89,14 @@ personnalités, géographie, religions, techniques…) ont été retrouvés en f
 bibliothèque : 965 nouveaux articles, importés automatiquement par le serveur (4 par minute), publiés d'office (Wikipédia,
 CC BY-SA), limités à 20 000 caractères chacun pour tenir dans l'offre gratuite de la base. Les vecteurs de sens sont
 calculés au fur et à mesure (tâche « aura-vecteurs », Cloudflare).
+
+## Religions, spiritualités, sociétés secrètes (décembre 2026)
+Environ 500 articles Wikipédia en file d'import : grandes religions et leurs branches, nouveaux mouvements religieux et groupes
+qualifiés de sectaires, franc-maçonnerie et obédiences du monde, Rose-Croix, ésotérisme, occultisme, sociétés secrètes.
+Titres tirés des articles « Nouveau mouvement religieux », « Société secrète », « Liste d'obédiences maçonniques », « Rose-Croix »,
+« Ésotérisme », « Franc-maçonnerie », « Religion » et de la catégorie « Société secrète ou fraternité », filtrés par thème.
+Wikipédia rédige ces sujets de façon neutre et sourcée ; Aura les présente comme tels, sans prendre parti.
+
+## Place disque
+Migration 027 : vecteurs de sens en demi-précision (halfvec) et articles encyclopédiques limités à 10 passages (12 000 caractères) :
+la base est passée de 203 Mo à 117 Mo ; capacité gratuite 500 Mo.
