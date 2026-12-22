@@ -219,6 +219,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return json({ code: "invalide", error: e instanceof z.ZodError ? e.issues[0]?.message : "Requête invalide." }, 400, cors);
   }
   if (!(await store.rateOk(user.id, deps.maxPerMinute ?? 12))) return json({ code: "debit", error: "Trop de questions en une minute. Patientez quelques secondes." }, 429, cors);
+  const gate = await store.guard?.(req, user.is_anonymous) ?? { ok: true, status: 200, reason: "" };
+  if (!gate.ok) return json({ code: "debit", error: gate.reason }, gate.status, cors);
 
   // Modèle choisi par l'utilisateur dans le catalogue de l'administrateur (sinon : réponse sans IA).
   let model: { id: string; tag: string; label: string } | null = null;

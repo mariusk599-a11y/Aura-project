@@ -187,3 +187,19 @@ Deno.test("santé : « j'ai mal au ventre » — explication sourcée et conduit
   const r = healthAnswer({ title: "Douleur abdominale", extract: "La douleur abdominale est une douleur ressentie dans l'abdomen. Elle a de nombreuses causes.", url: "https://fr.wikipedia.org/wiki/Douleur_abdominale", lang: "fr" });
   assert(r.text.startsWith("La douleur abdominale est") && r.text.includes("SAMU au 185") && r.text.includes("**Source :**"), r.text);
 });
+
+Deno.test("sécurité : adresse du serveur de modèles — interne, IP et http refusés", async () => {
+  const { safeModelUrl } = await import("../_shared/guard.ts");
+  for (const bad of ["http://modeles.exemple.ci", "https://localhost:11434", "https://127.0.0.1", "https://10.0.0.5", "https://192.168.1.2", "https://[::1]", "https://utqjakskdevnowxrqpyw.supabase.co", "https://user:pass@modeles.exemple.ci", "https://8.8.8.8"]) {
+    let refused = false; try { safeModelUrl(bad); } catch { refused = true; }
+    assert(refused, bad);
+  }
+  assertEquals(safeModelUrl("https://modeles.exemple.ci/").hostname, "modeles.exemple.ci");
+});
+
+Deno.test("sécurité : limite par IP appliquée avant toute réponse", async () => {
+  const { s } = store([FICHE]);
+  (s as unknown as { guard: unknown }).guard = () => Promise.resolve({ ok: false, status: 429, reason: "Trop de questions depuis cette connexion. Patientez une minute." });
+  const res = await handleFiches(req({ message: "Quels documents pour un passeport ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki });
+  assertEquals(res.status, 429);
+});

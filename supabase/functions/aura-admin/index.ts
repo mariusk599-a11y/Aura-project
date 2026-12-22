@@ -8,6 +8,7 @@ import { ALLOWED_MODELS } from "../_shared/config.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
 import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
+import { safeModelUrl } from "../_shared/guard.ts";
 import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
 const db = adminClient();
@@ -38,8 +39,8 @@ const PlanSchema = z.object({
   credits: z.number().int().min(1).max(100_000), period_days: z.number().int().min(1).max(730), active: z.boolean(), sort_order: z.number().int().min(0).max(99),
 });
 async function llmServer(): Promise<LlmServer | null> {
-  const row = must(await db.from("app_settings").select("value").eq("key", "llm_server").maybeSingle()) as { value: { url?: string; token?: string } } | null;
-  return row?.value?.url ? { url: row.value.url, token: row.value.token ?? "" } : null;
+  const v = must(await db.rpc("aura_llm_server_get")) as { url?: string; token?: string } | null;
+  return v?.url ? { url: v.url, token: v.token ?? "" } : null;
 }
 
 const SettingsSchema = z.object({
@@ -165,12 +166,14 @@ Deno.serve(async (req) => {
         return json({ configured: Boolean(srv), url: srv?.url ?? "", has_token: Boolean(srv?.token), reachable: Boolean(version), version }, 200, cors);
       }
       case "llm_server_save": {
-        const v = z.object({ url: z.string().trim().regex(/^https:\/\/[^\s/]+(\/\S*)?$/, "Adresse https obligatoire (ex. https://modeles.mondomaine.com)").max(300), token: z.string().max(300).optional() }).parse(body);
+        const v = z.object({ url: z.string().trim().max(300), token: z.string().max(300).optional() }).parse(body);
+        let url: string;
+        try { url = safeModelUrl(v.url).toString().replace(/\/+$/, ""); } catch (e) { return json({ error: (e as Error).message }, 400, cors); }
         const prev = await llmServer();
-        const value = { url: v.url.replace(/\/+$/, ""), token: v.token === undefined || v.token === "" ? prev?.token ?? "" : v.token };
-        const version = await ollamaVersion(value);
-        must(await db.from("app_settings").upsert({ key: "llm_server", value, updated_at: new Date().toISOString(), updated_by: user.id }));
-        await log(user.id, "serveur_modeles", { url: value.url, joignable: Boolean(version) });
+        const token = v.token === undefined || v.token === "" ? null : v.token;   // vide = garder l'ancien mot de passe
+        const version = await ollamaVersion({ url, token: token ?? prev?.token ?? "" });
+        must(await db.rpc("aura_llm_server_set", { p_url: url, p_token: token }));
+        await log(user.id, "serveur_modeles", { url, joignable: Boolean(version), mot_de_passe_change: token !== null });
         return json({ ok: true, reachable: Boolean(version), version }, 200, cors);
       }
       case "models_list": {
