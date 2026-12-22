@@ -393,3 +393,14 @@ Deno.test("sigles : la CEDEAO est trouvée même si le titre est développé", a
   const lib = { source_id: "c", title: "Communauté économique des États de l'Afrique de l'Ouest", publisher: "Wikipédia (fr)", url: "https://fr.wikipedia.org/wiki/CEDEAO", heading: "Présentation", trust_level: 3, reviewed_at: null, content: "La CEDEAO regroupe quinze pays d'Afrique de l'Ouest." } as never;
   assertEquals(pickChunks([lib], keywords(q), 3, q).length, 1);
 });
+
+Deno.test("Wikisource, Wikiversité, Wikilivres : règles de la bibliothèque, pas celles des fiches vérifiées", async () => {
+  const { pickChunks, LIBRARY } = await import("../aura-fiches/fiches.ts");
+  const dudh = { source_id: "d", title: "Charte internationale des Droits de l’Homme (1948)/Déclaration universelle des Droits de l’Homme", publisher: "Wikisource (fr)", url: "https://fr.wikisource.org/wiki/x", heading: "Présentation", trust_level: 3, reviewed_at: "2026-12-22",
+    content: "Considérant que l'avènement d'un monde où les êtres humains seront libres de parler et de croire a été proclamé comme la plus haute aspiration de l'homme." } as never;
+  const q = "QUE SAIT TU DU MONDE ACTUELLE ?";
+  assertEquals(pickChunks([dudh], keywords(q), 3, q).length, 0);
+  assert(LIBRARY.test("Wikiversité (fr)") && LIBRARY.test("Wikilivres (fr)") && !LIBRARY.test("SNEDAI"));
+  const { NEWS_QUESTION } = await import("../_shared/savoir.ts");
+  assert(NEWS_QUESTION.test("Que sais-tu du monde actuel ?"));
+});

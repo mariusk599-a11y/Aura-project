@@ -55,7 +55,7 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
 
 export interface NewsHit { id: string; title: string; summary: string | null; url: string; published_at: string; publisher: string; trust: number; official: boolean; corroboration: number; score: number }
 
-export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois|derni[eè]re?s? (nouvelles?|infos?|informations?)|nouvelles?|infos?\b|news|r[ée]cent|en ce moment|se passe|quoi de neuf|annonc)/i;
+export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois|derni[eè]re?s? (nouvelles?|infos?|informations?)|nouvelles?|infos?\b|news|r[ée]cent|en ce moment|se passe|quoi de neuf|annonc|monde actuel|actualit[ée] (du|dans le) monde|situation (actuelle )?(du|dans le) monde)/i;
 export const GREETING = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|hey|bjr|slt|bonne (journ[ée]e|soir[ée]e))\b[\s!.,]*(aura)?[\s!.,]*$/i;
 
 const dateFr = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Abidjan" }).format(new Date(iso));

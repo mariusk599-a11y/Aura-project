@@ -23,6 +23,11 @@ const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 4);
 /** Débuts de mots (6 lettres, sans accents) trop génériques pour désigner un sujet à eux seuls. */
 const GENERIC_STEMS = new Set(["etapes", "etape", "obteni", "demand", "docume", "pieces", "piece", "prix", "coute", "cout", "couter", "tarif", "tarifs", "verifi", "proced", "demarc", "condit", "delai", "delais", "inform", "faire", "renouv", "papier", "papier", "dossie", "frais"]);
 
+/** Bibliothèque libre (encyclopédies, textes et cours ouverts) : règles de pertinence strictes, jamais présentée comme une fiche vérifiée. */
+export const LIBRARY = /^(Wikipédia|Wikisource|Wikiversité|Wikilivres)/;
+const libraryName = (c: LocalChunk) => c.publisher.replace(/\s*\(.*$/, "");
+const libraryLicence = (c: LocalChunk) => (/^Wikisource/.test(c.publisher) ? "domaine public" : "licence CC BY-SA");
+
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
 const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture", "resume", "code"]);
 
@@ -106,8 +111,8 @@ export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wik
   const words = keywords(message);
   const sources: PublicSource[] = [];
   const add = (s: Omit<PublicSource, "n">) => { sources.push({ ...s, n: sources.length + 1 }); return sources.length; };
-  const isLibrary = (c: LocalChunk) => /^Wikipédia/.test(c.publisher);
-  const chunkSource = (c: LocalChunk) => add({ type: isLibrary(c) ? "web" : "local", title: isLibrary(c) ? `${c.title} — Wikipédia` : c.title, url: c.url, publisher: isLibrary(c) ? `${c.publisher} · licence CC BY-SA` : c.publisher, snippet: c.content.slice(0, 240), date: !isLibrary(c) && c.reviewed_at ? `vérifié le ${c.reviewed_at.slice(0, 10)}` : null, trust: c.trust_level });
+  const isLibrary = (c: LocalChunk) => LIBRARY.test(c.publisher);
+  const chunkSource = (c: LocalChunk) => add({ type: isLibrary(c) ? "web" : "local", title: isLibrary(c) ? `${c.title} — ${libraryName(c)}` : c.title, url: c.url, publisher: isLibrary(c) ? `${c.publisher} · ${libraryLicence(c)}` : c.publisher, snippet: c.content.slice(0, 240), date: !isLibrary(c) && c.reviewed_at ? `vérifié le ${c.reviewed_at.slice(0, 10)}` : null, trust: c.trust_level });
   if (k.newsFirst && k.news.length) {
     const lines = k.news.slice(0, 3).map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust })));
     return { text: lines.join("\n"), sources };
@@ -139,7 +144,7 @@ export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wik
   }
   // Toute autre réponse : d'abord la réponse, puis la source avec son lien pour vérifier.
   const sourceLine = (n: number, label: string, url: string | null) => (url ? `\n\n**Source :** [${label}](${url}) [${n}]` : "");
-  if (best) { const n = chunkSource(best); return { text: `${bestSentences(best.content, words)}${sourceLine(n, isLibrary(best) ? `${best.title} — Wikipédia` : best.title, best.url) || ` [${n}]`}`, sources }; }
+  if (best) { const n = chunkSource(best); return { text: `${bestSentences(best.content, words)}${sourceLine(n, isLibrary(best) ? `${best.title} — ${libraryName(best)}` : best.title, best.url) || ` [${n}]`}`, sources }; }
   if (k.wiki) { const n = add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 }); return { text: `${k.wiki.extract}${sourceLine(n, `${k.wiki.title} — Wikipédia`, k.wiki.url)}`, sources }; }
   if (k.news.length) return { text: k.news.slice(0, 3).map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }))).join("\n"), sources };
   return null;
@@ -255,10 +260,10 @@ export function pickChunks(candidates: LocalChunk[], words: string[], max = 3, m
     const intro = (!c.heading || /^pr[ée]sentation$/i.test(c.heading)) && stems.some((s) => hasWord(c.title, s)) ? 1 : 0;
     return { c, i, hits, subjectHits, inHead, score: hits + inHead + intro };
   });
-  const need = (c: LocalChunk) => (/^Wikipédia/.test(c.publisher) ? Math.min(2, stems.length) : 1);
+  const need = (c: LocalChunk) => (LIBRARY.test(c.publisher) ? Math.min(2, stems.length) : 1);
   // Un article de la bibliothèque doit aussi porter un mot de la question dans son titre ou celui de sa section :
   // deux mots épars dans le texte ne suffisent pas (« étapes du permis de conduire » → article « Cacao »).
-  const onTopic = (x: { c: LocalChunk; inHead: number }) => !/^Wikipédia/.test(x.c.publisher) || x.inHead >= 1 ||
+  const onTopic = (x: { c: LocalChunk; inHead: number }) => !LIBRARY.test(x.c.publisher) || x.inHead >= 1 ||
     acronyms.some((a) => hasWord(x.c.content, a));
   const perSource = new Map<string, number>();
   return scored.filter((x) => x.hits >= need(x.c) && (subject.length === 0 || x.subjectHits >= 1) && onTopic(x)).sort((a, b) => b.score - a.score || a.i - b.i)
@@ -347,15 +352,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
-    const top = chunks.find((c) => !/^Wikipédia/.test(c.publisher));
+    const top = chunks.find((c) => !LIBRARY.test(c.publisher));
     const sections = top && !newsFirst ? await store.sourceSections?.(top.source_id).catch(() => []) ?? [] : [];
     // L'article encyclopédique dont le titre figure tel quel dans la question passe devant un passage de bibliothèque
     // qui n'en parle qu'en détail (« vitesse de la lumière » → l'article « Vitesse de la lumière », pas « Électricité »).
     const qn = norm(body.message);
-    const libraryOnly = chunks.length > 0 && chunks.every((c) => /^Wikipédia/.test(c.publisher));
+    const libraryOnly = chunks.length > 0 && chunks.every((c) => LIBRARY.test(c.publisher));
     const useChunks = libraryOnly && wikiUsed && qn.includes(norm(wikiUsed.title)) && !chunks.some((c) => qn.includes(norm(c.title))) ? [] : chunks;
     const composed = composeKnowledge(body.message, { chunks: useChunks, wiki: wikiUsed, news, newsFirst, sections });
-    used = composed ? [chunks.some((c) => !/^Wikipédia/.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => /^Wikipédia/.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
+    used = composed ? [chunks.some((c) => !LIBRARY.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => LIBRARY.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
     if (!composed) await store.unanswered?.(body.message).catch(() => {});
   }
