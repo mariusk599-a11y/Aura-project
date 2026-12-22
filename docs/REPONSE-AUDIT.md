@@ -21,3 +21,14 @@ Ils ont été comparés au code réel d'Aura avant toute modification.
 | `aura-answer` avec OpenRouter, Perplexity et Brave | Demande trois clés payantes ; Aura fonctionne aujourd'hui sans clé. Prêt à l'activer si vous créez ces comptes. |
 | Retirer en bloc les droits d'exécution des fonctions | Déjà le cas : seules `aura_models_public`, `aura_claim_admin` et `aura_delete_my_data` sont appelables par les clients, comme prévu. |
 | `search_path = ''` sur les anciennes fonctions | Elles fixent déjà `search_path = public, pg_temp`, ce qui protège contre le détournement. Les nouvelles fonctions utilisent `''`. |
+
+## Deuxième série (Gemini, puis module anti-SSRF)
+
+| Point | Suite |
+|---|---|
+| Déploiement automatique | `.github/workflows/deploy-supabase.yml` : tests puis déploiement des 6 fonctions à chaque envoi sur `main`. Il faut ajouter le secret GitHub `SUPABASE_ACCESS_TOKEN` ; sans lui, seuls les tests tournent. Les migrations restent appliquées à la main. |
+| Secret de la veille | Déjà fait (secret dans Vault, voir plus haut). |
+| Questions sans réponse | Table `unanswered_queries` (sans identifiant d'utilisateur, effacée après 90 jours), visible dans la console : onglet « À améliorer ». |
+| Instructions cachées dans les sources | Les extraits envoyés à un modèle sont enfermés dans des balises `<sources>` nettoyées ; règle renforcée dans le texte d'instructions. |
+| SSRF | Module `_shared/ssrf.ts` fourni, adopté avec ses tests (11) ; branché sur tous les appels au serveur de modèles. |
+| Précision | Corrigé en passant : « permis de pêche à Sassandra » donnait un article sur Annecy, « Comment fonctionne la photosynthèse ? » une section sur une limace de mer. |

@@ -8,7 +8,7 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) ||
 const dt = (iso) => (iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso)) : '—');
 const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fiscalite: 'Fiscalité', entreprise: 'Entreprise', education: 'Éducation', sante: 'Santé', autre: 'Autre' };
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'Avis à revoir'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -290,8 +290,9 @@ const VIEWS = {
     el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
   },
   async feedback(el) {
-    const list = await api('feedback_list');
-    el.innerHTML = `<section class="card"><h2>Réponses jugées mauvaises</h2><p class="muted small">À relire chaque semaine : corrigez une fiche, ajoutez une source ou signalez le problème.</p>${table(['Date', 'Question', 'Réponse', 'Motif'], list.map((f) => `<tr><td>${dt(f.created_at)}</td><td>${esc(f.question ?? '')}</td><td class="small">${esc(f.reponse ?? '')}</td><td>${esc(f.reason ?? '—')}</td></tr>`))}</section>`;
+    const [list, missing] = await Promise.all([api('feedback_list'), api('unanswered_list').catch(() => [])]);
+    el.innerHTML = `<section class="card"><h2>Questions sans réponse</h2><p class="muted small">Questions pour lesquelles Aura n'a trouvé aucune source fiable (90 derniers jours, sans nom d'utilisateur). Les plus demandées en premier : ce sont les prochaines fiches à rédiger.</p>${missing.length ? table(['Fois', 'Question', 'Dernière fois'], missing.map((m) => `<tr><td><b>${m.count}</b></td><td>${esc(m.question)}</td><td>${dt(m.last)}</td></tr>`)) : '<p class="muted">Aucune pour le moment.</p>'}</section>` +
+      `<section class="card"><h2>Réponses jugées mauvaises</h2><p class="muted small">À relire chaque semaine : corrigez une fiche, ajoutez une source ou signalez le problème.</p>${table(['Date', 'Question', 'Réponse', 'Motif'], list.map((f) => `<tr><td>${dt(f.created_at)}</td><td>${esc(f.question ?? '')}</td><td class="small">${esc(f.reponse ?? '')}</td><td>${esc(f.reason ?? '—')}</td></tr>`))}</section>`;
   },
   async safety(el) {
     const list = await api('safety_list');

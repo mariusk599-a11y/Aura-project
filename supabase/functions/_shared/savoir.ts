@@ -21,9 +21,9 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   const lang = opts.lang ?? guessLang(question);
   // On cherche le sujet, sans la formule de question (« Qui est… », « Qu'est-ce que… ») qui fausse le classement.
   const q = question.replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim()
-    .replace(/^(qui (est|était|etait|sont|fut)|qu['’]est[- ]ce qu['’e]?|c['’]est quoi|que (signifie|veut dire)|d[ée]finition( de| du| des)?|parle[- ]moi (de|du|des|d['’]))\s*/i, "").slice(0, 200);
+    .replace(/^(qui (est|était|etait|sont|fut)|qu['’]est[- ]ce qu['’e]?|c['’]est quoi|que (signifie|veut dire)|d[ée]finition( de| du| des)?|parle[- ]moi (de|du|des|d['’])|comment (fonctionne|marche|se forme|se fait|agit)( le| la| les| l['’]| un| une)?|explique[- ]moi( le| la| les| l['’])?)\s*/i, "").slice(0, 200);
   if (q.length < 3) return null;
-  const sp = new URLSearchParams({ action: "query", list: "search", srsearch: q, srlimit: "3", format: "json", utf8: "1", origin: "*" });
+  const sp = new URLSearchParams({ action: "query", list: "search", srsearch: q, srlimit: "5", format: "json", utf8: "1", origin: "*" });
   const r = await f(`https://${lang}.wikipedia.org/w/api.php?${sp}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
   if (!r.ok) return null;
   const hits = ((await r.json())?.query?.search ?? []) as { title: string; snippet: string }[];
@@ -31,7 +31,14 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   // Pertinence : le titre ou l'extrait doit contenir au moins un mot important de la question.
   // Priorité à l'article dont le titre figure tel quel dans la question (« Qui est Félix Houphouët-Boigny ? » → l'article sur la personne, pas le stade).
   const exact = hits.find((h) => norm(question).includes(norm(h.title)));
-  const hit = exact ?? hits.find((h) => stems.length === 0 || stems.some((st) => norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`).includes(st)));
+  // Sans titre exact, un article doit partager au moins deux mots de la question (un seul si la question n'en a qu'un) :
+  // un mot isolé dans un extrait ne suffit pas (ex. « pêche » → Annecy).
+  const need = Math.min(2, stems.length);
+  const hit = exact ?? hits.find((h) => {
+    if (!stems.length) return true;
+    const text = norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`);
+    return stems.filter((st) => text.includes(st)).length >= need;
+  });
   if (!hit) return null;
   const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
   if (!s.ok) return null;

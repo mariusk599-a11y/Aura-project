@@ -1,0 +1,9 @@
+# Réglages lus par la commande « supabase functions deploy » (déploiement automatique depuis GitHub).
+project_id = "aura"
+
+# Fonctions appelées sans session utilisateur : elles vérifient elles-mêmes qui les appelle.
+[functions.aura-veille]
+verify_jwt = false   # tâche planifiée : secret conservé dans Vault
+
+[functions.aura-pay]
+verify_jwt = false   # notifications de paiement : signature vérifiée dans la fonction

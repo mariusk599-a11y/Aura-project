@@ -8,7 +8,7 @@ import { ALLOWED_MODELS } from "../_shared/config.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
 import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
-import { safeModelUrl } from "../_shared/guard.ts";
+import { assertPublicHttpsUrl, modelServerHosts } from "../_shared/ssrf.ts";
 import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
 const db = adminClient();
@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
       case "llm_server_save": {
         const v = z.object({ url: z.string().trim().max(300), token: z.string().max(300).optional() }).parse(body);
         let url: string;
-        try { url = safeModelUrl(v.url).toString().replace(/\/+$/, ""); } catch (e) { return json({ error: (e as Error).message }, 400, cors); }
+        try { url = (await assertPublicHttpsUrl(v.url, modelServerHosts(v.url))).toString().replace(/\/+$/, ""); } catch (e) { return json({ error: `Adresse refusée : ${(e as Error).message}.` }, 400, cors); }
         const prev = await llmServer();
         const token = v.token === undefined || v.token === "" ? null : v.token;   // vide = garder l'ancien mot de passe
         const version = await ollamaVersion({ url, token: token ?? prev?.token ?? "" });
@@ -285,6 +285,17 @@ Deno.serve(async (req) => {
 
       case "payments_list":
         return json(must(await db.from("payments").select("id,plan_code,amount_xof,status,channel,provider_reference,paid_at,created_at,user_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      case "unanswered_list": {
+        // Regroupe les questions identiques (casse et accents ignorés), les plus fréquentes d'abord.
+        const rows = must(await db.from("unanswered_queries").select("query_text,created_at").order("created_at", { ascending: false }).limit(1000)) as { query_text: string; created_at: string }[];
+        const key = (q: string) => q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+        const groups = new Map<string, { question: string; count: number; last: string }>();
+        for (const r of rows) {
+          const g = groups.get(key(r.query_text));
+          if (g) g.count++; else groups.set(key(r.query_text), { question: r.query_text, count: 1, last: r.created_at });
+        }
+        return json([...groups.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).slice(0, 100), 200, cors);
+      }
       case "feedback_list":
         return json(must(await db.from("aura_feedback_a_revoir").select("*").limit(100)), 200, cors);
       case "safety_list":

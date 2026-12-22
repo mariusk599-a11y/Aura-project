@@ -4,6 +4,12 @@
 export type LlmServer = { url: string; token: string };
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
+import { modelServerHosts, safeFetch } from "./ssrf.ts";
+
+/** Appel protégé vers le serveur de modèles : adresses internes refusées après résolution DNS, aucune redirection suivie. */
+export const guardedFetch = (s: LlmServer, timeoutMs = 15_000): typeof fetch =>
+  ((input: string | URL | Request, init?: RequestInit) => safeFetch(String(input instanceof Request ? input.url : input), init ?? {}, modelServerHosts(s.url), undefined, timeoutMs)) as typeof fetch;
+
 export const MODEL_TAG = /^[a-z0-9][a-z0-9._/-]{0,80}(:[a-z0-9._-]{1,40})?$/;
 
 function headers(s: LlmServer): Record<string, string> {
@@ -32,20 +38,20 @@ async function readNdjson(res: Response, onLine: (o: Record<string, unknown>) =>
   if (buf.trim()) onLine(JSON.parse(buf));
 }
 
-export async function ollamaVersion(s: LlmServer, fetchImpl = fetch): Promise<string | null> {
+export async function ollamaVersion(s: LlmServer, fetchImpl: typeof fetch = guardedFetch(s)): Promise<string | null> {
   const r = await fetchImpl(`${base(s)}/api/version`, { headers: headers(s), signal: AbortSignal.timeout(8000) }).catch(() => null);
   if (!r?.ok) return null;
   return String((await r.json().catch(() => ({})))?.version ?? "?");
 }
 
-export async function ollamaTags(s: LlmServer, fetchImpl = fetch): Promise<{ name: string; size: number }[]> {
+export async function ollamaTags(s: LlmServer, fetchImpl: typeof fetch = guardedFetch(s)): Promise<{ name: string; size: number }[]> {
   const r = await fetchImpl(`${base(s)}/api/tags`, { headers: headers(s), signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`Serveur de modèles : HTTP ${r.status}`);
   return ((await r.json())?.models ?? []).map((m: { name: string; size: number }) => ({ name: m.name, size: m.size }));
 }
 
 /** Télécharge un modèle sur le serveur, au plus pendant `budgetMs` (le téléchargement reprend à l'appel suivant). */
-export async function ollamaPull(s: LlmServer, tag: string, budgetMs: number, fetchImpl = fetch): Promise<{ done: boolean; progress: number; error?: string }> {
+export async function ollamaPull(s: LlmServer, tag: string, budgetMs: number, fetchImpl: typeof fetch = guardedFetch(s, budgetMs + 5000)): Promise<{ done: boolean; progress: number; error?: string }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), budgetMs);
   let progress = 0, done = false, error: string | undefined;
@@ -63,14 +69,14 @@ export async function ollamaPull(s: LlmServer, tag: string, budgetMs: number, fe
   return { done, progress, error };
 }
 
-export async function ollamaDelete(s: LlmServer, tag: string, fetchImpl = fetch): Promise<void> {
+export async function ollamaDelete(s: LlmServer, tag: string, fetchImpl: typeof fetch = guardedFetch(s)): Promise<void> {
   const r = await fetchImpl(`${base(s)}/api/delete`, { method: "DELETE", headers: headers(s), body: JSON.stringify({ model: tag }) });
   if (!r.ok && r.status !== 404) throw new Error(`Suppression refusée par le serveur : HTTP ${r.status}`);
 }
 
 /** Conversation en flux : appelle onToken pour chaque morceau de texte, renvoie le texte complet. */
 export async function ollamaChat(s: LlmServer, tag: string, messages: ChatMessage[], onToken: (t: string) => void, opts: { fetchImpl?: typeof fetch; timeoutMs?: number; maxTokens?: number } = {}): Promise<string> {
-  const r = await (opts.fetchImpl ?? fetch)(`${base(s)}/api/chat`, {
+  const r = await (opts.fetchImpl ?? guardedFetch(s, (opts.timeoutMs ?? 120000) + 5000))(`${base(s)}/api/chat`, {
     method: "POST", headers: headers(s), signal: AbortSignal.timeout(opts.timeoutMs ?? 120000),
     body: JSON.stringify({ model: tag, messages, stream: true, options: { temperature: 0.3, repeat_penalty: 1.15, num_predict: opts.maxTokens ?? 900, num_ctx: 8192 } }),
   });
