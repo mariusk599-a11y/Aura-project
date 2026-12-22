@@ -177,15 +177,14 @@ function fakeSupabase() {
       const txt = await page.textContent('.msg.assistant .body');
       assert(/210 000/.test(txt) && /42,9 %/.test(txt), txt.slice(0, 200));
     });
-    await t('mode Démarche : liens officiels cités [1][2][3]', async () => {
+    await t('mode Démarche : renvoi au portail officiel du pays, sans liste nationale imposée', async () => {
       await page.click('#newChatBtn');
       await page.click('[data-mode="demarche"]');
       await page.fill('#input', 'Quelles sont les démarches pour un passeport ?');
       await page.click('#sendBtn');
       await page.waitForSelector('.msg.assistant .msg-actions:not([hidden])');
-      assert((await page.locator('.msg.assistant .source-card').count()) === 3);
-      assert((await page.locator('.msg.assistant .cite').count()) === 3);
-      assert((await page.getAttribute('.source-card[data-src="1"]', 'href')) === 'https://servicepublic.gouv.ci/');
+      assert((await page.locator('.msg.assistant .source-card').count()) === 0);
+      assert(/portail officiel de l’administration de votre pays/.test(await page.locator('.msg.assistant .body').last().innerText()));
     });
     await t('Atelier hors ligne : bloc de code → document v1 → v2 → comparaison', async () => {
       await page.click('#newChatBtn');

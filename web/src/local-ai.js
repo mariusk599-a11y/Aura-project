@@ -47,8 +47,8 @@ export class LocalAI {
   unload() { this.worker?.terminate(); this.worker = null; this.ready = false; this.device = null; }
 }
 
-const GROUNDED = 'Tu es Aura, assistant francophone conçu en Côte d’Ivoire. Réponds en français clair et bien écrit, en t’appuyant UNIQUEMENT sur les extraits vérifiés fournis. Après chaque phrase qui utilise un extrait, ajoute son numéro entre crochets, par exemple [1]. N’ajoute aucun fait, chiffre, date ou nom absent des extraits. Écris des phrases complètes qui répondent directement à la question (ne recopie pas les titres). Si les extraits ne répondent pas entièrement, dis où trouver l’information complète. Six phrases maximum.';
-const WRITING = 'Tu es Aura, assistant de rédaction professionnelle en français (Côte d’Ivoire). Rédige un texte complet, poli et correctement orthographié, prêt à l’emploi. Utilise des champs entre crochets comme [Nom] ou [Date] pour les informations que l’utilisateur n’a pas données. N’invente aucun fait.';
+const GROUNDED = 'Tu es Aura, une assistante internationale. Réponds en français clair et bien écrit, en t’appuyant UNIQUEMENT sur les extraits vérifiés fournis. Après chaque phrase qui utilise un extrait, ajoute son numéro entre crochets, par exemple [1]. N’ajoute aucun fait, chiffre, date ou nom absent des extraits. Écris des phrases complètes qui répondent directement à la question (ne recopie pas les titres). Si les extraits ne répondent pas entièrement, dis où trouver l’information complète. Six phrases maximum.';
+const WRITING = 'Tu es Aura, une assistante de rédaction professionnelle. Rédige un texte complet, poli et correctement orthographié, prêt à l’emploi. Utilise des champs entre crochets comme [Nom] ou [Date] pour les informations que l’utilisateur n’a pas données. N’invente aucun fait.';
 
 /** Prépare la demande à l'IA locale, ou null si elle ne doit pas intervenir (calcul, liste, absence de source…). */
 export function localPrompt({ question, kind, sources, serverText, intent, model = 'standard' }) {

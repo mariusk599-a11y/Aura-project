@@ -113,7 +113,7 @@ export class RemoteBackend {
    *  Tant que l'IA n'est pas configurée sur le serveur (réponse « config »), Aura bascule sur le mode sans IA (aura-fiches). */
   ask(payload, onEvent) {
     const ctrl = new AbortController();
-    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }) });
     (async () => {
       // Un modèle du catalogue de l'administrateur est choisi : réponse rédigée par ce modèle à partir des sources vérifiées.
       let res = (this.sansIA || payload.model_id) ? await call('aura-fiches') : await call('aura-ask');

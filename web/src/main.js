@@ -9,7 +9,7 @@ import { keepValidCitations, LOCAL_MODELS, LocalAI, localPrompt, unfaithfulParts
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, ' ');
-const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Abidjan' }).format(new Date(iso));
+const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', }).format(new Date(iso));
 const ICON = {
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
@@ -33,9 +33,9 @@ const MODES = [
   { id: 'securite', label: 'Sécurité', hint: 'Protéger un compte ou un site', prompt: 'Comment sécuriser ' },
 ];
 const EXAMPLES = [
-  'Quels documents pour un passeport ivoirien ?',
-  'Rédige une demande d’explication polie à un employé en retard',
-  'Crée une page web simple pour mon salon de coiffure à Yopougon',
+  'Explique-moi simplement comment fonctionne un trou noir',
+  'Rédige un e-mail poli pour demander un délai',
+  'Aide-moi à préparer un entretien d’embauche',
 ];
 const STATE_LABEL = { routing: 'Aura analyse votre demande…', searching: 'Recherche dans les sources…', thinking: 'Aura réfléchit…', writing: 'Aura écrit…', listening: 'Je vous écoute…', speaking: 'Lecture à voix haute', idle: '', error: '' };
 
@@ -610,7 +610,7 @@ function renderProjects(body) {
 function renderProjectForm(body, p) {
   body.innerHTML = `<form id="projForm"><div class="field"><label for="pName">Nom</label><input id="pName" class="input" required maxlength="80" value="${esc(p?.name ?? '')}" autofocus></div>
     <div class="field"><label for="pDesc">Description</label><input id="pDesc" class="input" maxlength="500" value="${esc(p?.description ?? '')}"></div>
-    <div class="field"><label for="pInstr">Consignes pour Aura</label><textarea id="pInstr" class="textarea" maxlength="4000" placeholder="Ex. : Réponds en tant que conseiller d’une PME de BTP à Abidjan, ton formel, montants en FCFA HT.">${esc(p?.instructions ?? '')}</textarea><span class="help">Appliquées à toutes les questions posées dans ce projet.</span></div>
+    <div class="field"><label for="pInstr">Consignes pour Aura</label><textarea id="pInstr" class="textarea" maxlength="4000" placeholder="Ex. : Réponds en tant que conseiller d’une petite entreprise du bâtiment, ton formel, montants hors taxes.">${esc(p?.instructions ?? '')}</textarea><span class="help">Appliquées à toutes les questions posées dans ce projet.</span></div>
     <div class="row-gap"><button class="btn primary" type="submit">${p ? 'Enregistrer' : 'Créer le projet'}</button>${p ? '<button type="button" class="btn danger" data-del>Supprimer le projet</button>' : ''}</div></form>`;
   $('#pName', body).focus();
   $('#projForm', body).onsubmit = async (e) => {

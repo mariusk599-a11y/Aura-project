@@ -41,7 +41,7 @@ async function events(res: Response) {
 }
 
 Deno.test("mots-clés : mots vides retirés", () => {
-  assertEquals(keywords("Quels documents faut-il pour un passeport ivoirien ?"), ["documents", "passeport"]);
+  assertEquals(keywords("Quels documents faut-il pour un passeport ?"), ["documents", "passeport"]);
 });
 
 Deno.test("phrases les plus pertinentes du passage", () => {
@@ -185,7 +185,7 @@ Deno.test("santé : « j'ai mal au ventre » — explication sourcée et conduit
   assertEquals(pickChunks([cedeao], ["mal", "ventre"]).length, 0);
   assertEquals(symptomTopic("j'ai mal au ventre aide moi"), "Douleur abdominale");
   const r = healthAnswer({ title: "Douleur abdominale", extract: "La douleur abdominale est une douleur ressentie dans l'abdomen. Elle a de nombreuses causes.", url: "https://fr.wikipedia.org/wiki/Douleur_abdominale", lang: "fr" });
-  assert(r.text.startsWith("La douleur abdominale est") && r.text.includes("SAMU au 185") && r.text.includes("**Source :**"), r.text);
+  assert(r.text.startsWith("La douleur abdominale est") && r.text.includes("112") && r.text.includes("911") && r.text.includes("**Source :**"), r.text);
 });
 
 Deno.test("sécurité : serveur de modèles — l'hôte enregistré seul est autorisé, adresses internes refusées", async () => {
@@ -262,8 +262,8 @@ Deno.test("calcul et détresse : réponse directe, sans recherche ni note « san
   let body = await (await handleFiches(req({ message: "2500 + 3400" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki })).text();
   assertMatch(body, /5 900/);
   body = await (await handleFiches(req({ message: "j'ai des idées noires, je veux mourir" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki })).text();
-  assertMatch(body, /SAMU au 185/);
-  assert(!/Douleur|Wikip/.test(body));
+  assertMatch([...body.matchAll(/event: delta\ndata: (.*)/g)].map((m) => JSON.parse(m[1]).text).join(""), /112 dans l'Union européenne/);
+  assert(!/Douleur|CEDEAO/.test(body));
   assertEquals(noted, []);
 });
 

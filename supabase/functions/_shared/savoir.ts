@@ -58,7 +58,7 @@ export interface NewsHit { id: string; title: string; summary: string | null; ur
 export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois|derni[eè]re?s? (nouvelles?|infos?|informations?)|nouvelles?|infos?\b|news|r[ée]cent|en ce moment|se passe|quoi de neuf|annonc|monde actuel|actualit[ée] (du|dans le) monde|situation (actuelle )?(du|dans le) monde)/i;
 export const GREETING = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|hey|bjr|slt|bonne (journ[ée]e|soir[ée]e))\b[\s!.,]*(aura)?[\s!.,]*$/i;
 
-const dateFr = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Abidjan" }).format(new Date(iso));
+const dateFr = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(iso));
 
 /** Libellé de vérification d'une actualité, compréhensible par tous. */
 export function verificationLabel(n: NewsHit): string {
