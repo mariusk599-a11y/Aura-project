@@ -168,3 +168,11 @@ Deno.test("définition : le résumé de l'article plutôt qu'un passage pris au 
   const r = composeKnowledge("Qu'est-ce que le franc CFA ?", { chunks: [critique], wiki, news: [], newsFirst: false })!;
   assert(r.text.startsWith("Le franc CFA est le nom de deux monnaies"), r.text);
 });
+
+Deno.test("Wikipédia : l'article au titre exact de la question est préféré", async () => {
+  const f = ((u: string) => Promise.resolve(new Response(JSON.stringify(u.includes("list=search")
+    ? { query: { search: [{ title: "Stade Félix-Houphouët-Boigny", snippet: "stade Houphouët" }, { title: "Félix Houphouët-Boigny", snippet: "président" }] } }
+    : { type: "standard", title: decodeURIComponent(u.split("/summary/")[1]).replace(/_/g, " "), extract: "Extrait.", content_urls: { desktop: { page: "https://fr.wikipedia.org/wiki/X" } } })))) as unknown as typeof fetch;
+  const r = await wikipediaLookup("Qui est Félix Houphouët-Boigny ?", ["félix", "houphouët", "boigny"], { fetchImpl: f });
+  assertEquals(r?.title, "Félix Houphouët-Boigny");
+});

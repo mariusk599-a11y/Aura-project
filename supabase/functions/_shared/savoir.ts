@@ -27,7 +27,9 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   const hits = ((await r.json())?.query?.search ?? []) as { title: string; snippet: string }[];
   const stems = keywords.map((k) => norm(k).slice(0, 6)).filter((k) => k.length >= 3);
   // Pertinence : le titre ou l'extrait doit contenir au moins un mot important de la question.
-  const hit = hits.find((h) => stems.length === 0 || stems.some((st) => norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`).includes(st)));
+  // Priorité à l'article dont le titre figure tel quel dans la question (« Qui est Félix Houphouët-Boigny ? » → l'article sur la personne, pas le stade).
+  const exact = hits.find((h) => norm(question).includes(norm(h.title)));
+  const hit = exact ?? hits.find((h) => stems.length === 0 || stems.some((st) => norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`).includes(st)));
   if (!hit) return null;
   const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
   if (!s.ok) return null;
