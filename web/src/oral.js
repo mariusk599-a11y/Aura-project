@@ -110,8 +110,10 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
     const L = LANGS[st.lang], voices = speechSynthesis.getVoices();
     const v = voices.find((x) => x.lang?.replace('_', '-') === L.code && /natural|neural|google|premium|enhanced/i.test(x.name)) || voices.find((x) => x.lang?.replace('_', '-') === L.code) || voices.find((x) => x.lang?.startsWith(L.code.slice(0, 2)));
     const parts = sentences(text); let left = parts.length;
-    st.stopVoice = () => { speechSynthesis.cancel(); done(); };
-    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p.slice(0, 280)); u.lang = v?.lang ?? L.code; if (v) u.voice = v; u.onboundary = () => level(0.12); u.onend = u.onerror = () => { if (--left <= 0) { st.stopVoice = null; level(0); done(); } }; speechSynthesis.speak(u); });
+    // Garde-fou : certains téléphones ne signalent jamais la fin de la lecture.
+    const guard = setTimeout(() => { st.stopVoice = null; level(0); done(); }, 2500 + text.split(/\s+/).length * 450);
+    st.stopVoice = () => { clearTimeout(guard); speechSynthesis.cancel(); done(); };
+    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p.slice(0, 280)); u.lang = v?.lang ?? L.code; if (v) u.voice = v; u.onboundary = () => level(0.12); u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); done(); } }; speechSynthesis.speak(u); });
   });
   const say = async (text, gen) => {
     phase('speaking'); $('.oral-aura').textContent = text;
