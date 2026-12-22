@@ -360,3 +360,20 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .em-offre p { margin: 6px 0 8px; }
 .em-titre { display: flex; align-items: center; gap: 8px; }
 .em-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+
+/* Démarches pas à pas */
+.dm-list { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.dm-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.dm-item:hover { border-color: var(--accent); }
+.dm-pc { font-weight: 700; color: var(--accent); white-space: nowrap; } .dm-pc.fini { color: var(--ok); }
+.dm-titre { margin: 8px 0 2px; font-size: 1.4rem; }
+.dm-bar { margin-top: 10px; }
+.dm-group { display: flex; flex-direction: column; gap: 6px; }
+.dm-check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; line-height: 1.45; transition: background .2s, opacity .2s; }
+.dm-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--ok); }
+.dm-check.fait { background: color-mix(in srgb, var(--ok) 10%, var(--surface)); }
+.dm-check.fait > span > strong { text-decoration: line-through; opacity: .7; }
+.dm-attention { margin: 14px 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.dm-attention ul { margin: 6px 0 0; padding-left: 20px; }
+.dm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 10px; }
+.dm-actions label { display: inline-flex; align-items: center; gap: 6px; }

@@ -50,6 +50,6 @@ jobs:
       - name: Déployer les fonctions
         if: steps.token.outputs.ok == 'true'
         run: |
-          for fn in aura-fiches aura-admin aura-veille aura-ingest aura-pay aura-media aura-production aura-abonnement aura-vecteurs aura-apprendre aura-emploi; do
+          for fn in aura-fiches aura-admin aura-veille aura-ingest aura-pay aura-media aura-production aura-abonnement aura-vecteurs aura-apprendre aura-emploi aura-demarches; do
             supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --use-api
           done

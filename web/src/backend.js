@@ -78,6 +78,16 @@ export class RemoteBackend {
     if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Paiement indisponible.'); }
     return data;
   }
+  /** Démarches pas à pas : plan préparé par le serveur ; dossiers lus et cochés directement (protégés par la base). */
+  async planDemarche(demande, pays) {
+    const res = await fetch(`${this.url}/functions/v1/aura-demarches`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ action: 'plan', demande, pays }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Les démarches pas à pas sont indisponibles pour le moment.');
+    return j;
+  }
+  async procedures() { return this.must(await this.db.from('procedures').select('id,titre,plan,checked,deadline,created_at').order('created_at', { ascending: false }).limit(50)); }
+  async updateProcedure(id, patch) { this.must(await this.db.from('procedures').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id)); }
+  async deleteProcedure(id) { this.must(await this.db.from('procedures').delete().eq('id', id)); }
   /** Veille emploi : alertes et recherches (serveur) ; offres et profil lus directement (protégés par la base). */
   async emploi(payload) {
     const res = await fetch(`${this.url}/functions/v1/aura-emploi`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
@@ -243,6 +253,7 @@ export class LocalBackend {
   async models() { return []; }
   async profile() { return { ...this.s.profile }; }
   async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
+  async planDemarche() { throw new Error('Les démarches pas à pas nécessitent la connexion au serveur Aura.'); }
   async emploi() { throw new Error('La veille emploi nécessite la connexion au serveur Aura.'); }
   async newOffersCount() { return 0; }
   async apprendre() { throw new Error('Le mode Apprendre nécessite la connexion au serveur Aura.'); }

@@ -577,3 +577,12 @@ Deno.test("Emploi : lecture des sources et correspondance avec l'alerte", async 
   assert(matches({ title: "Comptables confirmés", snippet: null }, "comptable"));
   assert(!matches({ title: "Infirmier de nuit", snippet: null }, "comptable"));
 });
+
+Deno.test("Démarches : plan lu, identifiants de liste à cocher, sources reliées aux extraits", async () => {
+  const { parsePlan } = await import("../_shared/demarches.ts");
+  const ex = [{ n: 1, title: "Passeport ordinaire", url: "https://servicepublic.gouv.ci/passeport", publisher: "Service public", content: "…" }, { n: 2, title: "Forum", url: "https://forum.exemple.com/t", publisher: null, content: "…" }];
+  const p = parsePlan('{"ok": true, "titre": "Renouveler mon passeport", "pays": "Côte d\'Ivoire", "resume": "…", "documents": [{"nom": "Extrait d\'acte de naissance"}, {"nom": ""}], "etapes": [{"titre": "Prendre rendez-vous", "ou": "en ligne"}, {"titre": "Déposer le dossier"}], "sources": [1]}', ex);
+  assert(p.ok && p.documents.length === 1 && p.documents[0].id === "d1" && p.etapes[1].id === "e2");
+  assert(p.ok && p.sources.length === 1 && p.sources[0].url.includes("gouv.ci"));
+  assert(!parsePlan('{"ok": false, "raison": "Pas une démarche"}', ex).ok);
+});

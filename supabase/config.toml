@@ -25,3 +25,6 @@ verify_jwt = true
 
 [functions.aura-emploi]
 verify_jwt = false   # tâche planifiée (secret Vault vérifié dans la fonction) ; la session est vérifiée dans le code
+
+[functions.aura-demarches]
+verify_jwt = true

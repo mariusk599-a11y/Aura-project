@@ -5,6 +5,7 @@ import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
+import { renderDemarches } from './demarches.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
@@ -172,7 +173,7 @@ function animateWelcome() {
     setTimeout(() => { i = (i + 1) % ROTATE.length; r.textContent = ROTATE[i]; r.classList.remove('out'); }, 320);
   }, 2600);
 }
-const CAP_PROMPTS = { image: 'Crée une image réaliste de ', demarche: 'Quelles sont les démarches pour ', ecrit: 'Rédige ' };
+const CAP_PROMPTS = { image: 'Crée une image réaliste de ', ecrit: 'Rédige ' };
 function setMode(id) {
   S.mode = S.mode === id ? null : id;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
@@ -207,6 +208,7 @@ function bindUi() {
     if (k === 'film') return openPanel('production');
     if (k === 'studio') return openPanel('studio');
     if (k === 'apprendre') return openPanel('apprendre');
+    if (k === 'demarche') return openPanel('demarches');
     if (CAP_PROMPTS[k]) { input.value = CAP_PROMPTS[k]; autosize(); }
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
   });
@@ -686,6 +688,10 @@ async function openVersionReview(li) {
 async function openPanel(name) {
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
+    if (name === 'demarches') {
+      if (S.backend.kind !== 'remote') return toast('Les démarches pas à pas nécessitent la connexion au serveur Aura.', true);
+      return renderDemarches(openSheet('Démarches', '', { wide: true }), { backend: S.backend, toast, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
+    }
     if (name === 'emploi') {
       if (S.backend.kind !== 'remote') return toast('La veille emploi nécessite la connexion au serveur Aura.', true);
       return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
