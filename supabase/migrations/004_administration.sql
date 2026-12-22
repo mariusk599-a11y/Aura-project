@@ -11,8 +11,6 @@ create table if not exists public.app_settings (
 insert into public.app_settings (key, value) values
   ('free_per_day', '3'),                       -- questions gratuites par jour
   ('daily_free_budget_usd', '8'),              -- plafond de dépense du gratuit par jour (0 = sans plafond)
-  ('model', '"claude-opus-5-5"'),              -- modèle principal
-  ('free_model', '""'),                        -- modèle des questions gratuites ("" = le même)
   ('max_per_minute', '8'),                     -- limite anti-abus par utilisateur
   ('web_search', 'true'),                      -- recherche web activée
   ('maintenance', '{"active": false, "message": ""}'),

@@ -12,8 +12,6 @@ Assistant francophone **utile, vérifiable et sécurisé**, conçu en Côte d'Iv
 |---|---|
 | `docs/ARCHITECTURE.md` | Parcours d'une question, composants, décisions, feuille de route, modèle de données |
 | `docs/SECURITE.md` | Mesures face au Top 10 OWASP des applications LLM (2025) |
-| `docs/COUTS-MONETISATION.md` | Coût par réponse en FCFA, offres, scénarios, seuil de rentabilité |
-| `docs/LANCEMENT-30-JOURS.md` | Plan d'action jour par jour |
 
 ## Contenu
 
@@ -24,7 +22,7 @@ supabase/migrations/              001 modèle de données + RLS · 002 stockage 
 supabase/functions/aura-ask       questions → routage → recherche → réponse citée en continu → crédits
 supabase/functions/aura-ingest    import de fichiers privés (PDF, Word, texte) → passages vectorisés
 supabase/functions/aura-pay       achat de crédits Mobile Money (CinetPay), crédit après vérification serveur
-supabase/functions/tests/         tests du serveur (Claude, recherche et base simulés)
+supabase/functions/tests/         tests du serveur (fournisseurs, recherche et base simulés)
 scripts/ingest-knowledge.ts       alimentation de la base locale vérifiée depuis knowledge/*.md
 eval/                             20 questions types et script d'évaluation sur le serveur déployé
 tests/                            tests de la base (Postgres réel en mémoire) et de l'interface (Chromium)
@@ -32,7 +30,7 @@ tests/                            tests de la base (Postgres réel en mémoire) 
 
 ## Aura sans IA (fonction `aura-fiches`)
 
-Tant que la clé `ANTHROPIC_API_KEY` n'est pas posée, l'application bascule automatiquement sur ce mode, sans aucun coût :
+Sans aucune clé de conversation, l'application répond automatiquement dans ce mode, sans aucun coût :
 - les questions sont cherchées dans les **fiches vérifiées publiées**, et la réponse reprend les phrases pertinentes avec leur source [n] ;
 - s'il n'y a pas de fiche, Aura le dit honnêtement et oriente vers les portails officiels, sans rien inventer ;
 - le budget, les lettres, les fiches de cours, les pannes, les résumés et les pages web passent par les outils intégrés ;
@@ -49,7 +47,7 @@ Le modèle tourne ensuite dans son navigateur (carte graphique via WebGPU, sinon
 - rédige les lettres et corrige les textes ;
 - ne répond jamais de mémoire à une question de fait.
 
-Le moteur ONNX est servi par le site (`dist/ia/`). Voir `docs/INDEPENDANCE.md`.
+Le moteur ONNX est servi par le site (`dist/ia/`).
 
 ## Encyclopédie et actualités vérifiées
 
@@ -57,7 +55,6 @@ Le moteur ONNX est servi par le site (`dist/ia/`). Voir `docs/INDEPENDANCE.md`.
 - **Veille d'actualités** : la fonction `aura-veille`, lancée par pg_cron toutes les 30 minutes, relève les fils RSS de l'AIP, de RFI Afrique, de Jeune Afrique et du Monde Afrique.
 - **Recoupement** : un même sujet publié par au moins 2 médias est marqué « recoupé ».
 - **Gestion des sources** : rubrique « Veille » de la console.
-- **Suite du projet** : voir `docs/FEUILLE-DE-ROUTE-SAVOIR.md`.
 
 ## Console d'administration (`dist/admin.html`)
 
@@ -68,7 +65,7 @@ Toutes les mises à jour se font ici, jamais dans l'application. La console est 
 | Tableau de bord | État des clés, connexion invitée, dépense IA du jour, ventes du mois, qualité sur 14 jours |
 | Base de connaissances | Création, relecture et publication des fiches vérifiées (indexées automatiquement) |
 | Offres | Prix en FCFA, crédits, validité, visibilité |
-| Réglages | Quota gratuit, plafond de dépense, modèle (Opus 5.5 ou Sonnet 5.5), recherche web, bandeau, maintenance. Appliqués dans la minute |
+| Réglages | Quota gratuit, plafond de dépense, recherche web, bandeau, maintenance. Appliqués dans la minute |
 | Utilisateurs | Recherche, ajout ou retrait de crédits, rôles (administrateur, éditeur de fiches) |
 | Paiements, avis à revoir, sécurité, journal | Suivi et traçabilité de chaque action d'administration |
 
@@ -83,9 +80,9 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
    - Dans Authentication, activez **Anonymous sign-ins** et un **captcha**, puis renseignez l'**URL du site**.
 2. **Secrets**, sur votre poste (jamais dans le code) :
    ```bash
-   supabase secrets set ANTHROPIC_API_KEY=… BRAVE_API_KEY=… VOYAGE_API_KEY=… \
+   supabase secrets set GROQ_API_KEY=… CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… TAVILY_API_KEY=… VOYAGE_API_KEY=… \
      AURA_ALLOWED_ORIGIN=https://votre-domaine AURA_FREE_PER_DAY=2 AURA_DAILY_BUDGET_FREE_USD=8
-   # facultatif : AURA_MODEL (claude-opus-5-5 par défaut), AURA_FREE_MODEL, TAVILY_API_KEY + AURA_SEARCH=tavily
+   # facultatif : autres fournisseurs gratuits (voir docs/CONVERSATION-GROQ.md)
    # paiement :  CINETPAY_APIKEY=… CINETPAY_SITE_ID=… AURA_SITE_URL=https://votre-domaine
    ```
 3. **Fonctions** :

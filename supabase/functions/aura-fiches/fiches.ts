@@ -335,6 +335,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const user = jwt ? await store.userFromJwt(jwt).catch(() => null) : null;
   if (!user) return json({ code: "auth", error: "Session expirée. Rechargez la page." }, 401, cors);
+  // Le nom du fournisseur et du modèle n'est envoyé qu'à l'administrateur (le public voit seulement « Aura »).
+  const showTech = await store.isAdmin?.(user.id).catch(() => false) ?? false;
+  const tech = (m: string) => (showTech ? m : null);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(await req.json()); } catch (e) {
     return json({ code: "invalide", error: e instanceof z.ZodError ? e.issues[0]?.message : "Requête invalide." }, 400, cors);
@@ -474,7 +477,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
       sse.send({ event: "delta", data: { text } });
       const id = await save(text, [], "image", "Aura (images)");
-      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: "images", fallback: false, intent: "image", suggestions: {}, final_text: text } });
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: tech("images"), fallback: false, intent: "image", suggestions: {}, final_text: text } });
       sse.close();
     })();
     return new Response(sse.stream, { headers });
@@ -585,7 +588,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         if (shown.length) sse.send({ event: "sources", data: shown });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: `${out.provider} · ${out.model}`, fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).
@@ -594,7 +597,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "sources", data: answer.sources });
         sse.send({ event: "replace", data: { text: answer.text } });
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: "sans IA", fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
       }
       generating--;
       sse.close();
@@ -641,13 +644,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         const id = await save(text, sources, `modele:${used}`, model!.label);
         const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))];
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: model!.label, fallback: false, intent: used, suggestions: {}, final_text: text } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(model!.label), fallback: false, intent: used, suggestions: {}, final_text: text } });
       } catch (e) {
         // Serveur de modèles injoignable ou trop lent : la réponse sourcée sans IA est donnée à la place.
         await store.safety(e instanceof NonSourcee ? "reponse_non_sourcee" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "replace", data: { text: answer.text } });
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: "sans IA", fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
       }
       generating--;
       sse.close();
@@ -662,7 +665,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     sse.send({ event: "state", data: { state: "writing" } });
     const pieces = answer.text.match(/[\s\S]{1,80}/g) ?? [];
     for (const p of pieces) { sse.send({ event: "delta", data: { text: p } }); await new Promise((r) => setTimeout(r, 8)); }
-    sse.send({ event: "done", data: { message_id: messageId, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: "sans IA", fallback: false, intent: used, suggestions: {}, sans_ia: true } });
+    sse.send({ event: "done", data: { message_id: messageId, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true } });
     sse.close();
   })();
   return new Response(sse.stream, { headers });

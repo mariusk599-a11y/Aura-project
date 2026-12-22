@@ -44,6 +44,8 @@ export interface Store {
   modelQuota?(userId: string): Promise<boolean>;
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
   hostedQuota?(userId: string): Promise<boolean>;
+  /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
+  isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   webQuota?(userId?: string): Promise<boolean>;
   /** Quota de créations d'images (par personne et par jour, et pour tout le site). */
@@ -135,6 +137,17 @@ export class SupabaseStore implements Store {
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
   }
+  private roleCache = new Map<string, { role: string; at: number }>();
+  /** Rôle du compte (user, editor, admin), mis en cache une minute. */
+  async role(userId: string) {
+    const c = this.roleCache.get(userId);
+    if (c && Date.now() - c.at < 60_000) return c.role;
+    const { data } = await this.db.from("profiles").select("role").eq("id", userId).maybeSingle();
+    const role = (data as { role?: string } | null)?.role ?? "user";
+    this.roleCache.set(userId, { role, at: Date.now() });
+    return role;
+  }
+  async isAdmin(userId: string) { return (await this.role(userId).catch(() => "user")) === "admin"; }
   private premiumCache = new Map<string, { until: string | null; at: number }>();
   /** Fin de l'abonnement Premium en cours (null si la personne n'est pas Premium). Mis en cache une minute. */
   async premiumUntil(userId: string) {
@@ -147,6 +160,8 @@ export class SupabaseStore implements Store {
   }
   /** Compte une utilisation du jour ; false si la limite (personnelle ou du site) est atteinte. */
   async dailyLimit(kind: LimitKind, userId: string) {
+    // L'administrateur utilise Aura pour lui-même sans limite ni crédit (ses usages restent comptés à part).
+    if (await this.isAdmin(userId)) { await this.db.rpc("hit_rate", { p_key: `${kind}:admin:${new Date().toISOString().slice(0, 10)}`, p_limit: 1_000_000, p_window_seconds: 86400 }); return true; }
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
     const lim = limitFor(kind), keys = limitKeys(kind, userId, premium);
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
@@ -169,6 +184,7 @@ export class SupabaseStore implements Store {
   }
   async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
   async hostedQuota(userId: string) {
+    if (await this.isAdmin(userId)) return this.dailyLimit("conversation", userId);
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
     const minute = (await this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? (premium ? 15 : 8)), p_window_seconds: 60 })).data === true;
     return minute && this.dailyLimit("conversation", userId);

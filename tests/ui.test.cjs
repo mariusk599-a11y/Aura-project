@@ -56,14 +56,13 @@ function fakeSupabase() {
     if (url.pathname === '/functions/v1/aura-ingest') { db.files.unshift({ id: id(), name: 'contrat.pdf', mime_type: 'application/pdf', size_bytes: 20480, status: 'ready', error: null, chunk_count: 3, project_id: null, created_at: new Date().toISOString() }); return json(200, { ok: true, chunks: 3, semantic: true }); }
     if (url.pathname === '/functions/v1/aura-abonnement') return json(200, { premium_until: null, provider: null, cancelled: false, card: true, portal: 'https://exemple.lemonsqueezy.com/billing', limits: { conversation: { free: 60, premium: 600 }, image: { free: 10, premium: 60 } } });
     if (url.pathname === '/functions/v1/aura-pay' && JSON.parse(req.postData() || '{}').action === 'status') return json(200, { configured: true });
-    if (url.pathname === '/functions/v1/aura-ask' && state.noAI) return json(503, { code: 'config', error: 'clé IA absente' });
-    if (url.pathname === '/functions/v1/aura-fiches') {
+    if (url.pathname === '/functions/v1/aura-fiches' && state.noAI) {
       calls.fiches = (calls.fiches ?? 0) + 1;
       const text = 'Il faut un extrait d’acte de naissance. [1]';
       const src = [{ n: 1, type: 'local', title: 'Passeport ordinaire', url: 'https://servicepublic.gouv.ci/', publisher: 'Service Public CI', snippet: 'Pièces' }];
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse([['state', { state: 'searching' }], ['sources', src], ['state', { state: 'writing' }], ['delta', { text }], ['done', { message_id: id(), conversation_id: 'conv-sans-ia', cited: [1], charged: 0, balance: null, sans_ia: true, suggestions: {} }]]) });
     }
-    if (url.pathname === '/functions/v1/aura-ask') return askHandler(route, JSON.parse(req.postData() || '{}'), cors);
+    if (url.pathname === '/functions/v1/aura-fiches') return askHandler(route, JSON.parse(req.postData() || '{}'), cors);
     const m = /^\/rest\/v1\/(\w+)$/.exec(url.pathname);
     if (m) {
       const table = m[1], rows = db[table] ?? [];
@@ -127,7 +126,7 @@ function fakeSupabase() {
     events.push(['state', { state: 'thinking' }], ['state', { state: 'writing' }], ...words.map((w) => ['delta', { text: w }]));
     db.conversations.push({ id: convId, title: body.message.slice(0, 80), project_id: body.project_id ?? null, updated_at: new Date().toISOString(), user_id: uid });
     db.messages.push({ id: id(), conversation_id: convId, role: 'user', content: body.message, status: 'complete' }, { id: msgId, conversation_id: convId, role: 'assistant', content: text, status: 'complete', message_sources: sources.map((s) => ({ position: s.n, source_type: s.type, url: s.url, title: s.title, publisher: s.publisher, snippet: s.snippet, cited: true })) });
-    events.push(['done', { message_id: msgId, conversation_id: convId, cited: [1, 2], charged: sources.length ? 2 : 1, balance: { paid: 0, free_left: 1, free_per_day: 3, pro_until: null }, model: 'claude-opus-5-5', fallback: false, suggestions: sources.length ? { reminder: { title: 'Rendez-vous passeport', due_iso: new Date(Date.now() + 2 * 86400e3).toISOString() } } : {} }]);
+    events.push(['done', { message_id: msgId, conversation_id: convId, cited: [1, 2], charged: sources.length ? 2 : 1, balance: { paid: 0, free_left: 1, free_per_day: 3, pro_until: null }, model: 'openai/gpt-oss-120b', fallback: false, suggestions: sources.length ? { reminder: { title: 'Rendez-vous passeport', due_iso: new Date(Date.now() + 2 * 86400e3).toISOString() } } : {} }]);
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(events) });
   }
   return { handle, db, calls, state };
@@ -377,7 +376,7 @@ function fakeSupabase() {
       const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.textContent.trim() && !b.getAttribute('aria-label')).length);
       assert(unnamed === 0, `${unnamed} bouton(s) sans nom accessible`);
     });
-    await t('sans clé IA : bascule automatique sur les réponses sourcées, sans crédit ni mention technique', async () => {
+    await t('réponses tirées des fiches vérifiées, sans mention technique', async () => {
       sb.state.noAI = true;
       await page.click('#newChatBtn');
       await page.fill('#input', 'Quels documents pour un passeport ?'); await page.keyboard.press('Enter');
@@ -386,7 +385,7 @@ function fakeSupabase() {
       assert((await page.locator('.msg.assistant:last-child .source-card').count()) === 1);
       await page.fill('#input', 'Et pour un enfant ?'); await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.querySelectorAll('.msg.assistant').length === 2 && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);
-      assert(sb.calls.fiches === 2, 'la 2e question va directement au mode sans IA');
+      assert(sb.calls.fiches === 2, 'les deux questions sont traitées');
       sb.state.noAI = false;
     });
     await t('aucune erreur JavaScript (connecté)', async () => assert(page.errors.length === 0, page.errors.join(' | ')));

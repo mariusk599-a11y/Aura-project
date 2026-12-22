@@ -168,7 +168,7 @@ await as('authenticated', A, () => fails(db.query(`select * from public.aura_adm
 ok('liste des utilisateurs : réservée au serveur d\'administration');
 
 // Tableau de bord qualité
-await db.query(`update public.messages set status = 'complete', used_web = true, latency_ms = 3000, cost_usd = 0.03, model = 'claude-opus-5-5' where id = $1`, [msgs[0]]);
+await db.query(`update public.messages set status = 'complete', used_web = true, latency_ms = 3000, cost_usd = 0.03, model = 'openai/gpt-oss-120b' where id = $1`, [msgs[0]]);
 await db.query(`insert into public.message_sources (message_id, position, source_type, title, cited) values ($1, 1, 'web', 'Source', true)`, [msgs[0]]);
 await db.query(`insert into public.feedback (message_id, user_id, rating) values ($1, $2, 1), ($3, $2, -1)`, [msgs[0], A, msgs[1]]);
 const q = (await as('service_role', null, () => db.query('select * from public.aura_quality_daily'))).rows[0];

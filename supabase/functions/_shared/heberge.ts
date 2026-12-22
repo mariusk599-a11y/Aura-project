@@ -50,6 +50,8 @@ const realEnv = (k: string) => (Deno.env.get(k) ?? "").trim();
 const configured = (p: Provider, env: (k: string) => string) => env(p.keyEnv).length > 10 && (!p.extraEnv || env(p.extraEnv).length > 3);
 
 export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configured(p, env));
+/** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
+export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
 type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>

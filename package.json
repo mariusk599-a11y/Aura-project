@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Aura — assistant francophone sourcé (Côte d’Ivoire)",
   "scripts": {
+    "dataset": "node scripts/build-chatml-dataset.mjs",
     "build": "node build.mjs",
     "test:db": "node tests/db.test.mjs",
     "test:ui": "node tests/ui.test.cjs",
@@ -10,14 +11,12 @@
     "eval": "node eval/run-fiches.mjs",
     "test:ia": "node tests/ia-locale.test.mjs",
     "sources": "node scripts/sources-libres.mjs",
-    "dataset": "node scripts/build-chatml-dataset.mjs",
     "test:sources": "node tests/sources-libres.test.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.23.0",
     "@diffusionstudio/piper-wasm": "^1.0.0",
     "@electric-sql/pglite": "^0.6.3",
     "@electric-sql/pglite-pgvector": "^0.1.3",

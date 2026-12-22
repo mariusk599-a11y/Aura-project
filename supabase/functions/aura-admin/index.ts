@@ -4,7 +4,7 @@
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { adminClient } from "../_shared/store.ts";
-import { ALLOWED_MODELS } from "../_shared/config.ts";
+import { hostedAvailable, hostedProviderNames } from "../_shared/heberge.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
 import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
@@ -46,8 +46,6 @@ async function llmServer(): Promise<LlmServer | null> {
 const SettingsSchema = z.object({
   free_per_day: z.number().int().min(0).max(50),
   daily_free_budget_usd: z.number().min(0).max(10000),
-  model: z.enum(ALLOWED_MODELS),
-  free_model: z.union([z.literal(""), z.enum(ALLOWED_MODELS)]),
   max_per_minute: z.number().int().min(1).max(60),
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
@@ -96,7 +94,8 @@ Deno.serve(async (req) => {
         ]);
         return json({
           keys: {
-            anthropic: Boolean(Deno.env.get("ANTHROPIC_API_KEY")),
+            conversation: hostedAvailable(), fournisseurs: hostedProviderNames(),
+            carte: Boolean(Deno.env.get("LEMONSQUEEZY_WEBHOOK_SECRET") && Deno.env.get("LEMONSQUEEZY_CHECKOUT_URL")),
             recherche_web: Boolean(Deno.env.get("BRAVE_API_KEY") || Deno.env.get("TAVILY_API_KEY")),
             voyage: Boolean(VOYAGE),
             cinetpay: Boolean(Deno.env.get("CINETPAY_APIKEY") && Deno.env.get("CINETPAY_SITE_ID") && Deno.env.get("AURA_SITE_URL")),
@@ -149,7 +148,7 @@ Deno.serve(async (req) => {
 
       case "settings_get": {
         const rows = must(await db.from("app_settings").select("key,value,updated_at")) as { key: string; value: unknown }[];
-        return json({ values: Object.fromEntries(rows.filter((r) => r.key !== "llm_server").map((r) => [r.key, r.value])), models: ALLOWED_MODELS }, 200, cors);
+        return json({ values: Object.fromEntries(rows.filter((r) => r.key !== "llm_server").map((r) => [r.key, r.value])) }, 200, cors);
       }
       case "settings_save": {
         const values = SettingsSchema.parse(body.values ?? {});

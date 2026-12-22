@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     const { data: sub } = await store.db.from("subscriptions").select("provider,status").eq("user_id", user.id).gt("current_period_end", new Date().toISOString()).order("current_period_end", { ascending: false }).limit(1).maybeSingle();
     const limits = Object.fromEntries(Object.keys(LIMITS).map((k) => { const l = limitFor(k as keyof typeof LIMITS); return [k, { free: l.free, premium: l.premium }]; }));
     return json({
-      premium_until: until, provider: sub?.provider ?? null, cancelled: sub?.status === "cancelled",
+      premium_until: until, provider: sub ? (sub.provider === "lemonsqueezy" ? "carte" : "mobile_money") : null, cancelled: sub?.status === "cancelled",
       card: checkoutOk(), portal: checkoutOk() ? `${new URL(CHECKOUT).origin}/billing` : null, limits,
     }, 200, cors);
   }

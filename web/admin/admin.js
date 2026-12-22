@@ -87,17 +87,18 @@ const VIEWS = {
     const s = await api('status');
     const auth = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, { headers: { apikey: cfg.supabaseKey } }).then((r) => r.json()).catch(() => ({}));
     const k = { ...s.keys, invites: auth?.external?.anonymous_users === true };
-    const ready = k.anthropic && k.invites;
-    const sansIA = k.invites && !k.anthropic;
+    const ready = k.invites && k.conversation;
+    const sansIA = k.invites && !k.conversation;
     el.innerHTML = `<section class="card ${ready ? '' : 'alert'}"><h2>${ready ? 'Aura est en ligne' : sansIA ? 'Aura est en ligne, sans IA' : 'Aura n’est pas encore activée'}</h2>
-      ${sansIA ? '<p>Les visiteurs reçoivent des réponses tirées des <strong>fiches vérifiées publiées</strong> et des outils intégrés (budget, lettre, fiche de cours, panne, résumé, page web), gratuitement. Publiez des fiches dans « Base de connaissances » pour enrichir les réponses. Ajoutez la clé Anthropic pour activer l’IA.</p>' : ''}
-      ${ready ? '<p>Les utilisateurs reçoivent des réponses de l’IA.</p>' : `<ol>${k.invites ? '' : '<li>Supabase → <strong>Authentication</strong> → <strong>Sign In / Providers</strong> → activez <strong>Allow anonymous sign-ins</strong> (accès sans inscription pour les visiteurs).</li>'}${k.anthropic ? '' : '<li>Supabase → <strong>Edge Functions</strong> → <strong>Secrets</strong> → ajoutez <strong>ANTHROPIC_API_KEY</strong> (clé créée sur console.anthropic.com).</li>'}</ol><p class="small muted">Rechargez cette page ensuite : ce tableau passe au vert.</p>`}
+      ${sansIA ? '<p>Les visiteurs reçoivent des réponses tirées des <strong>fiches vérifiées publiées</strong> et des outils intégrés (budget, lettre, fiche de cours, panne, résumé, page web), gratuitement. Publiez des fiches dans « Base de connaissances » pour enrichir les réponses. Ajoutez au moins une clé de conversation (Groq, Cloudflare…) pour activer l’IA.</p>' : ''}
+      ${ready ? '<p>Les utilisateurs reçoivent des réponses de l’IA.</p>' : `<ol>${k.invites ? '' : '<li>Supabase → <strong>Authentication</strong> → <strong>Sign In / Providers</strong> → activez <strong>Allow anonymous sign-ins</strong> (accès sans inscription pour les visiteurs).</li>'}${k.conversation ? '' : '<li>Supabase → <strong>Edge Functions</strong> → <strong>Secrets</strong> → ajoutez une clé de conversation (par exemple <strong>GROQ_API_KEY</strong>).</li>'}</ol><p class="small muted">Rechargez cette page ensuite : ce tableau passe au vert.</p>`}
       ${table(['Service', 'Configuré', 'Rôle'], [
         `<tr><td>Connexion invitée</td><td>${yes(k.invites)}</td><td>Indispensable : accès des visiteurs sans inscription</td></tr>`,
-        `<tr><td>Anthropic (IA)</td><td>${yes(k.anthropic)}</td><td>Réponses rédigées par l’IA (sinon : mode sans IA, fiches vérifiées)</td></tr>`,
+        `<tr><td>Conversation (${esc((k.fournisseurs ?? []).join(', ') || 'aucun fournisseur')})</td><td>${yes(k.conversation)}</td><td>Réponses rédigées par l’IA (sinon : fiches vérifiées)</td></tr>`,
         `<tr><td>Recherche web (Brave ou Tavily)</td><td>${yes(k.recherche_web)}</td><td>Réponses sourcées sur l’actualité</td></tr>`,
         `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
-        `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Vente de crédits</td></tr>`])}</section>
+        `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
+        `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
   },
@@ -268,14 +269,11 @@ const VIEWS = {
   },
 
   async settings(el) {
-    const { values: v, models } = await api('settings_get');
-    const mlabel = { 'claude-opus-5-5': 'Claude Opus 5.5 (recommandé, meilleure qualité)', 'claude-sonnet-5-5': 'Claude Sonnet 5.5 (≈ 2 fois moins cher)' };
+    const { values: v } = await api('settings_get');
     el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans redéploiement.</p>
       <div class="grid2">
       <div class="field"><label for="s_free">Questions gratuites par jour</label><input id="s_free" class="input" type="number" min="0" max="50" value="${v.free_per_day}"></div>
       <div class="field"><label for="s_budget">Plafond de dépense du gratuit (USD par jour)</label><input id="s_budget" class="input" type="number" min="0" step="0.5" value="${v.daily_free_budget_usd}"><span class="help">0 = sans plafond. 8 $ ≈ 144 000 FCFA par mois au maximum.</span></div>
-      <div class="field"><label for="s_model">Modèle principal</label><select id="s_model" class="select">${models.map((m) => `<option value="${m}" ${v.model === m ? 'selected' : ''}>${mlabel[m] ?? m}</option>`).join('')}</select></div>
-      <div class="field"><label for="s_fmodel">Modèle des questions gratuites</label><select id="s_fmodel" class="select"><option value="">Le même que le modèle principal</option>${models.map((m) => `<option value="${m}" ${v.free_model === m ? 'selected' : ''}>${mlabel[m] ?? m}</option>`).join('')}</select></div>
       <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="1" max="60" value="${v.max_per_minute}"></div>
       <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Désactivez-la pour réduire les coûts.</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
       </div>
@@ -291,7 +289,7 @@ const VIEWS = {
       <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();
-      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), model: $('#s_model').value, free_model: $('#s_fmodel').value, max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
       try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
     };
   },
@@ -349,7 +347,7 @@ function planCard(p, isNew = false) {
     <div class="field"><label>Validité (jours)</label><input name="days" class="input" type="number" min="1" value="${p.period_days ?? 30}" required></div>
     <div class="field"><label>Ordre</label><input name="sort" class="input" type="number" min="0" value="${p.sort_order}"></div>
     <label class="switch"><span>Visible dans l’application</span><input name="active" type="checkbox" ${p.active ? 'checked' : ''}></label></div>
-    <p class="muted small">≈ ${(p.price_xof / 1.18 * 0.97 / p.credits).toFixed(1)} FCFA nets par crédit (coût moyen ≈ 14 FCFA avec Opus).</p>
+    <p class="muted small">≈ ${(p.price_xof / 1.18 * 0.97 / p.credits).toFixed(1)} FCFA nets par crédit.</p>
     <button class="btn primary small" type="submit">Enregistrer</button></form>`;
 }
 

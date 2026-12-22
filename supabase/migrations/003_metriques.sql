@@ -13,7 +13,7 @@ select (m.created_at at time zone 'UTC')::date as jour,
   round(sum(m.cost_usd), 4) as cout_total_usd,
   round(avg(m.cost_usd) filter (where m.status = 'complete'), 5) as cout_moyen_usd,
   sum(m.credits_charged) as credits_factures,
-  count(*) filter (where m.model is not null and m.model not like 'claude-opus-5-5%') as reponses_autre_modele
+  count(*) filter (where m.model is not null and m.model not like 'openai/gpt-oss-120b%') as reponses_autre_modele
 from public.messages m
 left join public.feedback f on f.message_id = m.id
 where m.role = 'assistant'

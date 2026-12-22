@@ -5,27 +5,21 @@ Aura est un assistant **utile, vérifiable et sécurisé** : il répond simpleme
 ## 1. Parcours d'une question
 
 ```
-Navigateur (aura.html, 92 Ko compressés)
-  │  POST /functions/v1/aura-ask  (jeton Supabase : invité ou compte e-mail)
+Navigateur (aura.html, une seule page)
+  │  POST /functions/v1/aura-fiches  (jeton Supabase : invité ou compte e-mail)
   ▼
-Edge Function aura-ask (Deno)
-  1. Authentification · validation (zod) · limite 8 req/min · solde (gratuit + crédits) · plafond du gratuit
-  2. Routage d'intention ── Claude Haiku 5.5, sortie structurée (≈ 0,0001 $)
-        repli heuristique local si indisponible
-        → intention, besoin web / base locale / fichiers, requête de recherche, rappel ou mémoire à proposer
-  3. Recherche en parallèle
-        ├─ Web : Brave (ou Tavily), cache 6 h (actualité) / 7 jours
-        ├─ Base locale vérifiée : pgvector + plein texte français, fusion RRF, sources publiées et non expirées
-        └─ Fichiers privés de l'utilisateur : même recherche hybride, filtrée sur son identifiant
-     → nettoyage, détection d'injection, numérotation [1]…[10]
-  4. Synthèse en flux continu ── Claude Opus 5.5 (AURA_MODEL), consignes système mises en cache,
-        effort low / medium selon l'intention, repli serveur automatique en cas de refus (fallbacks "default")
-  5. Contrôle des citations (numéros inexistants retirés), enregistrement, coût réel, débit des crédits
+Edge Function aura-fiches (Deno)
+  1. Authentification · validation (zod) · limites du jour (gratuit ou Premium) · protection anti-abus
+  2. Intention : calcul, détresse, image, production, conversation, question de savoir
+  3. Recherche : fiches officielles vérifiées, bibliothèque (vecteurs bge-m3 + plein texte),
+     fichiers de la personne, liens fournis, et web (Tavily) seulement pour l'actualité
+  4. Rédaction en flux continu par le premier fournisseur gratuit disponible
+     (Groq, puis Cerebras, SambaNova, NVIDIA, OpenRouter, Hugging Face, Cloudflare, Mistral, Gemini)
+  5. Sources affichées, enregistrement, proposition de souvenir avec consentement
   ▼
-Flux SSE : state → route → sources → delta… → done (ou error)
+Flux SSE : state → sources → delta… → done (ou error)
   ▼
-Navigateur : texte en direct, pastilles [n] reliées aux sources, halo « aura » piloté par l'état,
-lecture vocale fr-FR, propositions (rappel, mémoire) soumises à confirmation
+Navigateur : texte en direct, sources cliquables, lecture vocale, propositions soumises à confirmation
 ```
 
 **Budget de latence visé (4G)** :
@@ -48,16 +42,16 @@ Le halo réagit dès l'envoi, ce qui supprime la sensation d'attente.
 | Atelier | Documents et code **versionnés** : historique, comparaison ligne à ligne, restauration. « Demander à Aura de modifier » : Aura reçoit la version actuelle, propose une version complète, et l'utilisateur compare avant d'enregistrer | `web/src/main.js`, `web/src/diff.js` |
 | Aperçu de code | `iframe` en bac à sable sans même origine. Une politique de sécurité dédiée coupe tout accès réseau : pas d'accès aux données ni à la page | `previewDoc()` dans `main.js` |
 | Mode hors ligne | Si le serveur n'est pas configuré ou injoignable, des outils locaux restent disponibles : budget, lettre, fiche de cours, panne, résumé, typographie, démarches, page web. Ce mode est clairement signalé comme sans IA | `web/src/demo.js`, `LocalBackend` |
-| API | `aura-ask` (questions), `aura-ingest` (fichiers), `aura-pay` (Mobile Money via CinetPay) | `supabase/functions/` |
+| API | `aura-fiches` (questions), `aura-ingest` (fichiers), `aura-media` (transcription), `aura-production` (vidéos), `aura-pay` et `aura-abonnement` (Premium) | `supabase/functions/` |
 | Données | Postgres + pgvector + RLS ; stockage privé `aura-files` | `supabase/migrations/` |
 | Qualité | Vues de suivi quotidien, jeu d'évaluation de 20 questions | `003_metriques.sql`, `eval/` |
 
 ## 3. Décisions et raisons
 
-1. **Synthèse par l'API Messages, routage et recherche pilotés par le code** (pas d'agent autonome). Le parcours est prévisible, le coût borné et chaque étape testable. Un agent n'apporterait rien ici, sauf du risque et de la latence.
-2. **Opus 5.5 par défaut, modèle configurable** (`AURA_MODEL`). Sonnet 5.5 divise le coût par deux environ (voir `COUTS-MONETISATION.md`) ; le choix revient à l'exploitant. `AURA_FREE_MODEL` permet un modèle moins coûteux pour les seules questions gratuites. Par défaut, tout le monde a Opus 5.5.
-3. **Repli serveur activé** (`betas: ["server-side-fallback-2026-07-01"]`, `fallbacks: "default"`) : si le modèle principal décline une demande légitime, un modèle de secours répond. L'interface l'indique.
-4. **Recherche hybride locale** (vecteurs Voyage multilingues 1024 dimensions + plein texte français sans accents) : « demarche cni » trouve « démarche CNI ». Une source locale n'est utilisée que si elle est **publiée, relue, non expirée et de confiance ≥ 3**.
+1. **Parcours piloté par le code** (pas d'agent autonome) : prévisible, coût borné, chaque étape testable.
+2. **Fournisseurs gratuits interchangeables** : si l'un est saturé ou en panne, le suivant répond. Aucun ne voit l'identité de la personne.
+3. **Indépendance** : chaque fournisseur peut être remplacé sans changer l'application ; un serveur de modèles ouverts (Ollama) peut aussi être branché depuis la console.
+4. **Recherche hybride locale** (vecteurs multilingues 1024 dimensions + plein texte français sans accents) : « demarche cni » trouve « démarche CNI ». Une source locale n'est utilisée que si elle est **publiée, relue, non expirée et de confiance ≥ 3**.
 5. **Grand livre de crédits** : le solde est toujours la somme des mouvements. Le débit est atomique, idempotent, et n'a lieu qu'**après** une réponse réussie.
 6. **Navigateur en lecture seule sur les données sensibles** : messages, crédits, paiements et fichiers sont écrits par le serveur. L'utilisateur gère librement ses projets, documents, mémoires et rappels, protégés par RLS.
 7. **Une seule page HTML** : elle se charge vite en 3G, s'héberge n'importe où, fonctionne hors ligne, et offre une surface d'attaque minimale (aucun script tiers).

@@ -5,7 +5,7 @@ export const VOICES = [
   { id: 'en_US-hfc_female-medium', label: 'English — female voice', langue: 'anglais' },
   { id: 'en_US-ryan-medium', label: 'English — male voice', langue: 'anglais' },
   { id: 'es_ES-davefx-medium', label: 'Español — voz masculina', langue: 'espagnol' },
-  { id: 'es_MX-claude-high', label: 'Español (México)', langue: 'espagnol' },
+  { id: 'es_MX-ald-medium', label: 'Español (México)', langue: 'espagnol' },
   { id: 'pt_BR-faber-medium', label: 'Português (Brasil)', langue: 'portugais' },
   { id: 'de_DE-thorsten-medium', label: 'Deutsch', langue: 'allemand' },
   { id: 'it_IT-riccardo-x_low', label: 'Italiano', langue: 'italien' },

@@ -752,7 +752,7 @@ async function renderCredits(body) {
   const until = st.premium_until ? new Date(st.premium_until).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : null;
   const rows = Object.entries(PREMIUM_LABELS).filter(([k]) => st.limits?.[k]).map(([k, label]) => `<tr><td>${esc(label)}</td><td>${st.limits[k].free}</td><td><strong>${st.limits[k].premium}</strong></td></tr>`).join('');
   body.innerHTML = `
-    ${until ? `<p class="notice"><strong>✨ Vous êtes Premium</strong> jusqu’au ${esc(until)}${st.cancelled ? ' (abonnement résilié : il ne sera pas renouvelé)' : st.provider === 'lemonsqueezy' ? ' — renouvelé automatiquement' : ''}. Merci de soutenir Aura !</p>` : '<p>Aura reste <strong>gratuite pour tous</strong>. Premium vous donne beaucoup plus chaque jour, et vous n’êtes jamais bloqué quand le service gratuit est saturé.</p>'}
+    ${until ? `<p class="notice"><strong>✨ Vous êtes Premium</strong> jusqu’au ${esc(until)}${st.cancelled ? ' (abonnement résilié : il ne sera pas renouvelé)' : st.provider === 'carte' ? ' — renouvelé automatiquement' : ''}. Merci de soutenir Aura !</p>` : '<p>Aura reste <strong>gratuite pour tous</strong>. Premium vous donne beaucoup plus chaque jour, et vous n’êtes jamais bloqué quand le service gratuit est saturé.</p>'}
     <table class="premium-table"><thead><tr><th>Par jour</th><th>Gratuit</th><th>Premium</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="small muted">Premium : priorité quand le service est très demandé, et vous soutenez une IA indépendante.</p>
     ${S.user?.anonymous ? '<p class="notice">Créez d’abord votre compte (Réglages → Compte) : votre abonnement vous suivra sur tous vos appareils.</p>' : ''}
@@ -763,8 +763,8 @@ async function renderCredits(body) {
       <div class="plan"><div><strong>Carte bancaire</strong><div class="small muted">Visa, Mastercard, PayPal… · chaque mois, résiliable à tout moment</div></div>
         ${st.card ? `<button type="button" class="btn primary" data-premium="carte"><span class="price">2,99 €/mois</span></button>` : '<span class="small muted">Bientôt disponible</span>'}</div>
     </div>
-    ${st.provider === 'lemonsqueezy' && st.portal ? `<p class="small"><a href="${esc(st.portal)}" target="_blank" rel="noopener">Gérer ou résilier mon abonnement par carte</a></p>` : ''}
-    <p class="small muted">Paiements sécurisés par CinetPay (Mobile Money) et Lemon Squeezy (carte, TVA incluse). Aura ne voit jamais vos numéros de carte.</p>`;
+    ${st.provider === 'carte' && st.portal ? `<p class="small"><a href="${esc(st.portal)}" target="_blank" rel="noopener">Gérer ou résilier mon abonnement par carte</a></p>` : ''}
+    <p class="small muted">Paiement sécurisé, TVA incluse. Aura ne voit jamais vos numéros de carte ni vos codes Mobile Money.</p>`;
   body.onclick = async (e) => {
     const btn = e.target.closest('[data-premium]'); if (!btn) return;
     btn.disabled = true;
@@ -796,7 +796,7 @@ function renderSettings(body) {
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
     ${localAiAllowed() ? (isAdmin() ? `<h3>IA sur votre appareil <span class="small muted">(administrateur)</span></h3>
-    <p class="small muted">Modèle ouvert Qwen 2.5 (1,5 milliard de paramètres, ≈ 1 Go), exécuté dans le navigateur (WebGPU, sinon processeur). Fichiers du modèle : Hugging Face ; moteur ONNX servi par le site. Réservé aux administrateurs : les utilisateurs choisissent parmi les modèles de votre serveur (console, rubrique « Modèles d’IA »).</p>` : `<h3>Rédaction améliorée</h3>
+    <p class="small muted">Modèle ouvert (≈ 1 Go), exécuté dans le navigateur. Réservé aux administrateurs : les utilisateurs choisissent parmi les modèles de votre serveur (console, rubrique « Modèles d’IA »).</p>` : `<h3>Rédaction améliorée</h3>
     <p class="small muted">Aura peut rédiger vos lettres et reformuler ses réponses directement sur cet appareil, à partir des sources citées. Un fichier d’environ 1 Go est téléchargé une seule fois : utilisez le Wi-Fi.</p>`) + `
     ${LocalAI.available() ? `<div class="row-gap"><button type="button" class="btn primary" data-ia-on>${localAI.ready ? 'Recharger' : (isAdmin() ? 'Télécharger et activer' : 'Activer')}</button><button type="button" class="btn" data-ia-off ${localAI.ready ? '' : 'hidden'}>Désactiver</button></div>
     <progress id="iaProgress" class="ia-progress" hidden></progress><p id="iaStatus" class="small" aria-live="polite">${localAI.ready ? (isAdmin() ? `Active (${localAI.device === 'webgpu' ? 'carte graphique' : 'processeur'}).` : 'Active.') : 'Non activée.'}</p>` : '<p class="small notice">Disponible dans un navigateur récent (Chrome, Edge, Safari, Firefox).</p>'}` : ''}
