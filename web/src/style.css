@@ -383,3 +383,7 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .em-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 .em-etapes { margin: 8px 0 12px; padding-left: 20px; color: var(--muted); }
 .em-postule { width: 100%; margin-top: 14px; min-height: 48px; }
+/* Le halo décoratif ne doit jamais élargir la page sur téléphone. */
+.thread { overflow-x: hidden; }
+.hero-glow { inset: -40px 0 auto; overflow: hidden; }
+html, body { overflow-x: hidden; }
