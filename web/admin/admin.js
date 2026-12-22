@@ -124,9 +124,12 @@ const VIEWS = {
     $('#importDoc').onclick = () => { $('#importBox').hidden = !$('#importBox').hidden; };
     $('#imp_go').onclick = async () => {
       const files = [...$('#imp_files').files];
-      if (!$('#imp_lic').value) { $('#imp_msg').textContent = 'Indiquez le droit d’utilisation du document avant d’importer.'; return; }
-      const impUrl = $('#imp_url').value.trim();
-      if (impUrl && !/^https:\/\/\S+$/.test(impUrl)) { $('#imp_msg').textContent = 'L’adresse de la source doit commencer par https://'; return; }
+      if (!$('#imp_lic').value) { $('#imp_msg').textContent = 'Indiquez le droit d’utilisation du document avant d’importer.'; toast('Indiquez le droit d’utilisation.', true); return; }
+      // « HTTPS:// » ou « https:// » : le protocole est remis en minuscules ; seule une adresse https valide est acceptée.
+      const impUrl = $('#imp_url').value.trim().replace(/^https:\/\//i, 'https://');
+      let urlOk = !impUrl;
+      try { urlOk ||= new URL(impUrl).protocol === 'https:' && /\./.test(new URL(impUrl).hostname); } catch { urlOk = false; }
+      if (!urlOk) { $('#imp_msg').textContent = 'L’adresse de la source doit être une adresse https complète, par exemple https://www.exemple.org'; toast('Adresse de la source invalide.', true); return; }
       if (!files.length) return toast('Choisissez au moins un fichier.', true);
       const msg = $('#imp_msg'); let done = 0, fiches = 0, chunks = 0; const errors = [];
       $('#imp_go').disabled = true;
