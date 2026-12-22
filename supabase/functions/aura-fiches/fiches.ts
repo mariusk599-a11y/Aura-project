@@ -437,7 +437,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     generating < maxGenerations() && (await store.hostedQuota?.(user.id).catch(() => false) ?? true);
   if (canConverse) {
     generating++;
-    const found = answer.sources.filter(() => used !== "aucune_source" && used !== "accueil");
+    // Une présentation ou une confidence (ni question ni demande) se passe de sources : Aura répond simplement.
+    const asks = /\?|^\s*(qui|que|qu'|quoi|quel|quelle|quels|quelles|comment|pourquoi|o[uù]|quand|combien|est-ce|y a-t-il|explique|expliquez|parle|parlez|raconte|racontez|dis-moi|dites-moi|d[ée]cris|donne|donnez|liste|r[ée]sume|compare|aide|aidez|montre|apprends|what|who|how|why|when|where|which|tell|explain|describe|give|list|show|help)\b/i.test(body.message) || TOOL_KINDS.has(kind) || NEWS_QUESTION.test(body.message);
+    const found = answer.sources.filter(() => asks && used !== "aucune_source" && used !== "accueil");
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
     const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
@@ -450,7 +452,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}] ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
-    const extracts = extractsFor(found, [used === "outil" ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : ""].filter(Boolean).join("\n\n") || null);
+    const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : ""].filter(Boolean).join("\n\n") || null);
     const history = await store.history(conversationId, 20).catch(() => []);
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await store.profile(user.id).catch(() => null);
