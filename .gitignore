@@ -11,3 +11,6 @@ eval/resultats/
 # Divers
 *.log
 .DS_Store
+
+# Textes téléchargés par scripts/sources-libres.mjs (relus puis importés, pas versionnés)
+raw-sources/

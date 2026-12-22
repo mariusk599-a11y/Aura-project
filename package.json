@@ -7,8 +7,11 @@
     "test:db": "node tests/db.test.mjs",
     "test:ui": "node tests/ui.test.cjs",
     "test:serveur": "deno test --node-modules-dir=none --allow-env --allow-read supabase/functions/tests/",
-    "eval": "node eval/run.mjs",
-    "test:ia": "node tests/ia-locale.test.mjs"
+    "eval": "node eval/run-fiches.mjs",
+    "test:ia": "node tests/ia-locale.test.mjs",
+    "sources": "node scripts/sources-libres.mjs",
+    "dataset": "node scripts/build-chatml-dataset.mjs",
+    "test:sources": "node tests/sources-libres.test.mjs"
   },
   "keywords": [],
   "author": "",

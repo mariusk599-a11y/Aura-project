@@ -1,0 +1,6 @@
+[
+  { "id": "ddhc-1789", "type": "wikisource", "page": "Déclaration des droits de l’homme et du citoyen", "titre": "Déclaration des droits de l'homme et du citoyen (1789)", "licence": "domaine_public", "juridiction": "global", "editeur": "Wikisource (texte de 1789)" },
+  { "id": "dudh-1948", "type": "wikisource", "page": "Déclaration universelle des droits de l’homme", "titre": "Déclaration universelle des droits de l'homme (1948)", "licence": "domaine_public", "attribution": "Assemblée générale des Nations unies, 10 décembre 1948", "juridiction": "global", "editeur": "Wikisource (texte des Nations unies)" },
+  { "id": "wp-cote-divoire", "type": "wikipedia", "page": "Côte d'Ivoire", "titre": "Côte d'Ivoire", "licence": "cc-by-sa", "attribution": "Contributeurs de Wikipédia", "juridiction": "CI" },
+  { "id": "exemple-refuse-nc", "type": "page", "url": "https://www.who.int/fr/news-room/fact-sheets/detail/malaria", "titre": "Paludisme — aide-mémoire OMS", "licence": "cc-by-nc-sa", "juridiction": "global", "note": "Exemple : les contenus de l'OMS sont sous CC BY-NC-SA 3.0 IGO (usage non commercial seulement) ; refusés par défaut." }
+]
