@@ -464,3 +464,13 @@ Deno.test("Recherche web (Tavily) : seulement quand c'est utile, résultats nett
   assert(!/<\/?(system|sources)/i.test(hits[0].title + hits[0].content));
   Deno.env.delete("TAVILY_API_KEY");
 });
+
+Deno.test("Souvenirs : proposés par le modèle, retirés du texte, jamais sensibles ni en double", async () => {
+  const { extractMemory } = await import("../aura-fiches/fiches.ts");
+  const a = extractMemory("Enchantée Marius ! Le métier de comptable est passionnant.\n<<souvenir: Marius est comptable à Lyon>>");
+  assertEquals(a.memory, "Marius est comptable à Lyon");
+  assert(!a.text.includes("souvenir") && a.text.endsWith("passionnant."));
+  assertEquals(extractMemory("Courage.\n<<souvenir: Marius souffre de diabète>>").memory, null);
+  assertEquals(extractMemory("Oui.\n<<souvenir: Marius est comptable à Lyon>>", ["Marius est comptable a Lyon"]).memory, null);
+  assertEquals(extractMemory("Bonjour !").memory, null);
+});

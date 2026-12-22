@@ -422,7 +422,7 @@ function showSuggestions(sg) {
     const b = e.target.closest('[data-sg]'); if (!b) return;
     try {
       if (b.dataset.sg === 'reminder') { await S.backend.addReminder(sg.reminder.title, sg.reminder.due_iso, 'suggested'); toast('Rappel créé.'); askNotificationPermission(); }
-      if (b.dataset.sg === 'memory') { await S.backend.addMemory(sg.memory, 'suggested'); toast('C’est noté. Vous pouvez le retirer dans Mémoire.'); }
+      if (b.dataset.sg === 'memory') { await S.backend.addMemory(sg.memory, 'suggested'); if (!S.profile.memory_enabled) await saveProfile({ memory_enabled: true }); toast('C’est noté. Vous pouvez le retirer dans Mémoire.'); }
     } catch (err) { toast(err.message, true); }
     box.hidden = true;
   };
@@ -684,7 +684,7 @@ async function renderMemory(body) {
   const list = await S.backend.memories();
   const on = Boolean(S.profile.memory_enabled);
   body.innerHTML = `<label class="switch"><span><strong>Utiliser la mémoire</strong><br><span class="s">Aura tient compte des informations ci-dessous et peut proposer d’en retenir de nouvelles. Rien n’est retenu sans votre accord.</span></span><input type="checkbox" id="memOn" ${on ? 'checked' : ''}></label>
-    <form id="memForm" class="field" style="margin-top:12px"><label for="memText">Ajouter une information</label><input id="memText" class="input" maxlength="300" minlength="3" required placeholder="Ex. : Je suis comptable dans une PME à San-Pédro"><button class="btn" type="submit">Retenir</button></form>
+    <form id="memForm" class="field" style="margin-top:12px"><label for="memText">Ajouter une information</label><input id="memText" class="input" maxlength="300" minlength="3" required placeholder="Ex. : Je suis comptable et j’aime la randonnée"><button class="btn" type="submit">Retenir</button></form>
     <ul class="list">${list.map((m) => `<li class="item"><div class="grow"><div>${esc(m.content)}</div><div class="s">${m.origin === 'suggested' ? 'Proposé par Aura, accepté par vous' : 'Ajouté par vous'}</div></div><button type="button" class="btn small" data-forget="${m.id}">Oublier</button></li>`).join('') || '<li class="muted small">Aura ne retient rien pour l’instant.</li>'}</ul>`;
   $('#memOn', body).onchange = async (e) => { await saveProfile({ memory_enabled: e.target.checked }); };
   $('#memForm', body).onsubmit = async (e) => { e.preventDefault(); await S.backend.addMemory($('#memText', body).value.trim()); if (!S.profile.memory_enabled) await saveProfile({ memory_enabled: true }); renderMemory(body); };
