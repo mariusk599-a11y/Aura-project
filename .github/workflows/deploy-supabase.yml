@@ -30,7 +30,7 @@ jobs:
 
       - name: Tests du serveur
         working-directory: supabase/functions
-        run: deno test -A --no-check tests/
+        run: deno test -A --no-check --node-modules-dir=none tests/
 
       - name: Vérifier la présence du jeton
         id: token
