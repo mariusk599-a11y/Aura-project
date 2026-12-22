@@ -635,7 +635,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     ].filter(Boolean).join("\n");
     const messages: ChatMessage[] = [
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (oralStyle(body) ? `\n${oralStyle(body)}` : "") },
-      ...history.slice(0, -1).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }) as ChatMessage),
+      // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
+      ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }) as ChatMessage),
       { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.

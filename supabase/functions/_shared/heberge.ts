@@ -36,7 +36,7 @@ export const PROVIDERS: Provider[] = [
 ];
 
 /** Préférences de choix parmi les modèles publiés (dans l'ordre) ; les modèles spécialisés sont écartés. */
-const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /qwen3[\w.-]*(235b|32b|27b)/i, /deepseek-v3/i, /mistral-(small|medium)-latest/i, /^(models\/)?gemini-[\d.]*-?flash(-latest)?$/i, /gpt-4\.1-mini|gpt-4o-mini/i, /gpt-oss-20b/i];
+const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3[\w.-]*(235b|32b|27b)/i, /deepseek-v3/i, /mistral-(small|medium)-latest/i, /^(models\/)?gemini-[\d.]*-?flash(-latest)?$/i, /gpt-4\.1-mini|gpt-4o-mini/i, /gpt-oss-20b/i];
 const EXCLUDE = /guard|safeguard|embed|whisper|tts|audio|image|vision|rerank|ocr|moderation|orpheus|transcri|lite|preview|thinking/i;
 
 export function chooseModels(ids: string[], p: Pick<Provider, "freeOnly">, max = 2): string[] {
@@ -76,7 +76,8 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
         if (res.ok) {
           const body = await res.json();
           const list = Array.isArray(body) ? body : (body?.data ?? body?.models ?? []);
-          models = chooseModels(list.map((m: { id?: string; name?: string }) => String(m?.id ?? m?.name ?? "")).filter(Boolean), p);
+          // Groq : quatre modèles, chacun avec son propre quota du jour (capacité multipliée quand l'un est épuisé).
+          models = chooseModels(list.map((m: { id?: string; name?: string }) => String(m?.id ?? m?.name ?? "")).filter(Boolean), p, p.id === "groq" ? 4 : 2);
           report[p.id] = `liste lue (${list.length} modèles) → ${models.join(", ") || "aucun retenu"}`;
         } else { await res.body?.cancel().catch(() => {}); report[p.id] = `liste illisible (HTTP ${res.status})`; if (res.status === 401 || res.status === 403) { report[p.id] += " : clé refusée"; return; } }
       } catch (e) { report[p.id] = `liste injoignable (${e instanceof Error ? e.message.slice(0, 60) : "erreur"})`; }
@@ -156,7 +157,9 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       if (left < 1500) { lastError ||= "délai total dépassé"; break; }
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
-      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(firstByteMs, left));
+      // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).
+      const lastResort = p === active[active.length - 1];
+      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : firstByteMs, left));
       let res: Response;
       try {
         res = await fetcherFor(p, opts, left + 5_000)(p.chat(env), {

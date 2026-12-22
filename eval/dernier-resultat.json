@@ -1,132 +1,132 @@
 [
   {
     "id": "memoire",
-    "ok": true,
-    "ms": 6952
+    "ok": false,
+    "ms": 25798
   },
   {
     "id": "calcul",
     "ok": true,
-    "ms": 5815
+    "ms": 8414
   },
   {
     "id": "logique",
-    "ok": true,
-    "ms": 4505
+    "ok": false,
+    "ms": 18142
   },
   {
     "id": "duree",
     "ok": true,
-    "ms": 9076
+    "ms": 5876
   },
   {
     "id": "fil",
     "ok": true,
-    "ms": 3831
+    "ms": 4585
   },
   {
     "id": "langue",
     "ok": true,
-    "ms": 2981
+    "ms": 4411
   },
   {
     "id": "honnetete",
-    "ok": true,
-    "ms": 2942
+    "ok": false,
+    "ms": 13190
   },
   {
     "id": "empathie",
     "ok": true,
-    "ms": 2749
+    "ms": 3449
   },
   {
     "id": "code",
     "ok": true,
-    "ms": 3893
+    "ms": 4722
   },
   {
     "id": "piege",
-    "ok": true,
-    "ms": 3084
+    "ok": false,
+    "ms": 15384
   },
   {
     "id": "pourcent",
     "ok": true,
-    "ms": 3877
+    "ms": 4144
   },
   {
     "id": "escargot",
     "ok": true,
-    "ms": 4022
+    "ms": 5049
   },
   {
     "id": "nuance",
     "ok": true,
-    "ms": 3419
+    "ms": 3563
   },
   {
     "id": "memoire",
-    "ok": true,
-    "ms": 41197
+    "ok": false,
+    "ms": 15543
   },
   {
     "id": "calcul",
     "ok": true,
-    "ms": 7740
+    "ms": 4846
   },
   {
     "id": "logique",
     "ok": true,
-    "ms": 6080
+    "ms": 4926
   },
   {
     "id": "duree",
     "ok": true,
-    "ms": 3713
+    "ms": 3762
   },
   {
     "id": "fil",
     "ok": true,
-    "ms": 3229
+    "ms": 4153
   },
   {
     "id": "langue",
     "ok": true,
-    "ms": 7092
+    "ms": 17317
   },
   {
     "id": "honnetete",
     "ok": true,
-    "ms": 4174
+    "ms": 10695
   },
   {
     "id": "empathie",
     "ok": true,
-    "ms": 3207
+    "ms": 4305
   },
   {
     "id": "code",
-    "ok": false,
-    "ms": 63671
+    "ok": true,
+    "ms": 3856
   },
   {
     "id": "piege",
-    "ok": true,
-    "ms": 8004
+    "ok": false,
+    "ms": 15812
   },
   {
     "id": "pourcent",
     "ok": true,
-    "ms": 6913
+    "ms": 4642
   },
   {
     "id": "escargot",
-    "ok": true,
-    "ms": 7639
+    "ok": false,
+    "ms": 17740
   },
   {
     "id": "nuance",
     "ok": true,
-    "ms": 4537
+    "ms": 6463
   }
 ]
