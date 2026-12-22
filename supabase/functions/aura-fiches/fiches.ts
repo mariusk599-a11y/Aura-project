@@ -397,6 +397,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (!conversationId) conversationId = await store.createConversation(user.id, body.message.replace(/\s+/g, " ").slice(0, 80), projectId, body.mode ?? null);
   await store.insertMessage({ conversation_id: conversationId, user_id: user.id, role: "user", content: body.message, mode: body.mode ?? null });
   lap("message_enregistre");
+  // Historique et profil chargés pendant les recherches (au lieu d'après) : la réponse commence plus tôt.
+  const historyP = Promise.resolve().then(() => store.history(conversationId!, 20)).catch(() => [] as Awaited<ReturnType<typeof store.history>>);
+  const profileP = Promise.resolve().then(() => store.profile(user.id)).catch(() => null);
 
   const t0 = Date.now();
   const kind = demoModeOf(body.message, body.mode ?? null) as string;
@@ -434,20 +437,22 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else {
     // Relance courte (« et combien ça coûte ? ») : la recherche reprend le sujet du message précédent de la personne.
     const prevUser = body.message.trim().split(/\s+/).length <= 9 && body.conversation_id
-      ? (await store.history(conversationId, 4).catch(() => [])).filter((m) => m.role === "user").slice(-2, -1)[0]?.content ?? ""
+      ? (await historyP).filter((m) => m.role === "user").slice(-2, -1)[0]?.content ?? ""
       : "";
     const searchText = prevUser ? `${prevUser.slice(0, 300)} ${body.message}` : body.message;
     prevQuery = searchText;
     const words = keywords(searchText);
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
+    // À l'oral, une phrase de simple conversation (« ça va bien, et toi ? ») ne demande aucune recherche.
+    const smallTalk = Boolean(body.voice) && !newsFirst && keywords(body.message).length <= 2 && !/\b(qui|quoi|comment|pourquoi|combien|quand|o[uù]|quel(le)?s?|explique|raconte|what|who|why|how|when|where|which)\b/i.test(body.message);
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
-    const qvec = embeddingsAvailable() ? await embed([searchText], { timeoutMs: body.voice ? 1500 : 2500 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
+    const qvec = !smallTalk && embeddingsAvailable() ? await embed([searchText], { timeoutMs: body.voice ? 1500 : 2500 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
     lap("vecteur");
     // Délais maximum : plus courts à l'oral, où chaque seconde d'attente se sent.
     const budget = body.voice ? 1800 : 3500;
     const [chunks, news, wiki] = await Promise.all([
-      words.length || qvec ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
+      !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
         const picked = pickChunks(all.filter(closeEnough), words, 3, searchText);
@@ -460,8 +465,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         return picked;
       }).catch(() => []), budget + 1000, [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
-      words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), budget, []) : Promise.resolve([]),
-      newsFirst && words.length < 2 ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), budget, null),
+      !smallTalk && words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), budget, []) : Promise.resolve([]),
+      smallTalk || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), budget, null),
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
@@ -571,10 +576,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
-    const history = await store.history(conversationId, 20).catch(() => []);
+    const history = await historyP;
     lap("historique");
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
-    const profile = await store.profile(user.id).catch(() => null);
+    const profile = await profileP;
     const memories = profile?.memory_enabled ? await store.memories(user.id).catch(() => []) : [];
     lap("profil");
     const about = [
