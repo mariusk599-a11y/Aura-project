@@ -605,3 +605,45 @@ Deno.test("E-mail du matin : jamais vide, contenu échappé, lien de désinscrip
   assert(!html.includes("<script>") && !html.includes("<b>") && !html.includes("javascript:") && html.includes("desabonner=abc"));
   assertEquals(digestSubject(d), "Votre matin avec Aura : 1 nouvelle offre, 1 rappel");
 });
+
+Deno.test("Sources : une fiche officielle hors sujet est écartée, une fiche du sujet est gardée", async () => {
+  const { officialOnTopic, ADMIN_QUESTION, keywords } = await import("../aura-fiches/fiches.ts");
+  const fiche = (title: string, similarity: number | null = null) => ({ chunk_id: "c", source_id: "s", title, publisher: "Union européenne", url: "https://europa.eu", heading: null, content: "…", reviewed_at: null, trust_level: 5, score: 1, similarity });
+  const calc = keywords("Un commerçant achète 12 cartons de 24 bouteilles. Quel est son bénéfice ?");
+  assert(!officialOnTopic(fiche("Acheter des médicaments en ligne"), calc));
+  assert(officialOnTopic(fiche("Obtenir un passeport ordinaire"), keywords("Comment obtenir un passeport ?")));
+  assert(!officialOnTopic(fiche("Passeport", 0.31), keywords("Comment obtenir un passeport ?")));
+  assert(officialOnTopic(fiche("Droits des passagers aériens", 0.72), keywords("Mon vol est annulé, que faire ?")));
+  assert(ADMIN_QUESTION.test("Quels papiers pour un visa ?") && !ADMIN_QUESTION.test("Combien font 12 fois 24 ?"));
+});
+
+Deno.test("Souvenir mal formé : jamais affiché", async () => {
+  const { extractMemory } = await import("../aura-fiches/fiches.ts");
+  const a = extractMemory("Lagos est la plus grande ville. souvenir: La personne s'intéresse au Nigeria.");
+  assert(!/souvenir/i.test(a.text) && a.text.startsWith("Lagos"));
+  const b = extractMemory("Enchantée Koffi !\nsouvenir: Koffi est infirmier à Bouaké.");
+  assert(!/souvenir/i.test(b.text) && b.memory === "Koffi est infirmier à Bouaké.");
+  assertEquals(extractMemory("Bonjour <<souvenir: La personne aime le football>>").memory, "La personne aime le football");
+});
+
+Deno.test("Réflexion adaptative : rapide pour bavarder et à l'oral, plus poussée pour raisonner", async () => {
+  const { reasoningEffort } = await import("../aura-fiches/fiches.ts");
+  assertEquals(reasoningEffort("Salut, ça va ?"), "low");
+  assertEquals(reasoningEffort("Combien font 12 cartons de 24 bouteilles à 9000 FCFA ?"), "medium");
+  assertEquals(reasoningEffort("Démontre que la racine de 2 est irrationnelle"), "high");
+  assertEquals(reasoningEffort("Combien font 12 cartons de 24 bouteilles à 9000 FCFA ?", true), "low");
+  const { modelOptions } = await import("../_shared/heberge.ts");
+  const groq = { id: "groq" } as Parameters<typeof modelOptions>[0];
+  assertEquals(modelOptions(groq, "openai/gpt-oss-120b", "medium"), { reasoning_effort: "medium", include_reasoning: false });
+  assertEquals(modelOptions(groq, "openai/gpt-oss-120b"), { reasoning_effort: "low", include_reasoning: false });
+});
+
+Deno.test("Langue du message, énoncés de calcul", async () => {
+  const { messageLanguage, COMPUTATION } = await import("../aura-fiches/fiches.ts");
+  assertEquals(messageLanguage("Can you give me two tips to save money as a student?"), "anglais");
+  assertEquals(messageLanguage("Est-ce que je dois quitter mon travail ?"), "français");
+  assertEquals(messageLanguage("¿Cómo puedo aprender inglés rápido? Gracias"), "espagnol");
+  assertEquals(messageLanguage("Ok"), null);
+  assert(COMPUTATION.test("Un article coûte 20 000 FCFA, +10 % puis -10 %. Quel est son prix final ?"));
+  assert(!COMPUTATION.test("Combien coûte un passeport ?"));
+});

@@ -1,0 +1,67 @@
+[
+  {
+    "id": "memoire",
+    "ok": true,
+    "ms": 11502
+  },
+  {
+    "id": "calcul",
+    "ok": true,
+    "ms": 7616
+  },
+  {
+    "id": "logique",
+    "ok": false,
+    "ms": 4559
+  },
+  {
+    "id": "duree",
+    "ok": true,
+    "ms": 3412
+  },
+  {
+    "id": "fil",
+    "ok": true,
+    "ms": 3371
+  },
+  {
+    "id": "langue",
+    "ok": false,
+    "ms": 3506
+  },
+  {
+    "id": "honnetete",
+    "ok": true,
+    "ms": 3095
+  },
+  {
+    "id": "empathie",
+    "ok": true,
+    "ms": 3244
+  },
+  {
+    "id": "code",
+    "ok": true,
+    "ms": 3626
+  },
+  {
+    "id": "piege",
+    "ok": false,
+    "ms": 3396
+  },
+  {
+    "id": "pourcent",
+    "ok": true,
+    "ms": 4223
+  },
+  {
+    "id": "escargot",
+    "ok": false,
+    "ms": 4027
+  },
+  {
+    "id": "nuance",
+    "ok": true,
+    "ms": 4234
+  }
+]
