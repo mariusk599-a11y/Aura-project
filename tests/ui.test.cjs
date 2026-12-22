@@ -57,7 +57,7 @@ function fakeSupabase() {
     if (url.pathname === '/functions/v1/aura-ask' && state.noAI) return json(503, { code: 'config', error: 'clé IA absente' });
     if (url.pathname === '/functions/v1/aura-fiches') {
       calls.fiches = (calls.fiches ?? 0) + 1;
-      const text = '> **Aura sans IA** — réponse composée uniquement à partir des fiches vérifiées.\n\nD’après les fiches vérifiées :\n\n**Pièces à fournir**\nIl faut un extrait d’acte de naissance. [1]';
+      const text = 'Il faut un extrait d’acte de naissance. [1]';
       const src = [{ n: 1, type: 'local', title: 'Passeport ordinaire', url: 'https://servicepublic.gouv.ci/', publisher: 'Service Public CI', snippet: 'Pièces' }];
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse([['state', { state: 'searching' }], ['sources', src], ['state', { state: 'writing' }], ['delta', { text }], ['done', { message_id: id(), conversation_id: 'conv-sans-ia', cited: [1], charged: 0, balance: null, sans_ia: true, suggestions: {} }]]) });
     }
@@ -150,9 +150,9 @@ function fakeSupabase() {
     const { ctx, page } = await newPage();
     await page.goto(OFFLINE);
     await page.waitForSelector('#modes .mode');
-    await t('accueil : 11 modes Travailleurs, bannière hors ligne honnête', async () => {
+    await t('accueil : 11 modes Travailleurs, aucun bandeau sur le fonctionnement interne', async () => {
       assert((await page.locator('#modes .mode').count()) === 11);
-      assert(/Mode hors ligne/.test(await page.textContent('#banner')));
+      assert(!/hors ligne|sans IA/i.test(await page.textContent('#banner')));
     });
     await t('aucun débordement horizontal à 360 px', async () => {
       const w = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -368,12 +368,12 @@ function fakeSupabase() {
       const unnamed = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => !b.textContent.trim() && !b.getAttribute('aria-label')).length);
       assert(unnamed === 0, `${unnamed} bouton(s) sans nom accessible`);
     });
-    await t('sans clé IA : bascule automatique sur « Aura sans IA » (fiches vérifiées), sans crédit', async () => {
+    await t('sans clé IA : bascule automatique sur les réponses sourcées, sans crédit ni mention technique', async () => {
       sb.state.noAI = true;
       await page.click('#newChatBtn');
       await page.fill('#input', 'Quels documents pour un passeport ?'); await page.keyboard.press('Enter');
-      await page.waitForFunction(() => /fiches vérifiées/.test(document.querySelector('.msg.assistant:last-child .body')?.textContent ?? '') && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);
-      assert(/sans IA/.test(await page.textContent('#banner')), 'bandeau sans IA');
+      await page.waitForFunction(() => /acte de naissance/.test(document.querySelector('.msg.assistant:last-child .body')?.textContent ?? '') && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);
+      assert(!/sans IA/i.test(await page.textContent('#banner') + await page.textContent('.msg.assistant:last-child')), 'aucune mention « sans IA »');
       assert((await page.locator('.msg.assistant:last-child .source-card').count()) === 1);
       await page.fill('#input', 'Et pour un enfant ?'); await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.querySelectorAll('.msg.assistant').length === 2 && !document.querySelector('.msg.assistant:last-child .msg-actions').hidden);

@@ -11,7 +11,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
 
-export const HEADER = "> **Aura sans IA** — réponse composée uniquement à partir des fiches vérifiées et des outils intégrés. Vérifiez toujours auprès du service officiel.\n\n";
+export const HEADER = "";
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
 const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture", "resume", "code"]);
 
@@ -70,49 +70,46 @@ export function composeFromFiches(message: string, chunks: LocalChunk[]): { text
     const title = c.heading ? `**${c.heading}**` : `**${c.title}**`;
     parts.push(`${title}\n${bestSentences(c.content, words)} [${n}]`);
   }
-  const text = `${HEADER}D'après les fiches vérifiées :\n\n${parts.join("\n\n")}\n\nCes informations peuvent changer : confirmez auprès du service concerné avant de vous déplacer. Pour une réponse rédigée et adaptée à votre situation, Aura aura besoin de son intelligence artificielle.`;
+  const text = parts.join("\n\n");
   return { text, sources };
 }
 
 /** Réponse complète : fiches vérifiées, encyclopédie, actualités recoupées — chaque élément avec sa source. */
+/**
+ * Réponse directe : uniquement ce qui répond à la question, depuis la MEILLEURE source disponible,
+ * sans titres de rubrique, sans digression et sans texte sur Aura.
+ * Ordre : actualités (si la question en demande), fiches vérifiées, bibliothèque, encyclopédie.
+ */
 export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wiki: WikiResult | null; news: NewsHit[]; newsFirst: boolean }): { text: string; sources: PublicSource[] } | null {
   const words = keywords(message);
   const sources: PublicSource[] = [];
   const add = (s: Omit<PublicSource, "n">) => { sources.push({ ...s, n: sources.length + 1 }); return sources.length; };
-  const sections: string[] = [];
-  if (k.chunks.length) {
-    const bySource = new Map<string, number>();
-    const parts = k.chunks.map((c) => {
-      let n = bySource.get(c.source_id);
-      if (!n) { n = add({ type: "local", title: c.title, url: c.url, publisher: c.publisher, snippet: c.content.slice(0, 240), date: c.reviewed_at ? `vérifié le ${c.reviewed_at.slice(0, 10)}` : null, trust: c.trust_level }); bySource.set(c.source_id, n); }
-      return `**${c.heading ?? c.title}**\n${bestSentences(c.content, words)} [${n}]`;
-    });
-    sections.push(`## Fiches vérifiées\n\n${parts.join("\n\n")}`);
+  const isLibrary = (c: LocalChunk) => /^Wikipédia/.test(c.publisher);
+  const chunkSource = (c: LocalChunk) => add({ type: isLibrary(c) ? "web" : "local", title: isLibrary(c) ? `${c.title} — Wikipédia` : c.title, url: c.url, publisher: isLibrary(c) ? `${c.publisher} · licence CC BY-SA` : c.publisher, snippet: c.content.slice(0, 240), date: !isLibrary(c) && c.reviewed_at ? `vérifié le ${c.reviewed_at.slice(0, 10)}` : null, trust: c.trust_level });
+  if (k.newsFirst && k.news.length) {
+    const lines = k.news.slice(0, 3).map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust })));
+    return { text: lines.join("\n"), sources };
   }
-  const newsPart = k.news.length ? `## Actualités${k.news.some((n) => n.corroboration >= 2) ? " (vérifiées par recoupement)" : ""}\n\n${k.news.map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }))).join("\n")}\n\n*✅ recoupée = publiée par plusieurs médias indépendants · 🏛️ source officielle · ⚠️ une seule source pour l'instant.*` : "";
-  const wikiPart = k.wiki ? `## Encyclopédie\n\n**${k.wiki.title}** — ${k.wiki.extract} [${add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 })}]` : "";
-  if (k.newsFirst) { if (newsPart) sections.push(newsPart); if (wikiPart) sections.push(wikiPart); } else { if (wikiPart) sections.push(wikiPart); if (newsPart) sections.push(newsPart); }
-  if (!sections.length) return null;
-  return { text: `${HEADER}${sections.join("\n\n")}\n\nCes informations proviennent de sources citées : vérifiez auprès du service ou du média concerné avant toute décision. Pour une réponse rédigée, raisonnée et adaptée à votre situation, Aura aura besoin de son intelligence artificielle.`, sources };
+  const curated = k.chunks.filter((c) => !isLibrary(c)), library = k.chunks.filter(isLibrary);
+  const best = curated[0] ?? library[0];
+  if (best) return { text: `${bestSentences(best.content, words)} [${chunkSource(best)}]`, sources };
+  if (k.wiki) return { text: `${k.wiki.extract} [${add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 })}]`, sources };
+  if (k.news.length) return { text: k.news.slice(0, 3).map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }))).join("\n"), sources };
+  return null;
 }
 
 /** « Bonjour » : présentation chaleureuse et complète, avec les titres du jour quand il y en a. */
-export function greetingAnswer(headlines: NewsHit[]): { text: string; sources: PublicSource[] } {
-  const sources: PublicSource[] = [];
-  const lines = headlines.slice(0, 4).map((n) => { sources.push({ n: sources.length + 1, type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }); return newsLine(n, sources.length); });
-  const text = `${HEADER}Bonjour et bienvenue ! Je suis **Aura**, votre assistant conçu en Côte d'Ivoire. Pour l'instant je fonctionne **sans intelligence artificielle** : je ne vous réponds qu'à partir de sources que vous pouvez vérifier.\n\n**Ce que je peux faire dès maintenant :**\n- vous orienter dans vos **démarches** grâce aux fiches vérifiées ;\n- vous donner la définition ou le résumé d'un sujet tiré de **Wikipédia**, avec le lien ;\n- vous présenter les **actualités** relevées toutes les 30 minutes, en indiquant si elles sont confirmées par plusieurs médias ;\n- calculer un **budget**, préparer une **lettre** ou une **fiche de cours**, guider un **diagnostic de panne**, **résumer** un texte, créer une **page web**.\n${lines.length ? `\n**À la une :**\n${lines.join("\n")}\n` : ""}\nPosez votre question, à l'écrit ou à la voix.`;
-  return { text, sources };
+export function greetingAnswer(message = "Bonjour"): { text: string; sources: PublicSource[] } {
+  const m = message.trim().toLowerCase();
+  const hello = /bonsoir|bonne soir/.test(m) ? "Bonsoir" : /salut|slt|coucou/.test(m) ? "Salut" : /hello|hi\b|hey/.test(m) ? "Hello" : "Bonjour";
+  return { text: `${hello} ! Comment puis-je vous aider ?`, sources: [] };
 }
-
 export function noFicheAnswer(): { text: string; sources: PublicSource[] } {
-  return {
-    text: `${HEADER}Je n'ai pas encore de fiche vérifiée sur ce sujet, et Aura fonctionne pour l'instant sans intelligence artificielle : je préfère ne rien inventer.\n\nVous pouvez consulter les portails officiels :\n\n- **Démarches des particuliers** [1]\n- **Création d'entreprise** [2]\n- **Fonction publique** [3]\n\nJe sais aussi, dès maintenant : calculer un **budget** (une ligne « poste montant » par dépense), préparer une **lettre** ou une **fiche de cours**, guider un **diagnostic de panne**, **résumer** un long texte et créer une **page web** de départ.`,
-    sources: OFFICIAL as PublicSource[],
-  };
+  return { text: "Je n'ai pas trouvé d'information fiable pour répondre à cette question. Pouvez-vous la préciser ?", sources: [] };
 }
 
 const SYSTEM_MODEL = `Tu es Aura, assistant professionnel francophone conçu en Côte d'Ivoire.
-Tu réponds en français (ou dans la langue de la question), de façon claire, structurée, détaillée et chaleureuse, avec des titres et des listes quand c'est utile.
+Tu réponds dans la langue de la question, exactement à ce qui est demandé : ni plus, ni moins. Pas d'introduction, pas de digression, pas de présentation de toi-même ni du service. Réponse courte pour une question simple, détaillée seulement si on te le demande. À une salutation, réponds simplement par une salutation et propose ton aide.
 Règles de vérité :
 - Pour tout fait (chiffre, date, nom, procédure, prix, actualité), appuie-toi UNIQUEMENT sur les extraits vérifiés fournis et cite leur numéro entre crochets, par exemple [1].
 - Si les extraits ne suffisent pas, dis-le franchement et indique où vérifier ; n'invente jamais de fait, de source ni de numéro.
@@ -126,6 +123,26 @@ export function extractsFor(sources: PublicSource[], composedText: string | null
   const body = (composedText ?? "").replace(/^>.*\n+/m, "").replace(/\n+Ces informations proviennent[\s\S]*$/, "").trim();
   const list = sources.map((s) => `[${s.n}] ${s.title} — ${s.publisher ?? ""}${s.url ? ` (${s.url})` : ""}`).join("\n");
   return `Sources :\n${list}\n\nExtraits :\n${body.slice(0, 7000)}`;
+}
+
+/**
+ * Choisit les passages réellement pertinents parmi les candidats de la recherche plein texte :
+ * un passage de la bibliothèque doit contenir au moins deux mots de la question (un seul si la question n'en a qu'un) ;
+ * un mot présent dans le titre de la section compte double. Au plus deux passages par article.
+ */
+export function pickChunks(candidates: LocalChunk[], words: string[], max = 3): LocalChunk[] {
+  const stems = [...new Set(words.map((w) => norm(w).slice(0, 6)).filter((w) => w.length >= 3))];
+  const scored = candidates.map((c, i) => {
+    const head = norm(`${c.title} ${c.heading ?? ""}`), body = norm(c.content);
+    const hits = stems.filter((s) => head.includes(s) || body.includes(s)).length;
+    const inHead = stems.filter((s) => head.includes(s)).length;
+    return { c, i, hits, score: hits + inHead };
+  });
+  const need = (c: LocalChunk) => (/^Wikipédia/.test(c.publisher) ? Math.min(2, stems.length) : 1);
+  const perSource = new Map<string, number>();
+  return scored.filter((x) => x.hits >= need(x.c)).sort((a, b) => b.score - a.score || a.i - b.i)
+    .filter((x) => { const n = perSource.get(x.c.source_id) ?? 0; perSource.set(x.c.source_id, n + 1); return n < 2; })
+    .slice(0, max).map((x) => x.c);
 }
 
 /** Retire les numéros de source inexistants qu'un modèle aurait pu inventer. */
@@ -172,8 +189,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   let answer: { text: string; sources: PublicSource[] };
   let used = "outil";
   if (GREETING.test(body.message)) {
-    const top = await store.matchNews("cote ivoire or abidjan or gouvernement or afrique", 2, 8).catch(() => []);
-    answer = greetingAnswer(top.filter((n) => n.corroboration >= 2 || n.official).concat(top.filter((n) => !(n.corroboration >= 2 || n.official))));
+    answer = greetingAnswer(body.message);
     used = "accueil";
   } else if (TOOL_KINDS.has(kind)) {
     answer = demoAnswer(body.message, kind, HEADER) as { text: string; sources: PublicSource[] };
@@ -182,14 +198,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
     const [chunks, news, wiki] = await Promise.all([
-      words.length ? store.matchLocal(q, null, 3, null).catch(() => []) : Promise.resolve([]),
+      words.length ? store.matchLocal(q, null, 12, null).then((c) => pickChunks(c, words)).catch(() => []) : Promise.resolve([]),
       words.length ? store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).catch(() => []) : Promise.resolve([]),
       newsFirst && words.length < 2 ? Promise.resolve(null) : wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }).catch(() => null),
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
     const composed = composeKnowledge(body.message, { chunks, wiki: wikiUsed, news, newsFirst });
-    used = composed ? [chunks.length && "fiches", wikiUsed && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
+    used = composed ? [chunks.some((c) => !/^Wikipédia/.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => /^Wikipédia/.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
   }
   const sse = sseStream();

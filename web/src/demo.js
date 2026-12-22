@@ -49,7 +49,7 @@ export function frenchTypography(text) {
 }
 
 /** Réponse locale : { text, sources } — texte en Markdown. */
-export const OFFLINE_HEADER = '> **Mode hors ligne** — réponse préparée sur votre appareil, sans intelligence artificielle ni recherche. Connectez Aura à son serveur pour des réponses complètes et sourcées.\n\n';
+export const OFFLINE_HEADER = '';
 export function demoAnswer(message, mode, header = OFFLINE_HEADER) {
   const kind = demoModeOf(message, mode);
   const head = header;

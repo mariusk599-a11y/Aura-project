@@ -1,4 +1,4 @@
-// Tests du mode « Aura sans IA » (aucun réseau, base simulée).
+// Tests des réponses sourcées d'Aura (aucun réseau, base simulée).
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
 import { bestSentences, composeFromFiches, handleFiches, keywords } from "../aura-fiches/fiches.ts";
 import type { NewsHit } from "../_shared/savoir.ts";
@@ -52,8 +52,7 @@ Deno.test("phrases les plus pertinentes du passage", () => {
 
 Deno.test("réponse composée à partir des fiches, avec citation et source", () => {
   const r = composeFromFiches("Quelles pièces pour le passeport ? acte de naissance", [FICHE]);
-  assertMatch(r.text, /Aura sans IA/);
-  assert(r.sources.length === 1);
+  assert(!/sans IA|intelligence artificielle/.test(r.text), "aucun texte sur Aura elle-même");
   assertMatch(r.text, /\*\*Pièces à fournir\*\*\n.*acte de naissance.*\[1\]/);
   assertEquals(r.sources.length, 1); assertEquals(r.sources[0].publisher, "Service Public CI");
 });
@@ -69,12 +68,12 @@ Deno.test("parcours complet : fiches trouvées, réponse enregistrée, aucun cr�
   assertEquals(log.messages[1].intent, "sans_ia:fiches"); assertEquals(log.sources.length, 1);
 });
 
-Deno.test("aucune fiche : réponse honnête et portails officiels, rien d'inventé", async () => {
+Deno.test("aucune source : réponse courte et honnête, rien d'inventé, aucune source affichée", async () => {
   const { s } = store([]);
   const ev = await events(await handleFiches(req({ message: "Quel est le prix du ciment à Bouaké ?" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
-  assertMatch(text, /pas encore de fiche vérifiée/);
-  assertEquals(ev.find((e) => e.ev === "sources")!.data.length, 3);
+  assertEquals(text, "Je n'ai pas trouvé d'information fiable pour répondre à cette question. Pouvez-vous la préciser ?");
+  assertEquals(ev.find((e) => e.ev === "sources")!.data.length, 0);
 });
 
 Deno.test("outil intégré : budget calculé sans IA", async () => {
@@ -99,7 +98,7 @@ Deno.test("encyclopédie : résumé Wikipédia cité avec lien et licence", asyn
   const { s } = store([]);
   const ev = await events(await handleFiches(req({ message: "Parle-moi d'Abidjan" }), { store: s, allowedOrigin: "*", fetchImpl: wikiFetch }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
-  assertMatch(text, /## Encyclopédie\n\n\*\*Abidjan\*\* — Abidjan est la capitale économique.*\[1\]/);
+  assertEquals(text, "Abidjan est la capitale économique de la Côte d'Ivoire et la ville la plus peuplée du pays. [1]");
   const src = ev.find((e) => e.ev === "sources")!.data[0];
   assertEquals(src.url, "https://fr.wikipedia.org/wiki/Abidjan"); assertMatch(src.publisher, /CC BY-SA/);
   assertEquals(ev.find((e) => e.ev === "done")!.data.intent, "encyclopedie");
@@ -115,16 +114,32 @@ Deno.test("actualités : en tête pour une question d'actualité, avec niveau de
   const { s } = store([], NEWS);
   const ev = await events(await handleFiches(req({ message: "Quelles sont les dernières nouvelles sur l'état civil ?" }), { store: s, allowedOrigin: "*", fetchImpl: wikiFetch }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
-  assertMatch(text, /## Actualités \(vérifiées par recoupement\)/);
+  assert(!text.includes("##"), "pas de rubriques");
   assertMatch(text, /gratuité des pièces d'état civil\*\* — Agence Ivoirienne de Presse, .* ✅ recoupée par 3 médias \[1\]/);
   assertMatch(text, /Rumeur sur une hausse du carburant.*⚠️ source unique, à confirmer \[2\]/);
   assert(!text.includes("## Encyclopédie"), "pas d'encyclopédie quand une question d'actualité trouve des articles");
 });
 
-Deno.test("« bonjour » : présentation complète et titres du jour vérifiés", async () => {
+Deno.test("« salut » : une salutation simple, sans source ni présentation", async () => {
   const { s } = store([], NEWS);
-  const ev = await events(await handleFiches(req({ message: "Bonjour" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+  const ev = await events(await handleFiches(req({ message: "salut" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
-  assertMatch(text, /Bonjour et bienvenue/); assertMatch(text, /\*\*À la une :\*\*/); assertMatch(text, /✅ recoupée par 3 médias/);
+  assertEquals(text, "Salut ! Comment puis-je vous aider ?");
+  assertEquals(ev.find((e) => e.ev === "sources")!.data.length, 0);
   assertEquals(ev.find((e) => e.ev === "done")!.data.intent, "accueil");
+});
+
+Deno.test("bibliothèque : seul le passage qui répond est donné, avec une seule source", async () => {
+  const { pickChunks, composeKnowledge } = await import("../aura-fiches/fiches.ts");
+  const lib = (id: string, heading: string, content: string, source = "s-" + id) => ({ chunk_id: id, source_id: source, title: heading.split("|")[0], publisher: "Wikipédia (fr)", url: "https://fr.wikipedia.org/wiki/X", heading: heading.split("|")[1] ?? null, content, reviewed_at: null, trust_level: 3, score: 1 });
+  const cacao = lib("c", "Cacao|Histoire", "Il faut obtenir 1 200 fèves pour un peso mexicain au XVIe siècle, selon les chroniques.");
+  const symptomes = lib("p1", "Paludisme|Symptômes", "Les symptômes du paludisme associent fièvre, frissons, maux de tête et douleurs musculaires.", "pal");
+  const epid = lib("p2", "Paludisme|Épidémiologie", "Le paludisme est endémique dans les zones intertropicales, notamment en Afrique.", "pal");
+  const picked = pickChunks([epid, cacao, symptomes], ["symptômes", "paludisme"]);
+  assertEquals(picked.map((c) => c.chunk_id), ["p1"]);                          // seul le passage qui parle des symptômes est retenu
+  assertEquals(pickChunks([cacao], ["obtenir", "passeport"]).length, 0);       // un seul mot commun ne suffit pas pour la bibliothèque
+  const r = composeKnowledge("Quels sont les symptômes du paludisme ?", { chunks: picked, wiki: null, news: [], newsFirst: false })!;
+  assertMatch(r.text, /^Les symptômes du paludisme associent fièvre.*\[1\]$/);
+  assertEquals(r.sources.length, 1);
+  assert(r.sources[0].publisher.includes("CC BY-SA"));
 });

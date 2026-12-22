@@ -79,8 +79,6 @@ async function boot() {
     ({ user: S.user } = await S.backend.init());
     banner(/anonymous/i.test(e.message) ? 'Aura ouvre bientôt ses portes : en attendant, le mode hors ligne est disponible.' : `Serveur Aura injoignable (${e.message}). Mode hors ligne activé.`);
   }
-  if (S.backend.kind === 'local' && !$('#banner').textContent) banner('Mode hors ligne : réponses préparées sur votre appareil, sans IA. Vos données restent sur ce téléphone.');
-  S.backend.onModeChange = (m) => { if (m === 'sans_ia') banner('Aura fonctionne pour l’instant sans IA : réponses tirées des fiches vérifiées et des outils intégrés, gratuitement.'); };
   const pub = await S.backend.publicSettings().catch(() => ({}));
   S.localAiPolicy = pub.local_ai === 'off' ? 'off' : 'admins';
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
@@ -103,11 +101,11 @@ async function loadModels() {
   const pick = $('#modelPick');
   const list = await S.backend.models().catch(() => []);
   if (!list.length) { pick.hidden = true; pick.innerHTML = ''; return; }
-  pick.innerHTML = `<option value="">Aura — sources seules</option>${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
+  pick.innerHTML = `<option value="">Aura</option>${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
   const saved = localStorage.getItem('aura-modele');
   pick.value = list.some((m) => m.id === saved) ? saved : list[0].id;
   pick.hidden = false;
-  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : 'Réponses composées uniquement à partir des sources, sans IA.'); };
+  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : 'Aura'); };
 }
 /** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
 function localAiAllowed() {
