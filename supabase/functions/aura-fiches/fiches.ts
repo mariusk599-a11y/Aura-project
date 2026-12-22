@@ -434,7 +434,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const messages: ChatMessage[] = [
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") },
       ...history.slice(0, -1).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}\n\n[Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes.]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens ? found.filter((s) => s.type === "local") : [];
