@@ -41,6 +41,8 @@ export interface Store {
   unanswered?(question: string): Promise<void>;
   /** Quota de générations par le modèle : par utilisateur et global, à la minute (absent dans les tests). */
   modelQuota?(userId: string): Promise<boolean>;
+  /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
+  hostedQuota?(userId: string): Promise<boolean>;
   /** Limites de débit par IP et plafond global (absent dans les tests). */
   guard?(req: Request, isAnonymous: boolean): Promise<{ ok: boolean; status: number; reason: string }>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
@@ -123,6 +125,12 @@ export class SupabaseStore implements Store {
   }
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
+  }
+  async hostedQuota(userId: string) {
+    const hit = async (key: string, max: number, win: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: win })).data === true;
+    const day = new Date().toISOString().slice(0, 10);
+    return (await hit(`heberge:user:${userId}`, Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? 8), 60)) &&
+      (await hit(`heberge:jour:${day}`, Number(Deno.env.get("AURA_HOSTED_DAILY_CAP") ?? 280), 86400));
   }
   async modelQuota(userId: string) {
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 60 })).data === true;

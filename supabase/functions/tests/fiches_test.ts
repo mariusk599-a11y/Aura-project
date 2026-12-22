@@ -404,3 +404,27 @@ Deno.test("Wikisource, Wikiversité, Wikilivres : règles de la bibliothèque, p
   const { NEWS_QUESTION } = await import("../_shared/savoir.ts");
   assert(NEWS_QUESTION.test("Que sais-tu du monde actuel ?"));
 });
+
+Deno.test("Service hébergé : flux lu sans raisonnement, quota géré, sources montrées seulement si citées", async () => {
+  const { hostedChat, stripThinking, QuotaEpuise } = await import("../_shared/heberge.ts");
+  Deno.env.set("GROQ_API_KEY", "cle-de-test-factice-123456");
+  Deno.env.set("GROQ_MODELS", "a/premier,b/second");
+  assertEquals(stripThinking("<think>calcul</think>Bonjour !"), "Bonjour !");
+  const sse = (parts: string[]) => new Response(parts.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`).join("") + "data: [DONE]\n\n", { status: 200 });
+  const asked: string[] = [];
+  const fake = (async (_u: string, init: RequestInit) => {
+    const m = JSON.parse(String(init.body)).model; asked.push(m);
+    return m === "a/premier" ? new Response("{}", { status: 429 }) : sse(["Avec ", "plaisir !"]);
+  }) as unknown as typeof fetch;
+  const got: string[] = [];
+  const r = await hostedChat([{ role: "user", content: "j'aimerais discuter" }], (t) => got.push(t), { fetchImpl: fake });
+  assertEquals(r.text, "Avec plaisir !");
+  assertEquals(r.model, "b/second");
+  assertEquals(asked, ["a/premier", "b/second"]);
+  assertEquals(got.join(""), "Avec plaisir !");
+  const all429 = (async () => new Response("{}", { status: 429 })) as unknown as typeof fetch;
+  let err: unknown = null;
+  try { await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: all429 }); } catch (e) { err = e; }
+  assert(err instanceof QuotaEpuise);
+  Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("GROQ_MODELS");
+});
