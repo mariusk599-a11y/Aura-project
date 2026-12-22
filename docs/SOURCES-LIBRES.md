@@ -82,3 +82,10 @@ Limite connue : la version texte de Wikiversité et Wikilivres aplatit les formu
 Relisez les formules dans le brouillon avant de publier ; une version qui conserve le LaTeX est à faire.
 
 Exemple : `select aura_library_request('fr', array['Dynamique/Lois de Newton'], 'education', 'wikiversity');`
+
+## Grande bibliothèque encyclopédique (décembre 2026)
+Les 1 000 articles de la liste Wikimédia « List of articles every Wikipedia should have » (sciences, histoire, arts,
+personnalités, géographie, religions, techniques…) ont été retrouvés en français via Wikidata et mis dans la file de la
+bibliothèque : 965 nouveaux articles, importés automatiquement par le serveur (4 par minute), publiés d'office (Wikipédia,
+CC BY-SA), limités à 20 000 caractères chacun pour tenir dans l'offre gratuite de la base. Les vecteurs de sens sont
+calculés au fur et à mesure (tâche « aura-vecteurs », Cloudflare).
