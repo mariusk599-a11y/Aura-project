@@ -45,6 +45,12 @@ export interface Store {
   hostedQuota?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   webQuota?(): Promise<boolean>;
+  /** Quota de créations d'images (par personne et par jour, et pour tout le site). */
+  imageQuota?(userId: string): Promise<boolean>;
+  /** Enregistre une image créée dans l'espace privé de la personne ; renvoie son chemin. */
+  saveImage?(userId: string, bytes: Uint8Array): Promise<string>;
+  /** Début du dernier document importé par la personne (pour « résume ce document »). */
+  recentFile?(userId: string, maxChars: number): Promise<{ name: string; text: string } | null>;
   /** Limites de débit par IP et plafond global (absent dans les tests). */
   guard?(req: Request, isAnonymous: boolean): Promise<{ ok: boolean; status: number; reason: string }>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
@@ -59,7 +65,7 @@ export function adminClient(): SupabaseClient {
 const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
 
 export class SupabaseStore implements Store {
-  constructor(private db: SupabaseClient) {}
+  constructor(readonly db: SupabaseClient) {}
   async userFromJwt(jwt: string) {
     const { data, error } = await this.db.auth.getUser(jwt);
     if (error || !data?.user) return null;
@@ -127,6 +133,26 @@ export class SupabaseStore implements Store {
   }
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
+  }
+  async imageQuota(userId: string) {
+    const day = new Date().toISOString().slice(0, 10);
+    const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
+    return (await hit(`image:user:${userId}:${day}`, Number(Deno.env.get("AURA_IMAGES_PER_USER_DAY") ?? 10))) &&
+      (await hit(`image:jour:${day}`, Number(Deno.env.get("AURA_IMAGES_DAILY_CAP") ?? 200)));
+  }
+  async saveImage(userId: string, bytes: Uint8Array) {
+    const path = `${userId}/images/${crypto.randomUUID()}.jpg`;
+    const { error } = await this.db.storage.from("aura-files").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+    if (error) throw new Error(error.message);
+    return path;
+  }
+  async recentFile(userId: string, maxChars: number) {
+    const f = must(await this.db.from("files").select("id,name").eq("user_id", userId).eq("status", "ready").order("created_at", { ascending: false }).limit(1).maybeSingle()) as { id: string; name: string } | null;
+    if (!f) return null;
+    const rows = (must(await this.db.from("file_chunks").select("content").eq("file_id", f.id).order("chunk_index").limit(40)) ?? []) as { content: string }[];
+    let text = "";
+    for (const r of rows) { if (text.length + r.content.length > maxChars) break; text += (text ? "\n\n" : "") + r.content; }
+    return { name: f.name, text };
   }
   async webQuota() {
     const day = new Date().toISOString().slice(0, 10);

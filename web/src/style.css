@@ -213,3 +213,8 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .tools[open] > summary::after { content: " ▴"; }
 .tools > summary:hover { color: var(--text); background: var(--surface); }
 .tools .modes { margin-top: 12px; }
+
+/* Images créées par Aura */
+.gen-img { margin: 4px 0 12px; }
+.gen-img img { display: block; width: 100%; max-width: 512px; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: var(--surface-2); }
+.gen-img figcaption { margin-top: 6px; }

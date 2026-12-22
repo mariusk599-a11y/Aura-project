@@ -161,6 +161,20 @@ export class RemoteBackend {
     if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Import impossible.'); }
     return data;
   }
+  /** Transcription d'un audio ou d'une vidéo (fonction aura-media) ; le fichier n'est pas conservé. */
+  async transcribe(file) {
+    const form = new FormData(); form.append('file', file, file.name);
+    const res = await fetch(`${this.url}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Transcription impossible.');
+    return j;
+  }
+  /** Image privée (créée par Aura) : téléchargée avec la session de la personne, affichée en adresse locale (blob:). */
+  async imageUrl(path) {
+    const { data, error } = await this.db.storage.from('aura-files').download(path);
+    if (error || !data) throw new Error('Image introuvable.');
+    return URL.createObjectURL(data);
+  }
   async deleteFile(f) {
     const path = this.must(await this.db.from('files').select('storage_path').eq('id', f.id).single()).storage_path;
     await this.db.storage.from('aura-files').remove([path]);

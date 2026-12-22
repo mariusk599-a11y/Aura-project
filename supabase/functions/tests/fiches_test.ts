@@ -484,3 +484,22 @@ Deno.test("Proximité de sens : un passage de bibliothèque éloigné par le sen
   assert(closeEnough({ ...base, publisher: "Wikipédia (fr)", similarity: null }));
   assert(closeEnough({ ...base, publisher: "SNEDAI", similarity: 0.40 }));
 });
+
+Deno.test("Liens, images : détection, lecture sûre, garde-fous", async () => {
+  const { findLinks, htmlToText, readLink } = await import("../_shared/liens.ts");
+  assertEquals(findLinks("Lis ça https://exemple.org/page). Et http://pasSur.org"), ["https://exemple.org/page"]);
+  const t = htmlToText("<html><title>Titre</title><nav>menu</nav><main><h2>Partie</h2><p>" + "Texte utile. ".repeat(40) + "</p><script>alert(1)</script></main></html>");
+  assertEquals(t.title, "Titre"); assert(t.text.includes("## Partie") && !t.text.includes("alert") && !t.text.includes("menu"));
+  let refused = false;
+  try { await readLink("https://127.0.0.1/x", { resolve: async () => ["127.0.0.1"] }); } catch { refused = true; }
+  assert(refused);
+  const { IMAGE_REQUEST, parsePlan, forbiddenRequest } = await import("../_shared/images.ts");
+  assert(IMAGE_REQUEST.test("Dessine-moi un chat astronaute"));
+  assert(IMAGE_REQUEST.test("Crée un logo pour ma boulangerie"));
+  assert(!IMAGE_REQUEST.test("Explique-moi la photosynthèse"));
+  assert(forbiddenRequest("une photo de femme nue"));
+  const ok = parsePlan('```json\n{"ok": true, "prompt": "A cute cat astronaut floating in space, digital illustration", "legende": "Un chat astronaute"}\n```');
+  assert(ok.ok && ok.legende === "Un chat astronaute");
+  assert(!parsePlan('{"ok": false, "raison": "Non"}').ok);
+  assert(!parsePlan("n'importe quoi").ok);
+});

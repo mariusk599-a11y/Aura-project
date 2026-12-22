@@ -14,8 +14,12 @@ import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { needsWeb, webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { findLinks, readLink } from "../_shared/liens.ts";
+import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
 export const HEADER = "";
+/** Refus poli d'une création d'image (garde-fou, quota). */
+class Refus extends Error {}
 /** Le modèle a répondu sans citer aucune source valide. */
 class NonSourcee extends Error { constructor() { super("réponse du modèle sans citation valide"); } }
 
@@ -45,6 +49,9 @@ const Body = z.object({
   mode: z.string().max(30).nullish(),
   use_files: z.boolean().optional(),
   model_id: z.string().uuid().nullish(),
+  // Transcription d'un audio ou d'une vidéo envoyé(e) juste avant (fonction aura-media).
+  attachment_name: z.string().max(200).nullish(),
+  attachment_text: z.string().max(40000).nullish(),
 }).passthrough();
 
 const STOP = new Set(("le la les l un une des du de d et ou en au aux a à pour par sur dans avec sans que qui quoi quel quelle quels quelles est sont être avoir ai as avez ont " +
@@ -277,7 +284,7 @@ export function sanitizeSourceText(raw: string): string {
 /** Les extraits numérotés envoyés au modèle, enfermés dans des balises : ce sont des données, jamais des ordres. */
 export function extractsFor(sources: PublicSource[], composedText: string | null): string {
   if (!sources.length) return "";
-  const body = sanitizeSourceText((composedText ?? "").replace(/^>.*\n+/m, "").replace(/\n+Ces informations proviennent[\s\S]*$/, "")).slice(0, 7000);
+  const body = sanitizeSourceText((composedText ?? "").replace(/^>.*\n+/m, "").replace(/\n+Ces informations proviennent[\s\S]*$/, "")).slice(0, 12000);
   const list = sources.map((s) => `<source id="${s.n}">${sanitizeSourceText(`${s.title} — ${s.publisher ?? ""}${s.url ? ` (${s.url})` : ""}`).replace(/"/g, "'")}</source>`).join("\n");
   return `<sources>\n${list}\n<extraits>\n${body}\n</extraits>\n</sources>`;
 }
@@ -381,6 +388,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (SELF_QUESTION.test(body.message)) {
     answer = selfAnswer(body.message);
     used = "accueil";
+  } else if (IMAGE_REQUEST.test(body.message)) {
+    answer = { text: "La création d'images n'est pas disponible pour le moment. Réessayez un peu plus tard.", sources: [] };
+    used = "image";
   } else if (GREETING.test(body.message)) {
     answer = greetingAnswer(body.message);
     used = "accueil";
@@ -442,14 +452,42 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return id;
   };
 
+  // Création d'image : demande réécrite par le modèle (garde-fous compris), image produite par Cloudflare, rangée dans
+  // l'espace privé de la personne et affichée dans la conversation.
+  if (used === "image" && !model && hostedAvailable() && imagesAvailable()) {
+    (async () => {
+      sse.send({ event: "state", data: { state: "thinking" } });
+      let text: string;
+      try {
+        if (forbiddenRequest(body.message)) throw new Refus("Je ne peux pas créer ce type d'image.");
+        if (!(await store.imageQuota?.(user.id).catch(() => false) ?? true)) throw new Refus("Vous avez atteint la limite de créations d'images pour aujourd'hui. Revenez demain !");
+        const raw = await hostedChat([{ role: "system", content: IMAGE_SYSTEM }, { role: "user", content: body.message }], () => {}, { timeoutMs: 40000, maxChars: 4000 });
+        const plan = parsePlan(raw.text);
+        if (!plan.ok) throw new Refus(plan.raison);
+        sse.send({ event: "state", data: { state: "writing" } });
+        const bytes = await generateImage(plan.prompt);
+        const path = await store.saveImage!(user.id, bytes);
+        text = `${plan.legende}\n\n![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${path})`;
+      } catch (e) {
+        text = e instanceof Refus ? e.message : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
+        if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "image").catch(() => {});
+      }
+      sse.send({ event: "delta", data: { text } });
+      const id = await save(text, [], "image", "Aura (images)");
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: "images", fallback: false, intent: "image", suggestions: {}, final_text: text } });
+      sse.close();
+    })();
+    return new Response(sse.stream, { headers });
+  }
+
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
-  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus"].includes(used) &&
+  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "image"].includes(used) &&
     generating < maxGenerations() && (await store.hostedQuota?.(user.id).catch(() => false) ?? true);
   if (canConverse) {
     generating++;
     // Une présentation ou une confidence (ni question ni demande) se passe de sources : Aura répond simplement.
-    const asks = /\?|^\s*(qui|que|qu'|quoi|quel|quelle|quels|quelles|comment|pourquoi|o[uù]|quand|combien|est-ce|y a-t-il|explique|expliquez|parle|parlez|raconte|racontez|dis-moi|dites-moi|d[ée]cris|donne|donnez|liste|r[ée]sume|compare|aide|aidez|montre|apprends|what|who|how|why|when|where|which|tell|explain|describe|give|list|show|help)\b/i.test(body.message) || TOOL_KINDS.has(kind) || NEWS_QUESTION.test(body.message);
+    const asks = /\?|^\s*(qui|que|qu'|quoi|quel|quelle|quels|quelles|comment|pourquoi|o[uù]|quand|combien|est-ce|y a-t-il|explique|expliquez|parle|parlez|raconte|racontez|dis-moi|dites-moi|d[ée]cris|donne|donnez|liste|r[ée]sume|compare|aide|aidez|montre|apprends|what|who|how|why|when|where|which|tell|explain|describe|give|list|show|help)\b/i.test(body.message) || TOOL_KINDS.has(kind) || NEWS_QUESTION.test(body.message) || /https:\/\//i.test(body.message) || Boolean(body.attachment_text);
     const found = answer.sources.filter(() => asks && used !== "aucune_source" && used !== "accueil");
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
@@ -465,7 +503,31 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}] ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
-    const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : ""].filter(Boolean).join("\n\n") || null);
+    // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
+    let ownText = "";
+    for (const link of findLinks(body.message)) {
+      const page = await readLink(link, { maxChars: 7000 }).catch(() => null);
+      const n = found.length + 1;
+      if (page) {
+        found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 2 });
+        ownText += `\n\n[${n}] Page envoyée par la personne : ${page.title} (${page.url})\n${page.text}`;
+      } else ownText += `\n\n(Le lien ${link} n'a pas pu être lu : page inaccessible, vidéo ou format non lisible. Dis-le simplement.)`;
+    }
+    if (body.attachment_text) {
+      const n = found.length + 1;
+      const name = sanitizeSourceText(body.attachment_name ?? "fichier audio").slice(0, 120);
+      found.push({ n, type: "file", title: name, url: null, publisher: "Transcription", snippet: body.attachment_text.slice(0, 240), date: null, trust: 2 });
+      ownText += `\n\n[${n}] Transcription de « ${name} » envoyé par la personne :\n${body.attachment_text.slice(0, 9000)}`;
+    }
+    if (body.use_files !== false && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
+      const doc = await store.recentFile?.(user.id, 9000).catch(() => null);
+      if (doc?.text) {
+        const n = found.length + 1;
+        found.push({ n, type: "file", title: doc.name, url: null, publisher: "Vos fichiers", snippet: doc.text.slice(0, 240), date: null, trust: 2 });
+        ownText += `\n\n[${n}] Document importé par la personne : « ${doc.name} »\n${doc.text}`;
+      }
+    }
+    const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
     const history = await store.history(conversationId, 20).catch(() => []);
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await store.profile(user.id).catch(() => null);

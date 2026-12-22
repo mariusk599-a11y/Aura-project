@@ -149,6 +149,7 @@ function renderContext() {
   const row = $('#contextRow'), parts = [];
   const m = MODES.find((x) => x.id === S.mode);
   if (m) parts.push(`<span class="ctx">Mode : ${esc(m.label)}<button type="button" data-clear="mode" aria-label="Retirer le mode ${esc(m.label)}">×</button></span>`);
+  if (S.attachment) parts.push(`<span class="ctx">🎧 ${esc(S.attachment.name)}<button type="button" data-clear="attachment" aria-label="Retirer ${esc(S.attachment.name)}">×</button></span>`);
   if (S.documentId) parts.push(`<span class="ctx">Modifier : ${esc(S.documentTitle)}<button type="button" data-clear="doc" aria-label="Ne plus modifier ce document">×</button></span>`);
   row.innerHTML = parts.join(''); row.hidden = !parts.length;
 }
@@ -163,8 +164,15 @@ function bindUi() {
   $('#composer').addEventListener('submit', (e) => { e.preventDefault(); S.streaming ? stopStreaming() : send(); });
   $('#modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
   $('#examples').addEventListener('click', (e) => { const b = e.target.closest('.example'); if (b) { input.value = b.textContent; autosize(); send(); } });
+  $('#messages').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-dl-image]'); if (!b) return;
+    const img = b.closest('figure')?.querySelector('img');
+    if (!img?.src) return;
+    const a = Object.assign(document.createElement('a'), { href: img.src, download: 'aura-image.jpg' }); document.body.append(a); a.click(); a.remove();
+  });
   $('#contextRow').addEventListener('click', (e) => {
     const b = e.target.closest('[data-clear]'); if (!b) return;
+    if (b.dataset.clear === 'attachment') { S.attachment = null; renderContext(); return; }
     if (b.dataset.clear === 'mode') setMode(S.mode); else { S.documentId = null; S.documentTitle = null; renderContext(); }
   });
   $('#micBtn').addEventListener('click', async () => {
@@ -278,6 +286,12 @@ function renderSources(li, sources) {
     return s.url ? `<a class="source-card" data-src="${s.n}" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(s.snippet ?? '')}">${inner}</a>` : `<button type="button" class="source-card" data-src="${s.n}" title="${esc(s.snippet ?? '')}">${inner}</button>`;
   }).join('');
 }
+/** Images créées par Aura : chargées depuis l'espace privé, puis téléchargeables. */
+function hydrateImages(root) {
+  root.querySelectorAll('img[data-aura-file]:not([src])').forEach(async (img) => {
+    try { img.src = await S.backend.imageUrl(img.dataset.auraFile); } catch { img.replaceWith(Object.assign(document.createElement('p'), { className: 'muted small', textContent: 'Image indisponible.' })); }
+  });
+}
 function fillAssistant(li, text, sources, final) {
   if (sources) renderSources(li, sources);
   const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
@@ -285,6 +299,7 @@ function fillAssistant(li, text, sources, final) {
   const body = li.querySelector('.body');
   body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
   body.classList.toggle('caret', !final && Boolean(html));
+  hydrateImages(body);
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
@@ -304,7 +319,9 @@ async function send() {
   addUser(text);
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
-  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null };
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null,
+    attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null };
+  S.attachment = null; renderContext();
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
   S.streaming = st;
@@ -639,6 +656,22 @@ async function renderFiles(body) {
   };
 }
 async function uploadFile(file) {
+  // Audio ou vidéo : transcription, puis le texte accompagne la prochaine question.
+  if (/^(audio|video)\//.test(file.type) || /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac|mp4|webm|mov|mpeg)$/i.test(file.name)) {
+    if (file.size > 25 * 1024 * 1024) return toast('Audio ou vidéo trop lourd : 25 Mo au maximum.', true);
+    toast(`J’écoute « ${file.name} »…`); setAura('thinking');
+    try {
+      const r = await S.backend.transcribe(file);
+      S.attachment = { name: file.name, text: r.text };
+      renderContext();
+      const input = $('#input');
+      if (!input.value.trim()) { input.value = 'Résume ce que dit cet enregistrement.'; autosize(); }
+      toast('Transcription prête : posez votre question ou envoyez.');
+      input.focus();
+    } catch (e) { toast(e.message, true); }
+    setAura('idle');
+    return;
+  }
   if (file.size > 10 * 1024 * 1024) return toast('Fichier trop lourd (10 Mo maximum).', true);
   toast(`Import de « ${file.name} »…`);
   setAura('searching');

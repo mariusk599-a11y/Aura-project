@@ -6,6 +6,7 @@ import { loadConfig } from "../_shared/config.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { adminClient } from "../_shared/store.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
+import { embed as embedCf, embeddingsAvailable, toPgVector as toPgCf } from "../_shared/vecteurs.ts";
 import { ALLOWED_MIME, chunkText, extractFileText, MAX_BYTES, mimeFromName, sniffOk } from "../_shared/extract.ts";
 
 const config = loadConfig();
@@ -59,10 +60,12 @@ Deno.serve(async (req) => {
     const vectors: (number[] | null)[] = [];
     for (let i = 0; i < chunks.length; i += 64) {
       const batch = chunks.slice(i, i + 64);
-      const v = config.voyageKey ? await embed(config.voyageKey, batch, "document").catch(() => null) : null;
+      // Vecteurs de sens : Cloudflare (gratuit, même modèle que la bibliothèque) en priorité, sinon Voyage s'il est configuré.
+      const v = embeddingsAvailable() ? await embedCf(batch.slice(0, 40)).then((a) => batch.length > 40 ? embedCf(batch.slice(40)).then((b) => [...a, ...b]) : a).catch(() => null)
+        : config.voyageKey ? await embed(config.voyageKey, batch, "document").catch(() => null) : null;
       batch.forEach((_, k) => vectors.push(v?.[k] ?? null));
     }
-    const rows = chunks.map((content, i) => ({ file_id: body.file_id, user_id: user.id, chunk_index: i, content, embedding: toPgVector(vectors[i]) }));
+    const rows = chunks.map((content, i) => ({ file_id: body.file_id, user_id: user.id, chunk_index: i, content, embedding: vectors[i] ? toPgCf(vectors[i]!) : null }));
     for (let i = 0; i < rows.length; i += 100) {
       const { error } = await db.from("file_chunks").insert(rows.slice(i, i + 100));
       if (error) throw new Error(error.message);

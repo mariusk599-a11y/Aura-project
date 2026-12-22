@@ -1,0 +1,58 @@
+// Création d'images : la demande est réécrite par le modèle de conversation en une description détaillée (en anglais, ce que
+// le générateur comprend le mieux), vérifiée par des garde-fous, puis l'image est produite par Cloudflare Workers AI (FLUX).
+// Clés : CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID (secrets Supabase), jamais dans le code.
+import { safeFetch } from "./ssrf.ts";
+
+const env = (k: string) => (Deno.env.get(k) ?? "").trim();
+export const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+export const imagesAvailable = () => env("CLOUDFLARE_API_TOKEN").length > 10 && /^[a-f0-9]{32}$/i.test(env("CLOUDFLARE_ACCOUNT_ID"));
+
+/** La personne demande-t-elle une image ? (« dessine-moi… », « crée une image de… », « génère un logo… ») */
+const IMAGE_WORDS = /\b(dessine|dessiner|dessinez|g[ée]n[èe]re|g[ée]n[ée]rer|g[ée]n[ée]rez|cr[ée]e|cr[ée]er|cr[ée]ez|fais|faites|faire|fabrique|produis|r[ée]alise|imagine|illustre|draw|generate|create|make|design)\b[^.?!\n]{0,50}\b(image|images|dessin|illustration|logo|photo|affiche|portrait|paysage|picture|poster|ic[ôo]ne|avatar|fond d['’][ée]cran|wallpaper|banni[èe]re|visuel|croquis|caricature|bande dessin[ée]e|sketch|painting|peinture)\b/i;
+/** « Dessine-moi… », « illustre… » suffisent : le verbe seul demande déjà une image. */
+export const IMAGE_REQUEST = { test: (m: string) => IMAGE_WORDS.test(m) || /^\s*(dessine|dessinez|illustre|draw|paint|sketch)\b/i.test(m) };
+
+/** Garde-fous immédiats, avant même le modèle (le modèle applique aussi ses propres règles). */
+const FORBIDDEN = /\b(nu|nue|nus|nues|naked|nude|nudit[ée]|sexe|sexuel|sexuelle|porn|porno|érotique|erotic|hentai|seins|topless|lingerie|sous-v[êe]tements|enfant[s]? (nu|dénudé)|gore|d[ée]capit|d[ée]membr|cadavre|torture|nazi|croix gamm[ée]e|swastika|deepfake)\b/i;
+
+export const IMAGE_SYSTEM = `Tu prépares des images pour un générateur d'images. On te donne la demande d'une personne (dans n'importe quelle langue).
+Réponds UNIQUEMENT par un objet JSON, sans texte autour :
+- si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image"}
+- sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
+Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante ; un faux document officiel (pièce d'identité, billet, diplôme).
+Choisis le meilleur style selon la demande : logo → vectoriel épuré sur fond uni ; portrait → photo réaliste en lumière douce ; affiche → composition claire avec espace pour le texte ; dessin pour enfant → illustration colorée et douce. N'écris jamais de texte dans l'image sauf s'il est demandé (et alors très court).`;
+
+export type ImagePlan = { ok: true; prompt: string; legende: string } | { ok: false; raison: string };
+
+/** Lit la réponse JSON du modèle (tolère un bloc ```json). */
+export function parsePlan(raw: string): ImagePlan {
+  const m = /\{[\s\S]*\}/.exec(raw.replace(/```(json)?/gi, ""));
+  try {
+    const j = JSON.parse(m?.[0] ?? "");
+    if (j?.ok === true && typeof j.prompt === "string" && j.prompt.trim().length > 10) {
+      const prompt = j.prompt.trim().slice(0, 1500);
+      if (FORBIDDEN.test(prompt)) return { ok: false, raison: "Je ne peux pas créer ce type d'image." };
+      return { ok: true, prompt, legende: String(j.legende ?? "Image créée par Aura").trim().slice(0, 200) };
+    }
+    if (j?.ok === false) return { ok: false, raison: String(j.raison ?? "Je ne peux pas créer cette image.").slice(0, 300) };
+  } catch { /* réponse illisible */ }
+  return { ok: false, raison: "Je n'ai pas réussi à préparer cette image. Pouvez-vous décrire ce que vous voulez autrement ?" };
+}
+
+export const forbiddenRequest = (message: string) => FORBIDDEN.test(message);
+
+/** Produit l'image (JPEG) avec FLUX sur Cloudflare. */
+export async function generateImage(prompt: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
+  const url = `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${IMAGE_MODEL}`;
+  const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.cloudflare.com"], undefined, 60_000));
+  const res = await doFetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` },
+    body: JSON.stringify({ prompt, steps: 6 }),
+    signal: AbortSignal.timeout(55_000),
+  });
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`image : HTTP ${res.status}`); }
+  const b64 = (await res.json())?.result?.image;
+  if (typeof b64 !== "string" || b64.length < 1000) throw new Error("image : réponse inattendue");
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
