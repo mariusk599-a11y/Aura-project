@@ -36,8 +36,10 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   const need = Math.min(2, stems.length);
   const hit = exact ?? hits.find((h) => {
     if (!stems.length) return true;
-    const text = norm(`${h.title} ${h.snippet.replace(/<[^>]+>/g, "")}`);
-    return stems.filter((st) => text.includes(st)).length >= need;
+    const title = norm(h.title), text = `${title} ${norm(h.snippet.replace(/<[^>]+>/g, ""))}`;
+    // …et l'un de ces mots doit figurer dans le titre : sinon l'article parle d'autre chose
+    // (« casier judiciaire » → Laurent Gbagbo, « déclarer à la CNPS » → La Poste).
+    return stems.filter((st) => text.includes(st)).length >= need && stems.some((st) => title.includes(st));
   });
   if (!hit) return null;
   const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });

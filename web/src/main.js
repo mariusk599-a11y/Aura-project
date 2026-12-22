@@ -450,9 +450,25 @@ async function onMessageClick(e) {
   if (act === 'retry' && S.lastFailed) { $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
   if ((act === 'up' || act === 'down') && li.dataset.id) {
     const rating = act === 'up' ? 1 : -1;
-    try { await S.backend.feedback(li.dataset.id, rating, rating > 0 ? 'utile' : null); li.querySelectorAll('[data-act="up"],[data-act="down"]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn))); toast(rating > 0 ? 'Merci pour votre retour.' : 'Merci : ce retour aide à améliorer Aura.'); } catch (err) { toast(err.message, true); }
+    try {
+      await S.backend.feedback(li.dataset.id, rating, rating > 0 ? 'utile' : null);
+      li.querySelectorAll('[data-act="up"],[data-act="down"]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      li.querySelector('.fb-reasons')?.remove();
+      if (rating > 0) toast('Merci pour votre retour.');
+      else {
+        // Motif facultatif, en un geste : il indique quoi corriger (fiche, source, recherche).
+        const box = document.createElement('div');
+        box.className = 'fb-reasons'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Qu’est-ce qui ne va pas ?');
+        box.innerHTML = `<span class="meta">Qu’est-ce qui ne va pas ?</span>` + FEEDBACK_REASONS.map(([k, l]) => `<button type="button" class="chip" data-act="reason" data-reason="${k}">${l}</button>`).join('');
+        const bar = li.querySelector('.msg-actions'); if (bar) bar.after(box); else li.append(box);
+      }
+    } catch (err) { toast(err.message, true); }
+  }
+  if (act === 'reason' && li.dataset.id) {
+    try { await S.backend.feedback(li.dataset.id, -1, btn.dataset.reason); li.querySelector('.fb-reasons')?.remove(); toast('Merci : ce retour sera examiné pour corriger Aura.'); } catch (err) { toast(err.message, true); }
   }
 }
+const FEEDBACK_REASONS = [['faux', 'Incorrect'], ['source_absente', 'Source manquante'], ['incomplet', 'Incomplet'], ['hors_sujet', 'Hors sujet'], ['trop_long', 'Trop long']];
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie impossible sur ce navigateur.', true); }
 }

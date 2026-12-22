@@ -293,6 +293,15 @@ Deno.serve(async (req) => {
 
       case "payments_list":
         return json(must(await db.from("payments").select("id,plan_code,amount_xof,status,channel,provider_reference,paid_at,created_at,user_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      case "quality_report": {
+        // Suivi des 14 derniers jours et motifs des retours négatifs sur 30 jours (comptes seulement).
+        const days = must(await db.from("aura_reponses_daily").select("*").order("jour", { ascending: false }).limit(14));
+        const since = new Date(Date.now() - 30 * 86400e3).toISOString();
+        const neg = must(await db.from("feedback").select("reason").eq("rating", -1).gte("created_at", since)) as { reason: string | null }[];
+        const reasons: Record<string, number> = {};
+        for (const f of neg) reasons[f.reason ?? "sans_motif"] = (reasons[f.reason ?? "sans_motif"] ?? 0) + 1;
+        return json({ days, reasons }, 200, cors);
+      }
       case "unanswered_list": {
         // Regroupe les questions identiques (casse et accents ignorés), les plus fréquentes d'abord.
         const rows = must(await db.from("unanswered_queries").select("query_text,created_at").order("created_at", { ascending: false }).limit(1000)) as { query_text: string; created_at: string }[];

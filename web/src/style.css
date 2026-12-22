@@ -198,3 +198,6 @@ details.extraits { margin-top: 6px; padding: 8px 12px; border: 1px solid var(--l
 details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32px; }
 
 .model-pick { min-height: 32px; max-width: 46vw; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); padding: 0 10px; font: inherit; font-size: 13px; }
+
+.fb-reasons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.fb-reasons .meta { width: 100%; }

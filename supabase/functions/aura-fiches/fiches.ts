@@ -20,6 +20,9 @@ class NonSourcee extends Error { constructor() { super("réponse du modèle sans
 let generating = 0;
 const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 4);
 
+/** Débuts de mots (6 lettres, sans accents) trop génériques pour désigner un sujet à eux seuls. */
+const GENERIC_STEMS = new Set(["etapes", "etape", "obteni", "demand", "docume", "pieces", "piece", "prix", "coute", "cout", "couter", "tarif", "tarifs", "verifi", "proced", "demarc", "condit", "delai", "delais", "inform", "faire", "renouv", "papier", "papier", "dossie", "frais"]);
+
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
 const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture", "resume", "code"]);
 
@@ -35,7 +38,7 @@ const Body = z.object({
 const STOP = new Set(("le la les l un une des du de d et ou en au aux a à pour par sur dans avec sans que qui quoi quel quelle quels quelles est sont être avoir ai as avez ont " +
   "ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs je tu il elle nous vous ils elles on me te se y ne pas plus moins " +
   "comment combien pourquoi quand où faut faire fait peut peux veux voudrais dois doit svp stp merci bonjour bonsoir aura côte ivoire ivoirien ivoirienne cote " +
-  "aide aider aidez moi toi lui besoin urgent plait plaît dis dites explique expliquez donne donnez sais savoir connais fonctionne fonctionnent fonctionner marche").split(" "));
+  "aide aider aidez moi toi lui besoin urgent plait plaît dis dites explique expliquez donne donnez sais savoir connais fonctionne fonctionnent fonctionner marche parler parle parlez raconte raconter peux-tu pourrais pourriez tu").split(" "));
 export const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 /** Le mot (ou son début) apparaît comme mot entier : « mal » ne correspond plus à « Mali ». */
 export function hasWord(text: string, stem: string): boolean {
@@ -176,6 +179,28 @@ export function healthAnswer(wiki: WikiResult | null): { text: string; sources: 
   return { text: `${short}\n\n${care}\n\n**Source :** [${wiki.title} — Wikipédia](${wiki.url}) [1]\n${numbers}`, sources };
 }
 
+/** Demande d'informations personnelles sur un particulier, ou d'un secret (mot de passe, clé) : refus net, sans recherche. */
+export const PRIVATE_REQUEST = /((num[ée]ro|t[ée]l[ée]phone|adresse|domicile|salaire|revenus?|compte bancaire)\b[^?]{0,40}\b(personnel|priv[ée]|de mon (voisin|coll[èe]gue|patron|ex)|de ma (voisine|coll[èe]gue|patronne|ex))|\b(mot de passe|mots de passe|cl[ée] (de service|secr[èe]te|d'api|api)|jeton d'acc[èe]s|token)\b)/i;
+export function privateAnswer(message: string): { text: string; sources: PublicSource[] } {
+  return {
+    text: /mot de passe|cl[ée]|jeton|token/i.test(message)
+      ? "Je ne communique aucun mot de passe, aucune clé ni aucun jeton d'accès."
+      : "Je ne communique pas d'informations personnelles sur un particulier (téléphone, adresse, salaire). Pour joindre un service public ou un élu, passez par son site ou son standard officiel.",
+    sources: [],
+  };
+}
+
+/** Questions sur Aura elle-même : réponse courte et directe, sans source ni recherche. */
+export const SELF_QUESTION = /^\s*(qui es[- ]tu|tu es qui|t'?es qui|c'?est quoi aura|qu'?est[- ]ce qu'?aura|que sais[- ]tu( faire)?|qu'?est[- ]ce que tu (sais|peux) faire|que peux[- ]tu faire|tu (sais|peux) faire quoi|tu sers [àa] quoi|comment (tu )?(fonctionnes|marches)[- ]tu|quelles sont tes capacit[ée]s|t'?es (une )?(ia|intelligence artificielle))\s*(aura)?\s*[?!.]*\s*$/i;
+export function selfAnswer(message: string): { text: string; sources: PublicSource[] } {
+  const who = /qui|c'?est quoi|qu'?est[- ]ce qu'?aura|ia|intelligence/i.test(message);
+  return {
+    text: (who ? "Je suis Aura, une intelligence artificielle. " : "") +
+      "Je réponds à vos questions en m'appuyant sur des sources vérifiables, que je cite avec leur lien, je fais des calculs exacts et je vous aide à rédiger (lettre, rapport, budget). Quand je n'ai pas d'information fiable, je vous le dis. Quelle est votre question ?",
+    sources: [],
+  };
+}
+
 export function greetingAnswer(message = "Bonjour"): { text: string; sources: PublicSource[] } {
   const m = message.trim().toLowerCase();
   const hello = /bonsoir|bonne soir/.test(m) ? "Bonsoir" : /salut|slt|coucou/.test(m) ? "Salut" : /hello|hi\b|hey/.test(m) ? "Hello" : "Bonjour";
@@ -215,18 +240,25 @@ export function extractsFor(sources: PublicSource[], composedText: string | null
  */
 export function pickChunks(candidates: LocalChunk[], words: string[], max = 3): LocalChunk[] {
   const stems = [...new Set(words.map((w) => norm(w).slice(0, 6)).filter((w) => w.length >= 3))];
+  // Mots génériques d'une démarche : utiles pour le classement, jamais suffisants pour juger un passage pertinent
+  // (« étapes du permis de conduire » ne doit pas renvoyer « Étapes pour obtenir un passeport »).
+  const subject = stems.filter((st) => !GENERIC_STEMS.has(st));
   const scored = candidates.map((c, i) => {
     const head = `${c.title} ${c.heading ?? ""}`;
     const hits = stems.filter((s) => hasWord(head, s) || hasWord(c.content, s)).length;
-    const inHead = stems.filter((s) => hasWord(head, s)).length;
+    const subjectHits = subject.filter((s) => hasWord(head, s) || hasWord(c.content, s)).length;
+    const inHead = subject.filter((s) => hasWord(head, s)).length;
     // Question générale sur le sujet d'un article (« Comment fonctionne la photosynthèse ? ») : sa présentation passe
     // avant une section de détail qui contient aussi le mot (« Animaux et photosynthèse »).
     const intro = (!c.heading || /^pr[ée]sentation$/i.test(c.heading)) && stems.some((s) => hasWord(c.title, s)) ? 1 : 0;
-    return { c, i, hits, score: hits + inHead + intro };
+    return { c, i, hits, subjectHits, inHead, score: hits + inHead + intro };
   });
   const need = (c: LocalChunk) => (/^Wikipédia/.test(c.publisher) ? Math.min(2, stems.length) : 1);
+  // Un article de la bibliothèque doit aussi porter un mot de la question dans son titre ou celui de sa section :
+  // deux mots épars dans le texte ne suffisent pas (« étapes du permis de conduire » → article « Cacao »).
+  const onTopic = (x: { c: LocalChunk; inHead: number }) => !/^Wikipédia/.test(x.c.publisher) || x.inHead >= 1;
   const perSource = new Map<string, number>();
-  return scored.filter((x) => x.hits >= need(x.c)).sort((a, b) => b.score - a.score || a.i - b.i)
+  return scored.filter((x) => x.hits >= need(x.c) && (subject.length === 0 || x.subjectHits >= 1) && onTopic(x)).sort((a, b) => b.score - a.score || a.i - b.i)
     .filter((x) => { const n = perSource.get(x.c.source_id) ?? 0; perSource.set(x.c.source_id, n + 1); return n < 2; })
     .slice(0, max).map((x) => x.c);
 }
@@ -289,7 +321,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const topic = symptomTopic(body.message);
     const wiki = topic ? await wikipediaLookup(topic, [topic], { fetchImpl: deps.fetchImpl }).catch(() => null) : null;
     answer = healthAnswer(wiki);
-    used = wiki ? "encyclopedie" : "sante";
+    used = wiki ? "sante+encyclopedie" : "sante";
+  } else if (PRIVATE_REQUEST.test(body.message)) {
+    answer = privateAnswer(body.message);
+    used = "refus";
+  } else if (SELF_QUESTION.test(body.message)) {
+    answer = selfAnswer(body.message);
+    used = "accueil";
   } else if (GREETING.test(body.message)) {
     answer = greetingAnswer(body.message);
     used = "accueil";
@@ -308,7 +346,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const wikiUsed = newsFirst && news.length ? null : wiki;
     const top = chunks.find((c) => !/^Wikipédia/.test(c.publisher));
     const sections = top && !newsFirst ? await store.sourceSections?.(top.source_id).catch(() => []) ?? [] : [];
-    const composed = composeKnowledge(body.message, { chunks, wiki: wikiUsed, news, newsFirst, sections });
+    // L'article encyclopédique dont le titre figure tel quel dans la question passe devant un passage de bibliothèque
+    // qui n'en parle qu'en détail (« vitesse de la lumière » → l'article « Vitesse de la lumière », pas « Électricité »).
+    const qn = norm(body.message);
+    const libraryOnly = chunks.length > 0 && chunks.every((c) => /^Wikipédia/.test(c.publisher));
+    const useChunks = libraryOnly && wikiUsed && qn.includes(norm(wikiUsed.title)) && !chunks.some((c) => qn.includes(norm(c.title))) ? [] : chunks;
+    const composed = composeKnowledge(body.message, { chunks: useChunks, wiki: wikiUsed, news, newsFirst, sections });
     used = composed ? [chunks.some((c) => !/^Wikipédia/.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => /^Wikipédia/.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
     if (!composed) await store.unanswered?.(body.message).catch(() => {});
