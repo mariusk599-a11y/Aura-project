@@ -101,10 +101,38 @@ const VIEWS = {
 
   async kb(el) {
     const list = await api('sources_list');
-    el.innerHTML = `<section class="card"><div class="row-between"><h2>Base de connaissances vérifiée</h2><button class="btn primary" id="newSrc">+ Nouvelle fiche</button></div>
+    el.innerHTML = `<section class="card"><div class="row-between"><h2>Base de connaissances vérifiée</h2><div class="row-gap"><button class="btn" id="importDoc">Importer des documents</button><button class="btn primary" id="newSrc">+ Nouvelle fiche</button></div></div>
+      <div id="importBox" class="card" hidden><h3>Apprendre à Aura avec vos documents</h3>
+        <p class="muted small">PDF, Word (.docx), texte, Markdown, CSV ou HTML, 8 Mo maximum par fichier. Le texte est extrait puis découpé en passages qu’Aura retrouve pour répondre, en citant le document. Par défaut, chaque document devient une fiche <strong>brouillon</strong> : relisez-la, complétez la source, puis publiez-la.</p>
+        <div class="grid2"><div class="field"><label for="imp_files">Fichiers</label><input id="imp_files" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.html,.htm,.json"></div>
+        <div class="field"><label for="imp_pub">Éditeur de la source (facultatif)</label><input id="imp_pub" class="input" maxlength="160" placeholder="Ex. : Ministère de l’Éducation nationale"></div>
+        <div class="field"><label for="imp_cat">Catégorie</label><select id="imp_cat" class="select">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${k === 'autre' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <label class="switch"><span><strong>Publier directement</strong><br><span class="s">Seulement pour des documents que vous avez déjà vérifiés.</span></span><input id="imp_direct" type="checkbox"></label></div>
+        <button class="btn primary" id="imp_go" type="button">Importer</button><p id="imp_msg" class="small" aria-live="polite"></p></div>
       <p class="muted small">Aura n’utilise que les fiches <strong>publiées</strong>, de confiance ≥ 3, non expirées. Chaque fiche doit citer sa source officielle et sa date de vérification.</p>
       ${table(['Titre', 'Catégorie', 'Confiance', 'Statut', 'Vérifiée le', 'Expire', ''], list.map((s) => `<tr><td>${esc(s.title)}<br><span class="muted small">${esc(s.publisher)}</span></td><td>${CATS[s.category]}</td><td>${s.trust_level}/5</td><td>${STATUS[s.status]}</td><td>${dt(s.reviewed_at)}</td><td>${s.valid_until ?? '—'}</td><td><button class="btn small" data-edit="${s.id}">Modifier</button></td></tr>`))}</section>`;
     $('#newSrc').onclick = () => sourceForm(el, null);
+    $('#importDoc').onclick = () => { $('#importBox').hidden = !$('#importBox').hidden; };
+    $('#imp_go').onclick = async () => {
+      const files = [...$('#imp_files').files];
+      if (!files.length) return toast('Choisissez au moins un fichier.', true);
+      const msg = $('#imp_msg'); let done = 0, fiches = 0, chunks = 0; const errors = [];
+      $('#imp_go').disabled = true;
+      for (const f of files) {
+        msg.textContent = `Import de « ${f.name} » (${done + 1}/${files.length})…`;
+        if (f.size > 8 * 1024 * 1024) { errors.push(`${f.name} : plus de 8 Mo`); done++; continue; }
+        try {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          const r = await api('doc_import', { name: f.name, mime: f.type, data: btoa(bin), publish: $('#imp_direct').checked, publisher: $('#imp_pub').value.trim(), category: $('#imp_cat').value });
+          fiches += r.fiches; chunks += r.chunks;
+        } catch (err) { errors.push(`${f.name} : ${err.message}`); }
+        done++;
+      }
+      $('#imp_go').disabled = false;
+      toast(`${fiches} fiche(s) créée(s), ${chunks} passage(s) indexé(s)${errors.length ? ` · ${errors.length} erreur(s)` : ''}.`, errors.length > 0);
+      if (errors.length) msg.textContent = errors.join(' · '); else go('kb');
+    };
     el.onclick = async (e) => { const b = e.target.closest('[data-edit]'); if (b) sourceForm(el, await api('source_get', { id: b.dataset.edit })); };
   },
 

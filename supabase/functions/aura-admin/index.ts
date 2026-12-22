@@ -7,6 +7,7 @@ import { adminClient } from "../_shared/store.ts";
 import { ALLOWED_MODELS } from "../_shared/config.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed, toPgVector } from "../_shared/search.ts";
+import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
 import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
 const db = adminClient();
@@ -207,6 +208,31 @@ Deno.serve(async (req) => {
         must(await db.from("ai_models").delete().eq("id", id));
         await log(user.id, "modele_supprime", { tag: row.tag });
         return json({ ok: true }, 200, cors);
+      }
+
+      // ----- Import de documents dans la base de connaissances (« apprendre » à Aura) -----
+      case "doc_import": {
+        const v = z.object({ name: z.string().trim().min(1).max(200), mime: z.string().max(120).default(""), data: z.string().min(4).max(11_500_000), publish: z.boolean().default(false), publisher: z.string().trim().max(160).default(""), category: z.enum(CATEGORIES).default("autre") }).parse(body);
+        const mime = mimeFromName(v.name, v.mime);
+        const bytes = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
+        if (bytes.length > 8 * 1024 * 1024) return json({ error: "Fichier trop lourd (8 Mo maximum)." }, 400, cors);
+        if (!["text/plain", "text/markdown", "text/csv", "application/json", "text/html", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"].includes(mime) || !sniffOk(bytes, mime)) return json({ error: "Format non accepté : PDF, Word (.docx), texte, Markdown, CSV ou HTML." }, 400, cors);
+        const text = (await extractFileText(bytes, mime)).replace(/^\[Page (\d+)\]$/gm, "## Page $1");
+        if (text.length < 40) return json({ error: "Aucun texte lisible dans ce document (un PDF scanné en image doit d'abord passer par une reconnaissance de texte)." }, 400, cors);
+        // Les longs documents sont découpés en plusieurs fiches (55 000 caractères au plus chacune), aux limites de paragraphe.
+        const parts: string[] = [];
+        let rest = text.startsWith("## ") ? text : `## ${v.name.replace(/\.[a-z0-9]+$/i, "")}\n\n${text}`;
+        while (rest.length > 55_000) { const cut = rest.lastIndexOf("\n\n", 55_000); const at = cut > 20_000 ? cut : 55_000; parts.push(rest.slice(0, at)); rest = rest.slice(at).trimStart(); if (!rest.startsWith("## ")) rest = `## Suite\n\n${rest}`; }
+        parts.push(rest);
+        const title = v.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 180) || "Document importé";
+        const ids: string[] = []; let chunks = 0;
+        for (const [i, part] of parts.entries()) {
+          const row = { title: parts.length > 1 ? `${title} (partie ${i + 1}/${parts.length})` : title, publisher: v.publisher || "À compléter", canonical_url: null, category: v.category, trust_level: 3, reviewed_at: new Date().toISOString().slice(0, 10), reviewed_by: user.id, license_note: "Document importé par l'administrateur", body: part, status: v.publish ? "published" : "draft", updated_at: new Date().toISOString() };
+          const id = (must(await db.from("knowledge_sources").insert(row).select("id").single()) as { id: string }).id;
+          ids.push(id); chunks += (await indexSource(id, row.title, part)).chunks;
+        }
+        await log(user.id, "document_importe", { name: v.name, fiches: ids.length, passages: chunks, publie: v.publish });
+        return json({ ok: true, ids, fiches: ids.length, chunks, chars: text.length, published: v.publish }, 200, cors);
       }
 
       case "users_list":
