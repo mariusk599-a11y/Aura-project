@@ -19,8 +19,12 @@ Deno.serve(async (req) => {
   const key = (Deno.env.get("GROQ_API_KEY") ?? "").trim();
   if (!key) return json({ error: "La transcription n'est pas disponible pour le moment." }, 503, cors);
 
-  let file: File | null = null;
-  try { const form = await req.formData(); const f = form.get("file"); file = f instanceof File ? f : null; } catch { /* corps illisible */ }
+  let file: File | null = null; let language = "";
+  try {
+    const form = await req.formData(); const f = form.get("file"); file = f instanceof File ? f : null;
+    // Langue de la conversation orale (code ISO à 2 lettres) : rend la transcription plus fiable.
+    const l = String(form.get("language") ?? ""); if (/^[a-z]{2}$/.test(l)) language = l;
+  } catch { /* corps illisible */ }
   if (!file) return json({ error: "Aucun fichier reçu." }, 400, cors);
   if (file.size > MAX) return json({ error: "Fichier trop lourd : 25 Mo au maximum pour un audio ou une vidéo." }, 413, cors);
   if (!(/^(audio|video)\//.test(file.type) || OK_EXT.test(file.name))) return json({ error: "Format non pris en charge : envoyez un audio (mp3, m4a, wav, ogg…) ou une vidéo (mp4, webm, mov)." }, 415, cors);
@@ -34,6 +38,7 @@ Deno.serve(async (req) => {
   form.append("model", Deno.env.get("GROQ_WHISPER_MODEL") ?? "whisper-large-v3-turbo");
   form.append("response_format", "json");
   form.append("temperature", "0");
+  if (language) form.append("language", language);
   try {
     const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, 120_000);
     if (!res.ok) {

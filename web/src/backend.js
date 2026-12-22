@@ -170,8 +170,8 @@ export class RemoteBackend {
     if (!res.ok) throw new Error(j.error || 'Production impossible pour le moment.');
     return j;
   }
-  async transcribe(file) {
-    const form = new FormData(); form.append('file', file, file.name);
+  async transcribe(file, lang) {
+    const form = new FormData(); form.append('file', file, file.name); if (lang) form.append('language', lang);
     const res = await fetch(`${this.url}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || 'Transcription impossible.');

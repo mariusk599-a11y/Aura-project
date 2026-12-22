@@ -2,6 +2,7 @@
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
+import { openOral } from './oral.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
@@ -190,6 +191,21 @@ function bindUi() {
   $('#newChatBtn').addEventListener('click', newConversation);
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
+  $('#oralBtn').addEventListener('click', () => {
+    if (S.backend.kind !== 'remote') return toast('La conversation orale nécessite la connexion au serveur Aura.', true);
+    if (dictation.active) dictation.stop();
+    speaker.stop();
+    openOral({
+      toast,
+      transcribe: (f, lang) => S.backend.transcribe(f, lang),
+      // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
+      ask: (text, opts) => new Promise((resolve, reject) => {
+        if (S.streaming) stopStreaming();
+        S.oral = { opts, resolve, reject };
+        $('#input').value = text; send();
+      }),
+    });
+  });
   $('#projectChip').addEventListener('click', () => openPanel('projects'));
   $('#menuBtn').addEventListener('click', openDrawer);
   $('#scrim').addEventListener('click', closeOverlays);
@@ -333,7 +349,7 @@ async function send() {
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null,
-    attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null };
+    attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.oral?.opts ?? {}) };
   S.attachment = null; renderContext();
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
@@ -370,6 +386,7 @@ async function finish(st, data) {
   resetSend(); setAura('idle');
   if (data.balance) refreshBalance(data.balance);
   showSuggestions(data.suggestions ?? {});
+  if (S.oral) { const o = S.oral; S.oral = null; o.resolve(li._text ?? ''); return; }
   if (S.profile.voice_enabled) speaker.speak(speakable(li._text), li.dataset.id);
 }
 // ------------------------------------------------------------------ IA locale (sur l'appareil, sans clé)
@@ -435,6 +452,7 @@ function fail(st, data) {
   if (data.code === 'modele') loadModels();
   resetSend(); setAura('error'); setTimeout(() => { if (!S.streaming) setAura('idle'); }, 1800);
   if (data.balance) refreshBalance(data.balance);
+  if (S.oral) { const o = S.oral; S.oral = null; o.reject(new Error(data.message ?? 'Aura n’a pas pu répondre.')); }
 }
 function stopStreaming() {
   const st = S.streaming; if (!st) return;

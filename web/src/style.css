@@ -247,3 +247,29 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .account-chip span { font-size: .82rem; opacity: .7; }
 .account-chip strong { overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
 .account-chip:hover { border-color: var(--accent, #2563eb); }
+
+/* Conversation orale */
+.oral-btn svg { stroke: var(--accent, #2563eb); }
+.oral { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 14px; padding: 16px 20px 32px;
+  background: radial-gradient(120% 80% at 50% 35%, color-mix(in srgb, var(--bg, #fff) 70%, #6d8bff 30%), var(--bg, #fff) 70%); color: var(--text, #0f172a); overflow-y: auto; animation: oral-in .35s ease-out; }
+@keyframes oral-in { from { opacity: 0; transform: scale(.98); } }
+.oral-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; width: 100%; max-width: 640px; }
+.oral-sel { width: auto; min-width: 0; font-size: .9rem; padding: 6px 10px; }
+.oral-close { margin-left: auto; }
+.oral-orb { --lvl: 0; position: relative; width: min(56vw, 240px); aspect-ratio: 1; margin: 6vh 0 2vh; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
+.oral-core { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c7d7ff, #4f7cff 45%, #3b2bd6 75%, #1e1b4b);
+  box-shadow: 0 0 calc(30px + var(--lvl) * 80px) color-mix(in srgb, #4f7cff 60%, transparent); transform: scale(calc(1 + var(--lvl) * .18)); transition: transform .08s linear; }
+.oral-ring { position: absolute; inset: 4%; border-radius: 50%; border: 2px solid color-mix(in srgb, #4f7cff 50%, transparent); opacity: .0; }
+.oral[data-phase="listening"] .oral-ring { animation: oral-ring 1.6s ease-out infinite; }
+.oral[data-phase="listening"] .oral-ring.r2 { animation-delay: .8s; }
+@keyframes oral-ring { from { transform: scale(.9); opacity: .7; } to { transform: scale(1.35); opacity: 0; } }
+.oral[data-phase="thinking"] .oral-core { animation: oral-think 1.4s ease-in-out infinite; }
+@keyframes oral-think { 50% { transform: scale(.92) rotate(8deg); filter: hue-rotate(40deg); } }
+.oral[data-phase="speaking"] .oral-core { background: radial-gradient(circle at 35% 30%, #d9fff4, #2dd4bf 45%, #0e7490 80%, #083344); box-shadow: 0 0 calc(30px + var(--lvl) * 90px) color-mix(in srgb, #2dd4bf 60%, transparent); }
+.oral[data-phase="error"] .oral-core { filter: grayscale(.7); }
+.oral-state { font-weight: 600; font-size: 1.05rem; margin: 0; text-align: center; }
+.oral-you, .oral-aura { max-width: 640px; margin: 0; text-align: center; line-height: 1.5; }
+.oral-you { opacity: .65; font-style: italic; }
+.oral-aura { font-size: 1.12rem; }
+.oral-hint { opacity: .6; margin: 0; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .oral, .oral-ring, .oral-core { animation: none !important; transition: none !important; } }

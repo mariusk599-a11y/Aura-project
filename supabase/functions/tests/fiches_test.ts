@@ -544,3 +544,11 @@ Deno.test("Console : niveau d'authentification lu dans le jeton", async () => {
   assertEquals(jwtAal(`x.${enc({ aal: "aal1" })}.y`), "aal1");
   assertEquals(jwtAal("n'importe quoi"), "aal1");
 });
+
+Deno.test("Conversation orale : consignes de langue, de ton et de réponse parlée", async () => {
+  const { oralStyle, TONES } = await import("../aura-fiches/fiches.ts");
+  assertEquals(oralStyle({}), "");
+  const o = oralStyle({ voice: true, tone: "enfant", lang: "anglais" });
+  assert(o.includes("lue à voix haute") && o.includes("anglais") && o.includes(TONES.enfant));
+  assert(!oralStyle({ tone: "inconnu" }).includes("Ton demandé"));
+});
