@@ -21,10 +21,11 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
       <h3>Mes démarches</h3><div id="dmList"><p class="small muted">Chargement…</p></div>`;
     try {
       st.list = await backend.procedures();
-      body.querySelector('#dmList').innerHTML = st.list.length ? `<ul class="dm-list">${st.list.map((p) => { const pc = progress(p); return `<li><button type="button" class="dm-item" data-open="${p.id}">
+      const target = body.querySelector('#dmList'); if (!target) return;   // un dossier a été ouvert entre-temps
+      target.innerHTML = st.list.length ? `<ul class="dm-list">${st.list.map((p) => { const pc = progress(p); return `<li><button type="button" class="dm-item" data-open="${p.id}">
         <span><strong>${esc(p.titre)}</strong>${p.plan.pays ? ` · ${esc(p.plan.pays)}` : ''}${p.deadline ? `<br><span class="small muted">Avant le ${new Date(p.deadline).toLocaleDateString()}</span>` : ''}</span>
         <span class="dm-pc ${pc === 100 ? 'fini' : ''}">${pc === 100 ? '✅' : `${pc} %`}</span></button></li>`; }).join('')}</ul>` : '<p class="small muted">Vos démarches apparaîtront ici.</p>';
-    } catch { body.querySelector('#dmList').innerHTML = '<p class="small muted">Créez votre compte pour retrouver vos démarches.</p>'; }
+    } catch { const target = body.querySelector('#dmList'); if (target) target.innerHTML = '<p class="small muted">Créez votre compte pour retrouver vos démarches.</p>'; }
   };
 
   const dossier = (p) => {

@@ -30,15 +30,16 @@ Deno.serve(async (req) => {
   // 1. Fiches officielles vérifiées (confiance ≥ 4), par les mots et par le sens.
   const words = keywords(question);
   const qvec = embeddingsAvailable() ? await embed([question], { timeoutMs: 4000 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
-  const local = (await store.matchLocal(words.join(" or ") || question, qvec, 10, null).catch(() => [])).filter((c) => c.trust_level >= 4).slice(0, 4);
+  const local = [...new Map((await store.matchLocal(words.join(" or ") || question, qvec, 10, null).catch(() => [])).filter((c) => c.trust_level >= 4).map((c) => [c.source_id, c])).values()].slice(0, 3);
   // 2. Pages officielles sur le web (si le quota le permet).
   const web = webSearchAvailable() && (await store.webQuota(user.id).catch(() => false))
     ? await webSearch(`${question} démarche documents à fournir site officiel du gouvernement`, { max: 5 }).catch(() => []) : [];
   const extraits: Extrait[] = [
-    ...local.map((c) => ({ title: c.title, url: c.url, publisher: c.publisher, content: c.content })),
+    // Fiche officielle : toutes ses sections (prix, délais et pièces sont souvent plus bas que le passage trouvé).
+    ...await Promise.all(local.map(async (c) => ({ title: c.title, url: c.url, publisher: c.publisher, content: (await store.sourceSections(c.source_id).then((r) => (r as { content: string }[]).map((x) => x.content).join("\n")).catch(() => "")) || c.content }))),
     ...web.map((w) => ({ title: w.title, url: w.url, publisher: new URL(w.url).hostname.replace(/^www\./, ""), content: w.content })),
   ].map((x, i) => ({ ...x, n: i + 1 }));
-  const texte = extraits.map((x) => `[${x.n}] ${sanitizeSourceText(x.title).slice(0, 160)} — ${x.publisher ?? ""}\n${sanitizeSourceText(x.content).slice(0, 2500)}`).join("\n\n");
+  const texte = extraits.map((x) => `[${x.n}] ${sanitizeSourceText(x.title).slice(0, 160)} — ${x.publisher ?? ""}\n${sanitizeSourceText(x.content).slice(0, x.n <= local.length ? 6000 : 2500)}`).join("\n\n");
 
   for (let essai = 0; essai < 2; essai++) {
     try {
