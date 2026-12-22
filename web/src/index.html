@@ -25,11 +25,25 @@
 
   <main id="thread" class="thread" tabindex="-1">
     <section id="welcome" class="welcome" aria-labelledby="hello">
-      <div class="orb" aria-hidden="true"></div>
-      <h1 id="hello">Bonjour<span id="helloName"></span>.</h1>
-      <p class="lead">Je suis Aura. Discutons, posez-moi une question ou confiez-moi une tâche.</p>
+      <div class="hero-glow" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="orb" aria-hidden="true"><i></i><i></i></div>
+      <h1 id="hello"><span id="helloWord">Bonjour</span><span id="helloName"></span>.</h1>
+      <p class="lead">Je peux <span id="rotator" class="rotator" aria-live="off">discuter avec vous</span></p>
+      <div class="hero-cta">
+        <button type="button" class="btn primary big" data-cap="parler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>Parler avec Aura</button>
+        <button type="button" class="btn big ghost" data-cap="ecrire">Écrire</button>
+      </div>
+      <div class="caps" role="list" aria-label="Ce que fait Aura">
+        <button type="button" class="cap" role="listitem" data-cap="image" style="--i:0"><span class="cap-ico">🖼️</span><strong>Créer une image</strong><small>Photo réaliste ou illustration</small></button>
+        <button type="button" class="cap" role="listitem" data-cap="film" style="--i:1"><span class="cap-ico">🎬</span><strong>Film, dessin animé, pub</strong><small>Scénario, images, voix, montage</small></button>
+        <button type="button" class="cap" role="listitem" data-cap="studio" style="--i:2"><span class="cap-ico">🎞️</span><strong>Studio vidéo</strong><small>Montez vos vidéos et photos</small></button>
+        <button type="button" class="cap" role="listitem" data-cap="demarche" style="--i:3"><span class="cap-ico">📋</span><strong>Démarches</strong><small>Papiers, droits, étapes officielles</small></button>
+        <button type="button" class="cap" role="listitem" data-cap="apprendre" style="--i:4"><span class="cap-ico">🎓</span><strong>Apprendre</strong><small>Expliqué simplement, à tout âge</small></button>
+        <button type="button" class="cap" role="listitem" data-cap="ecrit" style="--i:5"><span class="cap-ico">✍️</span><strong>Rédiger</strong><small>Lettre, CV, e-mail, rapport</small></button>
+      </div>
+      <p class="try">Ou essayez :</p>
       <div id="examples" class="examples" aria-label="Idées pour commencer"></div>
-      <details class="tools"><summary>Outils : lettre, rapport, budget, code…</summary><div id="modes" class="modes" role="list"></div></details>
+      <details class="tools"><summary>Plus d’outils : budget, code, résumé…</summary><div id="modes" class="modes" role="list"></div></details>
     </section>
     <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions"></ol>
   </main>

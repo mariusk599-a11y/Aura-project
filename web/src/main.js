@@ -71,7 +71,7 @@ async function boot() {
   });
   if (!voiceSupport().dictation) $('#micBtn').title = 'Dictée non disponible sur ce navigateur';
 
-  renderModes(); renderExamples(); bindUi();
+  renderModes(); renderExamples(); animateWelcome(); bindUi();
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`)).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
@@ -141,7 +141,22 @@ function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style
 function renderModes() {
   $('#modes').innerHTML = MODES.map((m) => `<button type="button" class="mode" role="listitem" data-mode="${m.id}" aria-pressed="false"><strong>${esc(m.label)}</strong><small>${esc(m.hint)}</small></button>`).join('');
 }
-function renderExamples() { $('#examples').innerHTML = EXAMPLES.map((e) => `<button type="button" class="example">${esc(e)}</button>`).join(''); }
+function renderExamples() { $('#examples').innerHTML = EXAMPLES.slice(0, 3).map((e) => `<button type="button" class="example">${esc(e)}</button>`).join(''); }
+// Accueil vivant : salutation selon l'heure et phrase qui présente, tour à tour, ce que fait Aura.
+const ROTATE = ['discuter avec vous', 'créer des images réalistes', 'produire votre dessin animé', 'vous guider dans vos démarches', 'vous écouter et vous répondre à voix haute', 'rédiger vos lettres et votre CV', 'vous expliquer le monde simplement'];
+function animateWelcome() {
+  const h = new Date().getHours();
+  $('#helloWord').textContent = h >= 18 || h < 4 ? 'Bonsoir' : 'Bonjour';
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let i = 0;
+  clearInterval(animateWelcome.t);
+  animateWelcome.t = setInterval(() => {
+    if ($('#welcome').hidden || document.hidden) return;
+    const r = $('#rotator'); r.classList.add('out');
+    setTimeout(() => { i = (i + 1) % ROTATE.length; r.textContent = ROTATE[i]; r.classList.remove('out'); }, 320);
+  }, 2600);
+}
+const CAP_PROMPTS = { image: 'Crée une image réaliste de ', demarche: 'Quelles sont les démarches pour ', apprendre: 'Explique-moi simplement ', ecrit: 'Rédige ' };
 function setMode(id) {
   S.mode = S.mode === id ? null : id;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
@@ -169,6 +184,15 @@ function bindUi() {
   });
   $('#composer').addEventListener('submit', (e) => { e.preventDefault(); S.streaming ? stopStreaming() : send(); });
   $('#modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
+  $('#welcome').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-cap]'); if (!c) return;
+    const k = c.dataset.cap, input = $('#input');
+    if (k === 'parler') return $('#oralBtn').click();
+    if (k === 'film') return openPanel('production');
+    if (k === 'studio') return openPanel('studio');
+    if (CAP_PROMPTS[k]) { input.value = CAP_PROMPTS[k]; autosize(); }
+    input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+  });
   $('#examples').addEventListener('click', (e) => { const b = e.target.closest('.example'); if (b) { input.value = b.textContent; autosize(); send(); } });
   $('#messages').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-dl-image]'); if (!b) return;
