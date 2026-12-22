@@ -266,3 +266,28 @@ Deno.test("calcul et détresse : réponse directe, sans recherche ni note « san
   assert(!/Douleur|Wikip/.test(body));
   assertEquals(noted, []);
 });
+
+Deno.test("modèle : une réponse factuelle sans citation valide est remplacée par la réponse sourcée", async () => {
+  const run = async (modelText: string) => {
+    const { s, log } = store([FICHE]);
+    const safety: string[] = [];
+    Object.assign(s as object, {
+      aiModel: () => Promise.resolve({ id: "m1", tag: "qwen2.5:7b", label: "Aura Pro" }),
+      llmServer: () => Promise.resolve({ url: "https://modeles.exemple.ci", token: "" }),
+      history: () => Promise.resolve([]),
+      safety: (k: string) => { safety.push(k); return Promise.resolve(); },
+    });
+    const fetchImpl = ((u: string) => Promise.resolve(u.includes("/api/chat")
+      ? new Response(JSON.stringify({ message: { content: modelText }, done: true }) + "\n")
+      : new Response(JSON.stringify({ query: { search: [] } })))) as unknown as typeof fetch;
+    const body = await (await handleFiches(req({ message: "Quels documents pour un passeport ?", model_id: "00000000-0000-4000-8000-000000000001" }), { store: s, allowedOrigin: "*", fetchImpl })).text();
+    return { body, safety, saved: log.messages.filter((m) => m.role === "assistant").map((m) => String(m.model)) };
+  };
+  const sans = await run("Il faut un passeport et un visa [7].");   // [7] n'existe pas : retiré, plus aucune citation
+  assertMatch(sans.body, /event: replace/);
+  assertEquals(sans.safety, ["reponse_non_sourcee"]);
+  assertEquals(sans.saved, ["aucun (fiches vérifiées)"]);
+  const avec = await run("Il faut un extrait d'acte de naissance et la carte nationale d'identité [1].");
+  assert(!/event: replace/.test(avec.body));
+  assertEquals(avec.saved, ["Aura Pro"]);
+});

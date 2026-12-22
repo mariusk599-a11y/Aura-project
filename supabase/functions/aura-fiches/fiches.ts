@@ -13,6 +13,9 @@ import { unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 
 export const HEADER = "";
+/** Le modèle a répondu sans citer aucune source valide. */
+class NonSourcee extends Error { constructor() { super("réponse du modèle sans citation valide"); } }
+
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
 const TOOL_KINDS = new Set(["budget", "courrier", "cours", "panne", "reecriture", "resume", "code"]);
 
@@ -336,6 +339,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       try {
         text = await ollamaChat(server!, model!.tag, messages, (t) => sse.send({ event: "delta", data: { text: t } }), { fetchImpl: deps.fetchImpl, timeoutMs: 140000 });
         text = keepValidCitations(text.trim(), sources.length);
+        // Réponse factuelle sans aucune citation valide : on ne la garde pas, la réponse sourcée la remplace.
+        if (extracts && sources.length && !WRITING_KINDS.has(kind) && !/\[\d{1,2}\]/.test(text)) throw new NonSourcee();
         // Réponse factuelle : tout nom, organisme ou chiffre absent des sources est signalé à l'utilisateur.
         if (extracts && !WRITING_KINDS.has(kind)) {
           const bad = (unfaithfulParts(text, extracts, body.message) as string[]).filter((b) => b !== "aucune source citée");
@@ -349,7 +354,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: model!.label, fallback: false, intent: used, suggestions: {}, final_text: text } });
       } catch (e) {
         // Serveur de modèles injoignable ou trop lent : la réponse sourcée sans IA est donnée à la place.
-        await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
+        await store.safety(e instanceof NonSourcee ? "reponse_non_sourcee" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "replace", data: { text: answer.text } });
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: "sans IA", fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });

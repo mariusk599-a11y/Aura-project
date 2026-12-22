@@ -44,3 +44,13 @@ Ils ont été comparés au code réel d'Aura avant toute modification.
 | Recherche par le sens (pgvector) | Le schéma est prêt ; il faut un service de vecteurs (clé Voyage, payante) ou un serveur qui les calcule. |
 | Recherche web mondiale (SearXNG), modèle 14B–32B | Demandent un serveur : en attente des caractéristiques de votre machine (mémoire, carte graphique) et d'un nom de domaine. |
 | Corpus domaine public mondial | Possible ensuite, avec la règle de licence ci-dessus (Wikisource, Gutenberg, OpenStax). |
+
+## Quatrième série (code proposé pour l'appel au modèle)
+
+| Proposition | Suite |
+|---|---|
+| Recherche → extraits → modèle → validation des citations → réponse sourcée en secours | Déjà le fonctionnement d'Aura (`aura-fiches/fiches.ts`). |
+| Rejeter une réponse sans citation valide | Ajouté : une réponse factuelle qui ne cite aucune source existante est remplacée par la réponse sourcée, et l'événement est noté (« reponse_non_sourcee »). |
+| OpenAI (`OPENAI_API_KEY`, gpt-4o-mini) | Non retenu : service payant, contraire à l'indépendance voulue. Le modèle reste celui de votre serveur Ollama. |
+| Réponse au format JSON | Non retenu : empêche l'affichage au fil de l'eau et les petits modèles ouverts le respectent mal ; les citations [n] sont vérifiées à la place. |
+| Fonction sans contrôle d'accès, RPC `search_fiche_chunks` | Non retenu : la proposition n'avait ni authentification ni limite de débit, et cette RPC n'existe pas dans Aura. |
