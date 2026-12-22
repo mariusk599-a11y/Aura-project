@@ -1,0 +1,94 @@
+// Tests de la conversation orale mains libres, dans Chromium avec un faux micro qui joue un enregistrement.
+// Le serveur est simulé : on vérifie que le téléphone ENTEND la personne, ENVOIE sa phrase, LIT la réponse et réécoute.
+// Lancer : node tests/oral.test.cjs   (après « node build.mjs »)
+const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const FILE = path.join(ROOT, 'dist', 'aura-test-oral.html');
+execFileSync('node', ['build.mjs'], { cwd: ROOT, env: { ...process.env, AURA_SUPABASE_URL: 'https://essai.supabase.co', AURA_SUPABASE_KEY: 'sb_publishable_essai', AURA_OUT: FILE } });
+
+let passed = 0, failed = 0;
+const assert = (c, m) => { if (!c) throw new Error(m || 'assertion'); };
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+/** Serveur simulé : connexion, base vide, transcription et réponse d'Aura. */
+function fakeServer() {
+  const uid = '11111111-1111-4111-8111-111111111111', exp = Math.floor(Date.now() / 1000) + 3600;
+  const jwt = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: uid, role: 'authenticated', exp, is_anonymous: true, aud: 'authenticated' })}.c2ln`;
+  const user = { id: uid, aud: 'authenticated', role: 'authenticated', is_anonymous: true, email: '', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const calls = { media: 0, fiches: [], mediaSizes: [] };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  async function handle(route) {
+    const req = route.request(), url = new URL(req.url());
+    const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
+    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
+    if (url.pathname === '/functions/v1/aura-fiches') {
+      const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
+      const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: ev.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
+    }
+    if (url.pathname.startsWith('/rest/v1/profiles')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(200, { display_name: 'Awa', is_anonymous: true }) : json(200, [{ display_name: 'Awa' }]);
+    if (url.pathname.startsWith('/rest/v1/rpc/')) return json(200, null);
+    if (url.pathname.startsWith('/rest/v1/')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(406, { code: 'PGRST116', message: 'aucune ligne' }) : json(200, []);
+    return json(200, {});
+  }
+  return { handle, calls };
+}
+
+/** Ouvre la conversation orale avec un faux micro qui joue `wav`, puis observe les étapes. */
+async function scenario(name, wav, check) {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', wav)}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
+  const srv = fakeServer();
+  await ctx.route('https://essai.supabase.co/**', srv.handle);
+  await ctx.route('https://huggingface.co/**', (r) => r.abort());   // pas de téléchargement de voix pendant les tests
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const steps = [];
+  try {
+    await page.goto('file://' + FILE); await page.waitForSelector('#oralBtn'); await page.waitForTimeout(800);
+    await page.click('#oralBtn'); await page.waitForSelector('.oral');
+    const t0 = Date.now(); let last = '';
+    while (Date.now() - t0 < 30000) {
+      const s = await page.evaluate(() => { const o = document.querySelector('.oral'); return o ? `${o.dataset.phase}|${o.querySelector('.oral-aura').textContent}` : 'fermé'; });
+      if (s !== last) { steps.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s.slice(0, 70)}`); last = s; }
+      if (srv.calls.fiches.length && /Très bien, merci/.test(s) && /^(listening|hearing)/.test(s)) break;
+      await page.waitForTimeout(150);
+    }
+    await check(srv.calls, steps, page);
+    assert(!errors.length, `erreurs JavaScript : ${errors.join(' | ')}`);
+    passed++; console.log('  ✓', name);
+  } catch (e) {
+    failed++; console.log('  ✗', name, '\n     ', e.message, '\n      étapes :', steps.join(' → '));
+  } finally { await browser.close(); }
+}
+
+(async () => {
+  console.log('Conversation orale mains libres');
+  await scenario('réponse immédiate et à voix basse : Aura entend, envoie la phrase, répond et réécoute', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.media >= 1, 'la phrase n’a jamais été envoyée à la transcription (voix non détectée)');
+    assert(calls.mediaSizes[0] > 2000, 'enregistrement vide');
+    assert(calls.fiches.length >= 1, 'aucune question envoyée à Aura');
+    const q = calls.fiches[0];
+    assert(q.message === 'Ça va bien, et toi ?' && q.voice === true && q.lang === 'français', `requête inattendue : ${JSON.stringify(q).slice(0, 160)}`);
+  });
+  await scenario('silence au début : Aura salue la première, puis entend la réponse et répond', 'oral-apres-salut.wav', async (calls, steps) => {
+    assert(steps.some((s) => /Salut/.test(s)), 'Aura n’a pas salué la première');
+    assert(calls.media >= 1 && calls.fiches.length >= 1, 'la réponse après le salut n’a pas été traitée');
+    assert(steps.some((s) => /Très bien, merci/.test(s)), 'la réponse d’Aura n’a pas été affichée / lue');
+  });
+  await scenario('voix très faible (téléphone posé loin) : la phrase part quand même', 'oral-tres-faible.wav', async (calls) => {
+    assert(calls.media >= 1, 'voix très faible jamais envoyée');
+    assert(calls.fiches.length >= 1, 'aucune réponse demandée');
+  });
+  await scenario('le fichier envoyé porte le bon nom et le mode « oral »', 'oral-apres-salut.wav', async (calls) => {
+    assert(calls.media >= 1, 'rien envoyé');
+    assert(/name="file"; filename="oral\.(webm|m4a|ogg)"/.test(calls.lastMediaBody ?? ''), 'nom de fichier absent ou incorrect');
+    assert(/name="mode"\r\n\r\noral/.test(calls.lastMediaBody ?? ''), 'mode « oral » non transmis');
+  });
+  console.log(`\n${passed} réussis, ${failed} en échec.`);
+  process.exit(failed ? 1 : 0);
+})();

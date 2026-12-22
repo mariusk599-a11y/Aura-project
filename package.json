@@ -11,7 +11,9 @@
     "eval": "node eval/run-fiches.mjs",
     "test:ia": "node tests/ia-locale.test.mjs",
     "sources": "node scripts/sources-libres.mjs",
-    "test:sources": "node tests/sources-libres.test.mjs"
+    "test:sources": "node tests/sources-libres.test.mjs",
+    "test:oral": "node tests/oral-vad.test.mjs && node tests/oral.test.cjs",
+    "verifier": "node build.mjs && npm run test:serveur && npm run test:oral && npm run test:ui"
   },
   "keywords": [],
   "author": "",
@@ -29,5 +31,8 @@
     "zod": "^4.6.7"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
 }

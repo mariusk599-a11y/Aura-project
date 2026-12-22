@@ -1,0 +1,50 @@
+name: Vérifications d'Aura
+
+# À chaque envoi de code (et à chaque demande de fusion) : tous les tests, avant toute mise en ligne.
+# Si un seul test échoue, l'envoi est marqué en échec sur GitHub.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Installer le navigateur de test
+        run: npx playwright install --with-deps chromium
+
+      - name: Construire le site
+        run: node build.mjs
+
+      - name: Tests du serveur
+        working-directory: supabase/functions
+        run: deno test -A --no-check --node-modules-dir=none tests/
+
+      - name: Détection de la voix (tests unitaires)
+        run: node tests/oral-vad.test.mjs
+
+      - name: Conversation orale mains libres (navigateur, faux micro)
+        run: node tests/oral.test.cjs
+
+      - name: Interface (hors ligne et connectée)
+        run: node tests/ui.test.cjs

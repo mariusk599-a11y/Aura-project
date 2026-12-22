@@ -1,0 +1,45 @@
+// Tests unitaires de la détection de la voix (niveaux sonores réalistes de micros de téléphone).
+// Lancer : node tests/oral-vad.test.mjs
+import { vadInit, vadStep, vadHeardSomething, recordingName, toSpeech, deviceLang, greeting } from '../web/src/oral.js';
+
+let passed = 0, failed = 0;
+const t = (name, fn) => { try { fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '—', e.message); } };
+const assert = (c, m) => { if (!c) throw new Error(m || 'assertion'); };
+/** Joue une suite de [niveau, millisecondes] (avec un léger bruit) et renvoie l'état final et l'instant de fin de phrase. */
+function play(parts, seed = 1) {
+  const v = vadInit(); let ms = 0, doneAt = null, startAt = null;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const [lvl, dur, voix] of parts) for (let x = 0; x < dur; x += 60) {
+    // Voix réaliste : syllabes (~240 ms) séparées de courts creux (~120 ms) où le niveau retombe vers le fond.
+    const creux = voix && (x % 360) >= 240;
+    vadStep(v, (creux ? Math.max(0.0015, lvl * 0.15) : lvl) * (0.75 + rnd() * 0.5)); ms += 60;
+    if (v.speaking && startAt === null) startAt = ms;
+    if (v.done && doneAt === null) doneAt = ms;
+  }
+  return { v, doneAt, startAt };
+}
+
+console.log('Détection de la voix');
+t('voix faible de téléphone qui commence tout de suite (sans silence avant)', () => {
+  const { doneAt, startAt } = play([[0.012, 1500, true], [0.0015, 1500]]);
+  assert(startAt !== null && startAt <= 300, `voix non détectée assez vite (début ${startAt} ms)`);
+  assert(doneAt && doneAt >= 1500 && doneAt <= 2700, `fin de phrase mal placée (${doneAt} ms)`);
+});
+t('voix normale après un silence', () => { const { doneAt } = play([[0.002, 2000], [0.05, 2000, true], [0.002, 1500]]); assert(doneAt, 'non détectée'); });
+t('voix très faible (micro lointain) au-dessus d’un fond calme', () => { const { doneAt } = play([[0.001, 1000], [0.007, 1500, true], [0.001, 1500]]); assert(doneAt, 'voix très faible ignorée'); });
+t('pièce bruyante : la voix se distingue du bruit de fond', () => { const { doneAt } = play([[0.012, 3000], [0.06, 1800, true], [0.012, 1500]]); assert(doneAt && doneAt > 3000, `fin de phrase non détectée dans le bruit (${doneAt})`); });
+t('bruit fort et constant dès le départ : jamais pris pour une phrase sans fin', () => { const { v } = play([[0.02, 8000]]); assert(!v.speaking, 'bruit constant pris pour de la voix'); });
+t('longue phrase fluide de 6 s : pas coupée ni prise pour du bruit', () => { const { doneAt } = play([[0.002, 500], [0.025, 6000, true], [0.002, 1500]]); assert(doneAt && doneAt >= 6400, `phrase interrompue (${doneAt} ms)`); });
+t('bruit de fond régulier seul : aucune fausse détection', () => { const { v } = play([[0.004, 9000]]); assert(!v.speaking, 'bruit pris pour de la voix'); });
+t('pause courte au milieu d’une phrase : la phrase n’est pas coupée', () => { const { doneAt } = play([[0.03, 1000, true], [0.002, 600], [0.03, 1000, true], [0.002, 1500]]); assert(doneAt > 2500, `phrase coupée trop tôt (${doneAt} ms)`); });
+t('silence total : rien à envoyer', () => { const { v } = play([[0.0005, 9000]]); assert(!v.speaking && !vadHeardSomething(v), 'envoi inutile'); });
+t('son audible mais jamais net : envoi de secours', () => { const v = vadInit(); for (let i = 0; i < 20; i++) vadStep(v, 0.0015); for (let i = 0; i < 2; i++) vadStep(v, 0.02); for (let i = 0; i < 100; i++) vadStep(v, 0.0015); assert(vadHeardSomething(v), 'son bref perdu'); });
+
+console.log('Formats et textes');
+t('nom de fichier selon le format (iPhone = MP4)', () => { assert(recordingName('audio/mp4') === 'oral.m4a' && recordingName('audio/webm;codecs=opus') === 'oral.webm' && recordingName('audio/ogg') === 'oral.ogg'); });
+t('texte lu sans avertissement ni lien', () => { assert(toSpeech('Bonjour **toi** [1].\n> ⚠️ À vérifier') === 'Bonjour toi.'); });
+t('langue de départ selon le téléphone', () => { assert(deviceLang('en-GB') === 'english' && deviceLang('fr-CI') === 'french' && deviceLang('xx') === 'french'); });
+t('salut personnalisé avec le prénom seul', () => { assert(greeting('french', 'Marius Kouakou').startsWith('Salut Marius !') && greeting('english', '').startsWith('Hi!')); });
+
+console.log(`\n${passed} réussis, ${failed} en échec.`);
+process.exit(failed ? 1 : 0);

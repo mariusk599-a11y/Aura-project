@@ -393,3 +393,7 @@ html, body { overflow-x: hidden; }
 .oral[data-phase="hearing"] .oral-ring { animation: oral-ring .9s ease-out infinite; }
 .oral[data-phase="hearing"] .oral-ring.r2 { animation-delay: .45s; }
 .oral[data-phase="paused"] .oral-core { filter: grayscale(.6) brightness(.95); }
+
+.oral-meter { width: min(70vw, 260px); height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.oral-meter span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--cyan)); transition: width .06s linear; }
+.oral-pause { padding: 4px 10px; }
