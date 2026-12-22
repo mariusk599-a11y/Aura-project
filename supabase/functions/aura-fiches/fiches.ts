@@ -429,8 +429,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           }
         }
         if (shown.length) sse.send({ event: "sources", data: shown });
-        const id = await save(text, shown, `conversation:${used}`, `Aura (${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: out.model, fallback: false, intent: used, suggestions: {}, final_text: text } });
+        const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: `${out.provider} · ${out.model}`, fallback: false, intent: used, suggestions: {}, final_text: text } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place.
         await store.safety(e instanceof QuotaEpuise ? "quota_heberge" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});

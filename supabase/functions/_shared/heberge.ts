@@ -1,24 +1,97 @@
-// Modèle de langage hébergé (Groq, offre gratuite, modèles ouverts), au format « chat completions » compatible OpenAI.
-// La clé GROQ_API_KEY est un secret Supabase posé par l'administrateur : jamais dans le code, jamais renvoyée au navigateur.
-// Les appels passent par safeFetch (HTTPS, hôte autorisé unique, adresses internes refusées, sans redirection).
+// Modèles de langage hébergés à offre gratuite, tous au format « chat completions » compatible OpenAI.
+// Chaque clé est un secret Supabase posé par l'administrateur : jamais dans le code, jamais renvoyée au navigateur.
+// Les services sont essayés dans l'ordre ; quand l'un a épuisé son quota ou échoue, le suivant prend le relais.
+// Les modèles sont découverts au démarrage (liste publiée par chaque service) : aucun nom de modèle figé dans le code.
+// Les appels passent par safeFetch (HTTPS, hôte autorisé unique par service, adresses internes refusées, sans redirection).
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
 
-const HOST = "api.groq.com";
-const URL_CHAT = `https://${HOST}/openai/v1/chat/completions`;
-/** Modèles essayés dans l'ordre : quand l'un a épuisé son quota gratuit (429), le suivant prend le relais. */
-const DEFAULT_MODELS = "openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b";
+export class QuotaEpuise extends Error { constructor() { super("quotas gratuits des services hébergés épuisés"); } }
 
-export class QuotaEpuise extends Error { constructor() { super("quota gratuit du service hébergé épuisé"); } }
+export type Provider = {
+  id: string; label: string; keyEnv: string; host: string;
+  chat: (env: (k: string) => string) => string;
+  models: (env: (k: string) => string) => string | null;
+  /** Seuls les modèles gratuits (ex. « :free » chez OpenRouter). */
+  freeOnly?: RegExp;
+  /** Modèles proposés si la liste du service est illisible. */
+  fallback: string[];
+  extraEnv?: string;
+};
 
-export const hostedKey = () => (Deno.env.get("GROQ_API_KEY") ?? "").trim();
-export const hostedModels = () => (Deno.env.get("GROQ_MODELS") ?? DEFAULT_MODELS).split(",").map((m) => m.trim()).filter((m) => /^[a-z0-9][a-z0-9._/-]{1,80}$/i.test(m));
-export const hostedAvailable = () => hostedKey().length > 10 && hostedModels().length > 0;
+// Ordre : modèles ouverts sans réutilisation des conversations d'abord ; Mistral et Gemini (offres gratuites qui peuvent
+// réutiliser les conversations) en dernier recours.
+export const PROVIDERS: Provider[] = [
+  { id: "groq", label: "Groq", keyEnv: "GROQ_API_KEY", host: "api.groq.com", chat: () => "https://api.groq.com/openai/v1/chat/completions", models: () => "https://api.groq.com/openai/v1/models", fallback: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"] },
+  { id: "cerebras", label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", host: "api.cerebras.ai", chat: () => "https://api.cerebras.ai/v1/chat/completions", models: () => "https://api.cerebras.ai/v1/models", fallback: ["gpt-oss-120b", "llama-3.3-70b"] },
+  { id: "sambanova", label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", host: "api.sambanova.ai", chat: () => "https://api.sambanova.ai/v1/chat/completions", models: () => "https://api.sambanova.ai/v1/models", fallback: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct"] },
+  { id: "nvidia", label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", host: "integrate.api.nvidia.com", chat: () => "https://integrate.api.nvidia.com/v1/chat/completions", models: () => "https://integrate.api.nvidia.com/v1/models", fallback: ["openai/gpt-oss-120b", "meta/llama-3.3-70b-instruct"] },
+  { id: "github", label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", host: "models.github.ai", chat: () => "https://models.github.ai/inference/chat/completions", models: () => "https://models.github.ai/catalog/models", fallback: ["openai/gpt-4.1-mini", "meta/llama-3.3-70b-instruct"] },
+  { id: "openrouter", label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", host: "openrouter.ai", chat: () => "https://openrouter.ai/api/v1/chat/completions", models: () => "https://openrouter.ai/api/v1/models", freeOnly: /:free$/, fallback: ["openai/gpt-oss-120b:free", "meta-llama/llama-3.3-70b-instruct:free"] },
+  { id: "huggingface", label: "Hugging Face", keyEnv: "HF_API_KEY", host: "router.huggingface.co", chat: () => "https://router.huggingface.co/v1/chat/completions", models: () => "https://router.huggingface.co/v1/models", fallback: ["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct"] },
+  { id: "cloudflare", label: "Cloudflare", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "CLOUDFLARE_ACCOUNT_ID", host: "api.cloudflare.com",
+    chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/v1/chat/completions`, models: () => null,
+    fallback: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"] },
+  { id: "mistral", label: "Mistral", keyEnv: "MISTRAL_API_KEY", host: "api.mistral.ai", chat: () => "https://api.mistral.ai/v1/chat/completions", models: () => "https://api.mistral.ai/v1/models", fallback: ["mistral-small-latest"] },
+  { id: "gemini", label: "Gemini", keyEnv: "GEMINI_API_KEY", host: "generativelanguage.googleapis.com", chat: () => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models: () => "https://generativelanguage.googleapis.com/v1beta/openai/models", fallback: ["gemini-flash-latest"] },
+];
+
+/** Préférences de choix parmi les modèles publiés (dans l'ordre) ; les modèles spécialisés sont écartés. */
+const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /qwen3[\w.-]*(235b|32b|27b)/i, /deepseek-v3/i, /mistral-(small|medium)-latest/i, /^(models\/)?gemini-[\d.]*-?flash(-latest)?$/i, /gpt-4\.1-mini|gpt-4o-mini/i, /gpt-oss-20b/i];
+const EXCLUDE = /guard|safeguard|embed|whisper|tts|audio|image|vision|rerank|ocr|moderation|orpheus|transcri|lite|preview|thinking/i;
+
+export function chooseModels(ids: string[], p: Pick<Provider, "freeOnly">, max = 2): string[] {
+  const ok = ids.filter((id) => !EXCLUDE.test(id) && (!p.freeOnly || p.freeOnly.test(id)));
+  const out: string[] = [];
+  for (const re of PREFER) for (const id of ok) if (re.test(id) && !out.includes(id)) { out.push(id); if (out.length >= max) return out; }
+  return out;
+}
+
+const realEnv = (k: string) => (Deno.env.get(k) ?? "").trim();
+const configured = (p: Provider, env: (k: string) => string) => env(p.keyEnv).length > 10 && (!p.extraEnv || env(p.extraEnv).length > 3);
+
+export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configured(p, env));
+
+type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string };
+const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
+  opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [p.host], undefined, timeoutMs));
+
+/** Modèles retenus par service (découverts une fois par instance). */
+let catalog: Promise<Map<string, string[]>> | null = null;
+export function resetCatalog() { catalog = null; }
+
+async function discover(opts: Opts): Promise<Map<string, string[]>> {
+  const env = opts.env ?? realEnv;
+  const result = new Map<string, string[]>();
+  const report: Record<string, string> = {};
+  await Promise.all(PROVIDERS.filter((p) => configured(p, env)).map(async (p) => {
+    const override = env(`${p.id.toUpperCase()}_MODELS`).split(",").map((m) => m.trim()).filter(Boolean);
+    if (override.length) { result.set(p.id, override); report[p.id] = `modèles imposés : ${override.join(", ")}`; return; }
+    const url = p.models(env);
+    let models: string[] = [];
+    if (url) {
+      try {
+        const res = await fetcherFor(p, opts, 8000)(url, { headers: { Authorization: `Bearer ${env(p.keyEnv)}`, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+        if (res.ok) {
+          const body = await res.json();
+          const list = Array.isArray(body) ? body : (body?.data ?? body?.models ?? []);
+          models = chooseModels(list.map((m: { id?: string; name?: string }) => String(m?.id ?? m?.name ?? "")).filter(Boolean), p);
+          report[p.id] = `liste lue (${list.length} modèles) → ${models.join(", ") || "aucun retenu"}`;
+        } else { await res.body?.cancel().catch(() => {}); report[p.id] = `liste illisible (HTTP ${res.status})`; if (res.status === 401 || res.status === 403) { report[p.id] += " : clé refusée"; return; } }
+      } catch (e) { report[p.id] = `liste injoignable (${e instanceof Error ? e.message.slice(0, 60) : "erreur"})`; }
+    } else report[p.id] = "pas de liste publiée";
+    result.set(p.id, models.length ? models : p.fallback);
+  }));
+  // Journal du serveur : noms des services et des modèles seulement, jamais de clé.
+  console.log("aura-fournisseurs", JSON.stringify(report));
+  return result;
+}
 
 /** Réglages propres à chaque famille : raisonnement court et invisible, seule la réponse finale est diffusée. */
-function modelOptions(model: string): Record<string, unknown> {
-  if (/gpt-oss/.test(model)) return { reasoning_effort: "low", include_reasoning: false };
-  if (/qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
+function modelOptions(p: Provider, model: string): Record<string, unknown> {
+  if (p.id === "groq" && /gpt-oss/.test(model)) return { reasoning_effort: "low", include_reasoning: false };
+  if (p.id === "groq" && /qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
+  if (/gpt-oss/.test(model) && ["cerebras", "openrouter", "nvidia", "huggingface"].includes(p.id)) return { reasoning_effort: "low" };
   return {};
 }
 
@@ -27,13 +100,11 @@ export function stripThinking(text: string): string {
   return text.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").replace(/^\s+/, "");
 }
 
-type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch };
-
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
 async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number): Promise<string> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
-  let buf = "", out = "", shown = 0, inThink = false;
+  let buf = "", out = "", shown = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -50,34 +121,49 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       if (!piece) continue;
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
-      // Diffusion : on n'envoie jamais ce qui se trouve entre <think> et </think>.
       const visible = stripThinking(out);
-      inThink = /<think>(?![\s\S]*<\/think>)/i.test(out);
+      const inThink = /<think>(?![\s\S]*<\/think>)/i.test(out);
       if (!inThink && visible.length > shown) { onDelta(visible.slice(shown)); shown = visible.length; }
     }
   }
   return out;
 }
 
-/** Envoie la conversation au service hébergé et diffuse la réponse ; essaie le modèle suivant si le quota est atteint. */
-export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string }> {
-  const key = hostedKey();
-  if (!key) throw new Error("service hébergé non configuré");
-  const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [HOST], undefined, (opts.timeoutMs ?? 60_000) + 5_000));
-  let quota = false;
-  for (const model of hostedModels()) {
-    const timeout = AbortSignal.timeout(opts.timeoutMs ?? 60_000);
-    const res = await doFetch(URL_CHAT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
-      body: JSON.stringify({ model, messages, stream: true, temperature: 0.6, max_completion_tokens: opts.maxTokens ?? 1200, ...modelOptions(model) }),
-    });
-    if (res.status === 429 || res.status === 503 || res.status === 404) { quota ||= res.status === 429; await res.body?.cancel().catch(() => {}); continue; }
-    if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`service hébergé : HTTP ${res.status}`); }
-    const text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).trim();
-    if (!text) throw new Error("réponse vide du service hébergé");
-    return { text, model };
+/** Envoie la conversation au premier service disponible et diffuse la réponse ; passe au suivant en cas de quota ou d'échec. */
+export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string }> {
+  const env = opts.env ?? realEnv;
+  const active = PROVIDERS.filter((p) => configured(p, env));
+  if (!active.length) throw new Error("aucun service hébergé configuré");
+  catalog ??= discover(opts);
+  const models = await catalog;
+  let quota = false, lastError = "";
+  for (const p of active) {
+    for (const model of models.get(p.id) ?? p.fallback) {
+      if (opts.signal?.aborted) throw new Error("conversation interrompue");
+      const timeout = AbortSignal.timeout(opts.timeoutMs ?? 60_000);
+      let res: Response;
+      try {
+        res = await fetcherFor(p, opts, (opts.timeoutMs ?? 60_000) + 5_000)(p.chat(env), {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
+          signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+          body: JSON.stringify({ model, messages, stream: true, temperature: 0.6, max_tokens: opts.maxTokens ?? 1200, ...modelOptions(p, model) }),
+        });
+      } catch (e) { lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
+        quota ||= res.status === 429 || res.status === 402;
+        lastError = `${p.id}/${model} : HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
+        continue;                                               // modèle indisponible ou quota : modèle suivant
+      }
+      let text = "";
+      try { text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).trim(); }
+      catch (e) { if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`; throw e; }
+      if (!text) { lastError = `${p.id}/${model} : réponse vide`; continue; }
+      return { text, model, provider: p.label };
+    }
   }
-  throw quota ? new QuotaEpuise() : new Error("aucun modèle hébergé disponible");
+  console.log("aura-fournisseurs-echec", lastError);
+  throw quota ? new QuotaEpuise() : new Error(`aucun service hébergé disponible (${lastError})`);
 }

@@ -405,26 +405,32 @@ Deno.test("Wikisource, Wikiversité, Wikilivres : règles de la bibliothèque, p
   assert(NEWS_QUESTION.test("Que sais-tu du monde actuel ?"));
 });
 
-Deno.test("Service hébergé : flux lu sans raisonnement, quota géré, sources montrées seulement si citées", async () => {
-  const { hostedChat, stripThinking, QuotaEpuise } = await import("../_shared/heberge.ts");
-  Deno.env.set("GROQ_API_KEY", "cle-de-test-factice-123456");
-  Deno.env.set("GROQ_MODELS", "a/premier,b/second");
+Deno.test("Services hébergés : découverte des modèles, relais d'un service à l'autre, jamais de modèle payant", async () => {
+  const { hostedChat, stripThinking, QuotaEpuise, chooseModels, resetCatalog, hostedAvailable } = await import("../_shared/heberge.ts");
   assertEquals(stripThinking("<think>calcul</think>Bonjour !"), "Bonjour !");
+  assertEquals(chooseModels(["whisper-large-v3", "openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-guard-4"], {}), ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]);
+  assertEquals(chooseModels(["openai/gpt-oss-120b", "openai/gpt-oss-120b:free"], { freeOnly: /:free$/ }), ["openai/gpt-oss-120b:free"]);
+  const keys: Record<string, string> = { GROQ_API_KEY: "cle-test-groq-123456", CEREBRAS_API_KEY: "cle-test-cerebras-123" };
+  const env = (k: string) => keys[k] ?? "";
+  assert(hostedAvailable(env) && !hostedAvailable(() => ""));
   const sse = (parts: string[]) => new Response(parts.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`).join("") + "data: [DONE]\n\n", { status: 200 });
   const asked: string[] = [];
-  const fake = (async (_u: string, init: RequestInit) => {
-    const m = JSON.parse(String(init.body)).model; asked.push(m);
-    return m === "a/premier" ? new Response("{}", { status: 429 }) : sse(["Avec ", "plaisir !"]);
+  const fake = (async (u: string, init?: RequestInit) => {
+    if (u.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }, { id: "gpt-oss-120b" }] }), { status: 200 });
+    const m = JSON.parse(String(init!.body)).model; asked.push(`${new URL(u).host} ${m}`);
+    return u.includes("groq") ? new Response("{}", { status: 429 }) : sse(["Avec ", "plaisir !"]);
   }) as unknown as typeof fetch;
+  resetCatalog();
   const got: string[] = [];
-  const r = await hostedChat([{ role: "user", content: "j'aimerais discuter" }], (t) => got.push(t), { fetchImpl: fake });
+  const r = await hostedChat([{ role: "user", content: "j'aimerais discuter" }], (t) => got.push(t), { fetchImpl: fake, env });
   assertEquals(r.text, "Avec plaisir !");
-  assertEquals(r.model, "b/second");
-  assertEquals(asked, ["a/premier", "b/second"]);
+  assertEquals(r.provider, "Cerebras");
+  assertEquals(asked[0], "api.groq.com openai/gpt-oss-120b");
   assertEquals(got.join(""), "Avec plaisir !");
-  const all429 = (async () => new Response("{}", { status: 429 })) as unknown as typeof fetch;
+  resetCatalog();
+  const all429 = (async (u: string) => u.endsWith("/models") ? new Response("[]", { status: 200 }) : new Response("{}", { status: 429 })) as unknown as typeof fetch;
   let err: unknown = null;
-  try { await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: all429 }); } catch (e) { err = e; }
+  try { await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: all429, env }); } catch (e) { err = e; }
   assert(err instanceof QuotaEpuise);
-  Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("GROQ_MODELS");
+  resetCatalog();
 });
