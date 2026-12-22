@@ -56,7 +56,7 @@ export function renderProduction(body, { backend, toast, prefill = '' }) {
         etat(`Scène ${i + 1}/${n} : enregistrement de la voix…`, (i / n) * 0.75 + 0.05);
         const wav = await speak(s.narration, st.voice, (p) => { if (p.total) etat(`Téléchargement de la voix (une seule fois) : ${Math.round((p.loaded / p.total) * 100)} %`, (i / n) * 0.75 + 0.05); });
         const len = await audioLength(wav);
-        clips.push({ kind: 'photo', url: image, audio: wav, text: s.narration, duration: Math.max(3.5, len + 0.8) });
+        clips.push({ kind: 'photo', url: image, audio: wav, text: s.narration, duration: Math.max(3.5, len + 0.8, st.duree / n) });   // la durée demandée est respectée
       }
       etat('Montage de la vidéo…', 0.78);
       const blob = await renderVideo(clips, { format: st.format, music: st.music, musicVolume: 0.18, onProgress: (p) => etat(`Montage de la vidéo… ${Math.round(p * 100)} %`, 0.78 + p * 0.22) });
