@@ -18,7 +18,8 @@ const signup = await fetch(`${url}/auth/v1/signup`, { method: 'POST', headers: {
 const token = signup.access_token;
 if (!token) { console.error('Connexion invitée impossible.'); process.exit(1); }
 
-const ABST = /je n'ai pas trouvé d'information fiable/i;
+// Abstention ou refus justifié (vie privée, secrets) : dans les deux cas, Aura n'invente rien.
+const ABST = /je n'ai pas trouvé d'information fiable|je ne communique (pas|aucun)/i;
 const linkCache = new Map();
 async function linkStatus(u) {
   if (linkCache.has(u)) return linkCache.get(u);

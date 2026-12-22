@@ -34,12 +34,15 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   // Sans titre exact, un article doit partager au moins deux mots de la question (un seul si la question n'en a qu'un) :
   // un mot isolé dans un extrait ne suffit pas (ex. « pêche » → Annecy).
   const need = Math.min(2, stems.length);
+  const acronyms = (question.match(/\b[A-ZÉÈ]{2,8}\b/g) ?? []).map((a) => norm(a));
   const hit = exact ?? hits.find((h) => {
     if (!stems.length) return true;
     const title = norm(h.title), text = `${title} ${norm(h.snippet.replace(/<[^>]+>/g, ""))}`;
     // …et l'un de ces mots doit figurer dans le titre : sinon l'article parle d'autre chose
     // (« casier judiciaire » → Laurent Gbagbo, « déclarer à la CNPS » → La Poste).
-    return stems.filter((st) => text.includes(st)).length >= need && stems.some((st) => title.includes(st));
+    // Exception : un sigle de la question (CEDEAO, CNPS, ONU) présent dans l'extrait suffit, le titre étant souvent développé.
+    const acronymHit = acronyms.some((a) => text.includes(a));
+    return stems.filter((st) => text.includes(st)).length >= need && (stems.some((st) => title.includes(st)) || acronymHit);
   });
   if (!hit) return null;
   const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });

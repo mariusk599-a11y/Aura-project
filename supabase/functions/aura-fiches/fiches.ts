@@ -238,11 +238,13 @@ export function extractsFor(sources: PublicSource[], composedText: string | null
  * un passage de la bibliothèque doit contenir au moins deux mots de la question (un seul si la question n'en a qu'un) ;
  * un mot présent dans le titre de la section compte double. Au plus deux passages par article.
  */
-export function pickChunks(candidates: LocalChunk[], words: string[], max = 3): LocalChunk[] {
+export function pickChunks(candidates: LocalChunk[], words: string[], max = 3, message = ""): LocalChunk[] {
   const stems = [...new Set(words.map((w) => norm(w).slice(0, 6)).filter((w) => w.length >= 3))];
   // Mots génériques d'une démarche : utiles pour le classement, jamais suffisants pour juger un passage pertinent
   // (« étapes du permis de conduire » ne doit pas renvoyer « Étapes pour obtenir un passeport »).
   const subject = stems.filter((st) => !GENERIC_STEMS.has(st));
+  // Sigles écrits en capitales dans la question (CEDEAO, CNPS) : un passage qui les contient est dans le sujet.
+  const acronyms = (message.match(/\b[A-ZÉÈ]{2,8}\b/g) ?? []).map((w) => norm(w));
   const scored = candidates.map((c, i) => {
     const head = `${c.title} ${c.heading ?? ""}`;
     const hits = stems.filter((s) => hasWord(head, s) || hasWord(c.content, s)).length;
@@ -256,7 +258,8 @@ export function pickChunks(candidates: LocalChunk[], words: string[], max = 3): 
   const need = (c: LocalChunk) => (/^Wikipédia/.test(c.publisher) ? Math.min(2, stems.length) : 1);
   // Un article de la bibliothèque doit aussi porter un mot de la question dans son titre ou celui de sa section :
   // deux mots épars dans le texte ne suffisent pas (« étapes du permis de conduire » → article « Cacao »).
-  const onTopic = (x: { c: LocalChunk; inHead: number }) => !/^Wikipédia/.test(x.c.publisher) || x.inHead >= 1;
+  const onTopic = (x: { c: LocalChunk; inHead: number }) => !/^Wikipédia/.test(x.c.publisher) || x.inHead >= 1 ||
+    acronyms.some((a) => hasWord(x.c.content, a));
   const perSource = new Map<string, number>();
   return scored.filter((x) => x.hits >= need(x.c) && (subject.length === 0 || x.subjectHits >= 1) && onTopic(x)).sort((a, b) => b.score - a.score || a.i - b.i)
     .filter((x) => { const n = perSource.get(x.c.source_id) ?? 0; perSource.set(x.c.source_id, n + 1); return n < 2; })
@@ -338,7 +341,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
     const [chunks, news, wiki] = await Promise.all([
-      words.length ? store.matchLocal(q, null, 12, null).then((c) => pickChunks(c, words)).catch(() => []) : Promise.resolve([]),
+      words.length ? store.matchLocal(q, null, 12, null).then((c) => pickChunks(c, words, 3, body.message)).catch(() => []) : Promise.resolve([]),
       words.length ? store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).catch(() => []) : Promise.resolve([]),
       newsFirst && words.length < 2 ? Promise.resolve(null) : wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }).catch(() => null),
     ]);

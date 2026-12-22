@@ -382,3 +382,14 @@ Deno.test("modèle sans aucune source : réponse gardée mais signalée « sans 
   assertMatch(String(saved.content), /sans source vérifiée/);
   assertEquals(saved.model, "Aura Pro");
 });
+
+Deno.test("sigles : la CEDEAO est trouvée même si le titre est développé", async () => {
+  const fake = ((u: string) => Promise.resolve(new Response(JSON.stringify(u.includes("list=search")
+    ? { query: { search: [{ title: "Communauté économique des États de l'Afrique de l'Ouest", snippet: "La <b>CEDEAO</b> est une organisation régionale" }] } }
+    : { title: "Communauté économique des États de l'Afrique de l'Ouest", extract: "La CEDEAO est une organisation intergouvernementale ouest-africaine.", content_urls: { desktop: { page: "https://fr.wikipedia.org/wiki/CEDEAO" } } })))) as unknown as typeof fetch;
+  const q = "Qu'est-ce que la CEDEAO ?";
+  assertMatch((await wikipediaLookup(q, keywords(q), { fetchImpl: fake }))?.title ?? "", /Afrique de l'Ouest/);
+  const { pickChunks } = await import("../aura-fiches/fiches.ts");
+  const lib = { source_id: "c", title: "Communauté économique des États de l'Afrique de l'Ouest", publisher: "Wikipédia (fr)", url: "https://fr.wikipedia.org/wiki/CEDEAO", heading: "Présentation", trust_level: 3, reviewed_at: null, content: "La CEDEAO regroupe quinze pays d'Afrique de l'Ouest." } as never;
+  assertEquals(pickChunks([lib], keywords(q), 3, q).length, 1);
+});
