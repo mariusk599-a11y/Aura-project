@@ -106,6 +106,8 @@ const VIEWS = {
         <p class="muted small">PDF, Word (.docx), texte, Markdown, CSV ou HTML, 8 Mo maximum par fichier. Le texte est extrait puis découpé en passages qu’Aura retrouve pour répondre, en citant le document. Par défaut, chaque document devient une fiche <strong>brouillon</strong> : relisez-la, complétez la source, puis publiez-la.</p>
         <div class="grid2"><div class="field"><label for="imp_files">Fichiers</label><input id="imp_files" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.html,.htm,.json"></div>
         <div class="field"><label for="imp_pub">Éditeur de la source (facultatif)</label><input id="imp_pub" class="input" maxlength="160" placeholder="Ex. : Ministère de l’Éducation nationale"></div>
+        <div class="field"><label for="imp_lic">Droit d’utilisation (obligatoire)</label><select id="imp_lic" class="select" required><option value="">— Choisir —</option><option value="mien">Mon propre document</option><option value="officiel">Document officiel public (ministère, institution)</option><option value="domaine_public">Domaine public (Gallica, Gutenberg, Wikisource…)</option><option value="cc">Licence ouverte (Creative Commons CC BY, CC BY-SA)</option></select><p class="small muted">Un livre gratuit sur Internet n’est pas forcément libre de droits : n’importez pas un ouvrage protégé.</p></div>
+        <div class="field"><label for="imp_url">Adresse de la source (facultatif, https)</label><input id="imp_url" class="input" maxlength="500" placeholder="https://…"></div>
         <div class="field"><label for="imp_cat">Catégorie</label><select id="imp_cat" class="select">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${k === 'autre' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <label class="switch"><span><strong>Publier directement</strong><br><span class="s">Seulement pour des documents que vous avez déjà vérifiés.</span></span><input id="imp_direct" type="checkbox"></label></div>
         <button class="btn primary" id="imp_go" type="button">Importer</button><p id="imp_msg" class="small" aria-live="polite"></p></div>
@@ -115,6 +117,9 @@ const VIEWS = {
     $('#importDoc').onclick = () => { $('#importBox').hidden = !$('#importBox').hidden; };
     $('#imp_go').onclick = async () => {
       const files = [...$('#imp_files').files];
+      if (!$('#imp_lic').value) { $('#imp_msg').textContent = 'Indiquez le droit d’utilisation du document avant d’importer.'; return; }
+      const impUrl = $('#imp_url').value.trim();
+      if (impUrl && !/^https:\/\/\S+$/.test(impUrl)) { $('#imp_msg').textContent = 'L’adresse de la source doit commencer par https://'; return; }
       if (!files.length) return toast('Choisissez au moins un fichier.', true);
       const msg = $('#imp_msg'); let done = 0, fiches = 0, chunks = 0; const errors = [];
       $('#imp_go').disabled = true;
@@ -124,7 +129,7 @@ const VIEWS = {
         try {
           const bytes = new Uint8Array(await f.arrayBuffer());
           let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const r = await api('doc_import', { name: f.name, mime: f.type, data: btoa(bin), publish: $('#imp_direct').checked, publisher: $('#imp_pub').value.trim(), category: $('#imp_cat').value });
+          const r = await api('doc_import', { name: f.name, mime: f.type, data: btoa(bin), publish: $('#imp_direct').checked, publisher: $('#imp_pub').value.trim(), category: $('#imp_cat').value, license: $('#imp_lic').value, source_url: impUrl });
           fiches += r.fiches; chunks += r.chunks;
         } catch (err) { errors.push(`${f.name} : ${err.message}`); }
         done++;

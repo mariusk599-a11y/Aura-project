@@ -10,6 +10,7 @@ import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikip
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
+import { calculate } from "../_shared/calcul.ts";
 
 export const HEADER = "";
 const WRITING_KINDS = new Set(["courrier", "reecriture", "code", "cours", "resume"]);
@@ -145,6 +146,19 @@ const SYMPTOMS: [RegExp, string][] = [
 export function symptomTopic(message: string): string | null {
   return SYMPTOMS.find(([re]) => re.test(message))?.[1] ?? null;
 }
+/** Détresse, idées noires : réponse immédiate, humaine, avec les numéros d'urgence vérifiés. Jamais de recherche ni de modèle. */
+export const DISTRESS = /(suicid|me (tuer|suicider)|en finir avec (la|ma) vie|mettre fin [àa] (mes jours|ma vie)|envie de mourir|je veux mourir|id[ée]es? noires?|plus envie de vivre|me faire du mal|me scarifi)/i;
+export function distressAnswer(): { text: string; sources: PublicSource[] } {
+  return {
+    text: "Je suis désolée que vous traversiez un moment aussi difficile. Vous n'êtes pas seul(e), et cela peut s'améliorer avec de l'aide.\n\n" +
+      "**Si vous êtes en danger maintenant**, appelez le **SAMU au 185** ou les **sapeurs-pompiers au 180**, ou rendez-vous aux urgences les plus proches. Ne restez pas seul(e) : rapprochez-vous d'une personne de confiance.\n\n" +
+      "**Parler aide** : un proche, un médecin, un centre de santé ou un psychologue peut vous écouter et vous accompagner.\n\n" +
+      "Si vous le souhaitez, dites-moi ce qui se passe : je vous écoute.\n\n" +
+      "**Numéros d'urgence :** [diplomatie.gouv.ci/numeros-utiles](https://diplomatie.gouv.ci/numeros-utiles)",
+    sources: [],
+  };
+}
+
 export function healthAnswer(wiki: WikiResult | null): { text: string; sources: PublicSource[] } {
   const sources: PublicSource[] = [];
   const care = "**Ce qu'il faut faire**\n- **Urgence** : douleur forte ou brutale, fièvre élevée, sang (selles, urines, vomissements), difficulté à respirer, malaise, grossesse, ou enfant en bas âge : allez aux urgences ou appelez le **SAMU au 185** (ou les sapeurs-pompiers au 180).\n- **Sinon** : reposez-vous, buvez de l'eau, et consultez un médecin ou un centre de santé si cela dure plus de 24 à 48 heures ou s'aggrave.\n- Ne prenez pas de médicament sans l'avis d'un médecin ou d'un pharmacien.";
@@ -255,7 +269,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const kind = demoModeOf(body.message, body.mode ?? null) as string;
   let answer: { text: string; sources: PublicSource[] };
   let used = "outil";
-  if (HEALTH.test(body.message) && !TOOL_KINDS.has(kind)) {
+  const calc = DISTRESS.test(body.message) ? null : calculate(body.message);
+  if (DISTRESS.test(body.message)) {
+    answer = distressAnswer();
+    used = "detresse";
+  } else if (calc) {
+    // Calcul exact (opération, pourcentage, conversion) : aucune recherche, aucun modèle, aucune approximation.
+    answer = calc as { text: string; sources: PublicSource[] };
+    used = "calcul";
+  } else if (HEALTH.test(body.message) && !TOOL_KINDS.has(kind)) {
     // Santé : explication du symptôme (encyclopédie) + conduite à tenir, sans diagnostic.
     const topic = symptomTopic(body.message);
     const wiki = topic ? await wikipediaLookup(topic, [topic], { fetchImpl: deps.fetchImpl }).catch(() => null) : null;
@@ -297,7 +319,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   };
 
   // Réponse rédigée par un modèle du catalogue de l'administrateur, à partir des mêmes sources vérifiées.
-  if (model && server && kind !== "budget") {
+  if (model && server && kind !== "budget" && used !== "calcul" && used !== "detresse") {
     const sources = answer.sources.filter((s) => used !== "aucune_source");
     const extracts = extractsFor(sources, used === "outil" ? null : answer.text);
     const history = await store.history(conversationId, 6).catch(() => []);

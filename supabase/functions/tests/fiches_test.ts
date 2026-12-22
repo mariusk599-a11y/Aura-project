@@ -244,3 +244,25 @@ Deno.test("bibliothèque : question générale → présentation de l'article, p
   const picked = pickChunks(chunks, keywords("Comment fonctionne la photosynthèse ?"));
   assertEquals((picked[0] as { heading: string }).heading, "Présentation");
 });
+
+Deno.test("calcul exact : opération, pourcentage, parité euro / franc CFA, unités", async () => {
+  const { calculate } = await import("../_shared/calcul.ts");
+  assertMatch(calculate("combien font 12 x 7 ?")!.text, /= 84\*\*/);
+  assertMatch(calculate("15 % de 20 000")!.text, /= 3 000\*\*/);
+  assertMatch(calculate("convertis 100 euros en FCFA")!.text, /65 595,7 F CFA/);
+  assertMatch(calculate("10 km en miles")!.text, /6,2137 miles/);
+  assertMatch(calculate("30 °C en F")!.text, /86 °F/);
+  for (const q of ["Comment obtenir un passeport ?", "1/0", "Le budget 2024 est de 500 milliards", "Qu'est-ce que le franc CFA ?"]) assertEquals(calculate(q), null, q);
+});
+
+Deno.test("calcul et détresse : réponse directe, sans recherche ni note « sans réponse »", async () => {
+  const { s } = store([FICHE]);
+  const noted: string[] = [];
+  (s as unknown as { unanswered: unknown }).unanswered = (q: string) => { noted.push(q); return Promise.resolve(); };
+  let body = await (await handleFiches(req({ message: "2500 + 3400" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki })).text();
+  assertMatch(body, /5 900/);
+  body = await (await handleFiches(req({ message: "j'ai des idées noires, je veux mourir" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki })).text();
+  assertMatch(body, /SAMU au 185/);
+  assert(!/Douleur|Wikip/.test(body));
+  assertEquals(noted, []);
+});

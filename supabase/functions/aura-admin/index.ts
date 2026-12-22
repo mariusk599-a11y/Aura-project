@@ -215,7 +215,8 @@ Deno.serve(async (req) => {
 
       // ----- Import de documents dans la base de connaissances (« apprendre » à Aura) -----
       case "doc_import": {
-        const v = z.object({ name: z.string().trim().min(1).max(200), mime: z.string().max(120).default(""), data: z.string().min(4).max(11_500_000), publish: z.boolean().default(false), publisher: z.string().trim().max(160).default(""), category: z.enum(CATEGORIES).default("autre") }).parse(body);
+        const v = z.object({ name: z.string().trim().min(1).max(200), mime: z.string().max(120).default(""), data: z.string().min(4).max(11_500_000), publish: z.boolean().default(false), publisher: z.string().trim().max(160).default(""), category: z.enum(CATEGORIES).default("autre"), license: z.enum(["mien", "officiel", "domaine_public", "cc"], { message: "Indiquez le droit d'utilisation du document." }), source_url: z.string().trim().max(500).regex(/^(https:\/\/\S+)?$/, "Adresse https obligatoire").default("") }).parse(body);
+        const licenseNote = { mien: "Document de l'administrateur", officiel: "Document officiel public", domaine_public: "Domaine public", cc: "Licence ouverte Creative Commons (CC BY / CC BY-SA) : citer l'auteur et la source" }[v.license];
         const mime = mimeFromName(v.name, v.mime);
         const bytes = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
         if (bytes.length > 8 * 1024 * 1024) return json({ error: "Fichier trop lourd (8 Mo maximum)." }, 400, cors);
@@ -230,7 +231,7 @@ Deno.serve(async (req) => {
         const title = v.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 180) || "Document importé";
         const ids: string[] = []; let chunks = 0;
         for (const [i, part] of parts.entries()) {
-          const row = { title: parts.length > 1 ? `${title} (partie ${i + 1}/${parts.length})` : title, publisher: v.publisher || "À compléter", canonical_url: null, category: v.category, trust_level: 3, reviewed_at: new Date().toISOString().slice(0, 10), reviewed_by: user.id, license_note: "Document importé par l'administrateur", body: part, status: v.publish ? "published" : "draft", updated_at: new Date().toISOString() };
+          const row = { title: parts.length > 1 ? `${title} (partie ${i + 1}/${parts.length})` : title, publisher: v.publisher || "À compléter", canonical_url: v.source_url || null, category: v.category, trust_level: 3, reviewed_at: new Date().toISOString().slice(0, 10), reviewed_by: user.id, license_note: licenseNote, body: part, status: v.publish ? "published" : "draft", updated_at: new Date().toISOString() };
           const id = (must(await db.from("knowledge_sources").insert(row).select("id").single()) as { id: string }).id;
           ids.push(id); chunks += (await indexSource(id, row.title, part)).chunks;
         }

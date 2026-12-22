@@ -32,3 +32,15 @@ Ils ont été comparés au code réel d'Aura avant toute modification.
 | Instructions cachées dans les sources | Les extraits envoyés à un modèle sont enfermés dans des balises `<sources>` nettoyées ; règle renforcée dans le texte d'instructions. |
 | SSRF | Module `_shared/ssrf.ts` fourni, adopté avec ses tests (11) ; branché sur tous les appels au serveur de modèles. |
 | Précision | Corrigé en passant : « permis de pêche à Sassandra » donnait un article sur Annecy, « Comment fonctionne la photosynthèse ? » une section sur une limace de mer. |
+
+## Troisième série (Gemini : « niveau élite »)
+
+| Proposition | Suite |
+|---|---|
+| Calculatrice exacte | Fait : opérations, pourcentages, conversions d'unités, températures, parité fixe euro / franc CFA (1 € = 655,957 F CFA, source BCEAO). Aucun modèle, aucune approximation. |
+| Détresse, idées noires | Fait : réponse immédiate avec SAMU 185 et sapeurs-pompiers 180, sans recherche ni modèle. |
+| Licence obligatoire à l'import | Fait : « mon document », « document officiel public », « domaine public » ou « licence ouverte CC » ; adresse de la source facultative. Refus sinon. |
+| Boutons 👍 / 👎, banc d'essai `eval/` | Déjà présents. |
+| Recherche par le sens (pgvector) | Le schéma est prêt ; il faut un service de vecteurs (clé Voyage, payante) ou un serveur qui les calcule. |
+| Recherche web mondiale (SearXNG), modèle 14B–32B | Demandent un serveur : en attente des caractéristiques de votre machine (mémoire, carte graphique) et d'un nom de domaine. |
+| Corpus domaine public mondial | Possible ensuite, avec la règle de licence ci-dessus (Wikisource, Gutenberg, OpenStax). |
