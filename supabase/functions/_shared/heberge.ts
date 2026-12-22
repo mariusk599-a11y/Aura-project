@@ -82,6 +82,12 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
     } else report[p.id] = "pas de liste publiée";
     result.set(p.id, models.length ? models : p.fallback);
   }));
+  // Noms (jamais les valeurs) des secrets qui ressemblent à une clé mais ne correspondent à aucun service connu.
+  try {
+    const known = new Set(PROVIDERS.flatMap((p) => [p.keyEnv, p.extraEnv ?? ""]));
+    const odd = Object.keys(Deno.env.toObject()).filter((k) => /KEY|TOKEN|API|GROQ|NVIDIA|GEMINI|MISTRAL|CEREBRAS|SAMBA|OPENROUTER|HUGGING|HF_|GITHUB|CLOUDFLARE/i.test(k) && !known.has(k) && !/^SUPABASE_|^SB_|^DENO_|^AURA_/.test(k));
+    if (odd.length) report["noms_non_reconnus"] = odd.join(", ");
+  } catch { /* lecture de l'environnement refusée */ }
   // Journal du serveur : noms des services et des modèles seulement, jamais de clé.
   console.log("aura-fournisseurs", JSON.stringify(report));
   return result;
