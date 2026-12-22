@@ -21,7 +21,8 @@ export function fromJooble(j: Record<string, unknown>): Offre | null {
 }
 /** Résultat de la recherche web : on ne garde que les pages qui ressemblent à une offre. */
 export function fromWeb(r: { title: string; url: string; content: string; date: string | null }): Offre | null {
-  const url = httpsUrl(r.url); const title = clean(r.title, 200);
+  // « Offre d'emploi : Offre d'emploi : Comptable » → « Comptable » ; le nom du site en fin de titre est retiré.
+  const url = httpsUrl(r.url); const title = clean(r.title, 200).replace(/^((offres?\s+d['’´]emploi[^:]{0,30}|recrutement)\s*:\s*)+/i, '').replace(/\s+[|–-]\s+[^|–-]{2,40}$/, '').trim();
   if (!url || !title) return null;
   if (!/(emploi|job|offre|recrut|career|carri[eè]re|vacanc|hiring|poste|stage|cdi|cdd)/i.test(`${title} ${url} ${r.content.slice(0, 300)}`)) return null;
   return { title, company: null, location: null, url, source: new URL(url).hostname.replace(/^www\./, "").slice(0, 60), snippet: clean(r.content, 400) || null, posted_at: date(r.date) };

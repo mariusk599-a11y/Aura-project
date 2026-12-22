@@ -571,6 +571,7 @@ Deno.test("Emploi : lecture des sources et correspondance avec l'alerte", async 
   const j = fromJooble({ link: "https://jooble.org/desc/123", title: "Comptable", company: "BICICI", location: "Abidjan", snippet: "Poste de comptable", salary: "", updated: "2026-12-21" });
   assert(j && j.location === "Abidjan" && j.source.startsWith("Jooble"));
   assert(fromWeb({ title: "Offre d'emploi : comptable à Lyon", url: "https://www.exemple.fr/offre/1", content: "CDI", date: null }));
+  assertEquals(fromWeb({ title: "Offre d'emploi : Offre d’emploi : Comptable (H/F) - CDD - Abidjan | Mon Job", url: "https://job-abidjan.com/o/1", content: "", date: null })?.title, "Comptable (H/F) - CDD - Abidjan");
   assert(fromWeb({ title: "Recette du gâteau", url: "https://cuisine.fr/gateau", content: "farine", date: null }) === null);
   assert(matches({ title: "Développeur web (H/F)", snippet: null }, "développeur web"));
   assert(matches({ title: "Comptables confirmés", snippet: null }, "comptable"));

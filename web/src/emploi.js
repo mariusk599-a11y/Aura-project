@@ -14,7 +14,7 @@ Offre : ${o.title}${o.company ? ` — ${o.company}` : ''}${o.location ? ` (${o.l
 Description : ${o.snippet ?? 'non précisée'}
 Lien : ${o.url}
 ${profil ? `Mon profil : ${profil}` : 'Je n’ai pas encore décrit mon profil : laisse des [crochets] là où je dois compléter.'}
-Lettre sincère, précise et adaptée à l'offre, une page au maximum. Ajoute ensuite 3 conseils pour réussir l'entretien.`;
+Lettre sincère, précise et adaptée à l'offre, une page au maximum. Ne devine pas mon genre : utilise des tournures neutres (par exemple « avec trois années d'expérience » plutôt que « fort » ou « forte »). Ajoute ensuite 3 conseils pour réussir l'entretien.`;
 }
 
 export function renderEmploi(body, { backend, toast, onLetter }) {
