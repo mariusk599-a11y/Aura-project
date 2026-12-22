@@ -7,3 +7,6 @@ verify_jwt = false   # tâche planifiée : secret conservé dans Vault
 
 [functions.aura-pay]
 verify_jwt = false   # notifications de paiement : signature vérifiée dans la fonction
+
+[functions.aura-vecteurs]
+verify_jwt = false

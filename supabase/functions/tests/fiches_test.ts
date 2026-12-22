@@ -434,3 +434,15 @@ Deno.test("Services hébergés : découverte des modèles, relais d'un service �
   assert(err instanceof QuotaEpuise);
   resetCatalog();
 });
+
+Deno.test("Vecteurs de sens : format pgvector et contrôle de la réponse Cloudflare", async () => {
+  const { embed, toPgVector } = await import("../_shared/vecteurs.ts");
+  assertEquals(toPgVector([0.5, -1]), "[0.500000,-1.000000]");
+  Deno.env.set("CLOUDFLARE_API_TOKEN", "jeton-de-test-factice-123"); Deno.env.set("CLOUDFLARE_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
+  const ok = (async () => new Response(JSON.stringify({ result: { data: [Array(1024).fill(0.1)] } }))) as unknown as typeof fetch;
+  assertEquals((await embed(["passeport"], { fetchImpl: ok }))[0].length, 1024);
+  const bad = (async () => new Response(JSON.stringify({ result: { data: [[1, 2]] } }))) as unknown as typeof fetch;
+  let err = false; try { await embed(["x"], { fetchImpl: bad }); } catch { err = true; }
+  assert(err);
+  Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID");
+});
