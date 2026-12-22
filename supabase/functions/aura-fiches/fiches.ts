@@ -52,11 +52,11 @@ export function officialOnTopic(x: LocalChunk, words: string[]): boolean {
 export function reasoningEffort(message: string, voice = false): "low" | "medium" | "high" {
   if (voice) return "low";
   const m = message.toLowerCase();
-  const digits = (m.match(/\d+/g) ?? []).length;
-  const hard = /(démontre|demontre|prouve|optimis|algorithme|complexit|probabilit|équation|equation|intégrale|integrale|dérivée|derivee|logique|énigme|enigme|paradoxe|stratégie|strategie|business plan|plan d'affaires|analyse (détaillée|complète)|compare[rz]? en détail|débogue|debug|corrige (ce|mon) code)/.test(m);
-  const reason = hard || digits >= 3 || /(combien|calcule|calcul|pourquoi|explique|comment fonctionne|compare|avantages et inconvénients|que choisir|quelle est la meilleure|écris (un|une) (programme|fonction|script|code)|function|class |```)/.test(m);
-  if (hard || message.length > 900 || COMPUTATION.test(message)) return "high";   // problème chiffré : la justesse prime
-  return reason ? "medium" : "low";
+  const hard = /(démontre|demontre|prouve|optimis|algorithme|complexit|probabilit|équation|equation|intégrale|integrale|dérivée|derivee|paradoxe|business plan|plan d'affaires|débogue|debug|corrige (ce|mon) code)/.test(m);
+  const code = /(écris (un|une) (programme|fonction|script|code)|function |class |```|en python|en javascript|en java\b|requête sql)/.test(m);
+  if (hard || message.length > 900) return "high";
+  // Problème chiffré, énigme ou code : un peu de réflexion. Tout le reste (conversation, explications) : réponse rapide.
+  return COMPUTATION.test(message) || code || /(énigme|enigme|devinette|logique)/.test(m) ? "medium" : "low";
 }
 
 /** Énoncé de calcul ou de problème chiffré (au moins deux nombres et une demande de calcul). */

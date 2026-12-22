@@ -629,8 +629,9 @@ Deno.test("Souvenir mal formé : jamais affiché", async () => {
 Deno.test("Réflexion adaptative : rapide pour bavarder et à l'oral, plus poussée pour raisonner", async () => {
   const { reasoningEffort } = await import("../aura-fiches/fiches.ts");
   assertEquals(reasoningEffort("Salut, ça va ?"), "low");
-  assertEquals(reasoningEffort("Combien font 12 cartons de 24 bouteilles à 9000 FCFA ?"), "high");
-  assertEquals(reasoningEffort("Pourquoi le ciel est bleu ?"), "medium");
+  assertEquals(reasoningEffort("Combien font 12 cartons de 24 bouteilles à 9000 FCFA ?"), "medium");
+  assertEquals(reasoningEffort("Pourquoi le ciel est bleu ?"), "low");
+  assertEquals(reasoningEffort("Écris une fonction JavaScript qui trie un tableau"), "medium");
   assertEquals(reasoningEffort("Démontre que la racine de 2 est irrationnelle"), "high");
   assertEquals(reasoningEffort("Combien font 12 cartons de 24 bouteilles à 9000 FCFA ?", true), "low");
   const { modelOptions } = await import("../_shared/heberge.ts");
