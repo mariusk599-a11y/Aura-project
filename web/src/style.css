@@ -387,3 +387,9 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .thread { overflow-x: hidden; }
 .hero-glow { inset: -40px 0 auto; overflow: hidden; }
 html, body { overflow-x: hidden; }
+
+/* Conversation orale mains libres */
+.oral-lang { padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
+.oral[data-phase="hearing"] .oral-ring { animation: oral-ring .9s ease-out infinite; }
+.oral[data-phase="hearing"] .oral-ring.r2 { animation-delay: .45s; }
+.oral[data-phase="paused"] .oral-core { filter: grayscale(.6) brightness(.95); }

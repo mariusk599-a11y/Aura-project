@@ -241,7 +241,8 @@ function bindUi() {
     speaker.stop();
     openOral({
       toast,
-      transcribe: (f, lang) => S.backend.transcribe(f, lang),
+      name: S.profile?.display_name ?? '',
+      transcribe: (f) => S.backend.transcribe(f, '', 'oral'),
       // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
       ask: (text, opts) => new Promise((resolve, reject) => {
         if (S.streaming) stopStreaming();
