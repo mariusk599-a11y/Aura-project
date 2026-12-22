@@ -4,7 +4,7 @@
 
 | Chemin | Pour quoi | Commande |
 |---|---|---|
-| **Serveur Supabase** (recommandé) | Wikipédia et Wikisource : téléchargés par le serveur, une file d'attente au rythme de 4 pages par minute | SQL : `select aura_library_request('fr', array['Titre exact'], 'autre', 'wikisource');` |
+| **Serveur Supabase** (recommandé) | Wikipédia, Wikisource, Wikiversité (`wikiversity`) et Wikilivres (`wikibooks`) : téléchargés par le serveur, une file d'attente au rythme de 4 pages par minute | SQL : `select aura_library_request('fr', array['Titre exact'], 'autre', 'wikisource');` |
 | **Script local** | Toute source ouverte listée dans `sources/sources-libres.json` (pages web, Wikisource, Wikipédia) | `node scripts/sources-libres.mjs` → `raw-sources/` + `raw-sources/manifest.csv` |
 
 Le chemin serveur contourne les limites de débit que Wikimedia applique à certaines adresses partagées : c'est le serveur
@@ -62,3 +62,23 @@ plus des exemples de comportement écrits à la main (identité, abstention, ref
 À relire avant tout entraînement.
 
 Tests : `node tests/sources-libres.test.mjs` (sans réseau).
+
+## Mathématiques et physique (propositions reçues, licences vérifiées)
+
+| Source | Licence réelle | Décision |
+|---|---|---|
+| Wikiversité, Wikilivres | CC BY-SA 4.0 | accepté, importé par le serveur, en brouillon |
+| Sésamath (manuels collège-lycée) | CC BY-SA pour la plupart des manuels | accepté : télécharger le PDF du manuel, l'importer dans la console avec « licence ouverte » |
+| OpenStax (Calculus, Physics…) | CC BY 4.0 | accepté, chapitre par chapitre (en anglais) |
+| Open Textbook Library | licence propre à chaque livre | au cas par cas (CC BY / BY-SA seulement) |
+| HAL | licence propre à chaque document | au cas par cas |
+| Exo7 | CC BY-NC-SA | refusé : non commercial |
+| MIT OpenCourseWare | CC BY-NC-SA | refusé : non commercial |
+| Paul's Online Math Notes | tous droits réservés | refusé |
+| Feynman Lectures (Caltech) | tous droits réservés (lecture libre en ligne seulement) | refusé |
+| CultureSciences-Physique (ENS) | droits de l'ENS, pas de licence libre | refusé sans accord |
+
+Limite connue : la version texte de Wikiversité et Wikilivres aplatit les formules (« sin(3x²+2) » devient « sin(3x2+2) »).
+Relisez les formules dans le brouillon avant de publier ; une version qui conserve le LaTeX est à faire.
+
+Exemple : `select aura_library_request('fr', array['Dynamique/Lois de Newton'], 'education', 'wikiversity');`
