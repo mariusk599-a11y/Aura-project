@@ -72,5 +72,21 @@ await t('jeu ChatML : seules les sources publiées, format identique à la produ
   assert.equal(questionFor('Historique des négociations', 'X'), null, 'pas de question artificielle');
   assert.throws(() => systemPrompt('FROM x'));
 });
+await t('repli : utilisé si la source principale échoue, à condition d\'avoir sa propre licence autorisée', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aura-repli-'));
+  const manifest = join(dir, 'm.json');
+  writeFileSync(manifest, JSON.stringify([
+    { id: 'avec-repli', type: 'page', url: 'https://principal.org/texte', titre: 'Texte', licence: 'domaine_public', repli: { type: 'page', url: 'https://secours.org/texte', licence: 'cc-by' } },
+    { id: 'repli-nc', type: 'page', url: 'https://principal.org/autre', titre: 'Autre', licence: 'domaine_public', repli: { type: 'page', url: 'https://secours.org/nc', licence: 'cc-by-nc' } },
+  ]));
+  const fake = (u) => { u = String(u);
+    if (u.endsWith('robots.txt')) return Promise.resolve(new Response('', { status: 200 }));
+    if (u.startsWith('https://principal.org')) return Promise.resolve(new Response('Interdit', { status: 403 }));
+    return Promise.resolve(new Response(`<p>${long('Texte de secours lisible et libre de droits.')}</p>`, { status: 200, headers: { 'content-type': 'text/html' } })); };
+  const rows = await run({ manifestPath: manifest, outDir: join(dir, 'out'), fetchImpl: fake, pause: 0 });
+  assert.equal(rows[0].status, 'draft'); assert.equal(rows[0].license, 'cc-by'); assert.match(rows[0].detail, /repli utilisé/);
+  assert.match(readFileSync(join(dir, 'out/global/avec-repli.md'), 'utf8'), /licence: Creative Commons BY/);
+  assert.equal(rows[1].status, 'rejete_licence');
+});
 console.log(`\n${ok} réussis, ${ko} en échec.`);
 process.exit(ko ? 1 : 0);

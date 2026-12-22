@@ -14,7 +14,7 @@
 //   7. Texte illisible (trop court, trop peu de lettres, PDF scanné) : fichier rejeté.
 // Chaque fichier accepté entre au statut « draft » : il ne sert à Aura qu'après relecture humaine,
 // import dans la console (Base de connaissances → Importer, avec sa licence) puis publication.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 
 const UA = 'AuraSources/1.0 (bibliotheque libre ; respect de robots.txt ; 1 requete / 3 s)';
 const PAUSE_MS = 3000;
@@ -50,6 +50,9 @@ export function robotsAllows(robotsTxt, path) {
 }
 
 export function htmlToText(html) {
+  // Contenu principal seulement quand la page le signale (<main> ou <article>) : menus et pieds de page écartés.
+  const main = /<main[\s>][\s\S]*?<\/main>/i.exec(html)?.[0] ?? /<article[\s>][\s\S]*?<\/article>/i.exec(html)?.[0];
+  if (main && main.replace(/<[^>]+>/g, '').trim().length > 300) html = main;
   return html
     .replace(/<(script|style|noscript|nav|footer|header|aside)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi, (_, t) => `\n\n## ${t.replace(/<[^>]+>/g, '').trim()}\n\n`)
@@ -60,7 +63,8 @@ export function htmlToText(html) {
 }
 
 export function normalize(text) {
-  return text.replace(/\r\n?/g, '\n').replace(/^=+\s*(.+?)\s*=+$/gm, '## $1')        // titres wiki « == X == »
+  return text.replace(/\r\n?/g, '\n')
+    .replace(/^\s*(skip (directly )?to [^\n]*|aller (directement )?au contenu[^\n]*|passer au contenu[^\n]*|-->|<!--)\s*$/gim, '')   // liens d'évitement.replace(/^=+\s*(.+?)\s*=+$/gm, '## $1')        // titres wiki « == X == »
     .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
@@ -127,16 +131,25 @@ export async function run({ manifestPath, outDir, only, fetchImpl = fetch, pause
     try {
       if (!LICENCES_OK[e.licence]) throw Object.assign(new Error(`licence « ${e.licence ?? 'absente'} » non autorisée (domaine public, CC0, CC BY ou CC BY-SA seulement)`), { status: 'rejete_licence' });
       if (!e.titre || !e.id) throw Object.assign(new Error('identifiant et titre obligatoires'), { status: 'rejete_manifeste' });
-      const got = await fetchEntry(e, fetchImpl, pause);
+      let got;
+      try { got = await fetchEntry(e, fetchImpl, pause); }
+      catch (err) {
+        // Source de repli : seulement si elle a sa propre licence, vérifiée comme la principale.
+        if (!e.repli) throw err;
+        if (!LICENCES_OK[e.repli.licence]) throw Object.assign(new Error(`échec (${err.message}) ; repli refusé : licence « ${e.repli.licence ?? 'absente'} » non autorisée`), { status: 'rejete_licence' });
+        got = await fetchEntry({ ...e, ...e.repli }, fetchImpl, pause);
+        row.license = e.repli.licence;
+        row.detail = `source principale indisponible (${err.message}) : repli utilisé`;
+      }
       row.source_url = got.url;
       const s = screen(normalize(got.text));
-      row.status = s.status; row.detail = s.detail;
+      row.status = s.status; row.detail = [row.detail, s.detail].filter(Boolean).join(' ; ');
       if (s.ok) {
         row.status = e.statut === 'published' ? 'published' : 'draft';
         const dir = `${outDir}/${row.jurisdiction}`;
         mkdirSync(dir, { recursive: true });
         const front = ['---', `titre: ${e.titre}`, `editeur: ${e.editeur ?? (e.type === 'wikisource' ? 'Wikisource' : e.type === 'wikipedia' ? 'Wikipédia' : new URL(got.url).hostname)}`,
-          `url: ${got.url}`, `licence: ${LICENCES_OK[e.licence]}${e.attribution ? ` — ${e.attribution}` : ''}`, `juridiction: ${row.jurisdiction}`, `recupere_le: ${row.retrieved_at.slice(0, 10)}`, `statut: ${row.status}`, '---', ''].join('\n');
+          `url: ${got.url}`, `licence: ${LICENCES_OK[row.license]}${e.attribution ? ` — ${e.attribution}` : ''}`, `juridiction: ${row.jurisdiction}`, `recupere_le: ${row.retrieved_at.slice(0, 10)}`, `statut: ${row.status}`, '---', ''].join('\n');
         writeFileSync(`${dir}/${slug(e.id)}.md`, front + s.text + '\n');
       }
     } catch (err) {
@@ -146,7 +159,9 @@ export async function run({ manifestPath, outDir, only, fetchImpl = fetch, pause
     console.log(`${row.status.startsWith('rejete') || row.status === 'erreur' ? '✗' : '✓'} ${row.id.padEnd(28)} ${row.status}${row.detail ? ` — ${row.detail}` : ''}`);
   }
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(`${outDir}/manifest.csv`, ['id,title,source_url,license,jurisdiction,retrieved_at,status,detail', ...rows.map((r) => [r.id, r.title, r.source_url, r.license, r.jurisdiction, r.retrieved_at, r.status, r.detail].map(csv).join(','))].join('\n') + '\n');
+  // Le récapitulatif garde les lignes des exécutions précédentes (une seule ligne par identifiant).
+  const keep = existsSync(`${outDir}/manifest.csv`) ? readFileSync(`${outDir}/manifest.csv`, 'utf8').split('\n').slice(1).filter((l) => l && !rows.some((r) => l.startsWith(`"${r.id}",`))) : [];
+  writeFileSync(`${outDir}/manifest.csv`, ['id,title,source_url,license,jurisdiction,retrieved_at,status,detail', ...keep, ...rows.map((r) => [r.id, r.title, r.source_url, r.license, r.jurisdiction, r.retrieved_at, r.status, r.detail].map(csv).join(','))].join('\n') + '\n');
   return rows;
 }
 

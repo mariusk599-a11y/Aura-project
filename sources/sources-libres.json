@@ -1,6 +1,10 @@
 [
-  { "id": "ddhc-1789", "type": "wikisource", "page": "Déclaration des droits de l’homme et du citoyen", "titre": "Déclaration des droits de l'homme et du citoyen (1789)", "licence": "domaine_public", "juridiction": "global", "editeur": "Wikisource (texte de 1789)" },
-  { "id": "dudh-1948", "type": "wikisource", "page": "Déclaration universelle des droits de l’homme", "titre": "Déclaration universelle des droits de l'homme (1948)", "licence": "domaine_public", "attribution": "Assemblée générale des Nations unies, 10 décembre 1948", "juridiction": "global", "editeur": "Wikisource (texte des Nations unies)" },
+  { "id": "dudh-1948", "type": "page", "url": "https://www.un.org/fr/about-us/universal-declaration-of-human-rights", "titre": "Déclaration universelle des droits de l'homme (1948)", "licence": "domaine_public", "attribution": "Assemblée générale des Nations unies, résolution 217 A (III), 10 décembre 1948", "juridiction": "global", "editeur": "Nations unies",
+    "repli": { "type": "wikisource", "page": "Charte internationale des Droits de l’Homme (1948)/Déclaration universelle des Droits de l’Homme", "licence": "domaine_public" } },
+  { "id": "ddhc-1789", "type": "wikisource", "page": "Déclaration des Droits de l’Homme et du Citoyen de 1789", "titre": "Déclaration des droits de l'homme et du citoyen (1789)", "licence": "domaine_public", "juridiction": "global", "editeur": "Wikisource (texte de 1789)" },
   { "id": "wp-cote-divoire", "type": "wikipedia", "page": "Côte d'Ivoire", "titre": "Côte d'Ivoire", "licence": "cc-by-sa", "attribution": "Contributeurs de Wikipédia", "juridiction": "CI" },
-  { "id": "exemple-refuse-nc", "type": "page", "url": "https://www.who.int/fr/news-room/fact-sheets/detail/malaria", "titre": "Paludisme — aide-mémoire OMS", "licence": "cc-by-nc-sa", "juridiction": "global", "note": "Exemple : les contenus de l'OMS sont sous CC BY-NC-SA 3.0 IGO (usage non commercial seulement) ; refusés par défaut." }
+  { "id": "oms-paludisme", "type": "page", "url": "https://www.who.int/fr/news-room/fact-sheets/detail/malaria", "titre": "Paludisme — aide-mémoire OMS", "licence": "cc-by-nc-sa", "juridiction": "global",
+    "note": "Refusé : les contenus de l'OMS (et de son dépôt IRIS) sont sous CC BY-NC-SA 3.0 IGO, usage non commercial seulement." },
+  { "id": "cdc-paludisme", "type": "page", "url": "https://www.cdc.gov/malaria/about/index.html", "titre": "Malaria — CDC (en anglais)", "licence": "domaine_public", "attribution": "Centers for Disease Control and Prevention (œuvre du gouvernement fédéral des États-Unis)", "juridiction": "global", "editeur": "CDC",
+    "note": "Œuvre du gouvernement fédéral américain : domaine public. Texte en anglais : Aura répond en français à partir de l'extrait." }
 ]
