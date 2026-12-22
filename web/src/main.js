@@ -51,7 +51,7 @@ const localAI = new LocalAI();
 async function boot() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const savedTheme = localStorage.getItem('aura-theme');
-  setTheme(savedTheme === 'light' ? 'light' : 'dark'); // sombre OLED par défaut
+  setTheme(savedTheme === 'dark' ? 'dark' : 'light'); // clair par défaut ; le sombre reste au choix dans les réglages
   engine = new AuraEngine($('#aura'), { reducedMotion: reduced });
   engine.setLight(document.documentElement.dataset.theme === 'light');
   engine.bindInputs($('#thread'));
@@ -728,7 +728,7 @@ async function checkPaymentReturn() {
 function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
-  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Le thème sombre économise la batterie des écrans OLED.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
+  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Activé par défaut. Désactivez-le pour le thème sombre, qui économise la batterie des écrans OLED.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix française de votre téléphone.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
