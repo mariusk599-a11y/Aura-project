@@ -147,6 +147,8 @@ const VIEWS = {
             const pdf = await getDocumentProxy(bytes);
             const { text } = await extractText(pdf, { mergePages: false });
             const pages = text.map((t, i) => `[Page ${i + 1}]\n${String(t).replace(/[ \t]+\n/g, '\n').trim()}`).filter((t) => t.length > 12);
+            const lisible = pages.join('').replace(/\[Page \d+\]|\s/g, '').length;
+            if (lisible < 40) { errors.push(`${f.name} : ce PDF ne contient pas de texte lisible (${text.length} pages d’images, livre scanné). Passez-le d’abord dans un outil de reconnaissance de texte (OCR), puis importez le PDF obtenu.`); done++; continue; }
             bytes = new TextEncoder().encode(pages.join('\n\n'));
             name = f.name.replace(/\.pdf$/i, '') + '.txt'; mime = 'text/plain';
             if (bytes.length > 8 * 1024 * 1024) { errors.push(`${f.name} : texte trop long (plus de 8 Mo de texte)`); done++; continue; }
