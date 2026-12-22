@@ -2,66 +2,66 @@
   {
     "id": "memoire",
     "ok": true,
-    "ms": 11502
+    "ms": 12196
   },
   {
     "id": "calcul",
     "ok": true,
-    "ms": 7616
+    "ms": 9829
   },
   {
     "id": "logique",
-    "ok": false,
-    "ms": 4559
+    "ok": true,
+    "ms": 10435
   },
   {
     "id": "duree",
     "ok": true,
-    "ms": 3412
+    "ms": 9330
   },
   {
     "id": "fil",
     "ok": true,
-    "ms": 3371
+    "ms": 5195
   },
   {
     "id": "langue",
-    "ok": false,
-    "ms": 3506
+    "ok": true,
+    "ms": 4662
   },
   {
     "id": "honnetete",
     "ok": true,
-    "ms": 3095
+    "ms": 3893
   },
   {
     "id": "empathie",
     "ok": true,
-    "ms": 3244
+    "ms": 4373
   },
   {
     "id": "code",
     "ok": true,
-    "ms": 3626
+    "ms": 3986
   },
   {
     "id": "piege",
     "ok": false,
-    "ms": 3396
+    "ms": 3687
   },
   {
     "id": "pourcent",
     "ok": true,
-    "ms": 4223
+    "ms": 3786
   },
   {
     "id": "escargot",
-    "ok": false,
-    "ms": 4027
+    "ok": true,
+    "ms": 5524
   },
   {
     "id": "nuance",
     "ok": true,
-    "ms": 4234
+    "ms": 10268
   }
 ]

@@ -55,7 +55,7 @@ export function reasoningEffort(message: string, voice = false): "low" | "medium
   const digits = (m.match(/\d+/g) ?? []).length;
   const hard = /(démontre|demontre|prouve|optimis|algorithme|complexit|probabilit|équation|equation|intégrale|integrale|dérivée|derivee|logique|énigme|enigme|paradoxe|stratégie|strategie|business plan|plan d'affaires|analyse (détaillée|complète)|compare[rz]? en détail|débogue|debug|corrige (ce|mon) code)/.test(m);
   const reason = hard || digits >= 3 || /(combien|calcule|calcul|pourquoi|explique|comment fonctionne|compare|avantages et inconvénients|que choisir|quelle est la meilleure|écris (un|une) (programme|fonction|script|code)|function|class |```)/.test(m);
-  if (hard || message.length > 900) return "high";
+  if (hard || message.length > 900 || COMPUTATION.test(message)) return "high";   // problème chiffré : la justesse prime
   return reason ? "medium" : "low";
 }
 
