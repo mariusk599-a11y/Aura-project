@@ -493,6 +493,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           held = i === -1 ? "" : held.slice(i);
         }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000 });
         const memo = extractMemory(out.text, memories);
+        // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
+        if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;
         const rest = held.replace(/<<\s*souvenir\s*:[^>]*>>?/gi, "").replace(/\s+$/, "");
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(memo.text, found.length);
