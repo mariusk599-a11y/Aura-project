@@ -505,11 +505,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
+    const provided = new Set<number>();
     for (const link of findLinks(body.message)) {
       const page = await readLink(link, { maxChars: 7000 }).catch(() => null);
       const n = found.length + 1;
       if (page) {
         found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 2 });
+        provided.add(n);
         ownText += `\n\n[${n}] Page envoyée par la personne : ${page.title} (${page.url})\n${page.text}`;
       } else ownText += `\n\n(Le lien ${link} n'a pas pu être lu : page inaccessible, vidéo ou format non lisible. Dis-le simplement.)`;
     }
@@ -517,6 +519,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const n = found.length + 1;
       const name = sanitizeSourceText(body.attachment_name ?? "fichier audio").slice(0, 120);
       found.push({ n, type: "file", title: name, url: null, publisher: "Transcription", snippet: body.attachment_text.slice(0, 240), date: null, trust: 2 });
+      provided.add(n);
       ownText += `\n\n[${n}] Transcription de « ${name} » envoyé par la personne :\n${body.attachment_text.slice(0, 9000)}`;
     }
     if (body.use_files !== false && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
@@ -524,6 +527,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       if (doc?.text) {
         const n = found.length + 1;
         found.push({ n, type: "file", title: doc.name, url: null, publisher: "Vos fichiers", snippet: doc.text.slice(0, 240), date: null, trust: 2 });
+        provided.add(n);
         ownText += `\n\n[${n}] Document importé par la personne : « ${doc.name} »\n${doc.text}`;
       }
     }
@@ -564,7 +568,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         let text = keepValidCitations(memo.text, found.length);
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
         const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))];
-        const shown = found.filter((s) => cited.includes(s.n) || official.includes(s));
+        // Contenus fournis par la personne (lien, document, transcription) : toujours affichés.
+        const shown = found.filter((s) => cited.includes(s.n) || official.includes(s) || provided.has(s.n));
         const uncited = official.filter((s) => !cited.includes(s.n) && s.url);
         if (uncited.length && !WRITING_KINDS.has(kind)) {
           const line = `\n\n**Source officielle :** ${uncited.map((s) => `[${s.title}](${s.url}) [${s.n}]`).join(" · ")}`;
