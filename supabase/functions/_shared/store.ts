@@ -31,6 +31,8 @@ export interface Store {
   spentToday(): Promise<number>;
   matchNews(query: string, days: number, count: number): Promise<import("./savoir.ts").NewsHit[]>;
   settings(): Promise<Record<string, unknown>>;
+  /** Toutes les sections d'une fiche, dans l'ordre (pour répondre à une question de démarche). */
+  sourceSections?(sourceId: string): Promise<{ heading: string | null; content: string }[]>;
   /** Modèle du catalogue de l'administrateur, seulement s'il est prêt et activé. */
   aiModel?(id: string): Promise<{ id: string; tag: string; label: string } | null>;
   /** Serveur de modèles de l'administrateur (réglage privé), ou null s'il n'est pas configuré. */
@@ -101,6 +103,9 @@ export class SupabaseStore implements Store {
   }
   async cachePut(key: string, provider: string, results: WebResult[]) {
     await this.db.from("search_cache").upsert({ query_hash: key, provider, results, created_at: new Date().toISOString() });
+  }
+  async sourceSections(sourceId: string) {
+    return (must(await this.db.from("knowledge_chunks").select("heading,content").eq("source_id", sourceId).order("chunk_index")) ?? []) as { heading: string | null; content: string }[];
   }
   async aiModel(id: string) {
     return must(await this.db.from("ai_models").select("id,tag,label").eq("id", id).eq("enabled", true).eq("status", "pret").maybeSingle()) as { id: string; tag: string; label: string } | null;

@@ -98,7 +98,7 @@ Deno.test("encyclopédie : résumé Wikipédia cité avec lien et licence", asyn
   const { s } = store([]);
   const ev = await events(await handleFiches(req({ message: "Parle-moi d'Abidjan" }), { store: s, allowedOrigin: "*", fetchImpl: wikiFetch }));
   const text = ev.filter((e) => e.ev === "delta").map((e) => e.data.text).join("");
-  assertEquals(text, "Abidjan est la capitale économique de la Côte d'Ivoire et la ville la plus peuplée du pays. [1]");
+  assertEquals(text, "Abidjan est la capitale économique de la Côte d'Ivoire et la ville la plus peuplée du pays.\n\n**Source :** [Abidjan — Wikipédia](https://fr.wikipedia.org/wiki/Abidjan) [1]");
   const src = ev.find((e) => e.ev === "sources")!.data[0];
   assertEquals(src.url, "https://fr.wikipedia.org/wiki/Abidjan"); assertMatch(src.publisher, /CC BY-SA/);
   assertEquals(ev.find((e) => e.ev === "done")!.data.intent, "encyclopedie");
@@ -139,7 +139,32 @@ Deno.test("bibliothèque : seul le passage qui répond est donné, avec une seul
   assertEquals(picked.map((c) => c.chunk_id), ["p1"]);                          // seul le passage qui parle des symptômes est retenu
   assertEquals(pickChunks([cacao], ["obtenir", "passeport"]).length, 0);       // un seul mot commun ne suffit pas pour la bibliothèque
   const r = composeKnowledge("Quels sont les symptômes du paludisme ?", { chunks: picked, wiki: null, news: [], newsFirst: false })!;
-  assertMatch(r.text, /^Les symptômes du paludisme associent fièvre.*\[1\]$/);
+  assertMatch(r.text, /^Les symptômes du paludisme associent fièvre[^\n]*\n\n\*\*Source :\*\* \[Paludisme — Wikipédia\]\(https:\/\/fr\.wikipedia\.org\/wiki\/X\) \[1\]$/);
   assertEquals(r.sources.length, 1);
   assert(r.sources[0].publisher.includes("CC BY-SA"));
+});
+
+Deno.test("démarche : étapes d'abord, puis la source officielle et comment vérifier ; question précise = partie demandée", async () => {
+  const { composeKnowledge } = await import("../aura-fiches/fiches.ts");
+  const base = { source_id: "pp", title: "Obtenir un passeport ivoirien", publisher: "SNEDAI — plateforme officielle monpasseport.ci", url: "https://monpasseport.ci/", reviewed_at: "2026-12-22", trust_level: 4, score: 1 };
+  const steps = { ...base, chunk_id: "a", heading: "Étapes pour obtenir un passeport", content: "1. **Pré-enrôlement en ligne** sur monpasseport.ci.\n2. **Rendez-vous et paiement**." };
+  const sections = [
+    { heading: "Étapes pour obtenir un passeport", content: steps.content },
+    { heading: "Pièces à fournir (première demande, adulte avec CNI)", content: "- Une photo d'identité récente.\n- L'extrait de naissance original." },
+    { heading: "Comment vérifier et utiliser le site monpasseport.ci", content: "- Ouvrez « Sampling des docs à fournir »." },
+  ];
+  const r = composeKnowledge("Comment obtenir un passeport ?", { chunks: [steps], wiki: null, news: [], newsFirst: false, sections })!;
+  const iSteps = r.text.indexOf("**Étapes"), iPieces = r.text.indexOf("**Pièces"), iLink = r.text.indexOf("**Source officielle :** [monpasseport.ci](https://monpasseport.ci/) [1]"), iHow = r.text.indexOf("**Comment vérifier");
+  assert(iSteps === 0 && iSteps < iPieces && iPieces < iLink && iLink < iHow, r.text);
+  assertEquals(r.sources.length, 1);
+  const p = composeKnowledge("Quelles pièces pour le passeport ?", { chunks: [steps], wiki: null, news: [], newsFirst: false, sections })!;
+  assert(p.text.startsWith("**Pièces à fournir") && !p.text.includes("**Étapes"), p.text);
+});
+
+Deno.test("définition : le résumé de l'article plutôt qu'un passage pris au milieu", async () => {
+  const { composeKnowledge } = await import("../aura-fiches/fiches.ts");
+  const critique = { chunk_id: "x", source_id: "fc", title: "Franc CFA", publisher: "Wikipédia (fr)", url: "https://fr.wikipedia.org/wiki/Franc_CFA", heading: "Critiques", content: "Le franc CFA subit une première critique idéologique.", reviewed_at: null, trust_level: 3, score: 1 };
+  const wiki = { title: "Franc CFA", extract: "Le franc CFA est le nom de deux monnaies communes à plusieurs pays d'Afrique.", url: "https://fr.wikipedia.org/wiki/Franc_CFA", lang: "fr" as const };
+  const r = composeKnowledge("Qu'est-ce que le franc CFA ?", { chunks: [critique], wiki, news: [], newsFirst: false })!;
+  assert(r.text.startsWith("Le franc CFA est le nom de deux monnaies"), r.text);
 });

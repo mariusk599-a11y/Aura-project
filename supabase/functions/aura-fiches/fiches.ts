@@ -80,7 +80,12 @@ export function composeFromFiches(message: string, chunks: LocalChunk[]): { text
  * sans titres de rubrique, sans digression et sans texte sur Aura.
  * Ordre : actualités (si la question en demande), fiches vérifiées, bibliothèque, encyclopédie.
  */
-export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wiki: WikiResult | null; news: NewsHit[]; newsFirst: boolean }): { text: string; sources: PublicSource[] } | null {
+/** Question de démarche : on donne la marche à suivre complète (étapes, pièces), puis la source et comment vérifier. */
+export const PROCEDURAL = /\b(comment|[ée]tapes?|proc[ée]dure|d[ée]marches?|obtenir|renouvel|demander|s'inscrire|faire (un|une|mon|ma|le|la))\b/i;
+export const DEFINITION = /(qu['’]est[- ]ce qu|c['’]est quoi|d[ée]finition|que signifie|que veut dire|qui (est|était|etait)|qui sont)/i;
+const VERIFY = /v[ée]rifier|utiliser le site|o[uù] v[ée]rifier/i;
+
+export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wiki: WikiResult | null; news: NewsHit[]; newsFirst: boolean; sections?: { heading: string | null; content: string }[] }): { text: string; sources: PublicSource[] } | null {
   const words = keywords(message);
   const sources: PublicSource[] = [];
   const add = (s: Omit<PublicSource, "n">) => { sources.push({ ...s, n: sources.length + 1 }); return sources.length; };
@@ -92,8 +97,33 @@ export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wik
   }
   const curated = k.chunks.filter((c) => !isLibrary(c)), library = k.chunks.filter(isLibrary);
   const best = curated[0] ?? library[0];
-  if (best) return { text: `${bestSentences(best.content, words)} [${chunkSource(best)}]`, sources };
-  if (k.wiki) return { text: `${k.wiki.extract} [${add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 })}]`, sources };
+  if (best && !isLibrary(best) && k.sections?.length) {
+    // Réponse proportionnée : toute la démarche si on demande « comment… », sinon la seule partie demandée.
+    const verify = k.sections.filter((x) => VERIFY.test(x.heading ?? ""));
+    const body = k.sections.filter((x) => !VERIFY.test(x.heading ?? ""));
+    const stems = words.map((w) => norm(w).slice(0, 6));
+    // Toute la fiche seulement si elle porte sur le sujet demandé (son titre le contient) ; sinon la section concernée.
+    // Les mots du sujet (présents dans le titre) ne départagent pas les sections : on regarde les mots plus précis.
+    const aboutIt = stems.some((st) => norm(best.title).includes(st));
+    const precise = stems.filter((st) => !norm(best.title).includes(st) && !/^(obteni|faire|comment|demand)/.test(st));
+    const inHead = body.filter((x) => precise.some((st) => norm(x.heading ?? "").includes(st)));
+    const inText = body.filter((x) => precise.some((st) => norm(x.content).includes(st)));
+    const asked = precise.length ? (inHead.length ? inHead : inText).slice(0, 1) : PROCEDURAL.test(message) && aboutIt ? body : [];
+    const parts = (asked.length ? asked : body.filter((x) => x.heading === best.heading)).map((x) => `**${x.heading}**\n${x.content}`);
+    const n = chunkSource(best);
+    const link = best.url ? `**Source officielle :** [${best.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}](${best.url}) [${n}]` : `**Source :** ${best.publisher} [${n}]`;
+    const how = verify.length ? `\n\n**${verify[0].heading}**\n${verify[0].content}` : "";
+    return { text: `${parts.join("\n\n")}\n\n${link}${how}`, sources };
+  }
+  // Question de définition (« qu'est-ce que… », « qui est… ») : le résumé de l'article répond mieux qu'un passage pris au milieu.
+  if (DEFINITION.test(message) && k.wiki && !(best && !isLibrary(best))) {
+    const n = add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 });
+    return { text: `${k.wiki.extract}\n\n**Source :** [${k.wiki.title} — Wikipédia](${k.wiki.url}) [${n}]`, sources };
+  }
+  // Toute autre réponse : d'abord la réponse, puis la source avec son lien pour vérifier.
+  const sourceLine = (n: number, label: string, url: string | null) => (url ? `\n\n**Source :** [${label}](${url}) [${n}]` : "");
+  if (best) { const n = chunkSource(best); return { text: `${bestSentences(best.content, words)}${sourceLine(n, isLibrary(best) ? `${best.title} — Wikipédia` : best.title, best.url) || ` [${n}]`}`, sources }; }
+  if (k.wiki) { const n = add({ type: "web", title: `${k.wiki.title} — Wikipédia`, url: k.wiki.url, publisher: `Wikipédia (${k.wiki.lang}) · licence CC BY-SA`, snippet: k.wiki.extract.slice(0, 240), date: null, trust: 3 }); return { text: `${k.wiki.extract}${sourceLine(n, `${k.wiki.title} — Wikipédia`, k.wiki.url)}`, sources }; }
   if (k.news.length) return { text: k.news.slice(0, 3).map((n) => newsLine(n, add({ type: "web", title: n.title, url: n.url, publisher: n.publisher, snippet: (n.summary ?? "").slice(0, 240), date: n.published_at.slice(0, 10), trust: n.trust }))).join("\n"), sources };
   return null;
 }
@@ -204,7 +234,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
-    const composed = composeKnowledge(body.message, { chunks, wiki: wikiUsed, news, newsFirst });
+    const top = chunks.find((c) => !/^Wikipédia/.test(c.publisher));
+    const sections = top && !newsFirst ? await store.sourceSections?.(top.source_id).catch(() => []) ?? [] : [];
+    const composed = composeKnowledge(body.message, { chunks, wiki: wikiUsed, news, newsFirst, sections });
     used = composed ? [chunks.some((c) => !/^Wikipédia/.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => /^Wikipédia/.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
   }
