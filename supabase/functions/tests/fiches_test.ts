@@ -365,3 +365,20 @@ Deno.test("Wikipédia : le titre de l'article doit porter un mot de la question"
   const q2 = "Qu'est-ce que le casier judiciaire ?";
   assertEquals((await wikipediaLookup(q2, keywords(q2), { fetchImpl: fake("Casier judiciaire", "Le casier judiciaire est un relevé") }))?.title, "Casier judiciaire");
 });
+
+Deno.test("modèle sans aucune source : réponse gardée mais signalée « sans source vérifiée »", async () => {
+  const { s, log } = store([]);
+  Object.assign(s as object, {
+    aiModel: () => Promise.resolve({ id: "m1", tag: "qwen2.5:7b", label: "Aura Pro" }),
+    llmServer: () => Promise.resolve({ url: "https://modeles.exemple.ci", token: "" }),
+    history: () => Promise.resolve([]), safety: () => Promise.resolve(), modelQuota: () => Promise.resolve(true), unanswered: () => Promise.resolve(),
+  });
+  const fetchImpl = ((u: string) => Promise.resolve(u.includes("/api/chat")
+    ? new Response(JSON.stringify({ message: { content: "Une méthode courante consiste à comparer plusieurs devis." }, done: true }) + "\n")
+    : new Response(JSON.stringify({ query: { search: [] } })))) as unknown as typeof fetch;
+  const body = await (await handleFiches(req({ message: "Comment choisir un bon artisan ?", model_id: "00000000-0000-4000-8000-000000000001" }), { store: s, allowedOrigin: "*", fetchImpl })).text();
+  assert(!/event: replace/.test(body));
+  const saved = log.messages.find((m) => m.role === "assistant")!;
+  assertMatch(String(saved.content), /sans source vérifiée/);
+  assertEquals(saved.model, "Aura Pro");
+});

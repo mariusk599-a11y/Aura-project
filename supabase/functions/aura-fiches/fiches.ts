@@ -392,6 +392,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         text = keepValidCitations(text.trim(), sources.length);
         // Réponse factuelle sans aucune citation valide : on ne la garde pas, la réponse sourcée la remplace.
         if (extracts && sources.length && !WRITING_KINDS.has(kind) && !/\[\d{1,2}\]/.test(text)) throw new NonSourcee();
+        // Aucune source trouvée : la réponse du modèle est signalée comme telle, jamais présentée comme vérifiée.
+        if (!extracts && !WRITING_KINDS.has(kind) && !TOOL_KINDS.has(kind)) {
+          text += "\n\n> ℹ️ Réponse rédigée sans source vérifiée : contrôlez les points importants auprès d'une source officielle.";
+          sse.send({ event: "delta", data: { text: "" } });
+        }
         // Réponse factuelle : tout nom, organisme ou chiffre absent des sources est signalé à l'utilisateur.
         if (extracts && !WRITING_KINDS.has(kind)) {
           const bad = (unfaithfulParts(text, extracts, body.message) as string[]).filter((b) => b !== "aucune source citée");

@@ -71,3 +71,10 @@ Ils ont été comparés au code réel d'Aura avant toute modification.
 | Tests | Ajoutés : flux coupé, réponse trop longue, quota atteint, absence de fuite du mot de passe. Déjà présents : adresses locales et privées, IPv6, redirections, noms résolus vers une adresse interne, limites de débit, fonctionnement sans Ollama. |
 
 Distinction entre réponse sourcée et réponse du modèle : chaque message garde en base le modèle qui l'a produit (« aucun (fiches vérifiées) » ou le nom du modèle), et une réponse sourcée affiche toujours son lien de source.
+
+## Sixième série (adaptateur « réponse sans source »)
+
+| Proposition | Suite |
+|---|---|
+| `callOllamaGenerate` / `synthesizeWithoutSources` | Non retenu tel quel : appel direct à une adresse lue dans `OLLAMA_BASE_URL`, sans la protection SSRF, sans le mot de passe rangé dans Vault, sans le catalogue de modèles choisi par l'admin ni les quotas. La fonction existe déjà par le chemin sécurisé : sans source trouvée, le modèle reçoit la question avec la mention « Aucun extrait vérifié trouvé » et doit le dire. |
+| Signaler une réponse sans source | Ajouté : la réponse du modèle se termine par « Réponse rédigée sans source vérifiée : contrôlez les points importants auprès d'une source officielle. » |
