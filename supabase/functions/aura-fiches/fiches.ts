@@ -26,8 +26,14 @@ const Body = z.object({
 
 const STOP = new Set(("le la les l un une des du de d et ou en au aux a à pour par sur dans avec sans que qui quoi quel quelle quels quelles est sont être avoir ai as avez ont " +
   "ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs je tu il elle nous vous ils elles on me te se y ne pas plus moins " +
-  "comment combien pourquoi quand où faut faire fait peut peux veux voudrais dois doit svp stp merci bonjour bonsoir aura côte ivoire ivoirien ivoirienne cote").split(" "));
+  "comment combien pourquoi quand où faut faire fait peut peux veux voudrais dois doit svp stp merci bonjour bonsoir aura côte ivoire ivoirien ivoirienne cote " +
+  "aide aider aidez moi toi lui besoin urgent plait plaît dis dites explique expliquez donne donnez sais savoir connais").split(" "));
 export const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Le mot (ou son début) apparaît comme mot entier : « mal » ne correspond plus à « Mali ». */
+export function hasWord(text: string, stem: string): boolean {
+  const t = ` ${norm(text).replace(/[^a-z0-9]+/g, " ")} `;
+  return stem.length >= 5 ? t.includes(` ${stem}`) : t.includes(` ${stem} `) || t.includes(` ${stem}s `);
+}
 
 /** Mots significatifs de la question, pour une recherche plein texte en « OU ». */
 export function keywords(message: string): string[] {
@@ -129,6 +135,26 @@ export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wik
 }
 
 /** « Bonjour » : présentation chaleureuse et complète, avec les titres du jour quand il y en a. */
+// ----- Santé : jamais de diagnostic ; une explication sourcée et la conduite à tenir.
+export const HEALTH = /(j['’]ai mal|mal (au|à la|a la|aux|de|à l['’])|douleur|fi[eè]vre|vomi|diarrh|toux|tousse|saign|br[uû]lure|enceinte|sympt[oô]me|malade|vertige|naus[ée]e|démangeaison|plaie|blessure|essouffl)/i;
+const SYMPTOMS: [RegExp, string][] = [
+  [/ventre|abdom|estomac/i, "Douleur abdominale"], [/t[eê]te|migraine/i, "Céphalée"], [/dent/i, "Odontalgie"],
+  [/gorge/i, "Pharyngite"], [/dos\b|lombaire/i, "Lombalgie"], [/fi[eè]vre/i, "Fièvre"], [/toux|tousse/i, "Toux"],
+  [/diarrh/i, "Diarrhée"], [/vomi|naus[ée]e/i, "Vomissement"], [/poitrine|thorax/i, "Douleur thoracique"],
+];
+export function symptomTopic(message: string): string | null {
+  return SYMPTOMS.find(([re]) => re.test(message))?.[1] ?? null;
+}
+export function healthAnswer(wiki: WikiResult | null): { text: string; sources: PublicSource[] } {
+  const sources: PublicSource[] = [];
+  const care = "**Ce qu'il faut faire**\n- **Urgence** : douleur forte ou brutale, fièvre élevée, sang (selles, urines, vomissements), difficulté à respirer, malaise, grossesse, ou enfant en bas âge : allez aux urgences ou appelez le **SAMU au 185** (ou les sapeurs-pompiers au 180).\n- **Sinon** : reposez-vous, buvez de l'eau, et consultez un médecin ou un centre de santé si cela dure plus de 24 à 48 heures ou s'aggrave.\n- Ne prenez pas de médicament sans l'avis d'un médecin ou d'un pharmacien.";
+  const numbers = "**Numéros d'urgence :** [diplomatie.gouv.ci/numeros-utiles](https://diplomatie.gouv.ci/numeros-utiles)";
+  if (!wiki) return { text: `${care}\n\n${numbers}`, sources };
+  sources.push({ n: 1, type: "web", title: `${wiki.title} — Wikipédia`, url: wiki.url, publisher: `Wikipédia (${wiki.lang}) · licence CC BY-SA`, snippet: wiki.extract.slice(0, 240), date: null, trust: 3 });
+  const short = wiki.extract.split(/(?<=[.!?])\s+/).slice(0, 2).join(" ");
+  return { text: `${short}\n\n${care}\n\n**Source :** [${wiki.title} — Wikipédia](${wiki.url}) [1]\n${numbers}`, sources };
+}
+
 export function greetingAnswer(message = "Bonjour"): { text: string; sources: PublicSource[] } {
   const m = message.trim().toLowerCase();
   const hello = /bonsoir|bonne soir/.test(m) ? "Bonsoir" : /salut|slt|coucou/.test(m) ? "Salut" : /hello|hi\b|hey/.test(m) ? "Hello" : "Bonjour";
@@ -163,9 +189,9 @@ export function extractsFor(sources: PublicSource[], composedText: string | null
 export function pickChunks(candidates: LocalChunk[], words: string[], max = 3): LocalChunk[] {
   const stems = [...new Set(words.map((w) => norm(w).slice(0, 6)).filter((w) => w.length >= 3))];
   const scored = candidates.map((c, i) => {
-    const head = norm(`${c.title} ${c.heading ?? ""}`), body = norm(c.content);
-    const hits = stems.filter((s) => head.includes(s) || body.includes(s)).length;
-    const inHead = stems.filter((s) => head.includes(s)).length;
+    const head = `${c.title} ${c.heading ?? ""}`;
+    const hits = stems.filter((s) => hasWord(head, s) || hasWord(c.content, s)).length;
+    const inHead = stems.filter((s) => hasWord(head, s)).length;
     return { c, i, hits, score: hits + inHead };
   });
   const need = (c: LocalChunk) => (/^Wikipédia/.test(c.publisher) ? Math.min(2, stems.length) : 1);
@@ -218,7 +244,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const kind = demoModeOf(body.message, body.mode ?? null) as string;
   let answer: { text: string; sources: PublicSource[] };
   let used = "outil";
-  if (GREETING.test(body.message)) {
+  if (HEALTH.test(body.message) && !TOOL_KINDS.has(kind)) {
+    // Santé : explication du symptôme (encyclopédie) + conduite à tenir, sans diagnostic.
+    const topic = symptomTopic(body.message);
+    const wiki = topic ? await wikipediaLookup(topic, [topic], { fetchImpl: deps.fetchImpl }).catch(() => null) : null;
+    answer = healthAnswer(wiki);
+    used = wiki ? "encyclopedie" : "sante";
+  } else if (GREETING.test(body.message)) {
     answer = greetingAnswer(body.message);
     used = "accueil";
   } else if (TOOL_KINDS.has(kind)) {

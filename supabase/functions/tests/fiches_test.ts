@@ -176,3 +176,14 @@ Deno.test("Wikipédia : l'article au titre exact de la question est préféré",
   const r = await wikipediaLookup("Qui est Félix Houphouët-Boigny ?", ["félix", "houphouët", "boigny"], { fetchImpl: f });
   assertEquals(r?.title, "Félix Houphouët-Boigny");
 });
+
+Deno.test("santé : « j'ai mal au ventre » — explication sourcée et conduite à tenir, jamais la CEDEAO", async () => {
+  const { pickChunks, healthAnswer, symptomTopic, hasWord, keywords } = await import("../aura-fiches/fiches.ts");
+  assertEquals(keywords("j'ai mal au ventre aide moi"), ["mal", "ventre"]);
+  assert(!hasWord("la suspension du Mali par la CEDEAO", "mal"));
+  const cedeao = { chunk_id: "c", source_id: "ce", title: "Communauté économique des États de l'Afrique de l'Ouest", publisher: "Wikipédia (fr)", url: "https://fr.wikipedia.org/wiki/CEDEAO", heading: "Histoire", content: "La CEDEAO annonce la suspension du Mali et l'aide aux populations.", reviewed_at: null, trust_level: 3, score: 1 };
+  assertEquals(pickChunks([cedeao], ["mal", "ventre"]).length, 0);
+  assertEquals(symptomTopic("j'ai mal au ventre aide moi"), "Douleur abdominale");
+  const r = healthAnswer({ title: "Douleur abdominale", extract: "La douleur abdominale est une douleur ressentie dans l'abdomen. Elle a de nombreuses causes.", url: "https://fr.wikipedia.org/wiki/Douleur_abdominale", lang: "fr" });
+  assert(r.text.startsWith("La douleur abdominale est") && r.text.includes("SAMU au 185") && r.text.includes("**Source :**"), r.text);
+});
