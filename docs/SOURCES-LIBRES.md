@@ -108,3 +108,10 @@ autorisée avec mention de la source, CC BY 4.0, sans laisser croire à un souti
 voyager dans l'UE (citoyens européens) ; entrer dans l'espace Schengen (passeport et visa, ressortissants hors UE) ;
 soins à l'étranger et CEAM ; travailler dans un autre pays de l'UE ; séjour de plus de 3 mois des travailleurs ;
 études à l'université dans un autre pays de l'UE.
+
+## Union européenne complète et pays du monde (décembre 2026)
+- 149 pages supplémentaires du portail « L'Europe est à vous » importées automatiquement (voyages, travail et retraite,
+  véhicules, séjour, éducation, santé, famille, consommation) : 155 fiches officielles UE au total, publiées, confiance 5,
+  revérification à 6 mois. Pages « Brexit » exclues (situation particulière).
+- Articles Wikipédia des 197 États souverains (liste Wikidata) : 149 manquants mis en file.
+- Démarches nationales hors UE : la recherche web vise d'abord les sites officiels des gouvernements.

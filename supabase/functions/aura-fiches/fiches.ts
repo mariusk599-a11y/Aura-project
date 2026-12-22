@@ -456,7 +456,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
     if (knowledgeQuestion && webSearchAvailable() && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.().catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
-      const hits = await webSearch(prevQuery ?? body.message).catch(() => []);
+      // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
+      const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
+      const hits = await webSearch(`${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`).catch(() => []);
       for (const h of hits) {
         const n = found.length + 1;
         found.push({ n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: 2 });
