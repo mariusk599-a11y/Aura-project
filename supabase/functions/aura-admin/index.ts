@@ -223,7 +223,7 @@ Deno.serve(async (req) => {
       // ----- Import de documents dans la base de connaissances (« apprendre » à Aura) -----
       case "doc_import": {
         const v = z.object({ name: z.string().trim().min(1).max(200), mime: z.string().max(120).default(""), data: z.string().min(4).max(11_500_000), publish: z.boolean().default(false), publisher: z.string().trim().max(160).default(""), category: z.enum(CATEGORIES).default("autre"), license: z.enum(["mien", "officiel", "domaine_public", "cc", "autorisation"], { message: "Indiquez le droit d'utilisation du document." }), source_url: z.string().trim().max(500).regex(/^(https:\/\/\S+)?$/, "Adresse https obligatoire").default("") }).parse(body);
-        const licenseNote = { mien: "Document de l'administrateur", officiel: "Document officiel public", domaine_public: "Domaine public", cc: "Licence ouverte Creative Commons (CC BY / CC BY-SA) : citer l'auteur et la source", autorisation: `Diffusé avec l'autorisation écrite de l'ayant droit (${v.publisher || "à préciser"}), conservée par l'administrateur` }[v.license];
+        const licenseNote = { mien: "Document de l'administrateur", officiel: "Document officiel public", domaine_public: "Domaine public", cc: "Licence ouverte Creative Commons (CC BY / CC BY-SA) : citer l'auteur et la source", autorisation: "Diffusion autorisée par l'ayant droit" }[v.license];
         const mime = mimeFromName(v.name, v.mime);
         const bytes = Uint8Array.from(atob(v.data), (c) => c.charCodeAt(0));
         if (bytes.length > 8 * 1024 * 1024) return json({ error: "Fichier trop lourd (8 Mo maximum)." }, 400, cors);

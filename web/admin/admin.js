@@ -1,3 +1,4 @@
+import { extractText, getDocumentProxy } from 'unpdf';
 // AURA — console d'administration (page séparée de l'application).
 import { createClient } from '@supabase/supabase-js';
 import { esc } from '../src/markdown.js';
@@ -105,10 +106,10 @@ const VIEWS = {
     const list = await api('sources_list');
     el.innerHTML = `<section class="card"><div class="row-between"><h2>Base de connaissances vérifiée</h2><div class="row-gap"><button class="btn" id="importDoc">Importer des documents</button><button class="btn primary" id="newSrc">+ Nouvelle fiche</button></div></div>
       <div id="importBox" class="card" hidden><h3>Apprendre à Aura avec vos documents</h3>
-        <p class="muted small">PDF, Word (.docx), texte, Markdown, CSV ou HTML, 8 Mo maximum par fichier. Le texte est extrait puis découpé en passages qu’Aura retrouve pour répondre, en citant le document. Par défaut, chaque document devient une fiche <strong>brouillon</strong> : relisez-la, complétez la source, puis publiez-la.</p>
+        <p class="muted small">PDF (200 Mo maximum, texte lu dans votre navigateur), Word (.docx), texte, Markdown, CSV ou HTML (8 Mo maximum). Le texte est extrait puis découpé en passages qu’Aura retrouve pour répondre, en citant le document. Par défaut, chaque document devient une fiche <strong>brouillon</strong> : relisez-la, complétez la source, puis publiez-la.</p>
         <div class="grid2"><div class="field"><label for="imp_files">Fichiers</label><input id="imp_files" type="file" multiple accept=".pdf,.docx,.txt,.md,.csv,.html,.htm,.json"></div>
         <div class="field"><label for="imp_pub">Éditeur de la source (facultatif)</label><input id="imp_pub" class="input" maxlength="160" placeholder="Ex. : Ministère de l’Éducation nationale"></div>
-        <div class="field"><label for="imp_lic">Droit d’utilisation (obligatoire)</label><select id="imp_lic" class="select" required><option value="">— Choisir —</option><option value="mien">Mon propre document</option><option value="officiel">Document officiel public (ministère, institution)</option><option value="domaine_public">Domaine public (Gallica, Gutenberg, Wikisource…)</option><option value="cc">Licence ouverte (Creative Commons CC BY, CC BY-SA)</option><option value="autorisation">Autorisation écrite de l’ayant droit (auteur ou éditeur)</option></select><p class="small muted">Un livre gratuit sur Internet n’est pas forcément libre de droits, et l’acheter ne donne pas le droit de le republier. Avec une autorisation écrite, conservez-la et indiquez qui l’a donnée dans « Éditeur ».</p></div>
+        <div class="field"><label for="imp_lic">Droit d’utilisation (obligatoire)</label><select id="imp_lic" class="select" required><option value="">— Choisir —</option><option value="mien">Mon propre document</option><option value="officiel">Document officiel public (ministère, institution)</option><option value="domaine_public">Domaine public (Gallica, Gutenberg, Wikisource…)</option><option value="cc">Licence ouverte (Creative Commons CC BY, CC BY-SA)</option><option value="autorisation">Diffusion autorisée par l’ayant droit</option></select><p class="small muted">Importez uniquement des documents que vous avez le droit de diffuser. PDF jusqu’à 200 Mo, autres formats jusqu’à 8 Mo.</p></div>
         <div class="field"><label for="imp_url">Adresse de la source (facultatif, https)</label><input id="imp_url" class="input" maxlength="500" placeholder="https://…"></div>
         <div class="field"><label for="imp_cat">Catégorie</label><select id="imp_cat" class="select">${Object.entries(CATS).map(([k, l]) => `<option value="${k}" ${k === 'autre' ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <label class="switch"><span><strong>Publier directement</strong><br><span class="s">Seulement pour des documents que vous avez déjà vérifiés.</span></span><input id="imp_direct" type="checkbox"></label></div>
@@ -124,7 +125,6 @@ const VIEWS = {
     $('#importDoc').onclick = () => { $('#importBox').hidden = !$('#importBox').hidden; };
     $('#imp_go').onclick = async () => {
       const files = [...$('#imp_files').files];
-      if ($('#imp_lic').value === 'autorisation' && !$('#imp_pub').value.trim()) { $('#imp_msg').textContent = 'Indiquez dans « Éditeur » l’auteur ou l’éditeur qui a donné l’autorisation.'; toast('Indiquez qui a donné l’autorisation.', true); return; }
       if (!$('#imp_lic').value) { $('#imp_msg').textContent = 'Indiquez le droit d’utilisation du document avant d’importer.'; toast('Indiquez le droit d’utilisation.', true); return; }
       // « HTTPS:// » ou « https:// » : le protocole est remis en minuscules ; seule une adresse https valide est acceptée.
       const impUrl = $('#imp_url').value.trim().replace(/^https:\/\//i, 'https://');
@@ -136,11 +136,23 @@ const VIEWS = {
       $('#imp_go').disabled = true;
       for (const f of files) {
         msg.textContent = `Import de « ${f.name} » (${done + 1}/${files.length})…`;
-        if (f.size > 8 * 1024 * 1024) { errors.push(`${f.name} : plus de 8 Mo`); done++; continue; }
+        const isPdf = /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+        if (f.size > (isPdf ? 200 : 8) * 1024 * 1024) { errors.push(`${f.name} : plus de ${isPdf ? 200 : 8} Mo`); done++; continue; }
         try {
-          const bytes = new Uint8Array(await f.arrayBuffer());
+          let bytes = new Uint8Array(await f.arrayBuffer());
+          let name = f.name, mime = f.type;
+          // PDF : le texte est extrait ici, dans le navigateur ; seul le texte (bien plus léger) est envoyé au serveur.
+          if (isPdf) {
+            msg.textContent = `Lecture de « ${f.name} »… (les gros livres peuvent prendre une minute)`;
+            const pdf = await getDocumentProxy(bytes);
+            const { text } = await extractText(pdf, { mergePages: false });
+            const pages = text.map((t, i) => `[Page ${i + 1}]\n${String(t).replace(/[ \t]+\n/g, '\n').trim()}`).filter((t) => t.length > 12);
+            bytes = new TextEncoder().encode(pages.join('\n\n'));
+            name = f.name.replace(/\.pdf$/i, '') + '.txt'; mime = 'text/plain';
+            if (bytes.length > 8 * 1024 * 1024) { errors.push(`${f.name} : texte trop long (plus de 8 Mo de texte)`); done++; continue; }
+          }
           let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const r = await api('doc_import', { name: f.name, mime: f.type, data: btoa(bin), publish: $('#imp_direct').checked, publisher: $('#imp_pub').value.trim(), category: $('#imp_cat').value, license: $('#imp_lic').value, source_url: impUrl });
+          const r = await api('doc_import', { name, mime, data: btoa(bin), publish: $('#imp_direct').checked, publisher: $('#imp_pub').value.trim(), category: $('#imp_cat').value, license: $('#imp_lic').value, source_url: impUrl });
           fiches += r.fiches; chunks += r.chunks;
         } catch (err) { errors.push(`${f.name} : ${err.message}`); }
         done++;
