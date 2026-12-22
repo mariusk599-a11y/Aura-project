@@ -25,9 +25,7 @@ Deno.serve(async (req) => {
   if (file.size > MAX) return json({ error: "Fichier trop lourd : 25 Mo au maximum pour un audio ou une vidéo." }, 413, cors);
   if (!(/^(audio|video)\//.test(file.type) || OK_EXT.test(file.name))) return json({ error: "Format non pris en charge : envoyez un audio (mp3, m4a, wav, ogg…) ou une vidéo (mp4, webm, mov)." }, 415, cors);
 
-  const day = new Date().toISOString().slice(0, 10);
-  const hit = async (k: string, max: number) => (await store.db.rpc("hit_rate", { p_key: k, p_limit: max, p_window_seconds: 86400 })).data === true;
-  if (!(await hit(`media:user:${user.id}:${day}`, Number(Deno.env.get("AURA_MEDIA_PER_USER_DAY") ?? 15))) || !(await hit(`media:jour:${day}`, Number(Deno.env.get("AURA_MEDIA_DAILY_CAP") ?? 150)))) {
+  if (!(await store.dailyLimit("media", user.id))) {
     return json({ error: "Limite de transcriptions atteinte pour aujourd'hui. Revenez demain." }, 429, cors);
   }
 

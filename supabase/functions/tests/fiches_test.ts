@@ -514,3 +514,22 @@ Deno.test("Production : lecture du scénario, refus, styles", async () => {
   assert(STYLES.realiste.includes("photorealistic"));
   assert(SCENARIO_SYSTEM("realiste", "anglais", 5).includes("5 scènes exactement"));
 });
+
+Deno.test("Premium : limites, états d'abonnement carte, signature des notifications", async () => {
+  const { limitFor, limitKeys, cardStatus, validSignature } = await import("../_shared/premium.ts");
+  const l = limitFor("image", (k) => (k === "AURA_LIMIT_IMAGE_PREMIUM" ? "80" : undefined));
+  assert(l.premium === 80 && l.free === 10);
+  assert(limitKeys("image", "u1", true, "2026-12-22").site === "image:premium:2026-12-22");
+  assert(limitKeys("image", "u1", false, "2026-12-22").site === "image:jour:2026-12-22");
+  assert(cardStatus("active", "2027-01-22T00:00:00Z", null).status === "active");
+  const c = cardStatus("cancelled", "2027-01-22T00:00:00Z", "2027-01-22T00:00:00Z");
+  assert(c.status === "cancelled" && c.end === "2027-01-22T00:00:00Z");
+  assert(cardStatus("expired", null, null).status === "expired");
+  const raw = '{"meta":{"event_name":"subscription_created"}}';
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("secret123"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  assert(await validSignature(raw, sig, "secret123"));
+  assert(!(await validSignature(raw + " ", sig, "secret123")));
+  assert(!(await validSignature(raw, sig, "")));
+  assert(!(await validSignature(raw, "abc", "secret123")));
+});

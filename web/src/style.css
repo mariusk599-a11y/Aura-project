@@ -236,3 +236,8 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .prod-scenes label { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .prod-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 12px; }
 .prod-thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+
+/* Aura Premium */
+.premium-table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .92rem; }
+.premium-table th, .premium-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+.premium-table th:first-child, .premium-table td:first-child { text-align: left; }

@@ -622,7 +622,7 @@ async function openPanel(name) {
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));
-    if (name === 'credits') return renderCredits(openSheet('Crédits', '<p class="muted">Chargement…</p>'));
+    if (name === 'credits') return renderCredits(openSheet('Aura Premium', '<p class="muted">Chargement…</p>'));
     if (name === 'settings') return renderSettings(openSheet('Réglages', ''));
     if (name === 'projects') return renderProjects(openSheet('Projets', ''));
     if (name === 'project-new') return renderProjectForm(openSheet('Nouveau projet', ''), null);
@@ -743,20 +743,35 @@ async function saveProfile(patch) {
   try { await S.backend.updateProfile(patch); Object.assign(S.profile, patch); toast('Préférence enregistrée.'); } catch (e) { toast(e.message, true); }
 }
 
+const PREMIUM_LABELS = { conversation: 'réponses d’Aura', image: 'images créées', prodimage: 'images de production (films, dessins animés)', scenario: 'scénarios', media: 'transcriptions audio et vidéo', web: 'recherches sur le web' };
 async function renderCredits(body) {
-  if (S.backend.kind === 'local') { body.innerHTML = '<p>En mode hors ligne, les outils locaux sont gratuits et illimités. Les réponses de l’IA, la recherche sourcée et les paiements Mobile Money nécessitent la connexion au serveur Aura.</p>'; return; }
-  const [plans] = await Promise.all([S.backend.plans(), refreshBalance()]);
-  const b = S.balance ?? { free_left: 0, paid: 0, free_per_day: 3 };
-  body.innerHTML = `<p><strong>${b.free_left}</strong> question${b.free_left > 1 ? 's' : ''} gratuite${b.free_left > 1 ? 's' : ''} restante${b.free_left > 1 ? 's' : ''} aujourd’hui (sur ${b.free_per_day}) · <strong>${fmt(b.paid)}</strong> crédit${b.paid > 1 ? 's' : ''}.</p>
-    <p class="small muted">1 crédit : question simple · 2 : réponse sourcée, rédaction, analyse ou code · 3 : long document ou code complet. Modifier un gros fichier : +1 par tranche de 10 000 caractères. Aucun crédit n’est décompté si la réponse échoue.</p>
-    ${S.user?.anonymous ? '<p class="notice">Créez votre compte (Réglages → Compte) avant d’acheter, pour retrouver vos crédits sur un autre téléphone.</p>' : ''}
-    <div class="field"><label for="payPhone">Numéro Mobile Money (facultatif)</label><input id="payPhone" class="input" inputmode="tel" maxlength="20" placeholder="07 00 00 00 00"></div>
-    <div class="plans">${plans.map((p) => `<div class="plan"><div><strong>${esc(p.name)}</strong><div class="small muted">${p.credits} crédits · ${p.kind === 'subscription' ? `${p.period_days} jours` : `valables ${p.period_days} jours`}</div></div><button type="button" class="btn primary" data-buy="${p.code}"><span class="price">${fmt(p.price_xof)} F</span></button></div>`).join('')}</div>
-    <p class="small muted">Paiement sécurisé par CinetPay : Orange Money, MTN MoMo, Moov Money, Wave. Prix TTC en FCFA.</p>`;
+  if (S.backend.kind === 'local') { body.innerHTML = '<p>Aura Premium nécessite la connexion au serveur Aura.</p>'; return; }
+  let st, pay;
+  try { [st, pay] = await Promise.all([S.backend.premium('statut'), S.backend.payStatus().catch(() => ({ configured: false }))]); }
+  catch (e) { body.innerHTML = `<p class="notice error">${esc(e.message)}</p>`; return; }
+  const until = st.premium_until ? new Date(st.premium_until).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+  const rows = Object.entries(PREMIUM_LABELS).filter(([k]) => st.limits?.[k]).map(([k, label]) => `<tr><td>${esc(label)}</td><td>${st.limits[k].free}</td><td><strong>${st.limits[k].premium}</strong></td></tr>`).join('');
+  body.innerHTML = `
+    ${until ? `<p class="notice"><strong>✨ Vous êtes Premium</strong> jusqu’au ${esc(until)}${st.cancelled ? ' (abonnement résilié : il ne sera pas renouvelé)' : st.provider === 'lemonsqueezy' ? ' — renouvelé automatiquement' : ''}. Merci de soutenir Aura !</p>` : '<p>Aura reste <strong>gratuite pour tous</strong>. Premium vous donne beaucoup plus chaque jour, et vous n’êtes jamais bloqué quand le service gratuit est saturé.</p>'}
+    <table class="premium-table"><thead><tr><th>Par jour</th><th>Gratuit</th><th>Premium</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted">Premium : priorité quand le service est très demandé, et vous soutenez une IA indépendante.</p>
+    ${S.user?.anonymous ? '<p class="notice">Créez d’abord votre compte (Réglages → Compte) : votre abonnement vous suivra sur tous vos appareils.</p>' : ''}
+    <div class="plans">
+      <div class="plan"><div><strong>Mobile Money</strong><div class="small muted">Orange Money, MTN MoMo, Moov Money, Wave · 30 jours, sans renouvellement automatique</div></div>
+        ${pay.configured ? `<button type="button" class="btn primary" data-premium="momo"><span class="price">2 000 F</span></button>` : '<span class="small muted">Bientôt disponible</span>'}</div>
+      ${pay.configured ? '<div class="field"><label for="payPhone">Numéro Mobile Money (facultatif)</label><input id="payPhone" class="input" inputmode="tel" maxlength="20" placeholder="07 00 00 00 00"></div>' : ''}
+      <div class="plan"><div><strong>Carte bancaire</strong><div class="small muted">Visa, Mastercard, PayPal… · chaque mois, résiliable à tout moment</div></div>
+        ${st.card ? `<button type="button" class="btn primary" data-premium="carte"><span class="price">2,99 €/mois</span></button>` : '<span class="small muted">Bientôt disponible</span>'}</div>
+    </div>
+    ${st.provider === 'lemonsqueezy' && st.portal ? `<p class="small"><a href="${esc(st.portal)}" target="_blank" rel="noopener">Gérer ou résilier mon abonnement par carte</a></p>` : ''}
+    <p class="small muted">Paiements sécurisés par CinetPay (Mobile Money) et Lemon Squeezy (carte, TVA incluse). Aura ne voit jamais vos numéros de carte.</p>`;
   body.onclick = async (e) => {
-    const b2 = e.target.closest('[data-buy]'); if (!b2) return;
-    b2.disabled = true;
-    try { const r = await S.backend.buy(b2.dataset.buy, $('#payPhone', body).value); sessionStorage.setItem('aura-pay-ref', r.reference); location.href = r.payment_url; } catch (err) { toast(err.message, true); b2.disabled = false; }
+    const btn = e.target.closest('[data-premium]'); if (!btn) return;
+    btn.disabled = true;
+    try {
+      if (btn.dataset.premium === 'momo') { const r = await S.backend.buy('premium_mois', $('#payPhone', body)?.value ?? ''); sessionStorage.setItem('aura-pay-ref', r.reference); location.href = r.payment_url; }
+      else { const r = await S.backend.premium('carte'); sessionStorage.setItem('aura-premium-carte', '1'); location.href = r.url; }
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
   };
 }
 async function checkPaymentReturn() {
@@ -765,10 +780,10 @@ async function checkPaymentReturn() {
   toast('Vérification du paiement…');
   for (let i = 0; i < 6; i++) {
     const r = await S.backend.checkPayment(m[1]).catch(() => null);
-    if (r?.paid || r?.already) { await refreshBalance(); toast('Paiement confirmé : vos crédits sont disponibles.'); return; }
+    if (r?.paid || r?.already) { await refreshBalance(); toast('Paiement confirmé : bienvenue dans Aura Premium ✨'); return; }
     await new Promise((res) => setTimeout(res, 4000));
   }
-  toast('Paiement en attente de confirmation par l’opérateur. Vos crédits apparaîtront automatiquement.');
+  toast('Paiement en attente de confirmation par l’opérateur. Premium s’activera automatiquement.');
 }
 
 function renderSettings(body) {

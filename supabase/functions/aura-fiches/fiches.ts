@@ -492,7 +492,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
     const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.().catch(() => false) ?? true)) {
+    if (knowledgeQuestion && webSearchAvailable() && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);

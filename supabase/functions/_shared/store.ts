@@ -1,4 +1,5 @@
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
+import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WebResult } from "./search.ts";
 
@@ -44,7 +45,7 @@ export interface Store {
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
   hostedQuota?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
-  webQuota?(): Promise<boolean>;
+  webQuota?(userId?: string): Promise<boolean>;
   /** Quota de créations d'images (par personne et par jour, et pour tout le site). */
   imageQuota?(userId: string): Promise<boolean>;
   /** Enregistre une image créée dans l'espace privé de la personne ; renvoie son chemin. */
@@ -134,12 +135,24 @@ export class SupabaseStore implements Store {
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
   }
-  async imageQuota(userId: string) {
-    const day = new Date().toISOString().slice(0, 10);
-    const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
-    return (await hit(`image:user:${userId}:${day}`, Number(Deno.env.get("AURA_IMAGES_PER_USER_DAY") ?? 10))) &&
-      (await hit(`image:jour:${day}`, Number(Deno.env.get("AURA_IMAGES_DAILY_CAP") ?? 200)));
+  private premiumCache = new Map<string, { until: string | null; at: number }>();
+  /** Fin de l'abonnement Premium en cours (null si la personne n'est pas Premium). Mis en cache une minute. */
+  async premiumUntil(userId: string) {
+    const c = this.premiumCache.get(userId);
+    if (c && Date.now() - c.at < 60_000) return c.until;
+    const { data } = await this.db.rpc("aura_premium_until", { p_user: userId });
+    const until = (data as string | null) ?? null;
+    this.premiumCache.set(userId, { until, at: Date.now() });
+    return until;
   }
+  /** Compte une utilisation du jour ; false si la limite (personnelle ou du site) est atteinte. */
+  async dailyLimit(kind: LimitKind, userId: string) {
+    const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
+    const lim = limitFor(kind), keys = limitKeys(kind, userId, premium);
+    const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
+    return (await hit(keys.user, premium ? lim.premium : lim.free)) && (await hit(keys.site, premium ? lim.sitePremium : lim.site));
+  }
+  async imageQuota(userId: string) { return this.dailyLimit("image", userId); }
   async saveImage(userId: string, bytes: Uint8Array) {
     const path = `${userId}/images/${crypto.randomUUID()}.jpg`;
     const { error } = await this.db.storage.from("aura-files").upload(path, bytes, { contentType: "image/jpeg", upsert: false });
@@ -154,15 +167,11 @@ export class SupabaseStore implements Store {
     for (const r of rows) { if (text.length + r.content.length > maxChars) break; text += (text ? "\n\n" : "") + r.content; }
     return { name: f.name, text };
   }
-  async webQuota() {
-    const day = new Date().toISOString().slice(0, 10);
-    return (await this.db.rpc("hit_rate", { p_key: `web:jour:${day}`, p_limit: Number(Deno.env.get("AURA_WEB_DAILY_CAP") ?? 30), p_window_seconds: 86400 })).data === true;
-  }
+  async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
   async hostedQuota(userId: string) {
-    const hit = async (key: string, max: number, win: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: win })).data === true;
-    const day = new Date().toISOString().slice(0, 10);
-    return (await hit(`heberge:user:${userId}`, Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? 8), 60)) &&
-      (await hit(`heberge:jour:${day}`, Number(Deno.env.get("AURA_HOSTED_DAILY_CAP") ?? 280), 86400));
+    const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
+    const minute = (await this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? (premium ? 15 : 8)), p_window_seconds: 60 })).data === true;
+    return minute && this.dailyLimit("conversation", userId);
   }
   async modelQuota(userId: string) {
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 60 })).data === true;

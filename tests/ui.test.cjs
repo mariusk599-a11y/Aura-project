@@ -54,6 +54,8 @@ function fakeSupabase() {
     }
     if (url.pathname.startsWith('/storage/v1/object/')) return json(200, { Key: url.pathname.slice(19), Id: id() });
     if (url.pathname === '/functions/v1/aura-ingest') { db.files.unshift({ id: id(), name: 'contrat.pdf', mime_type: 'application/pdf', size_bytes: 20480, status: 'ready', error: null, chunk_count: 3, project_id: null, created_at: new Date().toISOString() }); return json(200, { ok: true, chunks: 3, semantic: true }); }
+    if (url.pathname === '/functions/v1/aura-abonnement') return json(200, { premium_until: null, provider: null, cancelled: false, card: true, portal: 'https://exemple.lemonsqueezy.com/billing', limits: { conversation: { free: 60, premium: 600 }, image: { free: 10, premium: 60 } } });
+    if (url.pathname === '/functions/v1/aura-pay' && JSON.parse(req.postData() || '{}').action === 'status') return json(200, { configured: true });
     if (url.pathname === '/functions/v1/aura-ask' && state.noAI) return json(503, { code: 'config', error: 'clé IA absente' });
     if (url.pathname === '/functions/v1/aura-fiches') {
       calls.fiches = (calls.fiches ?? 0) + 1;
@@ -361,8 +363,9 @@ function fakeSupabase() {
       assert(await page.isVisible('.msg [data-panel="credits"]'));
       await page.click('.msg [data-panel="credits"]');
       await page.waitForSelector('.plan');
-      assert((await page.locator('.plan').count()) === 2 && /500 F/.test(await page.textContent('.plans')));
-      await page.screenshot({ path: path.join(SHOTS, '06-credits-mobile-money.png') });
+      assert((await page.locator('.plan').count()) === 2 && /2 000 F/.test(await page.textContent('.plans')) && /2,99 €/.test(await page.textContent('.plans')));
+      assert(/Premium/.test(await page.textContent('.premium-table')));
+      await page.screenshot({ path: path.join(SHOTS, '06-aura-premium.png') });
       await page.keyboard.press('Escape');
     });
     await t('navigation clavier : focus visible et menu accessible', async () => {

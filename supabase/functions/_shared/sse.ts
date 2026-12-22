@@ -4,6 +4,7 @@ export type AuraEvent =
   | { event: "route"; data: Record<string, unknown> }
   | { event: "sources"; data: PublicSource[] }
   | { event: "delta"; data: { text: string } }
+  | { event: "replace"; data: { text: string } }
   | { event: "notice"; data: { text: string } }
   | { event: "done"; data: Record<string, unknown> }
   | { event: "error"; data: { code: string; message: string } };

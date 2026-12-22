@@ -78,6 +78,13 @@ export class RemoteBackend {
     if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Paiement indisponible.'); }
     return data;
   }
+  /** Aura Premium : état (« statut ») ou lien de paiement par carte (« carte »). */
+  async premium(action = 'statut') {
+    const { data, error } = await this.db.functions.invoke('aura-abonnement', { body: { action } });
+    if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Abonnement indisponible pour le moment.'); }
+    return data;
+  }
+  async payStatus() { const { data } = await this.db.functions.invoke('aura-pay', { body: { action: 'status' } }); return data ?? { configured: false }; }
   async checkPayment(reference) { const { data } = await this.db.functions.invoke('aura-pay', { body: { action: 'check', reference } }); return data; }
 
   // Compte : passage d'un compte invité à un compte e-mail (conserve conversations et crédits).
@@ -219,6 +226,8 @@ export class LocalBackend {
   async models() { return []; }
   async profile() { return { ...this.s.profile }; }
   async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
+  async premium() { throw new Error('Aura Premium nécessite la connexion au serveur Aura.'); }
+  async payStatus() { return { configured: false }; }
   async balance() { return null; }
   async plans() { return []; }
   async buy() { throw new Error('Le paiement nécessite la connexion au serveur Aura.'); }

@@ -25,13 +25,11 @@ Deno.serve(async (req) => {
   if (!user) return json({ error: "Session expirée. Rechargez la page." }, 401, cors);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(await req.json()); } catch { return json({ error: "Requête invalide." }, 400, cors); }
-  const day = new Date().toISOString().slice(0, 10);
-  const hit = async (k: string, max: number) => (await store.db.rpc("hit_rate", { p_key: k, p_limit: max, p_window_seconds: 86400 })).data === true;
 
   if (body.action === "scenario") {
     if (!hostedAvailable()) return json({ error: "La production n'est pas disponible pour le moment." }, 503, cors);
     if (forbiddenRequest(body.demande)) return json({ error: "Je ne peux pas produire ce type de contenu." }, 422, cors);
-    if (!(await hit(`prod:scenario:${user.id}:${day}`, Number(Deno.env.get("AURA_SCENARIOS_PER_USER_DAY") ?? 10)))) return json({ error: "Limite de scénarios atteinte pour aujourd'hui. Revenez demain !" }, 429, cors);
+    if (!(await store.dailyLimit("scenario", user.id))) return json({ error: "Limite de scénarios atteinte pour aujourd'hui. Revenez demain !" }, 429, cors);
     const scenes = Math.min(10, Math.max(3, Math.round(body.duree / 8)));
     try {
       const out = await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(STYLES[body.style] ? body.style : "dessin-anime-3d", body.langue, scenes) }, { role: "user", content: body.demande }], () => {}, { timeoutMs: 60000, maxChars: 12000, maxTokens: 2500 });
@@ -47,7 +45,7 @@ Deno.serve(async (req) => {
   // Image d'une scène
   if (!imagesAvailable()) return json({ error: "La création d'images n'est pas disponible pour le moment." }, 503, cors);
   if (forbiddenRequest(body.prompt)) return json({ error: "Image refusée par les garde-fous." }, 422, cors);
-  if (!(await hit(`prod:image:${user.id}:${day}`, Number(Deno.env.get("AURA_PROD_IMAGES_PER_USER_DAY") ?? 40))) || !(await hit(`prod:image:jour:${day}`, Number(Deno.env.get("AURA_PROD_IMAGES_DAILY_CAP") ?? 400)))) {
+  if (!(await store.dailyLimit("prodimage", user.id))) {
     return json({ error: "Limite d'images de production atteinte pour aujourd'hui. Revenez demain !" }, 429, cors);
   }
   try {
