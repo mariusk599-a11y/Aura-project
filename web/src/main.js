@@ -4,6 +4,7 @@ import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { renderApprendre } from './apprendre.js';
+import { renderEmploi } from './emploi.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
@@ -73,6 +74,7 @@ async function boot() {
   if (!voiceSupport().dictation) $('#micBtn').title = 'Dictée non disponible sur ce navigateur';
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
+  setTimeout(announceOffers, 2500);
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`)).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
@@ -141,6 +143,19 @@ function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style
 // ------------------------------------------------------------------ Accueil
 function renderModes() {
   $('#modes').innerHTML = MODES.map((m) => `<button type="button" class="mode" role="listitem" data-mode="${m.id}" aria-pressed="false"><strong>${esc(m.label)}</strong><small>${esc(m.hint)}</small></button>`).join('');
+}
+/** Nouvelles offres trouvées par la veille du matin : annoncées une fois à l'ouverture. */
+async function announceOffers() {
+  if (S.backend.kind !== 'remote' || !S.backend.newOffersCount) return;
+  const n = await S.backend.newOffersCount().catch(() => 0);
+  const dot = document.querySelector('[data-panel="emploi"] .em-count');
+  if (dot) { dot.textContent = n ? String(n) : ''; dot.hidden = !n; }
+  if (!n || sessionStorage.getItem('aura-offres-annoncees') === String(n)) return;
+  sessionStorage.setItem('aura-offres-annoncees', String(n));
+  const box = $('#suggestion'); if (!box.hidden) return;
+  box.innerHTML = `<div>💼 <strong>${n} nouvelle${n > 1 ? 's' : ''} offre${n > 1 ? 's' : ''} d’emploi</strong> pour vous ce matin.</div><div class="row"><button type="button" class="btn small primary" data-sg="emploi">Voir les offres</button><button type="button" class="btn small" data-sg="ignore">Plus tard</button></div>`;
+  box.hidden = false;
+  box.onclick = (e) => { const b = e.target.closest('[data-sg]'); if (!b) return; box.hidden = true; if (b.dataset.sg === 'emploi') openPanel('emploi'); };
 }
 function renderExamples() { $('#examples').innerHTML = EXAMPLES.slice(0, 3).map((e) => `<button type="button" class="example">${esc(e)}</button>`).join(''); }
 // Accueil vivant : salutation selon l'heure et phrase qui présente, tour à tour, ce que fait Aura.
@@ -671,6 +686,10 @@ async function openVersionReview(li) {
 async function openPanel(name) {
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
+    if (name === 'emploi') {
+      if (S.backend.kind !== 'remote') return toast('La veille emploi nécessite la connexion au serveur Aura.', true);
+      return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
+    }
     if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
     if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });

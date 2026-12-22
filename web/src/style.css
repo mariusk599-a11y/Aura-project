@@ -340,3 +340,23 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .ap-medaille { font-size: 64px; animation: pop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
 @keyframes pop { from { transform: scale(.2); opacity: 0; } }
 .ap-bilan h2 { font-size: 2.2rem; margin: 6px 0; }
+
+/* Veille emploi */
+.em-alertes, .em-offres { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.em-alertes li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 14px; }
+.em-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin: 8px 0 14px; }
+.em-form .btn, .em-form .toggle { grid-column: span 1; }
+@media (max-width: 560px) { .em-form { grid-template-columns: 1fr; } }
+.em-profil { margin: 6px 0 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.em-profil summary { cursor: pointer; }
+.em-profil .btn { margin-top: 8px; }
+.em-head { align-items: center; margin-top: 8px; } .em-head h3 { margin: 0; }
+.em-badge, .em-count { display: inline-block; min-width: 20px; padding: 1px 8px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
+.em-count[hidden] { display: none; }
+.em-filtres { display: flex; gap: 6px; margin: 8px 0; }
+.em-filtres .pill[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.em-offre { padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); animation: rise .4s ease-out both; }
+.em-offre.neuve { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.em-offre p { margin: 6px 0 8px; }
+.em-titre { display: flex; align-items: center; gap: 8px; }
+.em-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }

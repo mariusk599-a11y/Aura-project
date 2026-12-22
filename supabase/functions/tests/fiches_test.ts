@@ -562,3 +562,17 @@ Deno.test("Apprendre : lecture de la leçon, questions mal formées écartées, 
   assert(err);
   assert(LECON_SYSTEM("6-8", "français", 4).includes("6 à 8 ans") && LECON_SYSTEM("6-8", "français", 4).includes("exactement 4 questions"));
 });
+
+Deno.test("Emploi : lecture des sources et correspondance avec l'alerte", async () => {
+  const { fromRemotive, fromJooble, fromWeb, matches } = await import("../_shared/emploi.ts");
+  const r = fromRemotive({ url: "https://remotive.com/remote-jobs/dev/developpeur-web-1", title: "Développeur Web Senior", company_name: "Acme", candidate_required_location: "Worldwide", category: "Software Development", description: "<p>Nous recrutons</p>", publication_date: "2026-12-20T10:00:00" });
+  assert(r && r.source === "Remotive" && r.location?.startsWith("Télétravail") && !r.snippet?.includes("<p>"));
+  assert(fromRemotive({ url: "http://x.com/a", title: "t" }) === null);
+  const j = fromJooble({ link: "https://jooble.org/desc/123", title: "Comptable", company: "BICICI", location: "Abidjan", snippet: "Poste de comptable", salary: "", updated: "2026-12-21" });
+  assert(j && j.location === "Abidjan" && j.source.startsWith("Jooble"));
+  assert(fromWeb({ title: "Offre d'emploi : comptable à Lyon", url: "https://www.exemple.fr/offre/1", content: "CDI", date: null }));
+  assert(fromWeb({ title: "Recette du gâteau", url: "https://cuisine.fr/gateau", content: "farine", date: null }) === null);
+  assert(matches({ title: "Développeur web (H/F)", snippet: null }, "développeur web"));
+  assert(matches({ title: "Comptables confirmés", snippet: null }, "comptable"));
+  assert(!matches({ title: "Infirmier de nuit", snippet: null }, "comptable"));
+});

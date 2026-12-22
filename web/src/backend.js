@@ -78,6 +78,21 @@ export class RemoteBackend {
     if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || 'Paiement indisponible.'); }
     return data;
   }
+  /** Veille emploi : alertes et recherches (serveur) ; offres et profil lus directement (protégés par la base). */
+  async emploi(payload) {
+    const res = await fetch(`${this.url}/functions/v1/aura-emploi`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'La veille emploi est indisponible pour le moment.');
+    return j;
+  }
+  async alertes() { return this.must(await this.db.from('job_alerts').select('id,metier,lieu,teletravail,last_run_at').order('created_at')); }
+  async offres() { return this.must(await this.db.from('job_offers').select('id,title,company,location,url,source,snippet,posted_at,is_new,saved,created_at').order('created_at', { ascending: false }).limit(150)); }
+  async newOffersCount() { const { count } = await this.db.from('job_offers').select('id', { count: 'exact', head: true }).eq('is_new', true); return count ?? 0; }
+  async markOffers(ids) { this.must(await this.db.from('job_offers').update({ is_new: false }).in('id', ids)); }
+  async saveOffer(id, saved) { this.must(await this.db.from('job_offers').update({ saved }).eq('id', id)); }
+  async deleteOffer(id) { this.must(await this.db.from('job_offers').delete().eq('id', id)); }
+  async jobProfile() { return (this.must(await this.db.from('profiles').select('job_profile').eq('id', this.user.id).maybeSingle()))?.job_profile ?? ''; }
+  async saveJobProfile(text) { this.must(await this.db.from('profiles').update({ job_profile: text || null }).eq('id', this.user.id)); }
   /** Mode Apprendre : leçon, révision ou enregistrement d'un résultat. */
   async apprendre(payload) {
     const res = await fetch(`${this.url}/functions/v1/aura-apprendre`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
@@ -228,6 +243,8 @@ export class LocalBackend {
   async models() { return []; }
   async profile() { return { ...this.s.profile }; }
   async updateProfile(p) { Object.assign(this.s.profile, p); this.save(); }
+  async emploi() { throw new Error('La veille emploi nécessite la connexion au serveur Aura.'); }
+  async newOffersCount() { return 0; }
   async apprendre() { throw new Error('Le mode Apprendre nécessite la connexion au serveur Aura.'); }
   async progres() { return []; }
   async premium() { throw new Error('Aura Premium nécessite la connexion au serveur Aura.'); }

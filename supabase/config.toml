@@ -22,3 +22,6 @@ verify_jwt = false   # notifications signées de Lemon Squeezy ; la session est 
 
 [functions.aura-apprendre]
 verify_jwt = true
+
+[functions.aura-emploi]
+verify_jwt = false   # tâche planifiée (secret Vault vérifié dans la fonction) ; la session est vérifiée dans le code
