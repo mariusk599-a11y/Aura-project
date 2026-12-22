@@ -586,3 +586,13 @@ Deno.test("Démarches : plan lu, identifiants de liste à cocher, sources relié
   assert(p.ok && p.sources.length === 1 && p.sources[0].url.includes("gouv.ci"));
   assert(!parsePlan('{"ok": false, "raison": "Pas une démarche"}', ex).ok);
 });
+
+Deno.test("Candidature : dossier lu, adresse de contact repérée", async () => {
+  const { parseCandidature, contactEmail } = await import("../_shared/emploi.ts");
+  const c = parseCandidature(JSON.stringify({ objet: "Candidature – Comptable", lettre: "Madame, Monsieur,\n\n\n\n" + "Je souhaite rejoindre votre équipe. ".repeat(10), message: "Bonjour, veuillez trouver…", mots_cles: ["Sage", "Excel"] }));
+  assert(c.objet.includes("Comptable") && !c.lettre.includes("\n\n\n") && c.mots_cles.length === 2);
+  let err = false; try { parseCandidature('{"lettre": "trop court"}'); } catch { err = true; }
+  assert(err);
+  assertEquals(contactEmail("Envoyez CV à RH@Entreprise.ci avant le 30"), "rh@entreprise.ci");
+  assertEquals(contactEmail("Écrire à noreply@site.com"), null);
+});

@@ -95,6 +95,11 @@ export class RemoteBackend {
     if (!res.ok) throw new Error(j.error || 'La veille emploi est indisponible pour le moment.');
     return j;
   }
+  async candidature(offerId) { return this.emploi({ action: 'candidature', offer_id: offerId }); }
+  async applications() { return this.must(await this.db.from('job_applications').select('id,offer_id,title,company,url,contact_email,status,applied_at,follow_up_at').order('applied_at', { ascending: false }).limit(200)); }
+  async addApplication(row) { this.must(await this.db.from('job_applications').insert(row)); }
+  async updateApplication(id, patch) { this.must(await this.db.from('job_applications').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id)); }
+  async deleteApplication(id) { this.must(await this.db.from('job_applications').delete().eq('id', id)); }
   async alertes() { return this.must(await this.db.from('job_alerts').select('id,metier,lieu,teletravail,last_run_at').order('created_at')); }
   async offres() { return this.must(await this.db.from('job_offers').select('id,title,company,location,url,source,snippet,posted_at,is_new,saved,created_at').order('created_at', { ascending: false }).limit(150)); }
   async newOffersCount() { const { count } = await this.db.from('job_offers').select('id', { count: 'exact', head: true }).eq('is_new', true); return count ?? 0; }

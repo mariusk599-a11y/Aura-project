@@ -377,3 +377,9 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .dm-attention ul { margin: 6px 0 0; padding-left: 20px; }
 .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 10px; }
 .dm-actions label { display: inline-flex; align-items: center; gap: 6px; }
+
+.em-tabs { display: flex; gap: 6px; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+.em-tabs button { padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.em-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.em-etapes { margin: 8px 0 12px; padding-left: 20px; color: var(--muted); }
+.em-postule { width: 100%; margin-top: 14px; min-height: 48px; }

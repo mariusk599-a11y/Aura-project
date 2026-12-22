@@ -18,15 +18,60 @@ Lettre sincère, précise et adaptée à l'offre, une page au maximum. Ne devine
 }
 
 export function renderEmploi(body, { backend, toast, onLetter }) {
-  const st = { alertes: [], offres: [], profil: '', filtre: 'toutes' };
+  const st = { alertes: [], offres: [], profil: '', filtre: 'toutes', tab: 'offres', cands: [], kit: null };
 
   const load = async () => {
-    [st.alertes, st.offres, st.profil] = await Promise.all([backend.alertes(), backend.offres(), backend.jobProfile()]);
+    [st.alertes, st.offres, st.profil, st.cands] = await Promise.all([backend.alertes(), backend.offres(), backend.jobProfile(), backend.applications().catch(() => [])]);
+  };
+  const STATUTS = [['preparee', 'Préparée'], ['envoyee', 'Envoyée'], ['relancee', 'Relancée'], ['entretien', 'Entretien'], ['offre', 'Offre reçue 🎉'], ['refus', 'Refusée'], ['abandon', 'Abandonnée']];
+  const tabs = () => `<div class="em-tabs" role="tablist"><button type="button" role="tab" data-tab="offres" aria-selected="${st.tab === 'offres'}">Offres</button><button type="button" role="tab" data-tab="cands" aria-selected="${st.tab === 'cands'}">Mes candidatures${st.cands.length ? ` (${st.cands.length})` : ''}</button></div>`;
+  const drawCands = () => {
+    const now = Date.now();
+    body.innerHTML = `${tabs()}
+      ${st.cands.length ? `<p class="small muted">${st.cands.filter((c) => ['envoyee', 'relancee'].includes(c.status)).length} en attente · ${st.cands.filter((c) => c.status === 'entretien').length} entretien(s) · ${st.cands.filter((c) => c.status === 'offre').length} offre(s)</p>` : ''}
+      <ul class="em-offres">${st.cands.map((c) => { const due = c.follow_up_at && Date.parse(c.follow_up_at) <= now && ['envoyee', 'relancee'].includes(c.status); return `<li class="em-offre ${due ? 'neuve' : ''}">
+        <div class="em-titre"><strong>${esc(c.title)}</strong></div>
+        <div class="small muted">${[c.company, `postulé ${ago(c.applied_at)}`, c.contact_email].filter(Boolean).map(esc).join(' · ')}</div>
+        ${due ? '<p class="small"><strong>⏰ À relancer</strong> : pas de réponse depuis une semaine.</p>' : ''}
+        <div class="row-gap"><select class="select small" data-statut="${c.id}" aria-label="Statut de la candidature">${STATUTS.map(([v, l]) => `<option value="${v}" ${c.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          ${['envoyee', 'relancee'].includes(c.status) ? `<button type="button" class="btn small" data-relance="${c.id}">✍️ Message de relance</button>` : ''}
+          ${['envoyee', 'relancee', 'entretien'].includes(c.status) ? `<button type="button" class="btn small" data-entretien="${c.id}">🎤 Préparer l’entretien</button>` : ''}
+          ${c.url ? `<a class="btn small" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer nofollow">Offre ↗</a>` : ''}
+          <button type="button" class="link-btn small" data-del-cand="${c.id}">Supprimer</button></div></li>`; }).join('') || '<li class="muted small">Vos candidatures apparaîtront ici : utilisez « 📨 Candidater » sur une offre.</li>'}</ul>`;
+  };
+  const drawKit = () => {
+    const k = st.kit, o = k.offre;
+    const mailBody = `${k.message}\n\n${k.lettre}`.slice(0, 1800);
+    const mailto = `mailto:${encodeURIComponent(k.contact_email ?? '')}?subject=${encodeURIComponent(k.objet)}&body=${encodeURIComponent(mailBody)}`;
+    body.innerHTML = `
+      <button type="button" class="link-btn small" data-a="kit-retour">← Offres</button>
+      <h3 style="margin:6px 0 2px">📨 Candidature : ${esc(o.title)}</h3>
+      <p class="small muted">${[o.company, o.location].filter(Boolean).map(esc).join(' · ')}</p>
+      <ol class="em-etapes small"><li>Relisez et complétez les [crochets].</li><li>Envoyez depuis <strong>votre</strong> messagerie (joignez votre CV), ou postulez sur le site de l’offre.</li><li>Cliquez « J’ai postulé » : Aura suit la candidature et vous rappelle de relancer dans 7 jours.</li></ol>
+      <div class="field"><label for="kTo">Adresse du recruteur ${k.contact_email ? '(trouvée dans l’offre)' : '(si l’offre en donne une)'}</label><input id="kTo" class="input" type="email" value="${esc(k.contact_email ?? '')}" placeholder="recrutement@entreprise.com"></div>
+      <div class="field"><label for="kObjet">Objet</label><input id="kObjet" class="input" maxlength="200" value="${esc(k.objet)}"></div>
+      <div class="field"><label for="kMessage">Message d’envoi</label><textarea id="kMessage" class="textarea" rows="5">${esc(k.message)}</textarea></div>
+      <div class="field"><label for="kLettre">Lettre de motivation</label><textarea id="kLettre" class="textarea" rows="14">${esc(k.lettre)}</textarea></div>
+      ${k.mots_cles.length ? `<p class="small"><strong>À mettre en avant dans votre CV :</strong> ${k.mots_cles.map((m) => `<span class="pill">${esc(m)}</span>`).join(' ')}</p>` : ''}
+      <div class="row-gap">
+        <a class="btn primary" id="kMail" href="${esc(mailto)}">📧 Ouvrir ma messagerie</a>
+        <a class="btn" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer nofollow">Postuler sur le site ↗</a>
+        <button type="button" class="btn" data-a="kit-copier">📋 Copier la lettre</button>
+        <button type="button" class="btn" data-a="kit-word">⬇️ Lettre (Word)</button>
+      </div>
+      <button type="button" class="btn primary em-postule" data-a="kit-postule">✅ J’ai postulé</button>`;
+    const sync = () => {
+      k.contact_email = body.querySelector('#kTo').value.trim() || null; k.objet = body.querySelector('#kObjet').value; k.message = body.querySelector('#kMessage').value; k.lettre = body.querySelector('#kLettre').value;
+      body.querySelector('#kMail').href = `mailto:${encodeURIComponent(k.contact_email ?? '')}?subject=${encodeURIComponent(k.objet)}&body=${encodeURIComponent(`${k.message}\n\n${k.lettre}`.slice(0, 1800))}`;
+    };
+    body.querySelectorAll('#kTo, #kObjet, #kMessage, #kLettre').forEach((el) => el.addEventListener('input', sync));
   };
   const draw = () => {
+    if (st.kit) return drawKit();
+    if (st.tab === 'cands') return drawCands();
     const nouvelles = st.offres.filter((o) => o.is_new).length;
     const list = st.offres.filter((o) => st.filtre === 'toutes' || (st.filtre === 'gardees' ? o.saved : o.is_new));
-    body.innerHTML = `
+    body.innerHTML = `${tabs()}
       <p class="small muted">Aura cherche pour vous <strong>chaque matin</strong> les nouvelles offres qui correspondent à vos alertes, et prépare votre lettre de motivation en un geste.</p>
       <h3>Mes alertes</h3>
       <ul class="em-alertes">${st.alertes.map((a) => `<li><span>🔔 <strong>${esc(a.metier)}</strong>${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.teletravail ? ' · télétravail' : ''}</span><button type="button" class="link-btn small" data-del-alerte="${a.id}" aria-label="Supprimer l’alerte ${esc(a.metier)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucune alerte pour l’instant.</li>'}</ul>
@@ -49,7 +94,7 @@ export function renderEmploi(body, { backend, toast, onLetter }) {
         <div class="small muted">${[o.company, o.location, o.source, ago(o.posted_at ?? o.created_at)].filter(Boolean).map(esc).join(' · ')}</div>
         ${o.snippet ? `<p class="small">${esc(o.snippet.slice(0, 220))}${o.snippet.length > 220 ? '…' : ''}</p>` : ''}
         <div class="row-gap"><a class="btn small" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer nofollow" data-vue="${o.id}">Voir l’offre ↗</a>
-          <button type="button" class="btn small primary" data-lettre="${o.id}">✍️ Préparer ma lettre</button>
+          <button type="button" class="btn small primary" data-candidater="${o.id}">📨 Candidater</button>
           <button type="button" class="btn small" data-garder="${o.id}" aria-pressed="${o.saved}">${o.saved ? '★ Gardée' : '☆ Garder'}</button>
           <button type="button" class="link-btn small" data-retirer="${o.id}">Retirer</button></div></li>`).join('') || `<li class="muted small">${st.alertes.length ? 'Pas encore d’offre : Aura cherche chaque matin. Vous pouvez aussi lancer « Chercher maintenant ».' : 'Créez une alerte pour recevoir vos premières offres.'}</li>`}</ul>
       <p class="small muted">Offres en télétravail fournies par Remotive ; autres offres trouvées sur les sites d’emploi. Vérifiez toujours l’offre sur le site d’origine et ne payez jamais pour postuler.</p>`;
@@ -77,8 +122,37 @@ export function renderEmploi(body, { backend, toast, onLetter }) {
       if (t.dataset.vue) { const x = o(t.dataset.vue); if (x?.is_new) { x.is_new = false; backend.markOffers([x.id]).catch(() => {}); } return; }
       if (t.dataset.garder) { const x = o(t.dataset.garder); x.saved = !x.saved; await backend.saveOffer(x.id, x.saved); return draw(); }
       if (t.dataset.retirer) { await backend.deleteOffer(t.dataset.retirer); st.offres = st.offres.filter((x) => x.id !== t.dataset.retirer); return draw(); }
+      if (t.dataset.tab) { st.tab = t.dataset.tab; st.kit = null; return draw(); }
+      if (t.dataset.candidater) {
+        const x = o(t.dataset.candidater); if (x?.is_new) { x.is_new = false; backend.markOffers([x.id]).catch(() => {}); }
+        t.disabled = true; t.textContent = 'Préparation du dossier…';
+        try { st.kit = await backend.candidature(x.id); } catch (err) { t.disabled = false; t.textContent = '📨 Candidater'; throw err; }
+        return draw();
+      }
+      if (t.dataset.a === 'kit-retour') { st.kit = null; return draw(); }
+      if (t.dataset.a === 'kit-copier') { await navigator.clipboard.writeText(st.kit.lettre); return toast('Lettre copiée.'); }
+      if (t.dataset.a === 'kit-word') {
+        const html = `<html><head><meta charset="utf-8"><title>${esc(st.kit.objet)}</title></head><body style="font-family:Calibri,Arial;font-size:11pt;line-height:1.4">${st.kit.lettre.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')}</body></html>`;
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
+        a.download = `Lettre - ${st.kit.offre.title.replace(/[^\p{L}\p{N} _-]+/gu, '').slice(0, 60)}.doc`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
+      }
+      if (t.dataset.a === 'kit-postule') {
+        const k = st.kit, follow = new Date(Date.now() + 7 * 86400e3);
+        await backend.addApplication({ offer_id: k.offre.id, title: k.offre.title, company: k.offre.company, url: k.offre.url, contact_email: k.contact_email, letter: k.lettre.slice(0, 8000), status: 'envoyee', follow_up_at: follow.toISOString() });
+        await backend.addReminder(`Relancer la candidature : ${k.offre.title}${k.offre.company ? ` (${k.offre.company})` : ''}`, new Date(follow.setHours(9, 0, 0, 0)).toISOString()).catch(() => {});
+        st.kit = null; st.tab = 'cands'; toast('Candidature enregistrée. Rappel de relance dans 7 jours.'); return refresh();
+      }
+      const c = (id) => st.cands.find((x) => x.id === id);
+      if (t.dataset.relance) { const x = c(t.dataset.relance); return onLetter(`Rédige un court e-mail de relance poli pour ma candidature au poste « ${x.title} »${x.company ? ` chez ${x.company}` : ''}, envoyée ${ago(x.applied_at)}. Tournures neutres, 5 lignes maximum, avec un objet.`); }
+      if (t.dataset.entretien) { const x = c(t.dataset.entretien); return onLetter(`Prépare-moi à l'entretien pour le poste « ${x.title} »${x.company ? ` chez ${x.company}` : ''}. Pose-moi les questions une par une comme un recruteur, attends ma réponse, puis donne-moi un retour honnête et un conseil. Commence par te présenter et poser la première question.`); }
+      if (t.dataset.delCand) { if (!confirm('Supprimer cette candidature du suivi ?')) return; await backend.deleteApplication(t.dataset.delCand); return refresh(); }
       if (t.dataset.lettre) { const x = o(t.dataset.lettre); if (x.is_new) backend.markOffers([x.id]).catch(() => {}); return onLetter(letterPrompt(x, st.profil)); }
     } catch (err) { toast(err.message, true); }
+  };
+  body.onchange = async (e) => {
+    const id = e.target.dataset?.statut; if (!id) return;
+    try { await backend.updateApplication(id, { status: e.target.value, ...(e.target.value === 'relancee' ? { follow_up_at: new Date(Date.now() + 7 * 86400e3).toISOString() } : {}) }); const x = st.cands.find((c) => c.id === id); x.status = e.target.value; if (x.status === 'offre') toast('🎉 Félicitations !'); drawCands(); }
+    catch (err) { toast(err.message, true); }
   };
   body.innerHTML = '<p class="muted">Chargement…</p>';
   refresh().catch((e) => { body.innerHTML = `<p class="notice error">${esc(e.message)}</p>`; });

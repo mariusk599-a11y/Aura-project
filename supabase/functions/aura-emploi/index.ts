@@ -9,7 +9,8 @@ import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { safeFetch } from "../_shared/ssrf.ts";
 import { webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { type Alerte, fromJooble, fromRemotive, fromWeb, matches, type Offre, webQuery } from "../_shared/emploi.ts";
+import { type Alerte, CANDIDATURE_SYSTEM, contactEmail, fromJooble, fromRemotive, fromWeb, matches, type Offre, parseCandidature, webQuery } from "../_shared/emploi.ts";
+import { hostedAvailable, hostedChat } from "../_shared/heberge.ts";
 
 const store = new SupabaseStore(adminClient());
 const db = store.db;
@@ -66,6 +67,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("alerte_creer"), metier: z.string().trim().min(2).max(120), lieu: z.string().trim().max(120).default(""), teletravail: z.boolean().default(false) }),
   z.object({ action: z.literal("alerte_supprimer"), id: z.string().uuid() }),
   z.object({ action: z.literal("chercher") }),
+  z.object({ action: z.literal("candidature"), offer_id: z.string().uuid() }),
   z.object({ action: z.literal("tournee") }),
 ]);
 
@@ -105,6 +107,22 @@ Deno.serve(async (req) => {
   if (body.action === "alerte_supprimer") {
     await db.from("job_alerts").delete().eq("id", body.id).eq("user_id", user.id);
     return json({ ok: true }, 200, cors);
+  }
+  if (body.action === "candidature") {
+    if (!hostedAvailable()) return json({ error: "La préparation des candidatures est indisponible pour le moment." }, 503, cors);
+    const { data: o } = await db.from("job_offers").select("id,title,company,location,url,source,snippet").eq("id", body.offer_id).eq("user_id", user.id).maybeSingle();
+    if (!o) return json({ error: "Offre introuvable." }, 404, cors);
+    if (!(await store.dailyLimit("candidature", user.id))) return json({ error: "Limite de dossiers de candidature atteinte pour aujourd'hui. Revenez demain, ou passez à Aura Premium !" }, 429, cors);
+    const { data: prof } = await db.from("profiles").select("job_profile,display_name").eq("id", user.id).maybeSingle();
+    const offre = `Poste : ${o.title}\nEntreprise : ${o.company ?? "non précisée"}\nLieu : ${o.location ?? "non précisé"}\nDescription : ${o.snippet ?? "non précisée"}\nLien : ${o.url}`;
+    const profil = `Prénom et nom : ${prof?.display_name ?? "[à compléter]"}\nProfil : ${prof?.job_profile ?? "non renseigné (laisse des [crochets])"}`;
+    for (let essai = 0; essai < 2; essai++) {
+      try {
+        const out = await hostedChat([{ role: "system", content: CANDIDATURE_SYSTEM }, { role: "user", content: `OFFRE :\n${offre}\n\nPROFIL :\n${profil}` }], () => {}, { timeoutMs: 60000, maxChars: 14000, maxTokens: 2500 });
+        return json({ ...parseCandidature(out.text), contact_email: contactEmail(o.snippet), offre: o }, 200, cors);
+      } catch (e) { console.error("aura-emploi candidature", e instanceof Error ? e.message : e); }
+    }
+    return json({ error: "Je n'ai pas réussi à préparer ce dossier. Réessayez dans un instant." }, 502, cors);
   }
   // chercher maintenant
   if (!(await store.dailyLimit("emploi", user.id))) return json({ error: "Vous avez déjà lancé plusieurs recherches aujourd'hui. Aura cherche aussi pour vous chaque matin." }, 429, cors);

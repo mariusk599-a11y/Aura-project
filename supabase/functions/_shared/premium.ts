@@ -1,7 +1,7 @@
 // Aura Premium : limites quotidiennes. Gratuit pour tous ; Premium = limites plus hautes et une réserve séparée,
 // donc pas de blocage quand le quota gratuit du site est épuisé. Chaque valeur peut être changée par variable
 // d'environnement : AURA_LIMIT_<TYPE>_<FREE|PREMIUM|SITE|SITE_PREMIUM> (ex. AURA_LIMIT_IMAGE_PREMIUM=80).
-export type LimitKind = "image" | "media" | "scenario" | "prodimage" | "web" | "conversation" | "lecon" | "emploi" | "emploiweb" | "demarche";
+export type LimitKind = "image" | "media" | "scenario" | "prodimage" | "web" | "conversation" | "lecon" | "emploi" | "emploiweb" | "demarche" | "candidature";
 export interface Limit { free: number; premium: number; site: number; sitePremium: number }
 
 export const LIMITS: Record<LimitKind, Limit> = {
@@ -15,6 +15,7 @@ export const LIMITS: Record<LimitKind, Limit> = {
   emploi: { free: 3, premium: 20, site: 500, sitePremium: 3000 },           // recherches d'offres lancées à la main
   emploiweb: { free: 2, premium: 6, site: 20, sitePremium: 60 },            // recherches web d'offres locales (quota web limité)
   demarche: { free: 5, premium: 30, site: 300, sitePremium: 2000 },         // plans de démarches pas à pas
+  candidature: { free: 10, premium: 60, site: 500, sitePremium: 3000 },     // dossiers de candidature
 };
 
 /** Limite effective, avec les éventuelles valeurs de l'exploitant. */
