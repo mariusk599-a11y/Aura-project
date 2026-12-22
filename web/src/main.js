@@ -76,6 +76,7 @@ async function boot() {
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
   setTimeout(announceOffers, 2500);
+  if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`)).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
@@ -694,7 +695,7 @@ async function openPanel(name) {
     }
     if (name === 'emploi') {
       if (S.backend.kind !== 'remote') return toast('La veille emploi nécessite la connexion au serveur Aura.', true);
-      return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
+      return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, account: { anonymous: S.user?.anonymous !== false, email: S.user?.email ?? null, get digest() { return Boolean(S.profile.email_digest); }, set digest(v) { S.profile.email_digest = v; } }, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
     }
     if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
@@ -900,6 +901,7 @@ function renderSettings(body) {
     <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix française de votre téléphone.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
+    ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setName">Votre prénom (facultatif)</label><input id="setName" class="input" maxlength="60" value="${esc(p.display_name ?? '')}"></div>
     ${localAiAllowed() ? (isAdmin() ? `<h3>IA sur votre appareil <span class="small muted">(administrateur)</span></h3>
@@ -920,6 +922,7 @@ function renderSettings(body) {
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
+  const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
   const asPub = $('#setAsPublic', body); if (asPub) asPub.onchange = (e) => { localStorage.setItem('aura-voir-public', e.target.checked ? 'oui' : 'non'); toast(e.target.checked ? 'Vous voyez Aura comme le public.' : 'Vue administrateur rétablie.'); };
   $('#setProactive', body).onchange = (e) => saveProfile({ proactive_enabled: e.target.checked });
   $('#setDocs', body).onchange = (e) => { saveProfile({ private_docs_enabled: e.target.checked }); $('#filesToggle').checked = e.target.checked; };

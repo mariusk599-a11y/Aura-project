@@ -17,7 +17,7 @@ ${profil ? `Mon profil : ${profil}` : 'Je n’ai pas encore décrit mon profil :
 Lettre sincère, précise et adaptée à l'offre, une page au maximum. Ne devine pas mon genre : utilise des tournures neutres (par exemple « avec trois années d'expérience » plutôt que « fort » ou « forte »). Ajoute ensuite 3 conseils pour réussir l'entretien.`;
 }
 
-export function renderEmploi(body, { backend, toast, onLetter }) {
+export function renderEmploi(body, { backend, toast, onLetter, account }) {
   const st = { alertes: [], offres: [], profil: '', filtre: 'toutes', tab: 'offres', cands: [], kit: null };
 
   const load = async () => {
@@ -73,6 +73,7 @@ export function renderEmploi(body, { backend, toast, onLetter }) {
     const list = st.offres.filter((o) => st.filtre === 'toutes' || (st.filtre === 'gardees' ? o.saved : o.is_new));
     body.innerHTML = `${tabs()}
       <p class="small muted">Aura cherche pour vous <strong>chaque matin</strong> les nouvelles offres qui correspondent à vos alertes, et prépare votre lettre de motivation en un geste.</p>
+      ${account?.anonymous === false ? `<label class="switch em-mail"><span><strong>📧 Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres, rappels de démarches et relances, chaque matin à ${account.email ? esc(account.email) : 'votre adresse'}. Désinscription en un clic.</span></span><input type="checkbox" id="emDigest" ${account.digest ? 'checked' : ''}></label>` : '<p class="small muted">📧 Créez votre compte pour recevoir aussi ces offres par e-mail chaque matin.</p>'}
       <h3>Mes alertes</h3>
       <ul class="em-alertes">${st.alertes.map((a) => `<li><span>🔔 <strong>${esc(a.metier)}</strong>${a.lieu ? ` · ${esc(a.lieu)}` : ''}${a.teletravail ? ' · télétravail' : ''}</span><button type="button" class="link-btn small" data-del-alerte="${a.id}" aria-label="Supprimer l’alerte ${esc(a.metier)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucune alerte pour l’instant.</li>'}</ul>
       <form id="emForm" class="em-form">
@@ -150,6 +151,10 @@ export function renderEmploi(body, { backend, toast, onLetter }) {
     } catch (err) { toast(err.message, true); }
   };
   body.onchange = async (e) => {
+    if (e.target.id === 'emDigest') {
+      try { await backend.setEmailDigest(e.target.checked); account.digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
+      return;
+    }
     const id = e.target.dataset?.statut; if (!id) return;
     try { await backend.updateApplication(id, { status: e.target.value, ...(e.target.value === 'relancee' ? { follow_up_at: new Date(Date.now() + 7 * 86400e3).toISOString() } : {}) }); const x = st.cands.find((c) => c.id === id); x.status = e.target.value; if (x.status === 'offre') toast('🎉 Félicitations !'); drawCands(); }
     catch (err) { toast(err.message, true); }

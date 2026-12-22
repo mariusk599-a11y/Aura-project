@@ -596,3 +596,12 @@ Deno.test("Candidature : dossier lu, adresse de contact repérée", async () => 
   assertEquals(contactEmail("Envoyez CV à RH@Entreprise.ci avant le 30"), "rh@entreprise.ci");
   assertEquals(contactEmail("Écrire à noreply@site.com"), null);
 });
+
+Deno.test("E-mail du matin : jamais vide, contenu échappé, lien de désinscription", async () => {
+  const { digestHtml, digestSubject, hasContent } = await import("../_shared/courriel.ts");
+  assert(!hasContent({ prenom: null, offres: [], rappels: [], relances: [] }));
+  const d = { prenom: "Awa<script>", offres: [{ title: "Comptable <b>", company: "BICICI", location: "Abidjan", url: "javascript:alert(1)" }], rappels: [{ title: "Passeport", due_at: "2027-01-08T09:00:00Z" }], relances: [] };
+  const html = digestHtml(d, "https://x.supabase.co/functions/v1/aura-emploi?desabonner=abc");
+  assert(!html.includes("<script>") && !html.includes("<b>") && !html.includes("javascript:") && html.includes("desabonner=abc"));
+  assertEquals(digestSubject(d), "Votre matin avec Aura : 1 nouvelle offre, 1 rappel");
+});

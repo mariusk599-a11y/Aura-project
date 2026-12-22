@@ -59,7 +59,7 @@ export class RemoteBackend {
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
   // Profil et consentements
-  async profile() { return this.must(await this.db.from('profiles').select('display_name,memory_enabled,proactive_enabled,private_docs_enabled,voice_enabled,is_anonymous,role').eq('id', this.user.id).maybeSingle()) ?? {}; }
+  async profile() { return this.must(await this.db.from('profiles').select('display_name,memory_enabled,proactive_enabled,private_docs_enabled,voice_enabled,is_anonymous,role,email_digest').eq('id', this.user.id).maybeSingle()) ?? {}; }
   async updateProfile(patch) { this.must(await this.db.from('profiles').update(patch).eq('id', this.user.id)); }
   async balance() {
     // Le solde est calculé par le serveur ; ici on le reconstitue en lecture seule à partir des tables visibles par l'utilisateur.
@@ -106,6 +106,7 @@ export class RemoteBackend {
   async markOffers(ids) { this.must(await this.db.from('job_offers').update({ is_new: false }).in('id', ids)); }
   async saveOffer(id, saved) { this.must(await this.db.from('job_offers').update({ saved }).eq('id', id)); }
   async deleteOffer(id) { this.must(await this.db.from('job_offers').delete().eq('id', id)); }
+  async setEmailDigest(on) { this.must(await this.db.from('profiles').update({ email_digest: Boolean(on) }).eq('id', this.user.id)); }
   async jobProfile() { return (this.must(await this.db.from('profiles').select('job_profile').eq('id', this.user.id).maybeSingle()))?.job_profile ?? ''; }
   async saveJobProfile(text) { this.must(await this.db.from('profiles').update({ job_profile: text || null }).eq('id', this.user.id)); }
   /** Mode Apprendre : leçon, révision ou enregistrement d'un résultat. */

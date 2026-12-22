@@ -11,6 +11,7 @@ import { safeFetch } from "../_shared/ssrf.ts";
 import { webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { type Alerte, CANDIDATURE_SYSTEM, contactEmail, fromJooble, fromRemotive, fromWeb, matches, type Offre, parseCandidature, webQuery } from "../_shared/emploi.ts";
 import { hostedAvailable, hostedChat } from "../_shared/heberge.ts";
+import { type Digest, digestHtml, digestSubject, emailAvailable, hasContent, sendEmail, SITE } from "../_shared/courriel.ts";
 
 const store = new SupabaseStore(adminClient());
 const db = store.db;
@@ -69,13 +70,50 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("chercher") }),
   z.object({ action: z.literal("candidature"), offer_id: z.string().uuid() }),
   z.object({ action: z.literal("tournee") }),
+  z.object({ action: z.literal("courriels") }),
 ]);
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  // Désinscription en un clic (lien de l'e-mail, ou en-tête List-Unsubscribe) : retour sur le site avec un message.
+  const desabo = new URL(req.url).searchParams.get("desabonner");
+  if (desabo !== null) {
+    if (/^[0-9a-f-]{36}$/i.test(desabo)) await db.from("profiles").update({ email_digest: false }).eq("digest_token", desabo);
+    return req.method === "POST" ? json({ ok: true }, 200, cors) : new Response(null, { status: 303, headers: { Location: `${SITE()}/#desabonne` } });
+  }
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
   let body: z.infer<typeof Body>;
   try { body = Body.parse(await req.json()); } catch { return json({ error: "Requête invalide." }, 400, cors); }
+
+  if (body.action === "courriels") {
+    const secret = req.headers.get("x-cron-secret") ?? "";
+    if (secret.length !== 64 || (await db.rpc("aura_cron_secret_ok", { p_given: secret })).data !== true) return json({ error: "Interdit." }, 403, cors);
+    if (!emailAvailable()) return json({ ok: true, envoyes: 0, note: "envoi d'e-mails non configuré" }, 200, cors);
+    const since = new Date(Date.now() - 20 * 3600e3).toISOString();
+    const { data: abonnes } = await db.from("profiles").select("id,display_name,digest_token,digest_sent_at").eq("email_digest", true).or(`digest_sent_at.is.null,digest_sent_at.lt.${since}`).limit(60);
+    let envoyes = 0; const started = Date.now();
+    for (const p of abonnes ?? []) {
+      if (Date.now() - started > 110_000) break;
+      try {
+        const { data: u } = await db.auth.admin.getUserById(p.id);
+        const email = u?.user?.email; if (!email || !u?.user?.email_confirmed_at) continue;
+        const depuis = p.digest_sent_at ?? new Date(Date.now() - 24 * 3600e3).toISOString();
+        const fin = new Date(Date.now() + 36 * 3600e3).toISOString(), now = new Date().toISOString();
+        const [offres, rappels, relances] = await Promise.all([
+          db.from("job_offers").select("title,company,location,url").eq("user_id", p.id).eq("is_new", true).gt("created_at", depuis).order("created_at", { ascending: false }).limit(30),
+          db.from("reminders").select("title,due_at").eq("user_id", p.id).eq("status", "active").lte("due_at", fin).order("due_at").limit(10),
+          db.from("job_applications").select("title,company").eq("user_id", p.id).in("status", ["envoyee", "relancee"]).lte("follow_up_at", now).limit(10),
+        ]);
+        const d: Digest = { prenom: p.display_name, offres: offres.data ?? [], rappels: rappels.data ?? [], relances: relances.data ?? [] };
+        if (!hasContent(d)) continue;
+        const unsub = `${Deno.env.get("SUPABASE_URL")}/functions/v1/aura-emploi?desabonner=${p.digest_token}`;
+        await sendEmail(email, digestSubject(d), digestHtml(d, unsub), unsub);
+        await db.from("profiles").update({ digest_sent_at: new Date().toISOString() }).eq("id", p.id);
+        envoyes++;
+      } catch (e) { console.error("aura-emploi courriel", e instanceof Error ? e.message : e); }
+    }
+    return json({ ok: true, envoyes }, 200, cors);
+  }
 
   if (body.action === "tournee") {
     const secret = req.headers.get("x-cron-secret") ?? "";
