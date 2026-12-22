@@ -298,6 +298,12 @@ function fakeSupabase() {
       await page.click('.msg.assistant [data-act="up"]');
       await page.waitForFunction(() => document.querySelector('[data-act="up"]').getAttribute('aria-pressed') === 'true');
       assert(sb.db.feedback.length === 1 && sb.db.feedback[0].rating === 1);
+      await page.click('.msg.assistant [data-act="down"]');
+      await page.waitForSelector('.fb-reasons [data-reason="source_absente"]');
+      await page.click('.fb-reasons [data-reason="source_absente"]');
+      await page.waitForFunction(() => !document.querySelector('.fb-reasons'));
+      const fb = sb.db.feedback.at(-1);
+      assert(fb.rating === -1 && fb.reason === 'source_absente', 'motif du retour négatif enregistré');
       await page.fill('#input', 'Et pour un enfant ?'); await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.querySelectorAll('.msg.assistant .msg-actions:not([hidden])').length === 2);
       assert(sb.calls.ask[1].conversation_id === 'conv-1');
