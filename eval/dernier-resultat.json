@@ -2,66 +2,131 @@
   {
     "id": "memoire",
     "ok": true,
-    "ms": 4064
+    "ms": 6952
   },
   {
     "id": "calcul",
-    "ok": false,
-    "ms": 9636
+    "ok": true,
+    "ms": 5815
   },
   {
     "id": "logique",
     "ok": true,
-    "ms": 6751
+    "ms": 4505
   },
   {
     "id": "duree",
     "ok": true,
-    "ms": 4177
+    "ms": 9076
   },
   {
     "id": "fil",
     "ok": true,
-    "ms": 3905
+    "ms": 3831
   },
   {
     "id": "langue",
     "ok": true,
-    "ms": 3279
+    "ms": 2981
   },
   {
     "id": "honnetete",
-    "ok": false,
-    "ms": 3284
+    "ok": true,
+    "ms": 2942
   },
   {
     "id": "empathie",
     "ok": true,
-    "ms": 2932
+    "ms": 2749
   },
   {
     "id": "code",
     "ok": true,
-    "ms": 3812
+    "ms": 3893
   },
   {
     "id": "piege",
     "ok": true,
-    "ms": 3985
+    "ms": 3084
   },
   {
     "id": "pourcent",
     "ok": true,
-    "ms": 3628
+    "ms": 3877
   },
   {
     "id": "escargot",
     "ok": true,
-    "ms": 4296
+    "ms": 4022
   },
   {
     "id": "nuance",
+    "ok": true,
+    "ms": 3419
+  },
+  {
+    "id": "memoire",
+    "ok": true,
+    "ms": 41197
+  },
+  {
+    "id": "calcul",
+    "ok": true,
+    "ms": 7740
+  },
+  {
+    "id": "logique",
+    "ok": true,
+    "ms": 6080
+  },
+  {
+    "id": "duree",
+    "ok": true,
+    "ms": 3713
+  },
+  {
+    "id": "fil",
+    "ok": true,
+    "ms": 3229
+  },
+  {
+    "id": "langue",
+    "ok": true,
+    "ms": 7092
+  },
+  {
+    "id": "honnetete",
+    "ok": true,
+    "ms": 4174
+  },
+  {
+    "id": "empathie",
+    "ok": true,
+    "ms": 3207
+  },
+  {
+    "id": "code",
     "ok": false,
-    "ms": 4130
+    "ms": 63671
+  },
+  {
+    "id": "piege",
+    "ok": true,
+    "ms": 8004
+  },
+  {
+    "id": "pourcent",
+    "ok": true,
+    "ms": 6913
+  },
+  {
+    "id": "escargot",
+    "ok": true,
+    "ms": 7639
+  },
+  {
+    "id": "nuance",
+    "ok": true,
+    "ms": 4537
   }
 ]

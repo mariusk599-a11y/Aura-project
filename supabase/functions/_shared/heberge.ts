@@ -53,7 +53,7 @@ export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configur
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number };
+type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [p.host], undefined, timeoutMs));
 
@@ -145,19 +145,28 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   catalog ??= discover(opts);
   const models = await catalog;
   let quota = false, lastError = "";
+  // Délai total (jamais plus de 40 s d'attente) et délai de démarrage par fournisseur : un service qui ne commence pas
+  // à répondre en 12 s est abandonné pour le suivant, au lieu de faire attendre la personne.
+  const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
+  const firstByteMs = opts.firstByteMs ?? 12_000;
   for (const p of active) {
     for (const model of models.get(p.id) ?? p.fallback) {
       if (opts.signal?.aborted) throw new Error("conversation interrompue");
-      const timeout = AbortSignal.timeout(opts.timeoutMs ?? 60_000);
+      const left = deadline - Date.now();
+      if (left < 1500) { lastError ||= "délai total dépassé"; break; }
+      const total = AbortSignal.timeout(left);
+      const start = new AbortController();
+      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(firstByteMs, left));
       let res: Response;
       try {
-        res = await fetcherFor(p, opts, (opts.timeoutMs ?? 60_000) + 5_000)(p.chat(env), {
+        res = await fetcherFor(p, opts, left + 5_000)(p.chat(env), {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
-          signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+          signal: AbortSignal.any([total, start.signal, ...(opts.signal ? [opts.signal] : [])]),
           body: JSON.stringify({ model, messages, stream: true, temperature: opts.temperature ?? 0.6, max_tokens: opts.maxTokens ?? 1200, ...modelOptions(p, model, opts.effort) }),
         });
-      } catch (e) { lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
+      } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
+      clearTimeout(startTimer);
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
         quota ||= res.status === 429 || res.status === 402;

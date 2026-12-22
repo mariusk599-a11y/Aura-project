@@ -433,6 +433,17 @@ Deno.test("Services hébergés : découverte des modèles, relais d'un service �
   try { await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: all429, env }); } catch (e) { err = e; }
   assert(err instanceof QuotaEpuise);
   resetCatalog();
+  // Fournisseur bloqué (ne répond jamais) : abandonné au bout du délai de démarrage, le suivant répond.
+  const hang = (async (u: string, init?: RequestInit) => {
+    if (u.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }), { status: 200 });
+    if (u.includes("groq")) return await new Promise<Response>((_, ko) => init?.signal?.addEventListener("abort", () => ko(new Error("abandonné"))));
+    return sse(["Me ", "voici."]);
+  }) as unknown as typeof fetch;
+  const t0 = Date.now();
+  const r2 = await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: hang, env, firstByteMs: 300 });
+  assertEquals(r2.text, "Me voici.");
+  assert(Date.now() - t0 < 3000, `trop long : ${Date.now() - t0} ms`);
+  resetCatalog();
 });
 
 Deno.test("Vecteurs de sens : format pgvector et contrôle de la réponse Cloudflare", async () => {
