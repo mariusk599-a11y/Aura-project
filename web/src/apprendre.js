@@ -39,7 +39,8 @@ export function renderApprendre(body, { backend, toast, prefill = '' }) {
       const box = body.querySelector('#apProgres'); if (!box) return;
       if (!rows.length) { box.innerHTML = '<p class="small muted">Vos leçons et vos scores apparaîtront ici.</p>'; return; }
       const fait = rows.length, moy = Math.round(rows.reduce((a, r) => a + r.score / r.total, 0) / rows.length * 100);
-      const aReviser = rows.find((r) => r.erreurs?.length && !r.revision);
+      // Dernière leçon avec des erreurs, pas encore suivie d'une révision réussie sur le même sujet.
+      const aReviser = rows.find((r, k) => r.erreurs?.length && !r.revision && !rows.slice(0, k).some((x) => x.revision && x.sujet === r.sujet && !x.erreurs?.length));
       box.innerHTML = `<p class="small"><strong>${fait}</strong> leçon${fait > 1 ? 's' : ''} · réussite moyenne <strong>${moy} %</strong></p>
         ${aReviser ? `<button type="button" class="btn small" data-reviser="${esc(aReviser.id)}">🔁 Réviser mes erreurs : ${esc(aReviser.titre)}</button>` : ''}
         <ul class="ap-histo">${rows.slice(0, 8).map((r) => `<li><span>${r.revision ? '🔁 ' : ''}${esc(r.titre)}</span><span class="ap-score ${r.score / r.total >= 0.8 ? 'ok' : r.score / r.total >= 0.5 ? 'moy' : 'bas'}">${r.score}/${r.total}</span></li>`).join('')}</ul>`;
@@ -68,6 +69,7 @@ export function renderApprendre(body, { backend, toast, prefill = '' }) {
         ${l.sections.map((s, k) => `<section class="ap-sec" style="--k:${k}"><h3>${esc(s.titre)}</h3><p>${esc(s.texte)}</p>${s.exemple ? `<p class="ap-ex">💡 ${esc(s.exemple)}</p>` : ''}</section>`).join('')}
         ${l.a_retenir.length ? `<div class="ap-retenir"><strong>📌 À retenir</strong><ul>${l.a_retenir.map((o) => `<li>${esc(o)}</li>`).join('')}</ul></div>` : ''}
       </article>
+      <p class="small muted">Leçon préparée par Aura. En cas de doute sur un point, vérifiez dans un manuel ou auprès d’un enseignant.</p>
       <div class="row-gap"><button type="button" class="btn primary" data-a="quiz">✏️ Passer au quiz (${l.quiz.length} questions)</button><button type="button" class="btn" data-a="ecouter">🔊 Écouter la leçon</button><button type="button" class="btn" data-a="accueil">Autre sujet</button></div>`;
   };
 

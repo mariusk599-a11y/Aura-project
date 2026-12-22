@@ -15,7 +15,7 @@ Réponds UNIQUEMENT par un objet JSON valide, sans texte autour :
  "sections": [{"titre": "…", "texte": "2 à 5 phrases", "exemple": "un exemple concret"}],
  "a_retenir": ["phrase clé", "…"],
  "quiz": [{"question": "…", "choix": ["…", "…", "…", "…"], "bonne": 0, "explication": "pourquoi c'est la bonne réponse, en 1 ou 2 phrases"}]}
-Règles : 3 ou 4 sections ; 3 à 5 points à retenir ; exactement ${questions} questions de quiz, chacune avec 4 choix plausibles et une seule bonne réponse (index 0 à 3, à varier d'une question à l'autre) ; les questions vérifient la compréhension, pas la mémoire mot à mot.
+Règles : 3 ou 4 sections ; 3 à 5 points à retenir ; exactement ${questions} questions de quiz, chacune avec 4 choix plausibles et une seule bonne réponse (index 0 à 3, à varier d'une question à l'autre) ; les questions vérifient la compréhension, pas la mémoire mot à mot. Avant de répondre, vérifie chaque bonne réponse : elle doit être exacte et sans ambiguïté selon les définitions reconnues (attention aux termes proches, par exemple magma et lave, poids et masse, virus et bactérie), et aucun autre choix ne doit pouvoir être juste.
 Si le sujet est inapproprié pour ce public (sexuel, violence choquante, haine, danger), réponds {"ok": false, "raison": "explication polie et proposition d'un autre sujet"}.`;
 
 export const REVISION_SYSTEM = (niveau: string, langue: string) => `Tu es une enseignante patiente. La personne (${NIVEAUX[niveau] ?? NIVEAUX.adulte}) s'est trompée aux questions ci-dessous.
