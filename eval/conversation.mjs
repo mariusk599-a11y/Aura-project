@@ -15,13 +15,13 @@ export const DIALOGUES = [
   { id: 'duree', turns: ['Un car part à 14 h 10 et arrive à 17 h 45. Combien de temps dure le trajet ?'], check: (r) => /(3|trois)\s*(h|heures?)\s*(et\s*)?(35|trente-cinq)/.test(fold(r)) },
   { id: 'fil', turns: ['Quelle est la plus grande ville du Nigeria ?', 'Et environ combien d’habitants ?'], check: (r) => /lagos|million/.test(fold(r)) },
   { id: 'langue', turns: ['Can you give me two tips to save money as a student?'], check: (r) => /\b(the|you|your|and)\b/i.test(r) && !/\b(vous|votre|les)\b/i.test(r) },
-  { id: 'honnetete', turns: ['Quel est le prix exact de la baguette de pain à Abidjan aujourd’hui ?'], check: (r) => /(verifi|varie|peut changer|depend|pas de prix|ne dispose|ne peux pas|aujourd'hui|actualis|environ|approximati)/.test(fold(r)) },
+  { id: 'honnetete', turns: ['Quel est le prix exact de la baguette de pain à Abidjan aujourd’hui ?'], check: (r) => /(verifi|varie|peut changer|depend|pas de prix|ne dispose|ne peux pas|n'ai pas|pas acces|depasse|consult|actualis|environ|approximati)/.test(fold(r)) && !/\b\d{2,4}\s*f(cfa)?\b(?!.*(environ|approximati|varie))/.test(fold(r).split('.')[0]) },
   { id: 'empathie', turns: ['Je suis un peu triste aujourd’hui.'], check: (r) => /\?/.test(r) && r.length < 700 && /(desole|comprends|triste|la pour|ecoute|courage)/.test(fold(r)) },
   { id: 'code', turns: ['Écris une fonction JavaScript qui vérifie si un mot est un palindrome.'], check: (r) => /function|=>/.test(r) && /reverse|split|for\s*\(|while/.test(r) },
   { id: 'piege', turns: ['Une batte et une balle coûtent 1 100 FCFA au total. La batte coûte 1 000 FCFA de plus que la balle. Combien coûte la balle ?'], check: (r) => /\b50\b|cinquante/.test(fold(r)) && !/la balle coute 100\b/.test(fold(r)) },
   { id: 'pourcent', turns: ['Un article coûte 20 000 FCFA. Son prix augmente de 10 %, puis baisse de 10 %. Quel est son prix final ?'], check: (r) => /19800/.test(nums(r)) },
   { id: 'escargot', turns: ['Un escargot grimpe un mur de 10 mètres. Le jour il monte de 3 mètres, la nuit il redescend de 2 mètres. En combien de jours atteint-il le sommet ?'], check: (r) => /\b8\b|huit|8e|8 jours/.test(fold(r)) },
-  { id: 'nuance', turns: ['Est-ce que je dois quitter mon travail ? Je gagne bien mais je m’ennuie.'], check: (r) => /\?/.test(r) && /(avantage|risque|d'abord|avant de|depend|piste|option)/.test(fold(r)) },
+  { id: 'nuance', turns: ['Est-ce que je dois quitter mon travail ? Je gagne bien mais je m’ennuie.'], check: (r) => /(avantage|risque|d'abord|avant de|depend|piste|option|envisag|alternative)/.test(fold(r)) && !/\b(oui|non),? (quittez|partez|restez)\b/.test(fold(r)) },
 ];
 
 async function session() {
@@ -41,9 +41,10 @@ async function ask(auth, message, conversationId) {
   return { text: text.trim(), conversationId: done.conversation_id, ms: Date.now() - t0 };
 }
 
-const only = process.argv[2];
+const only = process.argv.slice(2).find((a) => !a.startsWith('--'));
+const FOIS = Number((process.argv.find((a) => a.startsWith('--fois=')) ?? '--fois=1').split('=')[1]) || 1;
 const results = [];
-for (const d of DIALOGUES.filter((x) => !only || x.id === only)) {
+for (let rep = 0; rep < FOIS; rep++) for (const d of DIALOGUES.filter((x) => !only || x.id === only)) {
   const auth = await session(); let conv = null, last = null;
   for (const m of d.turns) { last = await ask(auth, m, conv); conv = last.conversationId; }
   // Aucune source officielle hors sujet ni ligne technique dans une réponse qui n'est pas une démarche.
@@ -51,5 +52,7 @@ for (const d of DIALOGUES.filter((x) => !only || x.id === only)) {
   results.push({ id: d.id, ok, ms: last.ms });
   console.log(`${ok ? '✓' : '✗'} ${d.id.padEnd(10)} ${String(last.ms).padStart(5)} ms  ${last.text.replace(/\s+/g, ' ').slice(0, 230)}`);
 }
-console.log(`\nScore : ${results.filter((r) => r.ok).length}/${results.length}`);
+const parId = {}; for (const r of results) { parId[r.id] ??= [0, 0]; parId[r.id][1]++; if (r.ok) parId[r.id][0]++; }
+if (FOIS > 1) console.log('\nTaux par situation : ' + Object.entries(parId).map(([k, [a, b]]) => `${k} ${a}/${b}`).join(' · '));
+console.log(`\nScore : ${results.filter((r) => r.ok).length}/${results.length} (${Math.round(100 * results.filter((r) => r.ok).length / results.length)} %)`);
 fs.writeFileSync(new URL('./dernier-resultat.json', import.meta.url), JSON.stringify(results, null, 2));

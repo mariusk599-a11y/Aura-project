@@ -53,7 +53,7 @@ export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configur
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high" };
+type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [p.host], undefined, timeoutMs));
 
@@ -155,7 +155,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
           signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
-          body: JSON.stringify({ model, messages, stream: true, temperature: 0.6, max_tokens: opts.maxTokens ?? 1200, ...modelOptions(p, model, opts.effort) }),
+          body: JSON.stringify({ model, messages, stream: true, temperature: opts.temperature ?? 0.6, max_tokens: opts.maxTokens ?? 1200, ...modelOptions(p, model, opts.effort) }),
         });
       } catch (e) { lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       if (!res.ok) {
