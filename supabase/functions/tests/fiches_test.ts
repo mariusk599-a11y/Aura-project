@@ -475,3 +475,12 @@ Deno.test("Souvenirs : proposés par le modèle, retirés du texte, jamais sensi
   assertEquals(extractMemory("Oui.\n<<souvenir: Marius est comptable à Lyon>>", ["Marius est comptable a Lyon"]).memory, null);
   assertEquals(extractMemory("Bonjour !").memory, null);
 });
+
+Deno.test("Proximité de sens : un passage de bibliothèque éloigné par le sens est écarté, jamais une fiche officielle", async () => {
+  const { closeEnough } = await import("../aura-fiches/fiches.ts");
+  const base = { chunk_id: "c", source_id: "s", title: "Électricité", url: null, heading: "Courant électrique", content: "x", reviewed_at: null, trust_level: 3, score: 1 };
+  assert(!closeEnough({ ...base, publisher: "Wikipédia (fr)", similarity: 0.486 }));
+  assert(closeEnough({ ...base, publisher: "Wikipédia (fr)", similarity: 0.677 }));
+  assert(closeEnough({ ...base, publisher: "Wikipédia (fr)", similarity: null }));
+  assert(closeEnough({ ...base, publisher: "SNEDAI", similarity: 0.40 }));
+});

@@ -4,7 +4,7 @@ import type { WebResult } from "./search.ts";
 
 export interface Balance { paid: number; free_left: number; free_per_day: number; pro_until: string | null }
 export interface Profile { display_name: string | null; memory_enabled: boolean; proactive_enabled: boolean; private_docs_enabled: boolean; is_anonymous: boolean }
-export interface LocalChunk { chunk_id: string; source_id: string; title: string; publisher: string; url: string | null; heading: string | null; content: string; reviewed_at: string | null; trust_level: number; score: number }
+export interface LocalChunk { chunk_id: string; source_id: string; title: string; publisher: string; url: string | null; heading: string | null; content: string; reviewed_at: string | null; trust_level: number; score: number; similarity?: number | null }
 export interface FileChunk { chunk_id: string; file_id: string; file_name: string; content: string; score: number }
 export interface SourceRow { position: number; source_type: "web" | "local" | "file"; knowledge_source_id?: string | null; file_id?: string | null; url: string | null; title: string; publisher: string | null; snippet: string; cited: boolean }
 

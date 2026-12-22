@@ -26,6 +26,10 @@ const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 4);
 /** Débuts de mots (6 lettres, sans accents) trop génériques pour désigner un sujet à eux seuls. */
 const GENERIC_STEMS = new Set(["etapes", "etape", "obteni", "demand", "docume", "pieces", "piece", "prix", "coute", "cout", "couter", "tarif", "tarifs", "verifi", "proced", "demarc", "condit", "delai", "delais", "inform", "faire", "renouv", "papier", "papier", "dossie", "frais"]);
 
+/** Proximité de sens minimale d'un passage de bibliothèque avec la question (cosinus bge-m3, calibré sur des questions réelles). */
+export const SENSE_MIN = 0.55;
+export const closeEnough = (x: LocalChunk) => x.similarity == null || !LIBRARY.test(x.publisher) || x.similarity >= SENSE_MIN;
+
 /** Bibliothèque libre (encyclopédies, textes et cours ouverts) : règles de pertinence strictes, jamais présentée comme une fiche vérifiée. */
 export const LIBRARY = /^(Wikipédia|Wikisource|Wikiversité|Wikilivres)/;
 const libraryName = (c: LocalChunk) => c.publisher.replace(/\s*\(.*$/, "");
@@ -395,13 +399,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
     const qvec = embeddingsAvailable() ? await embed([searchText], { timeoutMs: 4000 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
     const [chunks, news, wiki] = await Promise.all([
-      words.length || qvec ? store.matchLocal(q || searchText, qvec, 12, null).then(async (c) => {
-        const picked = pickChunks(c, words, 3, searchText);
+      words.length || qvec ? store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
+        // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
+        // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
+        const picked = pickChunks(all.filter(closeEnough), words, 3, searchText);
         // Avec le modèle de conversation : si les mots ne trouvent rien, les passages les plus proches PAR LE SENS seulement
         // (recherche sans mots-clés, pour qu'un mot isolé comme « courant » n'impose pas « Électricité ») sont proposés ;
         // le modèle juge lui-même s'ils sont utiles (il ne cite que ce qui s'y trouve).
         if (!picked.length && qvec && hostedAvailable() && !body.model_id) {
-          const bySense = await store.matchLocal("", qvec, 4, null).catch(() => []);
+          const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN);
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
         return picked;
