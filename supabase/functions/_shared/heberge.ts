@@ -26,7 +26,6 @@ export const PROVIDERS: Provider[] = [
   { id: "cerebras", label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", host: "api.cerebras.ai", chat: () => "https://api.cerebras.ai/v1/chat/completions", models: () => "https://api.cerebras.ai/v1/models", fallback: ["gpt-oss-120b", "llama-3.3-70b"] },
   { id: "sambanova", label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", host: "api.sambanova.ai", chat: () => "https://api.sambanova.ai/v1/chat/completions", models: () => "https://api.sambanova.ai/v1/models", fallback: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct"] },
   { id: "nvidia", label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", host: "integrate.api.nvidia.com", chat: () => "https://integrate.api.nvidia.com/v1/chat/completions", models: () => "https://integrate.api.nvidia.com/v1/models", fallback: ["openai/gpt-oss-120b", "meta/llama-3.3-70b-instruct"] },
-  { id: "github", label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", host: "models.github.ai", chat: () => "https://models.github.ai/inference/chat/completions", models: () => "https://models.github.ai/catalog/models", fallback: ["openai/gpt-4.1-mini", "meta/llama-3.3-70b-instruct"] },
   { id: "openrouter", label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", host: "openrouter.ai", chat: () => "https://openrouter.ai/api/v1/chat/completions", models: () => "https://openrouter.ai/api/v1/models", freeOnly: /:free$/, fallback: ["openai/gpt-oss-120b:free", "meta-llama/llama-3.3-70b-instruct:free"] },
   { id: "huggingface", label: "Hugging Face", keyEnv: "HF_API_KEY", host: "router.huggingface.co", chat: () => "https://router.huggingface.co/v1/chat/completions", models: () => "https://router.huggingface.co/v1/models", fallback: ["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct"] },
   { id: "cloudflare", label: "Cloudflare", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "CLOUDFLARE_ACCOUNT_ID", host: "api.cloudflare.com",
@@ -97,7 +96,7 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
 function modelOptions(p: Provider, model: string): Record<string, unknown> {
   if (p.id === "groq" && /gpt-oss/.test(model)) return { reasoning_effort: "low", include_reasoning: false };
   if (p.id === "groq" && /qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
-  if (/gpt-oss/.test(model) && ["cerebras", "openrouter", "nvidia", "huggingface"].includes(p.id)) return { reasoning_effort: "low" };
+  if (/gpt-oss/.test(model) && ["cerebras", "openrouter", "nvidia", "huggingface", "sambanova"].includes(p.id)) return { reasoning_effort: "low" };
   return {};
 }
 
