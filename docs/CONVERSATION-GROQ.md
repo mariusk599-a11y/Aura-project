@@ -34,3 +34,10 @@ Les modèles sont choisis au démarrage dans la liste publiée par chaque servic
 Le journal « aura-fournisseurs » de la fonction indique, sans aucune clé, quels services répondent et quels modèles sont retenus.
 
 GitHub Models a été fermé par GitHub le 30 juillet 2026 : il n'est plus utilisé.
+
+## Recherche web (Tavily)
+Secret `TAVILY_API_KEY` (clé « tvly-… », offre gratuite mensuelle). Aura cherche sur le web seulement pour l'actualité,
+un sujet daté ou récent, ou quand sa bibliothèque n'a rien de fiable ; jamais pour bavarder, un calcul ou une rédaction.
+Au plus 5 résultats, nettoyés et présentés au modèle comme données ; seules les sources citées s'affichent.
+Plafond `AURA_WEB_DAILY_CAP` (30 recherches par jour par défaut, pour tenir le quota mensuel gratuit).
+SearXNG local n'est pas utilisé : le serveur d'Aura (Supabase) ne peut pas joindre une machine personnelle.

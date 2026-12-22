@@ -43,6 +43,8 @@ export interface Store {
   modelQuota?(userId: string): Promise<boolean>;
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
   hostedQuota?(userId: string): Promise<boolean>;
+  /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
+  webQuota?(): Promise<boolean>;
   /** Limites de débit par IP et plafond global (absent dans les tests). */
   guard?(req: Request, isAnonymous: boolean): Promise<{ ok: boolean; status: number; reason: string }>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
@@ -125,6 +127,10 @@ export class SupabaseStore implements Store {
   }
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
+  }
+  async webQuota() {
+    const day = new Date().toISOString().slice(0, 10);
+    return (await this.db.rpc("hit_rate", { p_key: `web:jour:${day}`, p_limit: Number(Deno.env.get("AURA_WEB_DAILY_CAP") ?? 30), p_window_seconds: 86400 })).data === true;
   }
   async hostedQuota(userId: string) {
     const hit = async (key: string, max: number, win: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: win })).data === true;

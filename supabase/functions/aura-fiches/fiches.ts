@@ -13,6 +13,7 @@ import { unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
+import { needsWeb, webSearch, webSearchAvailable } from "../_shared/web.ts";
 
 export const HEADER = "";
 /** Le modèle a répondu sans citer aucune source valide. */
@@ -340,6 +341,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const t0 = Date.now();
   const kind = demoModeOf(body.message, body.mode ?? null) as string;
   let answer: { text: string; sources: PublicSource[]; parSens?: boolean };
+  let prevQuery: string | null = null;
   let used = "outil";
   const calc = DISTRESS.test(body.message) ? null : calculate(body.message);
   if (DISTRESS.test(body.message)) {
@@ -372,6 +374,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       ? (await store.history(conversationId, 4).catch(() => [])).filter((m) => m.role === "user").slice(-2, -1)[0]?.content ?? ""
       : "";
     const searchText = prevUser ? `${prevUser.slice(0, 300)} ${body.message}` : body.message;
+    prevQuery = searchText;
     const words = keywords(searchText);
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
@@ -422,7 +425,19 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (canConverse) {
     generating++;
     const found = answer.sources.filter(() => used !== "aucune_source" && used !== "accueil");
-    const extracts = extractsFor(found, used === "outil" ? null : answer.text);
+    // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
+    let webText = "";
+    const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
+    if (knowledgeQuestion && webSearchAvailable() && needsWeb(body.message, found.length > 0 && !answer.parSens) && (await store.webQuota?.().catch(() => false) ?? true)) {
+      sse.send({ event: "state", data: { state: "searching" } });
+      const hits = await webSearch(prevQuery ?? body.message).catch(() => []);
+      for (const h of hits) {
+        const n = found.length + 1;
+        found.push({ n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: 2 });
+        webText += `\n[${n}] ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
+      }
+    }
+    const extracts = extractsFor(found, [used === "outil" ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : ""].filter(Boolean).join("\n\n") || null);
     const history = await store.history(conversationId, 10).catch(() => []);
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await store.profile(user.id).catch(() => null);

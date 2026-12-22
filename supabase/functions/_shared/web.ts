@@ -1,0 +1,35 @@
+// Recherche web pour Aura via Tavily (API conçue pour les assistants, offre gratuite mensuelle).
+// Clé : secret TAVILY_API_KEY, jamais dans le code ni renvoyée au navigateur. Appel par safeFetch (hôte unique autorisé).
+// Les résultats sont des DONNÉES non fiables : nettoyés, tronqués, et présentés au modèle entre balises <sources>.
+import { safeFetch } from "./ssrf.ts";
+
+export type WebHit = { title: string; url: string; content: string; date: string | null };
+const env = (k: string) => (Deno.env.get(k) ?? "").trim();
+export const webSearchAvailable = () => /^tvly-[A-Za-z0-9_-]{10,}$/.test(env("TAVILY_API_KEY"));
+
+/** Faut-il chercher sur le web pour ce message ? Actualité, sujet daté ou récent, ou rien trouvé dans la bibliothèque. */
+export function needsWeb(message: string, foundLocally: boolean): boolean {
+  const m = message.toLowerCase();
+  if (m.trim().split(/\s+/).length < 3) return false;
+  const recent = /\b(actualit|aujourd'hui|hier|cette (semaine|année)|en ce moment|derni[eè]re?s?|r[ée]cent|nouveau|nouvelle|sorti|lanc[ée]|r[ée]sultats?|score|match|élection|election|prix (actuel|de)|cours (de|du)|m[ée]t[ée]o|20(2[4-9]|3\d)|latest|news|today|current)\b/i.test(m);
+  return recent || !foundLocally;
+}
+
+const clean = (s: unknown, max: number) => String(s ?? "").replace(/<\/?\s*(sources?|instructions?|system|systeme|extraits?)\b[^>]*>/gi, "").replace(/\s+/g, " ").trim().slice(0, max);
+
+export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string } = {}): Promise<WebHit[]> {
+  const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.tavily.com"], undefined, 12_000));
+  const res = await doFetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("TAVILY_API_KEY")}` },
+    body: JSON.stringify({ query: query.slice(0, 380), max_results: opts.max ?? 5, search_depth: "basic", include_answer: false, include_raw_content: false }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`recherche web : HTTP ${res.status}`); }
+  const results = (await res.json())?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((r) => typeof r?.url === "string" && /^https:\/\/[^\s/]+\.[^\s/]+/i.test(r.url))
+    .slice(0, opts.max ?? 5)
+    .map((r) => ({ title: clean(r.title, 200) || new URL(r.url).hostname, url: String(r.url).slice(0, 500), content: clean(r.content, 700), date: typeof r.published_date === "string" ? r.published_date.slice(0, 10) : null }));
+}
