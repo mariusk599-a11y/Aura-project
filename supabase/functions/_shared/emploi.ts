@@ -25,7 +25,7 @@ export function fromWeb(r: { title: string; url: string; content: string; date: 
   const url = httpsUrl(r.url); const title = clean(r.title, 200).replace(/^((offres?\s+d['’´]emploi[^:]{0,30}|recrutement)\s*:\s*)+/i, '').replace(/\s+[|–-]\s+[^|–-]{2,40}$/, '').trim();
   if (!url || !title) return null;
   if (!/(emploi|job|offre|recrut|career|carri[eè]re|vacanc|hiring|poste|stage|cdi|cdd)/i.test(`${title} ${url} ${r.content.slice(0, 300)}`)) return null;
-  return { title, company: null, location: null, url, source: new URL(url).hostname.replace(/^www\./, "").slice(0, 60), snippet: clean(r.content, 400) || null, posted_at: date(r.date) };
+  return { title, company: null, location: null, url, source: new URL(url).hostname.replace(/^www\./, "").slice(0, 60), snippet: clean(r.content.replace(/[#*>_|]+/g, " "), 400) || null, posted_at: date(r.date) };
 }
 
 /** L'offre correspond-elle au métier recherché ? Tous les mots importants du métier doivent apparaître dans le titre ou la catégorie. */
