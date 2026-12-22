@@ -19,7 +19,9 @@ const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u
 export async function wikipediaLookup(question: string, keywords: string[], opts: { lang?: "fr" | "en"; fetchImpl?: Fetch } = {}): Promise<WikiResult | null> {
   const f = opts.fetchImpl ?? fetch;
   const lang = opts.lang ?? guessLang(question);
-  const q = question.replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  // On cherche le sujet, sans la formule de question (« Qui est… », « Qu'est-ce que… ») qui fausse le classement.
+  const q = question.replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/^(qui (est|était|etait|sont|fut)|qu['’]est[- ]ce qu['’e]?|c['’]est quoi|que (signifie|veut dire)|d[ée]finition( de| du| des)?|parle[- ]moi (de|du|des|d['’]))\s*/i, "").slice(0, 200);
   if (q.length < 3) return null;
   const sp = new URLSearchParams({ action: "query", list: "search", srsearch: q, srlimit: "3", format: "json", utf8: "1", origin: "*" });
   const r = await f(`https://${lang}.wikipedia.org/w/api.php?${sp}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
