@@ -688,7 +688,7 @@ Deno.test("Vecteurs : Voyage dès que sa clé existe, sinon Cloudflare ; répons
     Deno.env.set("VOYAGE_API_KEY", ""); Deno.env.set("CLOUDFLARE_API_TOKEN", "jeton-test-cloudflare"); Deno.env.set("CLOUDFLARE_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
     assertEquals(embedModel(), "bge-m3");
     Deno.env.set("VOYAGE_API_KEY", "pa-cle-de-test-voyage-0123456789");
-    assertEquals(embedModel(), "voyage-3.5-lite");
+    assertEquals(embedModel(), "voyage-4-lite");
     let sent: { input_type?: string; model?: string } = {};
     const fake = (async (u: string, init?: RequestInit) => {
       assert(String(u).startsWith("https://api.voyageai.com/"));
@@ -698,7 +698,7 @@ Deno.test("Vecteurs : Voyage dès que sa clé existe, sinon Cloudflare ; répons
     }) as unknown as typeof fetch;
     const out = await embed(["a", "b"], { fetchImpl: fake, inputType: "query" });
     assertEquals([out[0][0], out[1][0]], [1, 2]);
-    assertEquals([sent.input_type, sent.model], ["query", "voyage-3.5-lite"]);
+    assertEquals([sent.input_type, sent.model], ["query", "voyage-4-lite"]);
   } finally {
     for (const [k, v] of [["VOYAGE_API_KEY", before.v], ["CLOUDFLARE_API_TOKEN", before.t], ["CLOUDFLARE_ACCOUNT_ID", before.a]] as const) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
   }

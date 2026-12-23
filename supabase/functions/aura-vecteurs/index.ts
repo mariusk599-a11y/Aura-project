@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
 
   // Passages sans vecteur, ou calculés par un autre modèle (passage de Cloudflare à Voyage) : recalculés par lots.
   const model = embedModel()!;
-  const perRun = model === "voyage-3.5-lite" ? 600 : 120;   // Voyage est rapide et peu coûteux ; Cloudflare a un petit quota gratuit
+  const perRun = model === "voyage-4-lite" ? 600 : 120;   // Voyage est rapide et peu coûteux ; Cloudflare a un petit quota gratuit
   const stale = staleFilter();
   let done = 0;
   const run = async (table: "knowledge_chunks" | "file_chunks") => {
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
     if (done < perRun) await run("file_chunks");
   } catch (e) {
     if (e instanceof Error && /429/.test(e.message)) {
-      const until = new Date(Date.now() + (model === "voyage-3.5-lite" ? 300e3 : 3600e3)).toISOString();
+      const until = new Date(Date.now() + (model === "voyage-4-lite" ? 300e3 : 3600e3)).toISOString();
       await db.from("app_settings").upsert({ key: "vecteurs_pause_until", value: until, updated_at: new Date().toISOString() });
       return json({ calcules: done, pause_jusqua: until });
     }

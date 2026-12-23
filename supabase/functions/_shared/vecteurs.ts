@@ -1,4 +1,4 @@
-// Vecteurs de sens (« embeddings ») : Voyage (voyage-3.5-lite) si sa clé existe, sinon Cloudflare Workers AI (bge-m3, gratuit). 1024 dimensions.
+// Vecteurs de sens (« embeddings ») : Voyage (voyage-4-lite) si sa clé existe, sinon Cloudflare Workers AI (bge-m3, gratuit). 1024 dimensions.
 // Clés : secrets VOYAGE_API_KEY, ou CLOUDFLARE_API_TOKEN et CLOUDFLARE_ACCOUNT_ID ; jamais dans le code, jamais renvoyées au navigateur.
 import { safeFetch } from "./ssrf.ts";
 
@@ -12,7 +12,7 @@ const voyageReady = () => env("VOYAGE_API_KEY").length >= 20;
  * Les deux ne « parlent » pas la même langue : chaque passage garde le nom du modèle qui l'a calculé (embedding_model),
  * et la recherche ne compare une question qu'aux passages du même modèle. aura-vecteurs recalcule les autres.
  */
-export const embedModel = (): "voyage-3.5-lite" | "bge-m3" | null => voyageReady() ? "voyage-3.5-lite" : cloudflareReady() ? "bge-m3" : null;
+export const embedModel = (): "voyage-4-lite" | "bge-m3" | null => voyageReady() ? "voyage-4-lite" : cloudflareReady() ? "bge-m3" : null;
 export const embeddingsAvailable = () => embedModel() !== null;
 
 /** Calcule un vecteur de 1024 dimensions par texte. « query » pour une question, « document » pour un passage à ranger. */
@@ -22,7 +22,7 @@ export async function embed(texts: string[], opts: { fetchImpl?: typeof fetch; t
   if (!model) throw new Error("vecteurs : aucun service configuré");
   const timeout = opts.timeoutMs ?? 20_000;
   let res: Response, data: unknown;
-  if (model === "voyage-3.5-lite") {
+  if (model === "voyage-4-lite") {
     const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.voyageai.com"], undefined, timeout));
     res = await doFetch("https://api.voyageai.com/v1/embeddings", {
       method: "POST",
@@ -44,7 +44,7 @@ export async function embed(texts: string[], opts: { fetchImpl?: typeof fetch; t
     if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`vecteurs : HTTP ${res.status}`); }
     data = (await res.json())?.result?.data;
   }
-  const dims = model === "voyage-3.5-lite" ? VOYAGE_DIMS : 1024;
+  const dims = model === "voyage-4-lite" ? VOYAGE_DIMS : 1024;
   if (!Array.isArray(data) || data.length !== texts.length || !data.every((v) => Array.isArray(v) && v.length === dims)) throw new Error("vecteurs : réponse inattendue");
   return data as number[][];
 }
@@ -59,7 +59,7 @@ export const VOYAGE_DIMS = 512;
 /** Colonnes à écrire pour un vecteur calculé par le modèle courant. */
 export function vectorColumns(v: number[]): Record<string, string | null> {
   const model = embedModel();
-  return model === "voyage-3.5-lite"
+  return model === "voyage-4-lite"
     ? { embedding_v: toPgVector(v), embedding: null, embedding_model: model }
     : { embedding: toPgVector(v), embedding_v: null, embedding_model: model };
 }
@@ -68,7 +68,7 @@ export function vectorColumns(v: number[]): Record<string, string | null> {
 export function staleFilter(): string {
   const model = embedModel();
   if (!model) return "embedding.is.null";
-  const col = model === "voyage-3.5-lite" ? "embedding_v" : "embedding";
+  const col = model === "voyage-4-lite" ? "embedding_v" : "embedding";
   return `${col}.is.null,embedding_model.is.null,embedding_model.neq.${model}`;
 }
 

@@ -130,7 +130,7 @@ export async function verifierEtEnregistrer(db: any): Promise<{ verifie_le: stri
   ]);
   const controles = await controler({
     ...contexteServeur(),
-    vecteurs: { modele, restants: restants.count ?? null, voyage: modele === "voyage-3.5-lite" },
+    vecteurs: { modele, restants: restants.count ?? null, voyage: modele === "voyage-4-lite" },
     baseOctets: Number(taille.data ?? 0), fileErreurs: erreurs.count ?? 0, ia: hostedAvailable(), web: webSearchAvailable(),
   });
   const res = { verifie_le: new Date().toISOString(), controles };

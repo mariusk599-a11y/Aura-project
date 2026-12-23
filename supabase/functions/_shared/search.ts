@@ -50,7 +50,7 @@ export async function embed(voyageKey: string, texts: string[], inputType: "quer
   const r = await (opts.fetchImpl ?? fetch)("https://api.voyageai.com/v1/embeddings", {
     method: "POST", signal: opts.signal,
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${voyageKey}` },
-    body: JSON.stringify({ input: texts, model: "voyage-3.5-lite", input_type: inputType, output_dimension: 1024 }),
+    body: JSON.stringify({ input: texts, model: "voyage-4-lite", input_type: inputType, output_dimension: 1024 }),
   });
   if (!r.ok) throw new Error(`vectorisation_${r.status}`);
   const j = await r.json();
