@@ -123,7 +123,8 @@ const NIVEAU = { ok: '<span class="tag local">OK</span>', attention: '<span clas
 const A_FAIRE_MANUEL = [
   ['Modèles d’e-mails dans Supabase', 'Authentication → Emails → Templates : coller « Magic Link », « Confirm signup » et « Change Email Address » (liens dans le dossier supabase/templates du projet).'],
   ['Double authentification (MFA)', 'Activée à votre première visite de cette console : gardez l’application d’authentification sur votre téléphone.'],
-  ['Renouvellement du domaine', 'DigitalPlat : vérifier la date d’expiration de auraia2027.dpdns.org et la noter dans votre agenda. Plus tard : acheter un vrai domaine (≈ 10 à 15 €/an).'],
+  ['Vrai domaine (prioritaire)', 'Gmail refuse les e-mails venant de auraia2027.dpdns.org (domaine gratuit). En attendant, les e-mails de connexion passent par l’envoi intégré de Supabase (quelques e-mails par heure seulement). Acheter un domaine (≈ 10 à 15 €/an), le brancher sur Brevo, puis réactiver le SMTP personnalisé dans Supabase.'],
+  ['Renouvellement du domaine gratuit', 'DigitalPlat : vérifier la date d’expiration de auraia2027.dpdns.org tant qu’il sert.'],
   ['Paiements Premium', 'CinetPay (Mobile Money) et Lemon Squeezy (carte) : créer les comptes, puis ajouter leurs clés dans les secrets Supabase.'],
   ['Capacité de l’IA gratuite', 'Clés gratuites de secours : CEREBRAS_API_KEY (l’actuelle est refusée), OPENROUTER_API_KEY, NVIDIA_API_KEY.'],
   ['Dépôt privé', 'GitHub : ajouter le secret SUPABASE_ACCESS_TOKEN dans Actions, puis passer le dépôt en privé.'],
