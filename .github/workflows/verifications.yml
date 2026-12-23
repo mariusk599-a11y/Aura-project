@@ -47,6 +47,8 @@ jobs:
         run: node tests/oral.test.cjs
       - name: Connexion par lien et par code
         run: node tests/connexion.test.cjs
+      - name: Navigation (ordinateur et téléphone)
+        run: node tests/navigation.test.cjs
 
       - name: Interface (hors ligne et connectée)
         run: node tests/ui.test.cjs

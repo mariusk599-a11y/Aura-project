@@ -97,6 +97,7 @@ async function boot() {
   else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());
   S.profile = await S.backend.profile().catch(() => ({}));
   await loadModels();
+  if (document.body.classList.contains('pinned')) refreshDrawer();   // ordinateur : conversations récentes dans la barre latérale
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
@@ -263,9 +264,27 @@ function bindUi() {
     const p = e.target.closest('[data-panel]'); if (p) { closeDrawer(); openPanel(p.dataset.panel); }
   });
   $('#drawer').addEventListener('click', (e) => {
-    const c = e.target.closest('[data-conv]'); if (c) { closeDrawer(); loadConversation(c.dataset.conv); }
-    const p = e.target.closest('[data-project]'); if (p) { closeDrawer(); selectProject(p.dataset.project || null); }
+    const c = e.target.closest('[data-conv]'); if (c) { closeSheet(); closeDrawer(); loadConversation(c.dataset.conv); }
+    const p = e.target.closest('[data-project]'); if (p) { closeSheet(); closeDrawer(); selectProject(p.dataset.project || null); }
+    if (e.target.closest('[data-action="new"]')) { closeSheet(); closeDrawer(); $('#newChatBtn').click(); $('#input')?.focus(); }
   });
+  // Recherche dans les conversations récentes (filtre instantané).
+  $('#convSearch')?.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    for (const li of document.querySelectorAll('#convList li')) li.hidden = Boolean(q) && !li.textContent.toLowerCase().includes(q);
+  });
+  // Barre d'onglets (téléphone) : Discuter, Outils, Fichiers, Réglages.
+  $('#tabbar')?.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]')?.dataset.tab; if (!t) return;
+    if (t === 'chat') { closeSheet(); closeDrawer(); }
+    else if (t === 'tools') { closeSheet(); openDrawer(); }
+    else openPanel(t);
+    markTab(t);
+  });
+  // Ordinateur : barre latérale toujours visible, outils en pages.
+  const wide = matchMedia('(min-width: 1024px)');
+  const applyLayout = () => { document.body.classList.toggle('pinned', wide.matches); if (wide.matches) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
+  wide.addEventListener('change', applyLayout); applyLayout();
   $('#messages').addEventListener('click', onMessageClick);
   addEventListener('online', () => banner(S.backend?.kind === 'local' ? $('#banner').textContent : ''));
   addEventListener('offline', () => banner('Vous êtes hors connexion. Les réponses reprendront au retour du réseau.'));
@@ -274,17 +293,24 @@ function bindUi() {
 let lastFocus = null;
 function openDrawer() {
   lastFocus = document.activeElement;
-  $('#drawer').hidden = false; $('#scrim').hidden = false; $('#menuBtn').setAttribute('aria-expanded', 'true');
-  refreshDrawer(); $('#drawer button').focus();
+  $('#drawer').hidden = false; $('#scrim').hidden = pinned(); $('#menuBtn').setAttribute('aria-expanded', 'true');
+  refreshDrawer(); (pinned() ? $('#input') : $('#drawer button'))?.focus();
 }
-function closeDrawer() { $('#drawer').hidden = true; if ($('#sheet').hidden) $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); }
-function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden) $('#scrim').hidden = true; lastFocus?.focus?.(); }
+const pinned = () => document.body.classList.contains('pinned');
+function closeDrawer(force = false) {
+  if (pinned() && !force) return;   // ordinateur : la barre latérale reste affichée
+  $('#drawer').hidden = true; if ($('#sheet').hidden) $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false');
+}
+function markTab(t) { for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === t); }
+function markPanel(name) { for (const b of document.querySelectorAll('#drawer [data-panel]')) b.toggleAttribute('aria-current', b.dataset.panel === name); }
+function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden || pinned()) $('#scrim').hidden = true; markPanel(null); markTab('chat'); lastFocus?.focus?.(); }
 function closeOverlays() { if (!$('#sheet').hidden) closeSheet(); else closeDrawer(); }
 function openSheet(title, html, { wide = false } = {}) {
   if ($('#sheet').hidden) lastFocus = document.activeElement;
   $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html;
-  const s = $('#sheet'); s.classList.toggle('wide', wide); s.hidden = false; $('#scrim').hidden = false;
-  ($('#sheetBody [autofocus]') || $('#sheet [data-close]')).focus();
+  const s = $('#sheet'); s.classList.toggle('wide', wide); s.hidden = false; $('#scrim').hidden = pinned();
+  s.scrollTop = 0; $('#sheetBody').scrollTop = 0;
+  ($('#sheetBody [autofocus]') || $('#sheetTitle')).focus({ preventScroll: true });   // le titre reçoit le focus (lecteurs d'écran), sans contour sur le bouton retour
   return $('#sheetBody');
 }
 
@@ -691,6 +717,7 @@ async function openVersionReview(li) {
 
 // ------------------------------------------------------------------ Panneaux
 async function openPanel(name) {
+  markPanel(name); markTab({ files: 'files', settings: 'settings' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
     if (name === 'demarches') {

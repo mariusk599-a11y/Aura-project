@@ -13,7 +13,7 @@
     "sources": "node scripts/sources-libres.mjs",
     "test:sources": "node tests/sources-libres.test.mjs",
     "test:oral": "node tests/oral-vad.test.mjs && node tests/oral.test.cjs",
-    "verifier": "node build.mjs && npm run test:serveur && npm run test:oral && npm run test:ui && node tests/connexion.test.cjs"
+    "verifier": "node build.mjs && npm run test:serveur && npm run test:oral && npm run test:ui && node tests/connexion.test.cjs && node tests/navigation.test.cjs"
   },
   "keywords": [],
   "author": "",
