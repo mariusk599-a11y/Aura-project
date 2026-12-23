@@ -32,3 +32,7 @@ body.admin { overflow: auto; }
 .pill.bad { background: #dc262622; border-color: #dc262666; color: #b91c1c; }
 
 .mfa-qr { display: block; margin: 12px auto; background: #fff; padding: 8px; border-radius: 12px; }
+/* Envoi du modèle Aura */
+#loraForm { display: grid; gap: 10px; max-width: 520px; }
+#loraForm label { display: grid; gap: 4px; font-size: 14px; }
+#loraForm input[type="file"] { font-size: 14px; }

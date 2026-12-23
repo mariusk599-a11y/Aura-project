@@ -27,7 +27,7 @@ Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : 
    `python preparer_donnees.py bibliotheque.jsonl --sortie donnees/`
 3. **Kaggle** (compte gratuit) : nouveau notebook → accélérateur **GPU T4 x2** → ajouter `donnees/` et `entrainer.py` comme données →
    accepter les conditions du modèle de base sur huggingface.co et mettre son jeton dans les **Secrets** Kaggle sous le nom `HF_TOKEN` → lancer les deux lignes indiquées en tête de `entrainer.py`. Quelques heures.
-4. **Cloudflare** : envoyer `adapter_config.json` et `adapter_model.safetensors` comme nouvelle « fine-tune » du modèle `@cf/mistral/mistral-7b-instruct-v0.2-lora` (tableau de bord Workers AI, ou `npx wrangler ai finetune create @cf/mistral/mistral-7b-instruct-v0.2-lora aura-v1 aura-lora/`).
+4. **Cloudflare** : console `/admin` → carte « Modèle Aura » → déposer `adapter_config.json` et `adapter_model.safetensors` → **Envoyer à Cloudflare et tester**. La console crée la couche sur le modèle `@cf/mistral/mistral-7b-instruct-v0.2-lora`, envoie les deux fichiers et affiche une réponse d'essai. (La clé `CLOUDFLARE_API_TOKEN` doit avoir le droit « Workers AI : modifier ».)
 5. **Supabase** → secrets des fonctions : ajouter `AURA_LORA` = le nom ou l'identifiant de la couche (par exemple `aura-v1`). Le modèle Aura est actif dès la question suivante.
 
 Aucune clé n'est écrite dans ces fichiers.

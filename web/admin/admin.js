@@ -166,7 +166,16 @@ const VIEWS = {
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
       <section class="card"><h2>Modèle Aura ${yes((k.fournisseurs ?? []).includes('Aura'))}</h2>
         <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il devient actif quand le secret <code>AURA_LORA</code> est ajouté dans Supabase.</p>
-        <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span></section>
+        <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
+        <h3>Envoyer le modèle entraîné à Cloudflare</h3>
+        <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>.</p>
+        <form id="loraForm" class="stack">
+          <label>adapter_config.json <input type="file" name="config" accept=".json,application/json" required></label>
+          <label>adapter_model.safetensors <input type="file" name="poids" accept=".safetensors" required></label>
+          <label>Nom de la version <input name="nom" value="aura-v1" pattern="[a-z0-9][a-z0-9-]{2,39}" required></label>
+          <button type="submit" class="btn primary">Envoyer à Cloudflare et tester</button>
+          <p class="muted small" id="loraEtat" role="status"></p>
+        </form></section>
       <section class="card" id="santeCard"><h2>Santé du système</h2><p class="muted">Chargement…</p></section>
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
@@ -183,6 +192,18 @@ const VIEWS = {
         etat.textContent = `${fmt(lignes.length)} passages téléchargés.`;
       } catch (err) { etat.textContent = err.message; }
       b.disabled = false;
+    };
+    $('#loraForm', el).onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target, etat = $('#loraEtat', el), btn = f.querySelector('button');
+      const data = new FormData(f); data.append('action', 'lora_publier');
+      btn.disabled = true; etat.textContent = 'Envoi à Cloudflare… (une à deux minutes)';
+      try {
+        const { data: r, error } = await db.functions.invoke('aura-admin', { body: data });
+        if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || error.message); }
+        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>${r.actif ? 'Le modèle Aura est actif.' : 'Dernière étape : ajouter le secret <code>AURA_LORA</code> = <code>' + esc(r.nom) + '</code> dans Supabase (ou demandez-le à Claude).'}`;
+      } catch (err) { etat.textContent = `❌ ${err.message}`; }
+      btn.disabled = false;
     };
   },
 

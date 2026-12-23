@@ -1,0 +1,57 @@
+// Envoi de la couche « modèle Aura » (LoRA entraînée sur Kaggle) à Cloudflare Workers AI, depuis la console d'administration.
+// Clés : CLOUDFLARE_API_TOKEN (droit « Workers AI : modifier ») et CLOUDFLARE_ACCOUNT_ID, secrets Supabase, jamais dans le code.
+import { mistralPrompt } from "./heberge.ts";
+
+export const LORA_BASE = "@cf/mistral/mistral-7b-instruct-v0.2-lora";
+const MAX_OCTETS = 300 * 1024 * 1024;   // limite de Cloudflare
+
+export class LoraErreur extends Error {}
+
+/** Vérifie la configuration de la couche et y ajoute model_type « mistral », exigé par Cloudflare. */
+export function preparerConfig(texte: string): string {
+  let cfg: Record<string, unknown>;
+  try { cfg = JSON.parse(texte); } catch { throw new LoraErreur("adapter_config.json est illisible : choisissez le fichier produit par Kaggle."); }
+  const r = Number(cfg.r ?? 0);
+  if (!r || r > 32) throw new LoraErreur(`Rang de la couche non accepté par Cloudflare (r = ${cfg.r ?? "absent"}, 32 au plus).`);
+  if (cfg.base_model_name_or_path && !/mistral-7b-instruct-v0\.2/i.test(String(cfg.base_model_name_or_path))) {
+    throw new LoraErreur(`Cette couche a été entraînée sur ${cfg.base_model_name_or_path}, pas sur Mistral 7B Instruct v0.2.`);
+  }
+  return JSON.stringify({ ...cfg, model_type: "mistral" }, null, 2);
+}
+
+type Opts = { accountId: string; token: string; fetchImpl?: typeof fetch };
+
+async function cf(o: Opts, path: string, init: RequestInit): Promise<Record<string, unknown>> {
+  const res = await (o.fetchImpl ?? fetch)(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(o.accountId)}${path}`, {
+    ...init, headers: { Authorization: `Bearer ${o.token}`, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(120_000),
+  });
+  const body = await res.json().catch(() => ({})) as { success?: boolean; result?: Record<string, unknown>; errors?: { message?: string }[] };
+  if (res.status === 401 || res.status === 403) throw new LoraErreur("La clé Cloudflare enregistrée n'a pas le droit « Workers AI : modifier ». Créez une clé avec ce droit et remplacez CLOUDFLARE_API_TOKEN dans les secrets Supabase.");
+  if (!res.ok || body.success === false) throw new LoraErreur(`Cloudflare a refusé (${res.status}) : ${(body.errors ?? []).map((e) => e.message).filter(Boolean).join(" ; ").slice(0, 200) || "erreur inconnue"}`);
+  return body.result ?? {};
+}
+
+/** Crée la couche chez Cloudflare, envoie ses deux fichiers, puis pose une question d'essai. */
+export async function publierLora(o: Opts & { nom: string; config: string; poids: Blob }): Promise<{ id: string; nom: string; essai: string }> {
+  if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(o.nom)) throw new LoraErreur("Nom de version invalide : lettres minuscules, chiffres et tirets (par exemple aura-v1).");
+  if (!o.poids.size) throw new LoraErreur("adapter_model.safetensors est vide.");
+  if (o.poids.size > MAX_OCTETS) throw new LoraErreur("adapter_model.safetensors dépasse 300 Mo : Cloudflare le refusera.");
+  const config = preparerConfig(o.config);
+  const cree = await cf(o, "/ai/finetunes", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model: LORA_BASE, name: o.nom, description: "Modèle Aura : Mistral 7B + couche entraînée sur la bibliothèque d'Aura" }),
+  });
+  const id = String(cree.id ?? "");
+  if (!id) throw new LoraErreur("Cloudflare n'a pas renvoyé d'identifiant pour la couche.");
+  for (const [nom, fichier] of [["adapter_config.json", new Blob([config], { type: "application/json" })], ["adapter_model.safetensors", o.poids]] as const) {
+    const form = new FormData();
+    form.append("file_name", nom);
+    form.append("file", fichier, nom);
+    await cf(o, `/ai/finetunes/${encodeURIComponent(id)}/finetune-assets/`, { method: "POST", body: form });
+  }
+  const run = await cf(o, `/ai/run/${LORA_BASE}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: mistralPrompt([{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }]), raw: true, lora: id, max_tokens: 80 }),
+  });
+  return { id, nom: o.nom, essai: String(run.response ?? "").trim() };
+}

@@ -1,6 +1,7 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
+import { LoraErreur, publierLora } from "../_shared/lora.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
@@ -81,7 +82,10 @@ Deno.serve(async (req) => {
   if (!user || (user as { is_anonymous?: boolean }).is_anonymous) return json({ error: "Connectez-vous avec votre compte administrateur." }, 401, cors);
   const { data: prof } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const role = prof?.role ?? "user";
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  // Envoi de fichiers (couche du modèle Aura) : formulaire multipart ; sinon JSON.
+  const multipart = (req.headers.get("content-type") ?? "").includes("multipart/form-data");
+  const form = multipart ? await req.formData().catch(() => null) : null;
+  const body = (form ? Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")) : await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = String(body.action ?? "");
   if (role !== "admin" && !(role === "editor" && EDITOR_ACTIONS.has(action))) {
     if (action === "me") return json({ role, email: user.email }, 200, cors);
@@ -146,6 +150,21 @@ Deno.serve(async (req) => {
           if ((data ?? []).length < 1000) break;
         }
         return json({ lignes }, 200, cors);
+      }
+
+      case "lora_publier": {
+        const config = form?.get("config"), poids = form?.get("poids");
+        if (!(config instanceof File) || !(poids instanceof File)) return json({ error: "Choisissez les deux fichiers : adapter_config.json et adapter_model.safetensors." }, 400, cors);
+        const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "", token = Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "";
+        if (!accountId || !token) return json({ error: "Clés Cloudflare absentes des secrets Supabase." }, 400, cors);
+        try {
+          const r = await publierLora({ accountId, token, nom: String(body.nom ?? "aura-v1").trim().toLowerCase(), config: await config.text(), poids });
+          await db.from("app_settings").upsert({ key: "modele_aura", value: { ...r, publie_le: new Date().toISOString() }, updated_at: new Date().toISOString() });
+          return json({ ...r, actif: Boolean(Deno.env.get("AURA_LORA")) }, 200, cors);
+        } catch (e) {
+          if (e instanceof LoraErreur) return json({ error: e.message }, 400, cors);
+          throw e;
+        }
       }
 
       case "sources_list":
