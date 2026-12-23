@@ -1,16 +1,14 @@
 <!doctype html>
 <html lang="fr">
-<body style="margin:0;padding:0;background:#efeeeb;font-family:Arial,Helvetica,sans-serif;color:#16171a">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efeeeb"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:6px;border:1px solid #e2e0db;overflow:hidden">
-<tr><td style="background:#141519;padding:20px 26px"><span style="font-family:Georgia,'Times New Roman',serif;font-size:22px;color:#ffffff;letter-spacing:2px"><span style="color:#c8a96a">✦</span> AURA</span></td></tr>
-<tr><td style="padding:30px 26px 24px">
-<h1 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-weight:normal;font-size:24px">Votre code de sécurité</h1>
-<p style="margin:0 0 18px;font-size:16px;line-height:1.55;color:#3d3f45">Pour confirmer cette action sensible sur votre compte Aura, saisissez ce code :</p>
-<p style="margin:0 0 18px;font-size:32px;font-weight:bold;letter-spacing:6px;color:#16171a">{{ .Token }}</p>
-<p style="margin:0;font-size:13px;color:#8a8c92">Ne communiquez jamais ce code, même à quelqu'un qui dit travailler pour Aura. Si vous n'avez rien demandé, ignorez ce message.</p>
-</td></tr>
-</table>
+<body style="margin:0;padding:0;background:#0b0c0e">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0e"><tr><td align="center" style="padding:36px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:Arial,Helvetica,sans-serif;color:#e8e9ec"><tr><td>
+<p style="margin:0 0 34px;font-family:'Courier New',Menlo,monospace;font-size:17px;color:#e8e9ec"><span style="color:#7ee2b8">&gt;</span> aura<span style="color:#7ee2b8">_</span></p>
+<h1 style="margin:0 0 14px;font-size:24px;font-weight:bold;letter-spacing:-.3px;line-height:1.25;color:#e8e9ec">Votre code de sécurité</h1>
+<p style="margin:0 0 28px;font-size:15px;line-height:1.65;color:#9a9ea8">Pour confirmer une action sensible sur votre compte Aura, saisissez ce code.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:28px 0 0;background:#15171b;border:1px solid #24272d;border-radius:8px"><tr><td style="padding:16px 18px;font-family:'Courier New',Menlo,monospace;font-size:14px;color:#9a9ea8"><span style="color:#5d626c">$</span> aura securite --code<br><span style="font-size:30px;font-weight:bold;letter-spacing:6px;color:#7ee2b8">{{ .Token }}</span></td></tr></table>
+<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid #1f2126;font-size:12px;line-height:1.6;color:#6b6f78">Aura ne vous demandera jamais ce code par téléphone, SMS ou message. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail : rien ne sera fait sans votre clic.<br><br>Envoyé à {{ .Email }} · Aura, assistant IA gratuit</p>
+</td></tr></table>
 </td></tr></table>
 </body>
 </html>
