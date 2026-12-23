@@ -49,6 +49,8 @@ jobs:
         run: node tests/connexion.test.cjs
       - name: Navigation (ordinateur et téléphone)
         run: node tests/navigation.test.cjs
+      - name: Modèle Aura (préparation des exemples, sans carte graphique)
+        run: python3 -m pip install -q pytest && python3 -m pytest -q modele/tests
 
       - name: Interface (hors ligne et connectée)
         run: node tests/ui.test.cjs

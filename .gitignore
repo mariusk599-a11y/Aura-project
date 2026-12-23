@@ -16,3 +16,9 @@ eval/resultats/
 raw-sources/
 datasets/
 eval/dernier-resultat.json
+# Modèle Aura : données exportées et couches entraînées (fabriquées, pas versionnées)
+modele/bibliotheque.jsonl
+modele/donnees/
+modele/aura-lora/
+__pycache__/
+*.pyc

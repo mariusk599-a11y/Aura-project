@@ -129,6 +129,25 @@ Deno.serve(async (req) => {
         return json(data?.value ?? null, 200, cors);
       }
 
+      case "export_entrainement": {
+        // Bibliothèque publiée (licences libres uniquement) pour fabriquer les exemples d'entraînement du modèle Aura :
+        // les deux premiers passages de chaque article, 4 000 au plus. Réservé à l'administrateur (double authentification).
+        const lignes: Record<string, string>[] = [];
+        for (let from = 0; from < 4000; from += 1000) {
+          const { data, error } = await db.from("knowledge_chunks")
+            .select("heading, content, chunk_index, knowledge_sources!inner(title, publisher, canonical_url, license_note, status)")
+            .eq("knowledge_sources.status", "published").lt("chunk_index", 2).order("id").range(from, from + 999);
+          if (error) throw new Error(error.message);
+          for (const r of (data ?? []) as unknown as { heading: string | null; content: string; knowledge_sources: { title: string; publisher: string | null; canonical_url: string | null; license_note: string | null } }[]) {
+            const src = r.knowledge_sources;
+            if (!/CC BY|domaine public|Union européenne|rédaction originale|reformulée/i.test(src.license_note ?? "")) continue;
+            lignes.push({ title: src.title, heading: r.heading ?? "", content: r.content, publisher: src.publisher ?? "", url: src.canonical_url ?? "", license: src.license_note ?? "" });
+          }
+          if ((data ?? []).length < 1000) break;
+        }
+        return json({ lignes }, 200, cors);
+      }
+
       case "sources_list":
         return json(must(await db.from("knowledge_sources").select("id,title,publisher,canonical_url,category,trust_level,status,reviewed_at,valid_until,updated_at").order("status", { ascending: true }).order("updated_at", { ascending: false }).limit(5000)), 200, cors);
       case "source_get":

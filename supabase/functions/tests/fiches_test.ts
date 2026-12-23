@@ -774,3 +774,34 @@ Deno.test("saturation : délais lus dans les en-têtes, service saturé mis en p
   assertEquals((err as InstanceType<typeof QuotaEpuise>).waitMs, 600_000);
   resetCatalog();
 });
+
+Deno.test("modèle Aura : requête au format de l'entraînement, réponse de Cloudflare lue, ordre selon la difficulté", async () => {
+  const { hostedChat, resetCatalog, AURA_SYSTEME, hostedProviderNames } = await import("../_shared/heberge.ts");
+  const keys: Record<string, string> = { CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", AURA_LORA: "aura-v1", GROQ_API_KEY: "cle-test-groq-123456" };
+  const env = (k: string) => keys[k] ?? "";
+  assert(hostedProviderNames(env).includes("Aura"));
+  assert(!hostedProviderNames((k) => (k === "AURA_LORA" ? "" : env(k))).includes("Aura"));   // sans couche : inactif
+  const asked: { url: string; body: Record<string, unknown> }[] = [];
+  const fake = (async (u: string, init?: RequestInit) => {
+    if (u.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }), { status: 200 });
+    asked.push({ url: u, body: JSON.parse(String(init!.body)) });
+    const sse = u.includes("mistral") ? ["Bonjour", " !"].map((r) => `data: ${JSON.stringify({ response: r })}\n\n`).join("")
+      : `data: ${JSON.stringify({ choices: [{ delta: { content: "Réponse du grand modèle." } }] })}\n\n`;
+    return new Response(sse + "data: [DONE]\n\n", { status: 200 });
+  }) as unknown as typeof fetch;
+  resetCatalog();
+  const r = await hostedChat([{ role: "system", content: "consignes longues du serveur" }, { role: "user", content: "Salut" }], () => {}, { fetchImpl: fake, env });
+  assertEquals(r.text, "Bonjour !");
+  assertEquals(r.provider, "Aura");
+  assertMatch(asked[0].url, /\/accounts\/0123456789abcdef0123456789abcdef\/ai\/run\/@cf\/mistral\/mistral-7b-instruct-v0\.2-lora$/);
+  assertEquals(asked[0].body.lora, "aura-v1");
+  assertEquals(asked[0].body.raw, true);
+  assertEquals(asked[0].body.prompt, `<s>[INST] ${AURA_SYSTEME}\n\nSalut [/INST]`);
+  assert(!String(asked[0].body.prompt).includes("consignes longues"));
+  // Raisonnement difficile : les grands modèles d'abord.
+  asked.length = 0; resetCatalog();
+  const hard = await hostedChat([{ role: "user", content: "Démontre que racine de 2 est irrationnelle" }], () => {}, { fetchImpl: fake, env, effort: "high" });
+  assertEquals(hard.provider, "Groq");
+  assert(asked[0].url.includes("groq"));
+  resetCatalog();
+});

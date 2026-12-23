@@ -1,0 +1,119 @@
+"""entrainer.py — entraîne la couche « Aura » (LoRA) sur Mistral 7B, sur une carte graphique gratuite Kaggle.
+
+Sur Kaggle : Nouveau notebook → Paramètres → Accélérateur « GPU T4 x2 » (ou P100) → Internet activé.
+Ajouter le jeu « entrainement.jsonl » et « validation.jsonl » comme données du notebook, puis dans une cellule :
+
+    !pip install -q "transformers>=4.46" "trl>=0.12" "peft>=0.13" "bitsandbytes>=0.44" "accelerate>=1.0" datasets
+    !python entrainer.py --donnees /kaggle/input/<votre-jeu> --sortie /kaggle/working/aura-lora
+
+Le modèle de base demande d'accepter ses conditions sur huggingface.co (gratuit) : ajoutez votre jeton
+Hugging Face dans les « Secrets » Kaggle sous le nom HF_TOKEN. Il n'est jamais écrit dans ce fichier.
+
+Résultat : un dossier aura-lora/ avec adapter_config.json et adapter_model.safetensors, prêts pour
+Cloudflare Workers AI (rang 8, modèle de base non quantifié, moins de 300 Mo).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+MODELE_BASE = "mistralai/Mistral-7B-Instruct-v0.2"   # le modèle que Cloudflare accepte avec une couche LoRA
+RANG = 8                                              # Cloudflare : rang 8 recommandé (32 au plus)
+CIBLES = ["q_proj", "v_proj"]
+
+
+def vers_prompt_completion(exemple: dict) -> dict:
+    """Le modèle de base n'accepte pas de rôle « system » : les consignes sont placées au début du message de la personne.
+    Format « prompt / completion » : l'apprentissage ne porte que sur la réponse d'Aura."""
+    msgs = exemple["messages"]
+    systeme = "\n".join(m["content"] for m in msgs if m["role"] == "system")
+    reste = [m for m in msgs if m["role"] != "system"]
+    *avant, reponse = reste
+    if systeme and avant and avant[0]["role"] == "user":
+        avant[0] = {"role": "user", "content": f"{systeme}\n\n{avant[0]['content']}"}
+    return {"prompt": avant, "completion": [reponse]}
+
+
+def lire(chemin: Path) -> list[dict]:
+    return [vers_prompt_completion(json.loads(l)) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def preparer_pour_cloudflare(dossier: Path) -> None:
+    """Cloudflare exige model_type dans adapter_config.json et des fichiers aux noms exacts, de moins de 300 Mo."""
+    cfg_path = dossier / "adapter_config.json"
+    cfg = json.loads(cfg_path.read_text())
+    cfg["model_type"] = "mistral"
+    cfg_path.write_text(json.dumps(cfg, indent=2))
+    poids = dossier / "adapter_model.safetensors"
+    assert poids.exists(), "adapter_model.safetensors manquant"
+    assert poids.stat().st_size < 300 * 1024 * 1024, "couche trop lourde pour Cloudflare (300 Mo au plus)"
+    assert cfg.get("r", RANG) <= 32, "rang trop élevé pour Cloudflare"
+    for f in dossier.iterdir():   # ne garder que les deux fichiers attendus
+        if f.name not in {"adapter_config.json", "adapter_model.safetensors"}:
+            f.unlink() if f.is_file() else None
+
+
+def main() -> None:
+    a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    a.add_argument("--donnees", type=Path, required=True)
+    a.add_argument("--sortie", type=Path, default=Path("aura-lora"))
+    a.add_argument("--epoques", type=float, default=1.0)
+    args = a.parse_args()
+
+    import torch
+    from datasets import Dataset
+    from peft import LoraConfig, prepare_model_for_kbit_training
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from trl import SFTConfig, SFTTrainer
+
+    jeton = os.environ.get("HF_TOKEN")
+    if not jeton:
+        try:
+            from kaggle_secrets import UserSecretsClient   # secrets Kaggle
+            jeton = UserSecretsClient().get_secret("HF_TOKEN")
+        except Exception:
+            jeton = None
+
+    entrainement = Dataset.from_list(lire(args.donnees / "entrainement.jsonl"))
+    validation = Dataset.from_list(lire(args.donnees / "validation.jsonl"))
+
+    tok = AutoTokenizer.from_pretrained(MODELE_BASE, token=jeton)
+    tok.pad_token = tok.pad_token or tok.eos_token
+    # Entraînement en 4 bits pour tenir sur une carte de 16 Go ; la couche produite reste en 16 bits (ce que Cloudflare attend).
+    modele = AutoModelForCausalLM.from_pretrained(
+        MODELE_BASE, token=jeton, device_map="auto",
+        quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16),
+    )
+    modele = prepare_model_for_kbit_training(modele)
+
+    config = SFTConfig(
+        output_dir=str(args.sortie / "travail"), num_train_epochs=args.epoques,
+        per_device_train_batch_size=2, gradient_accumulation_steps=8, learning_rate=2e-4, lr_scheduler_type="cosine",
+        warmup_ratio=0.03, max_length=2048, fp16=True, gradient_checkpointing=True,
+        logging_steps=10, eval_strategy="steps", eval_steps=100, save_strategy="no", report_to="none",
+    )
+    lora = LoraConfig(r=RANG, lora_alpha=16, lora_dropout=0.05, target_modules=CIBLES, task_type="CAUSAL_LM")
+    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, processing_class=tok, peft_config=lora)
+    entraineur.train()
+    print("Évaluation finale :", entraineur.evaluate())
+
+    args.sortie.mkdir(parents=True, exist_ok=True)
+    entraineur.model.save_pretrained(str(args.sortie))
+    preparer_pour_cloudflare(args.sortie)
+
+    # Trois réponses d'essai, pour juger à l'œil avant d'envoyer la couche à Cloudflare.
+    modele = entraineur.model
+    modele.eval()
+    for ex in list(validation)[:3]:
+        entree = tok.apply_chat_template(ex["prompt"], add_generation_prompt=True, return_tensors="pt").to(modele.device)
+        with torch.no_grad():
+            sortie = modele.generate(entree, max_new_tokens=200, do_sample=False)
+        print("\n--- Question :", ex["prompt"][-1]["content"][-200:])
+        print("--- Aura :", tok.decode(sortie[0][entree.shape[1]:], skip_special_tokens=True))
+    print(f"\nCouche prête : {args.sortie}/adapter_config.json et adapter_model.safetensors")
+
+
+if __name__ == "__main__":
+    main()

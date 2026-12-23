@@ -164,11 +164,26 @@ const VIEWS = {
         `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
+      <section class="card"><h2>Modèle Aura ${yes((k.fournisseurs ?? []).includes('Aura'))}</h2>
+        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il devient actif quand le secret <code>AURA_LORA</code> est ajouté dans Supabase.</p>
+        <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span></section>
       <section class="card" id="santeCard"><h2>Santé du système</h2><p class="muted">Chargement…</p></section>
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
     renderSante(el, false);
+    $('#exportBiblio', el).onclick = async (e) => {
+      const b = e.target, etat = $('#exportEtat', el);
+      b.disabled = true; etat.textContent = 'Préparation…';
+      try {
+        const { lignes } = await api('export_entrainement');
+        const blob = new Blob([lignes.map((l) => JSON.stringify(l)).join('\n') + '\n'], { type: 'application/x-ndjson' });
+        const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'bibliotheque.jsonl' });
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        etat.textContent = `${fmt(lignes.length)} passages téléchargés.`;
+      } catch (err) { etat.textContent = err.message; }
+      b.disabled = false;
+    };
   },
 
   async kb(el) {
