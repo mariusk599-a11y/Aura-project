@@ -31,6 +31,7 @@ mkdirSync('dist', { recursive: true });
 const out = process.env.AURA_OUT ?? 'dist/aura.html';
 writeFileSync(out, html);
 if (!process.env.AURA_OUT) writeFileSync('dist/index.html', html); // page d'accueil du site (Vercel, tout hébergeur statique)
+if (!process.env.AURA_OUT) writeFileSync('dist/connexion.html', html); // lien reçu par e-mail : …/connexion?token_hash=…
 console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
 
 // IA locale : module chargé seulement à l'activation (dist/ia/worker.js) + moteur ONNX servi par le site lui-même.

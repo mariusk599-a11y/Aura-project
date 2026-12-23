@@ -44,11 +44,5 @@
         }
       ]
     }
-  ],
-  "rewrites": [
-    {
-      "source": "/connexion",
-      "destination": "/index.html"
-    }
   ]
 }
