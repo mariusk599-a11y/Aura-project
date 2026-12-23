@@ -5,8 +5,9 @@ import { z } from "npm:zod@4.6.7";
 import { loadConfig } from "../_shared/config.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { adminClient } from "../_shared/store.ts";
-import { embed, toPgVector } from "../_shared/search.ts";
-import { embed as embedCf, embeddingsAvailable, toPgVector as toPgCf } from "../_shared/vecteurs.ts";
+import { embed as embedCf, embeddingsAvailable, embedModel, toPgVector as toPgCf } from "../_shared/vecteurs.ts";
+/** Par lots de 40 (limite de Cloudflare ; Voyage en accepte davantage). */
+const embedAll = async (texts: string[]) => { const out: number[][] = []; for (let i = 0; i < texts.length; i += 40) out.push(...await embedCf(texts.slice(i, i + 40))); return out; };
 import { ALLOWED_MIME, chunkText, extractFileText, MAX_BYTES, mimeFromName, sniffOk } from "../_shared/extract.ts";
 
 const config = loadConfig();
@@ -60,12 +61,11 @@ Deno.serve(async (req) => {
     const vectors: (number[] | null)[] = [];
     for (let i = 0; i < chunks.length; i += 64) {
       const batch = chunks.slice(i, i + 64);
-      // Vecteurs de sens : Cloudflare (gratuit, même modèle que la bibliothèque) en priorité, sinon Voyage s'il est configuré.
-      const v = embeddingsAvailable() ? await embedCf(batch.slice(0, 40)).then((a) => batch.length > 40 ? embedCf(batch.slice(40)).then((b) => [...a, ...b]) : a).catch(() => null)
-        : config.voyageKey ? await embed(config.voyageKey, batch, "document").catch(() => null) : null;
+      // Vecteurs de sens : même service que la bibliothèque (Voyage si configuré, sinon Cloudflare).
+      const v = embeddingsAvailable() ? await embedAll(batch).catch(() => null) : null;
       batch.forEach((_, k) => vectors.push(v?.[k] ?? null));
     }
-    const rows = chunks.map((content, i) => ({ file_id: body.file_id, user_id: user.id, chunk_index: i, content, embedding: vectors[i] ? toPgCf(vectors[i]!) : null }));
+    const rows = chunks.map((content, i) => ({ file_id: body.file_id, user_id: user.id, chunk_index: i, content, embedding: vectors[i] ? toPgCf(vectors[i]!) : null, embedding_model: vectors[i] ? embedModel() : null }));
     for (let i = 0; i < rows.length; i += 100) {
       const { error } = await db.from("file_chunks").insert(rows.slice(i, i + 100));
       if (error) throw new Error(error.message);

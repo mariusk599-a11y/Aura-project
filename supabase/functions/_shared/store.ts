@@ -1,3 +1,4 @@
+import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -111,10 +112,10 @@ export class SupabaseStore implements Store {
     if (rows.length) must(await this.db.from("message_sources").insert(rows.map((r) => ({ message_id: messageId, ...r }))));
   }
   async matchLocal(query: string, embedding: string | null, count: number, category: string | null) {
-    return (must(await this.db.rpc("aura_match_chunks", { query_text: query, query_embedding: embedding, match_count: count, min_trust: 3, p_category: category })) ?? []) as LocalChunk[];
+    return (must(await this.db.rpc("aura_match_chunks", { query_text: query, query_embedding: embedding, match_count: count, min_trust: 3, p_category: category, p_model: embedModel() })) ?? []) as LocalChunk[];
   }
   async matchFiles(user: string, query: string, embedding: string | null, count: number, projectId: string | null) {
-    return (must(await this.db.rpc("aura_match_my_chunks", { p_user: user, query_text: query, query_embedding: embedding, match_count: count, p_project: projectId })) ?? []) as FileChunk[];
+    return (must(await this.db.rpc("aura_match_my_chunks", { p_user: user, query_text: query, query_embedding: embedding, match_count: count, p_project: projectId, p_model: embedModel() })) ?? []) as FileChunk[];
   }
   async cacheGet(key: string, maxAge: number) {
     const d = must(await this.db.from("search_cache").select("results,created_at").eq("query_hash", key).maybeSingle()) as { results: WebResult[]; created_at: string } | null;

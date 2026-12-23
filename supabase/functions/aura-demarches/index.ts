@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
   const question = `${body.demande}${body.pays ? ` (${body.pays})` : ""}`;
   // 1. Fiches officielles vérifiées (confiance ≥ 4), par les mots et par le sens.
   const words = keywords(question);
-  const qvec = embeddingsAvailable() ? await embed([question], { timeoutMs: 4000 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
+  const qvec = embeddingsAvailable() ? await embed([question], { timeoutMs: 4000, inputType: "query" }).then((v) => toPgVector(v[0])).catch(() => null) : null;
   const local = [...new Map((await store.matchLocal(words.join(" or ") || question, qvec, 10, null).catch(() => [])).filter((c) => c.trust_level >= 4).map((c) => [c.source_id, c])).values()].slice(0, 3);
   // 2. Pages officielles sur le web (si le quota le permet).
   const web = webSearchAvailable() && (await store.webQuota(user.id).catch(() => false))

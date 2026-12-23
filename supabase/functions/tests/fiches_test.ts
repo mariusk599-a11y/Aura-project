@@ -680,3 +680,26 @@ Deno.test("Sources web : réseaux sociaux et forums signalés comme non vérifi�
   assert(lowTrust("https://www.facebook.com/page/posts/1") && lowTrust("https://m.facebook.com/x") && lowTrust("https://www.reddit.com/r/x") && lowTrust("https://monblog.blogspot.com/a"));
   assert(!lowTrust("https://fr.wikipedia.org/wiki/Kaniaga") && !lowTrust("https://www.rfi.fr/fr/afrique/x") && !lowTrust("https://www.gouv.ci/x"));
 });
+
+Deno.test("Vecteurs : Voyage dès que sa clé existe, sinon Cloudflare ; réponse remise dans l'ordre", async () => {
+  const { embed, embedModel } = await import("../_shared/vecteurs.ts");
+  const before = { v: Deno.env.get("VOYAGE_API_KEY"), t: Deno.env.get("CLOUDFLARE_API_TOKEN"), a: Deno.env.get("CLOUDFLARE_ACCOUNT_ID") };
+  try {
+    Deno.env.set("VOYAGE_API_KEY", ""); Deno.env.set("CLOUDFLARE_API_TOKEN", "jeton-test-cloudflare"); Deno.env.set("CLOUDFLARE_ACCOUNT_ID", "0123456789abcdef0123456789abcdef");
+    assertEquals(embedModel(), "bge-m3");
+    Deno.env.set("VOYAGE_API_KEY", "pa-cle-de-test-voyage-0123456789");
+    assertEquals(embedModel(), "voyage-3.5-lite");
+    let sent: { input_type?: string; model?: string } = {};
+    const fake = (async (u: string, init?: RequestInit) => {
+      assert(String(u).startsWith("https://api.voyageai.com/"));
+      sent = JSON.parse(String(init!.body));
+      const v = (x: number) => Array.from({ length: 1024 }, () => x);
+      return new Response(JSON.stringify({ data: [{ index: 1, embedding: v(2) }, { index: 0, embedding: v(1) }] }));
+    }) as unknown as typeof fetch;
+    const out = await embed(["a", "b"], { fetchImpl: fake, inputType: "query" });
+    assertEquals([out[0][0], out[1][0]], [1, 2]);
+    assertEquals([sent.input_type, sent.model], ["query", "voyage-3.5-lite"]);
+  } finally {
+    for (const [k, v] of [["VOYAGE_API_KEY", before.v], ["CLOUDFLARE_API_TOKEN", before.t], ["CLOUDFLARE_ACCOUNT_ID", before.a]] as const) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+  }
+});

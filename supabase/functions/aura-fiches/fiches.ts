@@ -497,7 +497,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // À l'oral, une phrase de simple conversation (« ça va bien, et toi ? ») ne demande aucune recherche.
     const smallTalk = Boolean(body.voice) && !newsFirst && keywords(body.message).length <= 2 && !/\b(qui|quoi|comment|pourquoi|combien|quand|o[uù]|quel(le)?s?|explique|raconte|what|who|why|how|when|where|which)\b/i.test(body.message);
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
-    const qvec = !smallTalk && embeddingsAvailable() ? await embed([searchText], { timeoutMs: body.voice ? 1500 : 2500 }).then((v) => toPgVector(v[0])).catch(() => null) : null;
+    const qvec = !smallTalk && embeddingsAvailable() ? await embed([searchText], { timeoutMs: body.voice ? 1500 : 2500, inputType: "query" }).then((v) => toPgVector(v[0])).catch(() => null) : null;
     lap("vecteur");
     // Délais maximum : plus courts à l'oral, où chaque seconde d'attente se sent.
     const budget = body.voice ? 1800 : 3500;
