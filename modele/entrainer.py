@@ -84,6 +84,11 @@ def main() -> None:
     a.add_argument("--epoques", type=float, default=1.0)
     args = a.parse_args()
 
+    # Une seule carte graphique, choisie avant le chargement de torch : réparti sur deux cartes, le modèle fait échouer
+    # le calcul accéléré de l'erreur de TRL (« Pointer argument cannot be accessed from Triton »). En 4 bits, il tient sur une carte.
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
     import torch
     from datasets import Dataset
     from peft import LoraConfig, prepare_model_for_kbit_training
@@ -105,7 +110,7 @@ def main() -> None:
     tok.pad_token = tok.pad_token or tok.eos_token
     # Entraînement en 4 bits pour tenir sur une carte de 16 Go ; la couche produite reste en 16 bits (ce que Cloudflare attend).
     modele = AutoModelForCausalLM.from_pretrained(
-        MODELE_BASE, token=jeton, device_map="auto",
+        MODELE_BASE, token=jeton, device_map={"": 0} if torch.cuda.is_available() else "auto",
         quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16),
     )
     modele = prepare_model_for_kbit_training(modele)
@@ -115,7 +120,7 @@ def main() -> None:
     config = config_compatible(
         SFTConfig,
         output_dir=str(args.sortie / "travail"), num_train_epochs=args.epoques,
-        per_device_train_batch_size=2, gradient_accumulation_steps=8, learning_rate=2e-4, lr_scheduler_type="cosine",
+        per_device_train_batch_size=2, per_device_eval_batch_size=2, eval_on_start=True, gradient_accumulation_steps=8, learning_rate=2e-4, lr_scheduler_type="cosine",
         warmup_steps=max(1, round(pas * 0.03)), max_length=2048, fp16=True, gradient_checkpointing=True,
         logging_steps=10, eval_strategy="steps", eval_steps=100, save_strategy="no", report_to="none",
     )
@@ -125,21 +130,25 @@ def main() -> None:
     nom_tok = "processing_class" if "processing_class" in inspect.signature(SFTTrainer.__init__).parameters else "tokenizer"
     entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, **{nom_tok: tok})
     entraineur.train()
-    print("Évaluation finale :", entraineur.evaluate())
 
+    # La couche est enregistrée tout de suite : un problème dans la suite ne doit pas faire perdre des heures de calcul.
     args.sortie.mkdir(parents=True, exist_ok=True)
     entraineur.model.save_pretrained(str(args.sortie))
     preparer_pour_cloudflare(args.sortie)
 
-    # Trois réponses d'essai, pour juger à l'œil avant d'envoyer la couche à Cloudflare.
-    modele = entraineur.model
-    modele.eval()
-    for ex in list(validation)[:3]:
-        entree = tok.apply_chat_template(ex["prompt"], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(modele.device)
-        with torch.no_grad():
-            sortie = modele.generate(**entree, max_new_tokens=200, do_sample=False)
-        print("\n--- Question :", ex["prompt"][-1]["content"][-200:])
-        print("--- Aura :", tok.decode(sortie[0][entree["input_ids"].shape[1]:], skip_special_tokens=True))
+    try:
+        print("Évaluation finale :", entraineur.evaluate())
+        # Trois réponses d'essai, pour juger à l'œil avant d'envoyer la couche à Cloudflare.
+        modele = entraineur.model
+        modele.eval()
+        for ex in list(validation)[:3]:
+            entree = tok.apply_chat_template(ex["prompt"], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(modele.device)
+            with torch.no_grad():
+                sortie = modele.generate(**entree, max_new_tokens=200, do_sample=False)
+            print("\n--- Question :", ex["prompt"][-1]["content"][-200:])
+            print("--- Aura :", tok.decode(sortie[0][entree["input_ids"].shape[1]:], skip_special_tokens=True))
+    except Exception as e:
+        print("Essai non réalisé (la couche est bien enregistrée) :", e)
     print(f"\nCouche prête : {args.sortie}/adapter_config.json et adapter_model.safetensors")
 
 
