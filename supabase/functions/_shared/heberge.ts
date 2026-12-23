@@ -6,7 +6,44 @@
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
 
-export class QuotaEpuise extends Error { constructor() { super("quotas gratuits des services hébergés épuisés"); } }
+export class QuotaEpuise extends Error {
+  /** waitMs : plus courte attente annoncée par les services saturés (pour dire à la personne quand réessayer). */
+  constructor(public waitMs?: number) { super("quotas gratuits des services hébergés épuisés"); }
+}
+
+/** "2m59.56s", "7.66s", "1h2m", "250ms" → millisecondes (null si rien de lisible). */
+export function parseDuration(s: string): number | null {
+  let total = 0, found = false;
+  for (const m of s.matchAll(/(\d+(?:\.\d+)?)(ms|h|m|s)/g)) {
+    found = true;
+    const v = Number(m[1]);
+    total += m[2] === "ms" ? v : m[2] === "s" ? v * 1000 : m[2] === "m" ? v * 60_000 : v * 3_600_000;
+  }
+  return found ? total : null;
+}
+
+/** Attente demandée par le service, en millisecondes (null s'il n'indique rien).
+ *  Ordre : Retry-After (secondes ou date HTTP), X-RateLimit-Reset (millisecondes Unix), x-ratelimit-reset-requests ("2m59.56s"). */
+export function parseWaitMs(h: Headers, now = Date.now()): number | null {
+  const ra = h.get("retry-after");
+  if (ra) {
+    const n = Number(ra);
+    if (Number.isFinite(n)) return Math.max(0, n * 1000);
+    const d = Date.parse(ra);
+    if (!Number.isNaN(d)) return Math.max(0, d - now);
+  }
+  const reset = Number(h.get("x-ratelimit-reset"));
+  if (Number.isFinite(reset) && reset > 1e12) return Math.max(0, reset - now);
+  const rq = h.get("x-ratelimit-reset-requests");
+  return rq ? parseDuration(rq) : null;
+}
+
+/** Services en pause (clé « fournisseur » ou « fournisseur/modèle ») → heure de reprise. Mémoire de l'instance :
+ *  une question suivante ne refrappe pas un service saturé, elle passe directement au suivant. */
+const paused = new Map<string, number>();
+export function pauseLeft(key: string, now = Date.now()): number { return Math.max(0, (paused.get(key) ?? 0) - now); }
+export function pause(key: string, ms: number, now = Date.now()) { paused.set(key, now + Math.min(Math.max(ms, 1000), 86_400_000)); }
+export function resetPauses() { paused.clear(); }
 
 export type Provider = {
   id: string; label: string; keyEnv: string; host: string;
@@ -59,7 +96,7 @@ const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
 
 /** Modèles retenus par service (découverts une fois par instance). */
 let catalog: Promise<Map<string, string[]>> | null = null;
-export function resetCatalog() { catalog = null; }
+export function resetCatalog() { catalog = null; paused.clear(); }
 
 async function discover(opts: Opts): Promise<Map<string, string[]>> {
   const env = opts.env ?? realEnv;
@@ -150,9 +187,14 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   // à répondre en 12 s est abandonné pour le suivant, au lieu de faire attendre la personne.
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
   const firstByteMs = opts.firstByteMs ?? 12_000;
+  const waits: number[] = [];
   for (const p of active) {
+    // 402 (crédits épuisés) : tout le fournisseur est en pause.
+    if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
     for (const model of models.get(p.id) ?? p.fallback) {
       if (opts.signal?.aborted) throw new Error("conversation interrompue");
+      // 429 : les limites sont par modèle (Groq, OpenRouter) ; un modèle saturé est sauté sans être rappelé.
+      if (pauseLeft(`${p.id}/${model}`)) { waits.push(pauseLeft(`${p.id}/${model}`)); quota = true; continue; }
       const left = deadline - Date.now();
       if (left < 1500) { lastError ||= "délai total dépassé"; break; }
       const total = AbortSignal.timeout(left);
@@ -170,9 +212,32 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         });
       } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       clearTimeout(startTimer);
+      if (res.status === 429) {
+        const wait = parseWaitMs(res.headers) ?? 60_000;   // 60 s si le service n'indique rien
+        // Attente très courte (2 s au plus) et assez de temps devant nous : un seul nouvel essai sur le même modèle.
+        if (wait <= 2000 && deadline - Date.now() > wait + 4000) {
+          await res.body?.cancel().catch(() => {});
+          await new Promise((r) => setTimeout(r, wait + 100 + Math.random() * 300));
+          try {
+            const again = await fetcherFor(p, opts, deadline - Date.now() + 5_000)(p.chat(env), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
+              signal: AbortSignal.any([AbortSignal.timeout(Math.max(1500, deadline - Date.now())), ...(opts.signal ? [opts.signal] : [])]),
+              body: JSON.stringify({ model, messages, stream: true, temperature: opts.temperature ?? 0.6, max_tokens: opts.maxTokens ?? 1200, ...modelOptions(p, model, opts.effort) }),
+            });
+            if (again.ok) res = again;
+            else { await again.body?.cancel().catch(() => {}); if (again.status === 429) pause(`${p.id}/${model}`, parseWaitMs(again.headers) ?? 60_000); }
+          } catch (e) { if (opts.signal?.aborted) throw e; }
+        } else pause(`${p.id}/${model}`, wait);
+        if (!res.ok) { quota = true; waits.push(Math.max(wait, 1000)); lastError = `${p.id}/${model} : HTTP 429`; continue; }
+      }
+      if (res.status === 402) {   // crédits épuisés : tout le fournisseur en pause 10 min
+        await res.body?.cancel().catch(() => {});
+        pause(p.id, 10 * 60_000); waits.push(10 * 60_000); quota = true; lastError = `${p.id} : HTTP 402`;
+        break;
+      }
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
-        quota ||= res.status === 429 || res.status === 402;
         lastError = `${p.id}/${model} : HTTP ${res.status}`;
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
         continue;                                               // modèle indisponible ou quota : modèle suivant
@@ -185,5 +250,5 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
     }
   }
   console.log("aura-fournisseurs-echec", lastError);
-  throw quota ? new QuotaEpuise() : new Error(`aucun service hébergé disponible (${lastError})`);
+  throw quota ? new QuotaEpuise(waits.length ? Math.min(...waits) : undefined) : new Error(`aucun service hébergé disponible (${lastError})`);
 }

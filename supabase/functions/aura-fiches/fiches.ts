@@ -710,7 +710,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "sources", data: answer.sources });
         sse.send({ event: "replace", data: { text: answer.text } });
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, retry_after: e instanceof QuotaEpuise ? Math.min(900, Math.max(5, Math.ceil((e.waitMs ?? 60_000) / 1000))) : null, model_unavailable: true } });
       }
       generating--;
       sse.close();
@@ -763,7 +763,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         await store.safety(e instanceof NonSourcee ? "reponse_non_sourcee" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "replace", data: { text: answer.text } });
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, model_unavailable: true } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, retry_after: e instanceof QuotaEpuise ? Math.min(900, Math.max(5, Math.ceil((e.waitMs ?? 60_000) / 1000))) : null, model_unavailable: true } });
       }
       generating--;
       sse.close();

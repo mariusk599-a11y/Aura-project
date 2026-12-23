@@ -735,3 +735,42 @@ Deno.test("Santé du système : pannes détectées et action proposée", async (
   assertEquals([by.mx.niveau, by.brevo.niveau, by.expediteur.niveau, by.vecteurs.niveau, by.base.niveau], ["attention", "ok", "panne", "attention", "ok"]);
   assert(/point final/.test(by.dkim2.action ?? "") && /ImprovMX/.test(by.mx.action ?? "") && /VOYAGE_API_KEY/.test(by.vecteurs.action ?? ""));
 });
+
+Deno.test("saturation : délais lus dans les en-têtes, service saturé mis en pause et délai transmis", async () => {
+  const { parseDuration, parseWaitMs, hostedChat, QuotaEpuise, resetCatalog } = await import("../_shared/heberge.ts");
+  assertEquals(parseDuration("2m59.56s"), 179_560);
+  assertEquals(parseDuration("250ms"), 250);
+  assertEquals(parseDuration("1h2m"), 3_720_000);
+  assertEquals(parseDuration("bientôt"), null);
+  const now = 1_800_000_000_000;
+  assertEquals(parseWaitMs(new Headers({ "retry-after": "7" }), now), 7000);
+  assertEquals(parseWaitMs(new Headers({ "retry-after": new Date(now + 30_000).toUTCString() }), now), 30_000);
+  assertEquals(parseWaitMs(new Headers({ "x-ratelimit-reset": String(now + 4000) }), now), 4000);
+  assertEquals(parseWaitMs(new Headers({ "x-ratelimit-reset-requests": "7.66s" }), now), 7660);
+  assertEquals(parseWaitMs(new Headers(), now), null);
+
+  const env = (k: string) => (k === "GROQ_API_KEY" ? "cle-test-groq-123456" : "");
+  const models = () => new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }), { status: 200 });
+  let calls = 0;
+  const busy = (async (u: string) => { if (u.endsWith("/models")) return models(); calls++; return new Response("{}", { status: 429, headers: { "retry-after": "120" } }); }) as unknown as typeof fetch;
+  resetCatalog();
+  let err: unknown = null;
+  try { await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: busy, env }); } catch (e) { err = e; }
+  assert(err instanceof QuotaEpuise);
+  assertEquals((err as InstanceType<typeof QuotaEpuise>).waitMs, 120_000);
+  const first = calls;
+  // Question suivante : le modèle saturé n'est pas rappelé avant la fin de la pause.
+  err = null;
+  try { await hostedChat([{ role: "user", content: "y" }], () => {}, { fetchImpl: busy, env }); } catch (e) { err = e; }
+  assert(err instanceof QuotaEpuise);
+  assertEquals(calls, first);
+  // Crédits épuisés (402) : tout le fournisseur en pause 10 minutes.
+  resetCatalog(); calls = 0;
+  const broke = (async (u: string) => { if (u.endsWith("/models")) return models(); calls++; return new Response("{}", { status: 402 }); }) as unknown as typeof fetch;
+  err = null;
+  try { await hostedChat([{ role: "user", content: "z" }], () => {}, { fetchImpl: broke, env }); } catch (e) { err = e; }
+  assert(err instanceof QuotaEpuise);
+  assertEquals(calls, 1);
+  assertEquals((err as InstanceType<typeof QuotaEpuise>).waitMs, 600_000);
+  resetCatalog();
+});
