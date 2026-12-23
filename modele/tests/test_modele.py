@@ -79,3 +79,27 @@ def test_preparer_pour_cloudflare(tmp_path):
     en.preparer_pour_cloudflare(tmp_path)
     assert json.loads((tmp_path / "adapter_config.json").read_text())["model_type"] == "mistral"
     assert sorted(f.name for f in tmp_path.iterdir()) == ["adapter_config.json", "adapter_model.safetensors"]
+
+
+def test_config_compatible_avec_toutes_les_versions():
+    """Le réglage inconnu est ignoré, et les anciens noms sont utilisés quand la version installée les attend."""
+    import dataclasses
+
+    @dataclasses.dataclass
+    class Recente:
+        output_dir: str = ""
+        max_length: int = 0
+        eval_strategy: str = ""
+        warmup_steps: int = 0
+
+    @dataclasses.dataclass
+    class Ancienne:
+        output_dir: str = ""
+        max_seq_length: int = 0
+        evaluation_strategy: str = ""
+        warmup_ratio: float = 0.0
+
+    r = en.config_compatible(Recente, output_dir="x", max_length=2048, eval_strategy="steps", warmup_ratio=0.03, warmup_steps=5)
+    assert (r.max_length, r.eval_strategy, r.warmup_steps) == (2048, "steps", 5)
+    a = en.config_compatible(Ancienne, output_dir="x", max_length=2048, eval_strategy="steps", warmup_steps=5)
+    assert (a.max_seq_length, a.evaluation_strategy) == (2048, "steps")

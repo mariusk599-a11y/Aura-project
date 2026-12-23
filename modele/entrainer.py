@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 
@@ -38,6 +39,27 @@ def vers_prompt_completion(exemple: dict) -> dict:
 
 def lire(chemin: Path) -> list[dict]:
     return [vers_prompt_completion(json.loads(l)) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+def config_compatible(classe, **voulu):
+    """Construit la configuration d'entraînement quelle que soit la version des outils installés :
+    les noms de réglages changent d'une version à l'autre (max_length / max_seq_length, eval_strategy /
+    evaluation_strategy…) ; un réglage inconnu de la version installée est traduit ou ignoré."""
+    import dataclasses
+    import inspect
+    connus = {f.name for f in dataclasses.fields(classe)} if dataclasses.is_dataclass(classe) else set(inspect.signature(classe).parameters)
+    anciens_noms = {"max_length": "max_seq_length", "eval_strategy": "evaluation_strategy"}
+    retenu, ignores = {}, []
+    for cle, valeur in voulu.items():
+        if cle in connus:
+            retenu[cle] = valeur
+        elif anciens_noms.get(cle) in connus:
+            retenu[anciens_noms[cle]] = valeur
+        else:
+            ignores.append(cle)
+    if ignores:
+        print("Réglages ignorés par cette version des outils :", ", ".join(ignores))
+    return classe(**retenu)
 
 
 def preparer_pour_cloudflare(dossier: Path) -> None:
@@ -88,14 +110,20 @@ def main() -> None:
     )
     modele = prepare_model_for_kbit_training(modele)
 
-    config = SFTConfig(
+    # Montée en douceur sur les 3 premiers pour cent des pas (en nombre de pas : accepté par toutes les versions).
+    pas = math.ceil(len(entrainement) / (2 * 8) * args.epoques)
+    config = config_compatible(
+        SFTConfig,
         output_dir=str(args.sortie / "travail"), num_train_epochs=args.epoques,
         per_device_train_batch_size=2, gradient_accumulation_steps=8, learning_rate=2e-4, lr_scheduler_type="cosine",
-        warmup_ratio=0.03, max_length=2048, fp16=True, gradient_checkpointing=True,
+        warmup_steps=max(1, round(pas * 0.03)), max_length=2048, fp16=True, gradient_checkpointing=True,
         logging_steps=10, eval_strategy="steps", eval_steps=100, save_strategy="no", report_to="none",
     )
     lora = LoraConfig(r=RANG, lora_alpha=16, lora_dropout=0.05, target_modules=CIBLES, task_type="CAUSAL_LM")
-    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, processing_class=tok, peft_config=lora)
+    import inspect
+    # Le tokenizer s'appelle processing_class dans les versions récentes, tokenizer dans les anciennes.
+    nom_tok = "processing_class" if "processing_class" in inspect.signature(SFTTrainer.__init__).parameters else "tokenizer"
+    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, **{nom_tok: tok})
     entraineur.train()
     print("Évaluation finale :", entraineur.evaluate())
 
@@ -107,11 +135,11 @@ def main() -> None:
     modele = entraineur.model
     modele.eval()
     for ex in list(validation)[:3]:
-        entree = tok.apply_chat_template(ex["prompt"], add_generation_prompt=True, return_tensors="pt").to(modele.device)
+        entree = tok.apply_chat_template(ex["prompt"], add_generation_prompt=True, return_tensors="pt", return_dict=True).to(modele.device)
         with torch.no_grad():
-            sortie = modele.generate(entree, max_new_tokens=200, do_sample=False)
+            sortie = modele.generate(**entree, max_new_tokens=200, do_sample=False)
         print("\n--- Question :", ex["prompt"][-1]["content"][-200:])
-        print("--- Aura :", tok.decode(sortie[0][entree.shape[1]:], skip_special_tokens=True))
+        print("--- Aura :", tok.decode(sortie[0][entree["input_ids"].shape[1]:], skip_special_tokens=True))
     print(f"\nCouche prête : {args.sortie}/adapter_config.json et adapter_model.safetensors")
 
 
