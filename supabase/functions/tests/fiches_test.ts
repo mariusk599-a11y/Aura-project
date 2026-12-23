@@ -693,7 +693,7 @@ Deno.test("Vecteurs : Voyage dès que sa clé existe, sinon Cloudflare ; répons
     const fake = (async (u: string, init?: RequestInit) => {
       assert(String(u).startsWith("https://api.voyageai.com/"));
       sent = JSON.parse(String(init!.body));
-      const v = (x: number) => Array.from({ length: 1024 }, () => x);
+      const v = (x: number) => Array.from({ length: 512 }, () => x);
       return new Response(JSON.stringify({ data: [{ index: 1, embedding: v(2) }, { index: 0, embedding: v(1) }] }));
     }) as unknown as typeof fetch;
     const out = await embed(["a", "b"], { fetchImpl: fake, inputType: "query" });

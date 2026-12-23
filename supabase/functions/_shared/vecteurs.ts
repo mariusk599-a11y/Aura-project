@@ -27,7 +27,7 @@ export async function embed(texts: string[], opts: { fetchImpl?: typeof fetch; t
     res = await doFetch("https://api.voyageai.com/v1/embeddings", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("VOYAGE_API_KEY")}` },
-      body: JSON.stringify({ input: texts.map((t) => t.slice(0, 4000)), model, input_type: opts.inputType ?? "document", output_dimension: 1024 }),
+      body: JSON.stringify({ input: texts.map((t) => t.slice(0, 4000)), model, input_type: opts.inputType ?? "document", output_dimension: VOYAGE_DIMS }),
       signal: AbortSignal.timeout(timeout),
     });
     if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`vecteurs : HTTP ${res.status}`); }
@@ -44,8 +44,32 @@ export async function embed(texts: string[], opts: { fetchImpl?: typeof fetch; t
     if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`vecteurs : HTTP ${res.status}`); }
     data = (await res.json())?.result?.data;
   }
-  if (!Array.isArray(data) || data.length !== texts.length || !data.every((v) => Array.isArray(v) && v.length === 1024)) throw new Error("vecteurs : réponse inattendue");
+  const dims = model === "voyage-3.5-lite" ? VOYAGE_DIMS : 1024;
+  if (!Array.isArray(data) || data.length !== texts.length || !data.every((v) => Array.isArray(v) && v.length === dims)) throw new Error("vecteurs : réponse inattendue");
   return data as number[][];
+}
+
+/**
+ * Voyage en 512 dimensions : deux fois moins de place que bge-m3 (1024), qualité de recherche quasi identique.
+ * Ses vecteurs vont dans la colonne embedding_v (halfvec 512) ; l'ancienne colonne embedding (1024) est vidée au passage,
+ * ce qui libère la place des vecteurs Cloudflare au fil du recalcul.
+ */
+export const VOYAGE_DIMS = 512;
+
+/** Colonnes à écrire pour un vecteur calculé par le modèle courant. */
+export function vectorColumns(v: number[]): Record<string, string | null> {
+  const model = embedModel();
+  return model === "voyage-3.5-lite"
+    ? { embedding_v: toPgVector(v), embedding: null, embedding_model: model }
+    : { embedding: toPgVector(v), embedding_v: null, embedding_model: model };
+}
+
+/** Filtre PostgREST des passages à (re)calculer pour le modèle courant. */
+export function staleFilter(): string {
+  const model = embedModel();
+  if (!model) return "embedding.is.null";
+  const col = model === "voyage-3.5-lite" ? "embedding_v" : "embedding";
+  return `${col}.is.null,embedding_model.is.null,embedding_model.neq.${model}`;
 }
 
 /** Format accepté par pgvector. */

@@ -118,11 +118,11 @@ export function contexteServeur(): Pick<Contexte, "site" | "domaine" | "expedite
 /** Rassemble les chiffres de la base, lance tous les contrôles et garde le résultat (app_settings « sante_systeme »). */
 // deno-lint-ignore no-explicit-any
 export async function verifierEtEnregistrer(db: any): Promise<{ verifie_le: string; controles: Controle[] }> {
-  const { embedModel } = await import("./vecteurs.ts");
+  const { embedModel, staleFilter } = await import("./vecteurs.ts");
   const { hostedAvailable } = await import("./heberge.ts");
   const { webSearchAvailable } = await import("./web.ts");
   const modele = embedModel();
-  const stale = modele ? `embedding.is.null,embedding_model.is.null,embedding_model.neq.${modele}` : "embedding.is.null";
+  const stale = staleFilter();
   const [restants, taille, erreurs] = await Promise.all([
     db.from("knowledge_chunks").select("id", { count: "exact", head: true }).or(stale),
     db.rpc("aura_db_size"),

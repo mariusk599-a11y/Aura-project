@@ -1,7 +1,7 @@
 // « aura-vecteurs » : calcule les vecteurs de sens des passages qui n'en ont pas encore (par lots), appelé par pg_cron.
 // Seuls la tâche planifiée (secret conservé dans Vault) et le serveur (clé de service) peuvent le lancer.
 import { adminClient } from "../_shared/store.ts";
-import { embed, embeddingsAvailable, embedModel, toPgVector } from "../_shared/vecteurs.ts";
+import { embed, embeddingsAvailable, embedModel, staleFilter, vectorColumns } from "../_shared/vecteurs.ts";
 
 const db = adminClient();
 function sameSecret(a: string, b: string): boolean {
@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
   // Passages sans vecteur, ou calculés par un autre modèle (passage de Cloudflare à Voyage) : recalculés par lots.
   const model = embedModel()!;
   const perRun = model === "voyage-3.5-lite" ? 600 : 120;   // Voyage est rapide et peu coûteux ; Cloudflare a un petit quota gratuit
-  const stale = `embedding.is.null,embedding_model.is.null,embedding_model.neq.${model}`;
+  const stale = staleFilter();
   let done = 0;
   const run = async (table: "knowledge_chunks" | "file_chunks") => {
     const cols = table === "knowledge_chunks" ? "id,heading,content,knowledge_sources(title)" : "id,content";
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
       const batch = rows!.slice(i, i + 40) as unknown as { id: string; heading?: string | null; content: string; knowledge_sources?: { title: string } | null }[];
       const vectors = await embed(batch.map((r) => table === "knowledge_chunks" ? `${r.knowledge_sources?.title ?? ""} — ${r.heading ?? ""}\n${r.content}` : r.content), { inputType: "document" });
       for (let k = 0; k < batch.length; k++) {
-        const { error: e } = await db.from(table).update({ embedding: toPgVector(vectors[k]), embedding_model: model }).eq("id", batch[k].id);
+        const { error: e } = await db.from(table).update(vectorColumns(vectors[k])).eq("id", batch[k].id);
         if (!e) done++;
       }
     }

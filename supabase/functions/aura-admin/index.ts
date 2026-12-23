@@ -7,7 +7,7 @@ import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
 import { hostedAvailable, hostedProviderNames } from "../_shared/heberge.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
-import { embed as embedLibOne, embeddingsAvailable, embedModel, toPgVector as toPgLib } from "../_shared/vecteurs.ts";
+import { embed as embedLibOne, embeddingsAvailable, vectorColumns } from "../_shared/vecteurs.ts";
 const embedLib = async (texts: string[]) => { const out: number[][] = []; for (let i = 0; i < texts.length; i += 40) out.push(...await embedLibOne(texts.slice(i, i + 40))); return out; };
 import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
 import { assertPublicHttpsUrl, modelServerHosts } from "../_shared/ssrf.ts";
@@ -59,7 +59,7 @@ async function indexSource(id: string, title: string, body: string) {
   const chunks = chunkSheet(body);
   const vectors = embeddingsAvailable() && chunks.length ? await embedLib(chunks.map((c) => `${title} — ${c.heading ?? ""}\n${c.content}`)).catch(() => null) : null;
   must(await db.from("knowledge_chunks").delete().eq("source_id", id));
-  if (chunks.length) must(await db.from("knowledge_chunks").insert(chunks.map((c, i) => ({ source_id: id, chunk_index: i, heading: c.heading, content: c.content, embedding: vectors?.[i] ? toPgLib(vectors[i]) : null, embedding_model: vectors?.[i] ? embedModel() : null, token_count: Math.ceil(c.content.length / 4) }))));
+  if (chunks.length) must(await db.from("knowledge_chunks").insert(chunks.map((c, i) => ({ source_id: id, chunk_index: i, heading: c.heading, content: c.content, ...(vectors?.[i] ? vectorColumns(vectors[i]) : {}), token_count: Math.ceil(c.content.length / 4) }))));
   return { chunks: chunks.length, semantic: Boolean(vectors) };
 }
 
