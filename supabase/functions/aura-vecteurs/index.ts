@@ -27,15 +27,22 @@ Deno.serve(async (req) => {
 
   // Passages sans vecteur, ou calculés par un autre modèle (passage de Cloudflare à Voyage) : recalculés par lots.
   const model = embedModel()!;
-  const perRun = model === "voyage-4-lite" ? 600 : 120;   // Voyage est rapide et peu coûteux ; Cloudflare a un petit quota gratuit
+  // Vitesse adaptative pour Voyage : sans moyen de paiement, Voyage limite à environ 10 000 jetons et 3 requêtes par minute.
+  // Le lot double après chaque minute réussie (jusqu'à 600) et se divise par deux dès un refus (429), sans descendre sous 12.
+  const { data: lotRow } = await db.from("app_settings").select("value").eq("key", "vecteurs_lot").maybeSingle();
+  const voyage = model === "voyage-4-lite";
+  const lot = voyage ? Math.min(600, Math.max(12, Number(lotRow?.value) || 24)) : 120;
+  const perRun = lot;
+  const batchSize = voyage ? Math.min(lot, 200) : 40;
+  const saveLot = (v: number) => db.from("app_settings").upsert({ key: "vecteurs_lot", value: v, updated_at: new Date().toISOString() });
   const stale = staleFilter();
   let done = 0;
   const run = async (table: "knowledge_chunks" | "file_chunks") => {
     const cols = table === "knowledge_chunks" ? "id,heading,content,knowledge_sources(title)" : "id,content";
     const { data: rows, error } = await db.from(table).select(cols).or(stale).limit(perRun - done);
     if (error) throw new Error(error.message);
-    for (let i = 0; i < (rows ?? []).length; i += 40) {
-      const batch = rows!.slice(i, i + 40) as unknown as { id: string; heading?: string | null; content: string; knowledge_sources?: { title: string } | null }[];
+    for (let i = 0; i < (rows ?? []).length; i += batchSize) {
+      const batch = rows!.slice(i, i + batchSize) as unknown as { id: string; heading?: string | null; content: string; knowledge_sources?: { title: string } | null }[];
       const vectors = await embed(batch.map((r) => table === "knowledge_chunks" ? `${r.knowledge_sources?.title ?? ""} — ${r.heading ?? ""}\n${r.content}` : r.content), { inputType: "document" });
       for (let k = 0; k < batch.length; k++) {
         const { error: e } = await db.from(table).update(vectorColumns(vectors[k])).eq("id", batch[k].id);
@@ -48,12 +55,14 @@ Deno.serve(async (req) => {
     if (done < perRun) await run("file_chunks");
   } catch (e) {
     if (e instanceof Error && /429/.test(e.message)) {
-      const until = new Date(Date.now() + (model === "voyage-4-lite" ? 300e3 : 3600e3)).toISOString();
+      if (voyage) await saveLot(Math.max(12, Math.floor(lot / 2)));
+      const until = new Date(Date.now() + (voyage ? 120e3 : 3600e3)).toISOString();
       await db.from("app_settings").upsert({ key: "vecteurs_pause_until", value: until, updated_at: new Date().toISOString() });
       return json({ calcules: done, pause_jusqua: until });
     }
     return json({ calcules: done, error: e instanceof Error ? e.message.slice(0, 200) : "erreur" }, 500);
   }
+  if (voyage && done >= lot) await saveLot(Math.min(600, lot * 2));
   const { count } = await db.from("knowledge_chunks").select("id", { count: "exact", head: true }).or(stale);
-  return json({ modele: model, calcules: done, restants: count ?? null });
+  return json({ modele: model, lot, calcules: done, restants: count ?? null });
 });
