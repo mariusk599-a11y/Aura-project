@@ -82,7 +82,8 @@ async function boot() {
   const cfg = window.AURA_CONFIG || {};
   try {
     S.backend = cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
-    ({ user: S.user } = await S.backend.init());
+    const hideLink = new URLSearchParams(location.search).has('token_hash') ? splash('01-redirection', 'Connexion à votre espace…') : () => {};
+    try { ({ user: S.user } = await S.backend.init()); } finally { setTimeout(hideLink, 700); }
   } catch (e) {
     S.backend = new LocalBackend();
     ({ user: S.user } = await S.backend.init());
@@ -773,12 +774,14 @@ async function uploadFile(file) {
   if (file.size > 10 * 1024 * 1024) return toast('Fichier trop lourd (10 Mo maximum).', true);
   toast(`Import de « ${file.name} »…`);
   setAura('searching');
+  const hide = splash('04-exploration', `Analyse de « ${file.name} » en cours…`);
   try {
     const r = await S.backend.uploadFile(file, S.projectId);
     toast(`« ${file.name} » est prêt (${r.chunks} passages).${r.semantic ? '' : ' Recherche par mots-clés uniquement.'}`);
     $('#filesToggle').checked = true;
     if (!$('#sheet').hidden && $('#sheetTitle').textContent === 'Mes fichiers') renderFiles($('#sheetBody'));
   } catch (e) { toast(e.message, true); }
+  hide();
   setAura('idle');
 }
 
@@ -855,7 +858,7 @@ async function renderCredits(body) {
     const btn = e.target.closest('[data-premium]'); if (!btn) return;
     btn.disabled = true;
     try {
-      if (btn.dataset.premium === 'momo') { const r = await S.backend.buy('premium_mois', $('#payPhone', body)?.value ?? ''); sessionStorage.setItem('aura-pay-ref', r.reference); location.href = r.payment_url; }
+      if (btn.dataset.premium === 'momo') { const r = await S.backend.buy('premium_mois', $('#payPhone', body)?.value ?? ''); sessionStorage.setItem('aura-pay-ref', r.reference); splash('03-paiement', 'Redirection vers la page de paiement sécurisée…'); setTimeout(() => { location.href = r.payment_url; }, 900); }
       else { const r = await S.backend.premium('carte'); sessionStorage.setItem('aura-premium-carte', '1'); location.href = r.url; }
     } catch (err) { toast(err.message, true); btn.disabled = false; }
   };
@@ -875,13 +878,13 @@ async function checkPaymentReturn() {
 /** Connexion en un seul geste : un e-mail, un lien. Les conversations de l'invité sont conservées. */
 function renderAccount(body) {
   if (S.user?.anonymous === false) {
-    body.innerHTML = `<p>Connecté : <strong>${esc(S.user?.email ?? '')}</strong></p><p class="small muted">Vos conversations, fichiers et abonnement vous suivent sur tous vos appareils.</p>
+    body.innerHTML = `<img class="aura-visual" src="${VISUAL('02-connexion')}" alt="" width="1344" height="756"><p>Connecté : <strong>${esc(S.user?.email ?? '')}</strong></p><p class="small muted">Vos conversations, fichiers et abonnement vous suivent sur tous vos appareils.</p>
       <div class="row-gap"><button type="button" class="btn" data-panel-go="settings">Réglages</button><button type="button" class="btn" data-logout>Se déconnecter</button></div>`;
     body.querySelector('[data-logout]').onclick = async () => { await S.backend.signOut(); location.reload(); };
     body.querySelector('[data-panel-go]').onclick = () => openPanel('settings');
     return;
   }
-  body.innerHTML = `<p>Saisissez votre e-mail : vous recevez un <strong>lien de connexion</strong>. Pas de mot de passe à retenir.</p>
+  body.innerHTML = `<img class="aura-visual" src="${VISUAL('02-connexion')}" alt="" width="1344" height="756"><p>Saisissez votre e-mail : vous recevez un <strong>lien de connexion</strong>. Pas de mot de passe à retenir.</p>
     <form id="acctOne" class="field"><label for="acctOneEmail">E-mail</label><input id="acctOneEmail" class="input" type="email" required autocomplete="email" placeholder="vous@exemple.com">
     <button class="btn primary" type="submit" style="margin-top:10px">Recevoir mon lien</button></form>
     <p class="small muted">Nouveau ? Votre compte est créé automatiquement, et ce que vous avez déjà fait ici est conservé.</p>`;
@@ -895,6 +898,17 @@ function renderAccount(body) {
       catch (err) { toast(err.message, true); btn.disabled = false; }
     }
   };
+}
+
+/** Visuels d'Aura (web/assets/aura) : écran de transition plein écran, retiré par la fonction renvoyée. */
+const VISUAL = (n) => `/assets/aura/aura-${n}.webp`;
+function splash(n, caption) {
+  const el = document.createElement('div');
+  el.className = 'aura-splash'; el.setAttribute('role', 'status');
+  el.innerHTML = `<img src="${VISUAL(n)}" alt="" width="1344" height="756"><p>${esc(caption)}</p>`;
+  document.body.append(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+  return () => { el.classList.remove('on'); setTimeout(() => el.remove(), 350); };
 }
 
 /** Après l'envoi de l'e-mail : touchez le bouton reçu, ou tapez ici le code affiché dans l'e-mail. */
