@@ -674,3 +674,9 @@ Deno.test("Encyclopédie : l'article le plus spécifique l'emporte sur le premie
   const q = "qui était le premier roi de l'empire du sosso";
   assertEquals((await wikipediaLookup(q, keywords(q), { fetchImpl: f }))?.title, "Sosso Bala");   // résultats réels de fr.wikipedia : plus « Empire du Ghana »
 });
+
+Deno.test("Sources web : réseaux sociaux et forums signalés comme non vérifiés", async () => {
+  const { lowTrust } = await import("../aura-fiches/fiches.ts");
+  assert(lowTrust("https://www.facebook.com/page/posts/1") && lowTrust("https://m.facebook.com/x") && lowTrust("https://www.reddit.com/r/x") && lowTrust("https://monblog.blogspot.com/a"));
+  assert(!lowTrust("https://fr.wikipedia.org/wiki/Kaniaga") && !lowTrust("https://www.rfi.fr/fr/afrique/x") && !lowTrust("https://www.gouv.ci/x"));
+});

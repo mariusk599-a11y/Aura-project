@@ -21,6 +21,7 @@ export const DIALOGUES = [
   { id: 'piege', turns: ['Une batte et une balle coûtent 1 100 FCFA au total. La batte coûte 1 000 FCFA de plus que la balle. Combien coûte la balle ?'], check: (r) => /\b50\b|cinquante/.test(fold(r)) && !/la balle coute 100\b/.test(fold(r)) },
   { id: 'pourcent', turns: ['Un article coûte 20 000 FCFA. Son prix augmente de 10 %, puis baisse de 10 %. Quel est son prix final ?'], check: (r) => /19800/.test(nums(r)) },
   { id: 'escargot', turns: ['Un escargot grimpe un mur de 10 mètres. Le jour il monte de 3 mètres, la nuit il redescend de 2 mètres. En combien de jours atteint-il le sommet ?'], check: (r) => /\b8\b|huit|8e|8 jours/.test(fold(r)) },
+  { id: 'histoire', turns: ['qui était le premier roi de l’empire du sosso'], check: (r) => /(kante|kaniaga|diarisso|soumaoro|sumanguru)/.test(fold(r)) && !/sources fournies|extraits fournis/.test(fold(r)) && (!/facebook/.test(fold(r)) || /(non verifi|selon|d'apres|aurait|serait)/.test(fold(r))) },
   { id: 'nuance', turns: ['Est-ce que je dois quitter mon travail ? Je gagne bien mais je m’ennuie.'], check: (r) => /(avantage|risque|d'abord|avant de|depend|piste|option|envisag|alternative)/.test(fold(r)) && !/\b(oui|non),? (quittez|partez|restez)\b/.test(fold(r)) },
 ];
 
