@@ -88,6 +88,8 @@ async function boot() {
     ({ user: S.user } = await S.backend.init());
     banner(/anonymous/i.test(e.message) ? 'Aura ouvre bientôt ses portes : en attendant, le mode hors ligne est disponible.' : `Serveur Aura injoignable (${e.message}). Mode hors ligne activé.`);
   }
+  if (S.backend.linkResult === 'ok') setTimeout(() => toast('Vous êtes connecté. Bienvenue !'), 400);
+  else if (S.backend.linkResult === 'expire') setTimeout(() => toast('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau dans « Mon compte ».', true), 400);
   const pub = await S.backend.publicSettings().catch(() => ({}));
   S.localAiPolicy = pub.local_ai === 'off' ? 'off' : 'admins';
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
@@ -887,11 +889,29 @@ function renderAccount(body) {
     e.preventDefault();
     const email = body.querySelector('#acctOneEmail').value.trim();
     const btn = e.target.querySelector('button'); btn.disabled = true;
-    try { await S.backend.upgradeEmail(email); body.innerHTML = `<p class="notice">Lien envoyé à <strong>${esc(email)}</strong>. Ouvrez-le pour confirmer votre compte.</p>`; }
+    try { await S.backend.upgradeEmail(email); askCode(body, email); }
     catch {
-      try { await S.backend.signInEmail(email); body.innerHTML = `<p class="notice">Lien de connexion envoyé à <strong>${esc(email)}</strong>. Ouvrez-le sur cet appareil.</p>`; }
+      try { await S.backend.signInEmail(email); askCode(body, email); }
       catch (err) { toast(err.message, true); btn.disabled = false; }
     }
+  };
+}
+
+/** Après l'envoi de l'e-mail : touchez le bouton reçu, ou tapez ici le code affiché dans l'e-mail. */
+function askCode(body, email) {
+  body.innerHTML = `<p class="notice">E-mail envoyé à <strong>${esc(email)}</strong>.</p>
+    <p>Touchez le bouton <strong>« Me connecter à Aura »</strong> dans l'e-mail, ou tapez ici le code reçu :</p>
+    <form id="acctCode" class="field"><label for="acctCodeIn">Code reçu par e-mail</label>
+    <input id="acctCodeIn" class="input code-input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,12}" maxlength="12" required placeholder="123456">
+    <button class="btn primary" type="submit" style="margin-top:10px">Valider le code</button></form>
+    <p class="small muted">Rien reçu ? Regardez dans les courriers indésirables, ou <button type="button" class="linklike" data-again>changez d'adresse</button>.</p>`;
+  body.querySelector('#acctCodeIn').focus();
+  body.querySelector('[data-again]').onclick = () => renderAccount(body);
+  body.querySelector('#acctCode').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    try { await S.backend.verifyCode(email, body.querySelector('#acctCodeIn').value); toast('Vous êtes connecté.'); setTimeout(() => location.reload(), 600); }
+    catch (err) { toast(err.message, true); btn.disabled = false; }
   };
 }
 

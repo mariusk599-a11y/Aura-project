@@ -34,6 +34,14 @@ export class RemoteBackend {
     this.db = createClient(this.url, supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   }
   async init() {
+    // Lien reçu par e-mail (…/connexion?token_hash=…&type=…) : la connexion est validée ici, puis l'adresse est nettoyée.
+    const q = new URLSearchParams(location.search);
+    const tokenHash = q.get('token_hash'), type = q.get('type');
+    if (tokenHash && /^(email|magiclink|signup|email_change|recovery|invite)$/.test(type ?? '')) {
+      const { error } = await this.db.auth.verifyOtp({ token_hash: tokenHash, type });
+      history.replaceState(null, '', '/' + location.hash);
+      this.linkResult = error ? 'expire' : 'ok';
+    }
     let { data: { session } } = await this.db.auth.getSession();
     if (!session) {
       const { data, error } = await this.db.auth.signInAnonymously();
@@ -128,6 +136,17 @@ export class RemoteBackend {
 
   // Compte : passage d'un compte invité à un compte e-mail (conserve conversations et crédits).
   async upgradeEmail(email) { this.must(await this.db.auth.updateUser({ email })); }
+  /** Code reçu par e-mail (6 à 10 chiffres) : connexion, ou confirmation d'adresse pour un compte invité. */
+  async verifyCode(email, code) {
+    const token = String(code).replace(/\D/g, '');
+    let last = null;
+    for (const type of ['email', 'email_change']) {
+      const { error } = await this.db.auth.verifyOtp({ email, token, type });
+      if (!error) return;
+      last = error;
+    }
+    throw new Error(/expired|invalid/i.test(last?.message ?? '') ? 'Code incorrect ou expiré. Vérifiez le dernier e-mail reçu.' : (last?.message ?? 'Code refusé.'));
+  }
   async signInEmail(email) { this.must(await this.db.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] } })); }
   async signOut() { await this.db.auth.signOut(); }
 
@@ -338,4 +357,5 @@ export class LocalBackend {
   async deleteAllData() { localStorage.removeItem(KEY); this.s = new LocalBackend().s; }
   async upgradeEmail() { throw new Error('Disponible une fois Aura connectée à son serveur.'); }
   async signInEmail() { throw new Error('Disponible une fois Aura connectée à son serveur.'); }
+  async verifyCode() { throw new Error('Disponible une fois Aura connectée à son serveur.'); }
 }
