@@ -3,6 +3,7 @@
 // Toutes les modifications sont inscrites au journal admin_log.
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json } from "../_shared/sse.ts";
+import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
 import { hostedAvailable, hostedProviderNames } from "../_shared/heberge.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
@@ -119,6 +120,13 @@ Deno.serve(async (req) => {
           users: users.count ?? 0, revenue_month_xof: (paid.data ?? []).reduce((a: number, p: { amount_xof: number }) => a + p.amount_xof, 0),
           sources: { published: (sources.data ?? []).filter((s: { status: string }) => s.status === "published").length, draft: (sources.data ?? []).filter((s: { status: string }) => s.status === "draft").length },
         }, 200, cors);
+      }
+
+      case "sante": {
+        // Santé du système : dernier résultat (vérifié chaque matin), ou nouvelle vérification sur demande.
+        if (body.refresh === true) return json(await verifierEtEnregistrer(db), 200, cors);
+        const { data } = await db.from("app_settings").select("value").eq("key", "sante_systeme").maybeSingle();
+        return json(data?.value ?? null, 200, cors);
       }
 
       case "sources_list":

@@ -712,3 +712,26 @@ Deno.test("Synergie web ↔ bibliothèque : titres d'articles reconnus dans les 
   assertEquals(wikipediaTitle("https://fr.wikipedia.org/wiki/Fichier:Carte.png"), null);
   assertEquals(wikipediaTitle("https://www.facebook.com/x"), null);
 });
+
+Deno.test("Santé du système : pannes détectées et action proposée", async () => {
+  const { controler } = await import("../_shared/sante.ts");
+  const dnsAnswers: Record<string, unknown> = {
+    "auraia2027.dpdns.org|TXT": [{ type: 16, data: "\"brevo-code:abc\"" }],
+    "brevo1._domainkey.auraia2027.dpdns.org|CNAME": [{ type: 5, data: "b1.auraia2027-dpdns-org.dkim.brevo.com." }],
+    "brevo2._domainkey.auraia2027.dpdns.org|CNAME": [{ type: 5, data: "b2.auraia2027-dpdns-org.dkim.brevo.com.auraia2027.dpdns.org." }],
+    "_dmarc.auraia2027.dpdns.org|TXT": [{ type: 16, data: "v=DMARC1; p=none" }],
+    "auraia2027.dpdns.org|MX": [],
+  };
+  const f = (async (u: string) => {
+    const url = new URL(u);
+    if (url.hostname === "dns.google") return new Response(JSON.stringify({ Answer: dnsAnswers[`${url.searchParams.get("name")}|${url.searchParams.get("type")}`] ?? [] }));
+    if (url.pathname.endsWith("/account")) return new Response(JSON.stringify({ plan: [{ type: "free", credits: 280 }] }));
+    if (url.pathname.endsWith("/senders")) return new Response(JSON.stringify({ senders: [{ email: "bonjour@auraia2027.dpdns.org", active: false }] }));
+    return new Response("<title>Aura</title>");
+  }) as unknown as typeof fetch;
+  const r = await controler({ site: "https://aura.exemple/", domaine: "auraia2027.dpdns.org", expediteur: "bonjour@auraia2027.dpdns.org", brevoKey: "xkeysib-test", vecteurs: { modele: "bge-m3", restants: 5000, voyage: false }, baseOctets: 300 * 1024 * 1024, fileErreurs: 0, ia: true, web: true, fetchImpl: f });
+  const by = Object.fromEntries(r.map((c) => [c.id, c]));
+  assertEquals([by.site.niveau, by.domaine.niveau, by.dkim1.niveau, by.dkim2.niveau, by.dmarc.niveau], ["ok", "ok", "ok", "panne", "ok"]);
+  assertEquals([by.mx.niveau, by.brevo.niveau, by.expediteur.niveau, by.vecteurs.niveau, by.base.niveau], ["attention", "ok", "panne", "attention", "ok"]);
+  assert(/point final/.test(by.dkim2.action ?? "") && /ImprovMX/.test(by.mx.action ?? "") && /VOYAGE_API_KEY/.test(by.vecteurs.action ?? ""));
+});

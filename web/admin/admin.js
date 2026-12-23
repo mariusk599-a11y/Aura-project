@@ -118,6 +118,34 @@ async function go(tab) {
 const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${heads.length}" class="muted">Aucune donnée.</td></tr>`}</tbody></table></div>`;
 const yes = (b) => (b ? '<span class="tag local">Oui</span>' : '<span class="tag warn">Non</span>');
 
+/** Santé du système (vérifiée chaque matin par le serveur) et liste des réglages qui restent à faire de votre côté. */
+const NIVEAU = { ok: '<span class="tag local">OK</span>', attention: '<span class="tag warn">Attention</span>', panne: '<span class="tag danger">Panne</span>' };
+const A_FAIRE_MANUEL = [
+  ['Modèles d’e-mails dans Supabase', 'Authentication → Emails → Templates : coller « Magic Link », « Confirm signup » et « Change Email Address » (liens dans le dossier supabase/templates du projet).'],
+  ['Double authentification (MFA)', 'Activée à votre première visite de cette console : gardez l’application d’authentification sur votre téléphone.'],
+  ['Renouvellement du domaine', 'DigitalPlat : vérifier la date d’expiration de auraia2027.dpdns.org et la noter dans votre agenda. Plus tard : acheter un vrai domaine (≈ 10 à 15 €/an).'],
+  ['Paiements Premium', 'CinetPay (Mobile Money) et Lemon Squeezy (carte) : créer les comptes, puis ajouter leurs clés dans les secrets Supabase.'],
+  ['Capacité de l’IA gratuite', 'Clés gratuites de secours : CEREBRAS_API_KEY (l’actuelle est refusée), OPENROUTER_API_KEY, NVIDIA_API_KEY.'],
+  ['Dépôt privé', 'GitHub : ajouter le secret SUPABASE_ACCESS_TOKEN dans Actions, puis passer le dépôt en privé.'],
+];
+async function renderSante(el, refresh) {
+  const card = $('#santeCard', el), todo = $('#afaireCard', el);
+  if (!card) return;
+  let r = null;
+  try { r = await api('sante', refresh ? { refresh: true } : {}); } catch (e) { card.innerHTML = `<h2>Santé du système</h2><p class="notice">${esc(e.message)}</p>`; return; }
+  const ctl = r?.controles ?? [];
+  const pannes = ctl.filter((c) => c.niveau === 'panne').length, alertes = ctl.filter((c) => c.niveau === 'attention').length;
+  card.className = `card ${pannes ? 'alert' : ''}`;
+  card.innerHTML = `<h2>Santé du système ${pannes ? `— ${pannes} panne(s)` : alertes ? `— ${alertes} point(s) d’attention` : r ? '— tout va bien' : ''}</h2>
+    <p class="muted small">${r ? `Vérifié le ${esc(new Date(r.verifie_le).toLocaleString('fr-FR'))} (automatiquement chaque matin).` : 'Pas encore vérifié.'}
+    <button type="button" class="btn small" id="santeGo">Vérifier maintenant</button></p>
+    ${ctl.length ? table(['Élément', 'État', 'Détail', 'Quoi faire'], ctl.map((c) => `<tr><td>${esc(c.nom)}</td><td>${NIVEAU[c.niveau] ?? ''}</td><td>${esc(c.detail)}</td><td>${esc(c.action ?? '')}</td></tr>`)) : ''}`;
+  $('#santeGo', card).onclick = (e) => { e.target.disabled = true; e.target.textContent = 'Vérification…'; renderSante(el, true); };
+  if (todo) todo.innerHTML = `<h2>À faire de votre côté</h2>
+    <p class="muted small">Ce que le serveur ne peut pas vérifier seul. Les éléments vérifiables (domaine, e-mails, Brevo, Voyage…) apparaissent ci-dessus avec leur état.</p>
+    <ol>${A_FAIRE_MANUEL.map(([t, d]) => `<li><strong>${esc(t)}</strong> — ${esc(d)}</li>`).join('')}</ol>`;
+}
+
 const VIEWS = {
   async dash(el) {
     const s = await api('status');
@@ -135,8 +163,11 @@ const VIEWS = {
         `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
+      <section class="card" id="santeCard"><h2>Santé du système</h2><p class="muted">Chargement…</p></section>
+      <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
+    renderSante(el, false);
   },
 
   async kb(el) {
