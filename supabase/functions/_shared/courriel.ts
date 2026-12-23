@@ -19,21 +19,30 @@ export function digestSubject(d: Digest) {
 }
 
 export function digestHtml(d: Digest, unsubscribeUrl: string) {
+  // Style « terminal » d'Aura, identique aux e-mails de connexion : fond nuit, police de code, accents verts.
   const site = SITE();
-  const sec = (titre: string, items: string[]) => items.length ? `<h2 style="font-size:17px;margin:24px 0 8px">${titre}</h2>${items.join("")}` : "";
-  const card = (inner: string) => `<div style="padding:12px 14px;margin:0 0 8px;border:1px solid #dde3ee;border-radius:12px">${inner}</div>`;
-  return `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f7fb;font-family:Arial,Helvetica,sans-serif;color:#0e1422">
-<div style="max-width:560px;margin:0 auto;padding:24px 18px;background:#ffffff">
-<p style="font-size:22px;font-weight:bold;margin:0 0 4px">Bonjour${d.prenom ? ` ${h(d.prenom)}` : ""} ☀️</p>
-<p style="color:#4f5b70;margin:0">Voici votre matin avec Aura.</p>
-${sec("💼 Nouvelles offres d'emploi", d.offres.slice(0, 10).map((o) => card(`<a href="${safeUrl(o.url)}" style="color:#1d4ed8;font-weight:bold;text-decoration:none">${h(o.title)}</a><br><span style="color:#4f5b70;font-size:14px">${h([o.company, o.location].filter(Boolean).join(" · "))}</span>`)))}
-${d.offres.length > 10 ? `<p style="font-size:14px;color:#4f5b70">… et ${d.offres.length - 10} autre(s) dans Aura.</p>` : ""}
-${sec("⏰ Vos rappels", d.rappels.map((r) => card(`<strong>${h(r.title)}</strong><br><span style="color:#4f5b70;font-size:14px">${h(new Date(r.due_at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }))}</span>`)))}
-${sec("📨 Candidatures à relancer", d.relances.map((r) => card(`<strong>${h(r.title)}</strong>${r.company ? ` — ${h(r.company)}` : ""}<br><span style="color:#4f5b70;font-size:14px">Pas de réponse depuis une semaine : Aura peut rédiger la relance.</span>`)))}
-<p style="margin:28px 0"><a href="${h(site)}" style="display:inline-block;padding:12px 22px;background:#2563eb;color:#ffffff;border-radius:999px;text-decoration:none;font-weight:bold">Ouvrir Aura</a></p>
-<p style="font-size:12px;color:#6b7280;line-height:1.5">Vous recevez cet e-mail parce que vous avez activé le résumé du matin dans Aura. Ne payez jamais pour postuler à une offre.<br>
-<a href="${h(unsubscribeUrl)}" style="color:#6b7280">Ne plus recevoir ces e-mails</a></p>
-</div></body></html>`;
+  const M = "font-family:'Courier New',Menlo,monospace";
+  const dateFr = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Abidjan" });
+  const sec = (tag: string, titre: string, items: string[]) => items.length
+    ? `<p style="margin:30px 0 4px;${M};font-size:12px;letter-spacing:2px;color:#7ee2b8">[ ${tag} ]</p><h2 style="margin:0 0 12px;font-size:18px;color:#e8e9ec">${titre}</h2>${items.join("")}` : "";
+  const card = (inner: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;background:#15171b;border:1px solid #24272d;border-radius:8px"><tr><td style="padding:13px 16px;font-size:15px;line-height:1.5;color:#e8e9ec">${inner}</td></tr></table>`;
+  const sub = (t: string) => `<br><span style="color:#9a9ea8;font-size:13px">${t}</span>`;
+  return `<!doctype html><html lang="fr"><body style="margin:0;padding:0;background:#0b0c0e">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0c0e"><tr><td align="center" style="padding:36px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Arial,Helvetica,sans-serif;color:#e8e9ec"><tr><td>
+<p style="margin:0 0 30px;${M};font-size:17px;color:#e8e9ec"><span style="color:#7ee2b8">&gt;</span> aura<span style="color:#7ee2b8">_</span></p>
+<h1 style="margin:0 0 8px;font-size:24px;font-weight:bold;letter-spacing:-.3px;color:#e8e9ec">Bonjour${d.prenom ? ` ${h(d.prenom)}` : ""}.</h1>
+<p style="margin:0;font-size:15px;line-height:1.6;color:#9a9ea8">Voici votre point du ${h(dateFr)}.</p>
+${sec("EMPLOI", "Nouvelles offres", d.offres.slice(0, 10).map((o) => card(`<a href="${safeUrl(o.url)}" style="color:#e8e9ec;font-weight:bold;text-decoration:none">${h(o.title)}</a>${sub(h([o.company, o.location].filter(Boolean).join(" · ")))}`)))}
+${d.offres.length > 10 ? `<p style="margin:6px 0 0;font-size:13px;color:#9a9ea8">… et ${d.offres.length - 10} autre(s) dans Aura.</p>` : ""}
+${sec("RAPPELS", "Aujourd'hui", d.rappels.map((r) => card(`<strong>${h(r.title)}</strong>${sub(h(new Date(r.due_at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })))}`)))}
+${sec("RELANCES", "Candidatures à relancer", d.relances.map((r) => card(`<strong>${h(r.title)}</strong>${r.company ? ` — ${h(r.company)}` : ""}${sub("Pas de réponse depuis une semaine : Aura peut rédiger la relance.")}`)))}
+<p style="margin:32px 0 0"><a href="${h(site)}" style="display:inline-block;padding:13px 22px;background:#e8e9ec;color:#0b0c0e;font-size:15px;font-weight:bold;text-decoration:none;border-radius:6px">Ouvrir Aura</a></p>
+<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid #1f2126;font-size:12px;line-height:1.6;color:#6b6f78">Vous recevez cet e-mail parce que vous avez activé le résumé du matin dans Aura. Ne payez jamais pour postuler à une offre d'emploi.<br>
+<a href="${h(unsubscribeUrl)}" style="color:#9a9ea8">Ne plus recevoir ces e-mails</a></p>
+</td></tr></table>
+</td></tr></table>
+</body></html>`;
 }
 
 export async function sendEmail(to: string, subject: string, html: string, unsubscribeUrl: string) {
