@@ -12,7 +12,7 @@ const key = process.env.AURA_OFFLINE ? '' : (process.env.AURA_SUPABASE_KEY ?? fi
 if (/service_role|sb_secret_/.test(key)) { console.error('Refusé : ne mettez jamais la clé de service dans le site.'); process.exit(1); }
 
 const js = await build({ entryPoints: ['web/src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
-const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, minify: true, write: false, loader: { '.css': 'css' } });
+const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, minify: true, write: false, loader: { '.css': 'css' }, external: ['/assets/*'] });
 
 // Politique de sécurité : aucun script ni style externe ; réseau limité à Supabase.
 // 'unsafe-inline' est nécessaire au fichier unique et à l'aperçu de code (qui ajoute sa propre politique sans réseau) ;

@@ -57,7 +57,7 @@ const localAI = new LocalAI();
 async function boot() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const savedTheme = localStorage.getItem('aura-theme');
-  setTheme(savedTheme === 'dark' ? 'dark' : 'light'); // clair par défaut ; le sombre reste au choix dans les réglages
+  setTheme(savedTheme === 'light' ? 'light' : 'dark'); // thème « nuit » par défaut ; le clair reste au choix dans les réglages
   engine = new AuraEngine($('#aura'), { reducedMotion: reduced });
   engine.setLight(document.documentElement.dataset.theme === 'light');
   engine.bindInputs($('#thread'));
@@ -130,7 +130,7 @@ function localAiAllowed() {
 
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
-  $('meta[name="theme-color"]').content = t === 'light' ? '#f5f7fb' : '#000000';
+  $('meta[name="theme-color"]').content = t === 'light' ? '#f5f7fb' : '#0b0f14';
   engine?.setLight(t === 'light');
 }
 function banner(text) { const b = $('#banner'); b.textContent = text; b.hidden = !text; }
@@ -932,7 +932,7 @@ function askCode(body, email) {
 function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
-  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Activé par défaut. Désactivez-le pour le thème sombre, qui économise la batterie des écrans OLED.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
+  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Désactivé par défaut : Aura s’affiche en thème nuit. Activez-le pour un fond clair, plus lisible en plein soleil.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix française de votre téléphone.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
