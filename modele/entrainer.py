@@ -95,6 +95,9 @@ def main() -> None:
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
     from trl import SFTConfig, SFTTrainer
 
+    if not torch.cuda.is_available() and not os.environ.get("AURA_SANS_GPU"):   # AURA_SANS_GPU : essais avec un modèle miniature
+        raise SystemExit("Aucune carte graphique : dans Kaggle, Session options → Accelerator → GPU T4 x2, puis relancez Save Version.")
+
     jeton = os.environ.get("HF_TOKEN")
     if not jeton:
         try:
