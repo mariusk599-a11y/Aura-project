@@ -703,3 +703,12 @@ Deno.test("Vecteurs : Voyage dès que sa clé existe, sinon Cloudflare ; répons
     for (const [k, v] of [["VOYAGE_API_KEY", before.v], ["CLOUDFLARE_API_TOKEN", before.t], ["CLOUDFLARE_ACCOUNT_ID", before.a]] as const) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
   }
 });
+
+Deno.test("Synergie web ↔ bibliothèque : titres d'articles reconnus dans les adresses", async () => {
+  const { wikipediaTitle } = await import("../aura-fiches/fiches.ts");
+  assertEquals(wikipediaTitle("https://fr.wikipedia.org/wiki/Royaume_de_Sosso"), { lang: "fr", title: "Royaume de Sosso" });
+  assertEquals(wikipediaTitle("https://fr.m.wikipedia.org/wiki/Empire_du_Mali#Histoire"), { lang: "fr", title: "Empire du Mali" });
+  assertEquals(wikipediaTitle("https://en.wikipedia.org/wiki/Sundiata_Keita"), { lang: "en", title: "Sundiata Keita" });
+  assertEquals(wikipediaTitle("https://fr.wikipedia.org/wiki/Fichier:Carte.png"), null);
+  assertEquals(wikipediaTitle("https://www.facebook.com/x"), null);
+});

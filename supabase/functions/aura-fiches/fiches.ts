@@ -77,6 +77,15 @@ export function messageLanguage(message: string): string | null {
   return langs[0][1] >= 2 && langs[0][1] > langs[1][1] ? langs[0][0] : null;
 }
 
+/** Titre d'un article à partir de son adresse Wikipédia (fr, en…), ou null. */
+export function wikipediaTitle(url: string): { lang: string; title: string } | null {
+  const m = /^https:\/\/([a-z]{2,3})\.(?:m\.)?wikipedia\.org\/wiki\/([^?#]+)/.exec(url);
+  if (!m) return null;
+  let title: string;
+  try { title = decodeURIComponent(m[2]).replace(/_/g, " "); } catch { return null; }
+  return /^(Fichier|File|Spécial|Special|Catégorie|Category|Portail|Portal|Aide|Help|Wikipédia|Wikipedia|Modèle|Template|Discussion|Talk)[:]/i.test(title) ? null : { lang: m[1], title };
+}
+
 /** Réseaux sociaux, forums, sites de questions-réponses : information possible, jamais présentée comme établie. */
 export const lowTrust = (url: string) => { try { return /(^|\.)(facebook|fb|instagram|tiktok|twitter|x|threads|youtube|youtu|pinterest|reddit|quora|linkedin|snapchat|telegram|whatsapp|medium|blogspot|wordpress|over-blog|skyrock|jeuxvideo)\.(com|be|me|net|org|fr)$/i.test(new URL(url).hostname.replace(/^www\./, "")); } catch { return true; } };
 
@@ -533,6 +542,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     answer = composed ?? noFicheAnswer();
     answer.parSens = chunks.some((c) => (c as { parSens?: boolean }).parSens);
     if (!composed) await store.unanswered?.(body.message).catch(() => {});
+    // Synergie web ↔ bibliothèque : l'article d'encyclopédie qui a servi, s'il manque à la bibliothèque, y entre pour la prochaine fois.
+    if (wikiUsed && !chunks.some((c) => norm(c.title) === norm(wikiUsed.title))) store.learn?.([{ lang: wikiUsed.lang, title: wikiUsed.title }]).catch(() => {});
   }
   const sse = sseStream();
   const headers = { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform" };
@@ -592,6 +603,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
       const hits = await within(webSearch(`${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`), body.voice ? 3000 : 6000, []);
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
+      // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
+      const wikiTitles = hits.map((h) => wikipediaTitle(h.url)).filter((x): x is { lang: string; title: string } => x !== null);
+      if (wikiTitles.length) store.learn?.(wikiTitles).catch(() => {});
       for (const h of [...hits].sort((a, b) => Number(lowTrust(a.url)) - Number(lowTrust(b.url)))) {
         const n = found.length + 1;
         const weak = lowTrust(h.url);

@@ -41,6 +41,7 @@ export interface Store {
   llmServer?(): Promise<{ url: string; token: string } | null>;
   /** Note une question restée sans source fiable (sans identifiant d'utilisateur). */
   unanswered?(question: string): Promise<void>;
+  learn?(articles: { lang: string; title: string }[]): Promise<void>;
   /** Quota de générations par le modèle : par utilisateur et global, à la minute (absent dans les tests). */
   modelQuota?(userId: string): Promise<boolean>;
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
@@ -134,6 +135,12 @@ export class SupabaseStore implements Store {
     // Adresse dans les réglages, mot de passe dans Vault (lu par une fonction réservée au serveur).
     const v = must(await this.db.rpc("aura_llm_server_get")) as { url?: string; token?: string } | null;
     return v?.url ? { url: v.url, token: v.token ?? "" } : null;
+  }
+  /** La bibliothèque apprend des questions : un article d'encyclopédie utile, absent de la bibliothèque, rejoint la file d'import. */
+  async learn(articles: { lang: string; title: string }[]) {
+    const rows = articles.filter((a) => /^[a-z]{2,3}$/.test(a.lang) && a.title.trim().length > 1 && a.title.length < 200)
+      .slice(0, 3).map((a) => ({ projet: "wikipedia", lang: a.lang, title: a.title.trim(), category: "autre" }));
+    if (rows.length) must(await this.db.from("library_queue").upsert(rows, { onConflict: "projet,lang,title", ignoreDuplicates: true }));
   }
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
