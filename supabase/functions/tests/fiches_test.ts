@@ -660,3 +660,17 @@ Deno.test("Langue du message, énoncés de calcul", async () => {
   assert(COMPUTATION.test("Un article coûte 20 000 FCFA, +10 % puis -10 %. Quel est son prix final ?"));
   assert(!COMPUTATION.test("Combien coûte un passeport ?"));
 });
+
+Deno.test("Encyclopédie : l'article le plus spécifique l'emporte sur le premier venu", async () => {
+  const { wikipediaLookup } = await import("../_shared/savoir.ts");
+  const { keywords } = await import("../aura-fiches/fiches.ts");
+  const search = { query: { search: [
+    { title: "Empire du Ghana", snippet: "Royaume de Sosso Empire du Mali L’empire du Ghana, également désigné sous le nom d'empire Wagadou" },
+    { title: "Sosso Bala", snippet: "sa création en 1205 sous Soumaoro Kanté, roi de Sosso. Il est réputé être le premier de tous les balafons" },
+    { title: "Soundiata Keïta", snippet: "« seule une flèche portant un ergot de coq blanc pourra tuer le roi du Sosso »." },
+    { title: "Empire du Mali", snippet: "Empire du Mali Première moitié du XIIIe siècle – 26 avril 1610 (364 ans) L'empire du Mali vers 1350." },
+  ] } };
+  const f = (async (u: string) => u.includes("list=search") ? new Response(JSON.stringify(search)) : new Response(JSON.stringify({ title: decodeURIComponent(u.split("/summary/")[1]).replace(/_/g, " "), extract: "Résumé.", content_urls: { desktop: { page: "https://fr.wikipedia.org/wiki/x" } } }))) as unknown as typeof fetch;
+  const q = "qui était le premier roi de l'empire du sosso";
+  assertEquals((await wikipediaLookup(q, keywords(q), { fetchImpl: f }))?.title, "Sosso Bala");   // résultats réels de fr.wikipedia : plus « Empire du Ghana »
+});

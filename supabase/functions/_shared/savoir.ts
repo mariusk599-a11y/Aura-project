@@ -16,6 +16,8 @@ export function guessLang(text: string): "fr" | "en" {
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 /** Cherche l'article Wikipédia le plus pertinent et renvoie son résumé officiel (premiers paragraphes). */
+const GENERIC_WIKI = /^(empire|royaum|roi|reine|premie|dernie|presid|ville|pays|capita|histoi|guerre|peuple|langue|region|etat|nation|dynast|fondat|fonde|celebr|grand|ancien|etait)/;
+
 export async function wikipediaLookup(question: string, keywords: string[], opts: { lang?: "fr" | "en"; fetchImpl?: Fetch } = {}): Promise<WikiResult | null> {
   const f = opts.fetchImpl ?? fetch;
   const lang = opts.lang ?? guessLang(question);
@@ -35,15 +37,26 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   // un mot isolé dans un extrait ne suffit pas (ex. « pêche » → Annecy).
   const need = Math.min(2, stems.length);
   const acronyms = (question.match(/\b[A-ZÉÈ]{2,8}\b/g) ?? []).map((a) => norm(a));
-  const hit = exact ?? hits.find((h) => {
+  const textOf = (h: { title: string; snippet: string }) => `${norm(h.title)} ${norm(h.snippet.replace(/<[^>]+>/g, ""))}`;
+  // Un mot rare parmi les résultats (« sosso ») compte plus qu'un mot présent partout (« empire ») :
+  // l'article retenu est celui qui partage le plus de mots *distinctifs* avec la question, pas le premier venu.
+  const df = new Map(stems.map((st) => [st, hits.filter((h) => textOf(h).includes(st)).length]));
+  const score = (h: { title: string; snippet: string }) => {
+    const title = norm(h.title), text = textOf(h);
+    // Les mots génériques d'encyclopédie (empire, roi, ville…) comptent peu : le nom propre fait le sujet.
+    const w = (st: string) => (GENERIC_WIKI.test(st) ? 0.25 : 1) / Math.max(1, df.get(st)!);
+    return stems.reduce((n, st) => n + (text.includes(st) ? w(st) : 0) + (title.includes(st) ? w(st) : 0), 0);
+  };
+  const eligible = hits.filter((h) => {
     if (!stems.length) return true;
-    const title = norm(h.title), text = `${title} ${norm(h.snippet.replace(/<[^>]+>/g, ""))}`;
+    const title = norm(h.title), text = textOf(h);
     // …et l'un de ces mots doit figurer dans le titre : sinon l'article parle d'autre chose
     // (« casier judiciaire » → Laurent Gbagbo, « déclarer à la CNPS » → La Poste).
     // Exception : un sigle de la question (CEDEAO, CNPS, ONU) présent dans l'extrait suffit, le titre étant souvent développé.
     const acronymHit = acronyms.some((a) => text.includes(a));
     return stems.filter((st) => text.includes(st)).length >= need && (stems.some((st) => title.includes(st)) || acronymHit);
   });
+  const hit = exact ?? [...eligible].sort((a, b) => score(b) - score(a))[0];
   if (!hit) return null;
   const s = await f(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title.replace(/ /g, "_"))}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
   if (!s.ok) return null;
