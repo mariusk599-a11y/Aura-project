@@ -5,6 +5,8 @@ import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver 
 import { LoraErreur, publierLora } from "../_shared/lora.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
 import { z } from "npm:zod@4.6.7";
+import { lireDuSite, resoudre } from "../_shared/audit.ts";
+import { SITE } from "../_shared/courriel.ts";
 import { GROUPES } from "../_shared/metiers_revue.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
@@ -585,6 +587,30 @@ Deno.serve(async (req) => {
         return json(must(await db.from("aura_feedback_a_revoir").select("*").limit(100)), 200, cors);
       case "safety_list":
         return json(must(await db.from("safety_events").select("kind,detail,created_at").order("created_at", { ascending: false }).limit(200)), 200, cors);
+      case "audit": case "audit_comptes": {
+        const f = z.object({ jours: z.number().int().min(1).max(3650).default(30), robots: z.boolean().default(false), recherche: z.string().trim().max(100).default(""), filtre: z.enum(["tous", "inscrits", "invites", "vpn", "createurs"]).default("tous"), debut: z.number().int().min(0).max(100000).default(0), limite: z.number().int().min(1).max(500).default(30), export: z.boolean().default(false) }).parse(body);
+        const comptes = () => db.rpc("aura_audit_comptes", { p_jours: f.jours, p_robots: f.robots, p_recherche: f.recherche, p_filtre: f.filtre, p_limite: f.limite, p_debut: f.debut }).then(must);
+        if (action === "audit_comptes") {
+          if (f.export && f.debut === 0) await log(user.id, "audit_export", { jours: f.jours, filtre: f.filtre, robots: f.robots });
+          return json(await comptes(), 200, cors);
+        }
+        // Nouveaux réseaux : pays et opérateur trouvés dans nos fichiers. Un échec n'empêche pas l'audit de s'afficher.
+        let incomplets = 0;
+        const ips = must(await db.rpc("aura_audit_ips", { p_max: 300 })) as string[];
+        if (ips.length) {
+          const { reseaux, manques } = await resoudre(ips, lireDuSite(SITE()));
+          incomplets = manques;
+          if (reseaux.length) must(await db.from("aura_reseaux").upsert(reseaux, { onConflict: "debut" }));
+        }
+        const [synthese, liste] = await Promise.all([db.rpc("aura_audit_synthese", { p_jours: f.jours, p_robots: f.robots }).then(must), comptes()]);
+        return json({ synthese, liste, incomplets }, 200, cors);
+      }
+      case "audit_compte": {
+        const g = z.object({ user_id: z.string().uuid() }).parse(body);
+        const r = must(await db.rpc("aura_audit_compte", { p_user: g.user_id }));
+        await log(user.id, "audit_compte", g);
+        return json(r, 200, cors);
+      }
       case "log_list":
         return json(must(await db.from("admin_log").select("action,detail,created_at,admin_id").order("created_at", { ascending: false }).limit(200)), 200, cors);
       default:

@@ -46,3 +46,8 @@ body.admin { overflow: auto; }
 .val-barre { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 4px 0 12px; } .val-barre .val-lu { margin: 4px 0; } .val-barre .btn { width: 100%; }
 .rev-choix { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 0 20px; } .rev-choix legend { font-weight: 600; padding: 0; } .rev-choix .val-lu { margin: 0; } .rev-remarque { display: grid; gap: 4px; font-size: 14px; } .rev-remarque textarea { width: 100%; }
 #revPersonne[hidden] { display: none; } #revZone details { margin-top: 16px; }
+
+/* Audit */
+.aud-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; } .aud-filtres label { display: grid; gap: 4px; font-size: 14px; } .aud-filtres .val-lu { margin: 0; }
+.aud-compte { border-top: 1px solid var(--line); } .aud-compte summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; } .aud-compte > div { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 14px; padding: 0 0 16px; }
+.aud-compte summary .row-gap { align-items: center; }

@@ -28,3 +28,6 @@ Dans la console (*Compétences → Avis d'un professionnel*), l'administrateur c
 - « Juste » valide la fiche. « À corriger » et « À retirer » la refusent ; la fiche reste utilisée par Aura tant qu'on ne la désactive pas dans la liste des compétences.
 - Le nom est gardé dans une seule table (`aura_skill_professionnels`), avec l'accord de la personne. Sur demande, on l'efface : ses avis ne comptent plus et les fiches qui ne tenaient que par elle repassent en validation. Le métier et la remarque restent dans l'historique, sans nom : n'écrivez jamais un nom dans une remarque.
 - Le numéro professionnel n'est pas enregistré. On n'invente jamais un avis.
+
+## Réseaux de l'audit
+Pays et opérateur des adresses IP : iptoasn.com (domaine public, PDDL), copie du 24/12/2026 dans `web/reseaux/`. Mise à jour : télécharger `ip2asn-v4.tsv.gz` et `ip2asn-v6.tsv.gz`, puis `node scripts/reseaux.mjs <v4> <v6>`. « VPN » est déduit du nom de l'opérateur : un indice, jamais une preuve.

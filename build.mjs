@@ -69,6 +69,9 @@ if (!process.env.AURA_OUT) {
   console.log(`dist/voix : ${readdirSync('dist/voix').length} fichiers (voix)`);
 }
 
+// Audit : à qui appartient une plage d'adresses IP (domaine public, iptoasn.com), lu par le serveur morceau par morceau.
+if (!process.env.AURA_OUT) { mkdirSync('dist/reseaux', { recursive: true }); for (const f of readdirSync('web/reseaux')) copyFileSync(`web/reseaux/${f}`, `dist/reseaux/${f}`); }
+
 // Console d'administration : page séparée (dist/admin.html), mêmes règles de sécurité, aucune action sans compte administrateur.
 if (!process.env.AURA_OUT) {
   const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
