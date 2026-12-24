@@ -20,7 +20,7 @@ import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { CONSIGNE_MODELE, corpsModele, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
@@ -686,12 +686,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     let modeleTrouve = false;
     if (modele) {
       sse.send({ event: "state", data: { state: "searching" } });
-      const cle = await empreinteWeb(`modele-reconnu ${modele.demande}`, false);
+      const cle = await empreinteWeb(`modele-officiel ${modele.demande}`, false);
       let hits = await store.webMemoire?.(cle, 30 * 86_400_000).catch(() => null) ?? null;
       if (!hits?.length && PAGES[modele.type]) {
         // Page officielle lue en direct : aucun quota de recherche consommé.
         const pages = await Promise.all(PAGES[modele.type].map((u) => within(readLink(u, { maxChars: 9000 }).catch(() => null), 6000, null)));
-        hits = pages.flatMap((p) => p && reconnu(p.url) ? [{ title: p.title, url: p.url, content: corpsModele(p.text), date: null }] : []);
+        hits = pages.flatMap((p, i) => p && memePage(PAGES[modele.type][i], p.url) ? [{ title: p.title, url: p.url, content: corpsModele(p.text), date: null }] : []);
         if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
       }
       if (!hits?.length && webSearchAvailable() && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
@@ -701,7 +701,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       for (const h of (hits ?? []).filter((h) => reconnu(h.url)).slice(0, 3)) {
         const n = found.length + 1; modeleTrouve = true; modeles.add(n);
         found.push({ n, type: "web", title: h.title, url: h.url, publisher: PUBLIEUR_MODELE + new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: 3 });
-        webText += `\n[${n}] Modèle officiel : ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
+        webText += `\n[${n}] Modèle officiel du site ${new URL(h.url).hostname.replace(/^www\./, "")} : ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
     const knowledgeQuestion = !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));

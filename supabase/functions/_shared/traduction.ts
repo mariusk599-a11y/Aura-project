@@ -19,7 +19,10 @@ Règles : garde chaque numéro [[n]] au début de son passage, un seul passage p
 }
 const chiffres = (t: string) => (t.normalize("NFKC").replace(/[\u0660-\u0669\u06f0-\u06f9\u0966-\u096f]/g, (c) => String((c.codePointAt(0)! & 15) - (c >= "\u0966" ? 6 : 0))).match(/\d/g) ?? []).sort().join("");
 /** Passages retrouvés : null pour un passage manquant ou dont le tableau est cassé ; « a_verifier » : les chiffres diffèrent. */
-export function relever(reponse: string, passages: string[]): { textes: (string | null)[]; a_verifier: number[] } {
+const plat = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Recopié sans être traduit : une vraie phrase (3 mots, dont un ordinaire) revenue identique. Les noms, liens et codes peuvent rester. */
+export const nonTraduit = (p: string, r: string) => !/^\s*\||https?:|`/.test(p) && (p.match(/\p{L}{2,}/gu) ?? []).length >= 3 && /(?:^|\s)\p{Ll}{2,}/u.test(p) && plat(p) === plat(r);
+export function relever(reponse: string, passages: string[], action: Action = "corriger"): { textes: (string | null)[]; a_verifier: number[] } {
   const vus = new Map<number, string>();
   for (const m of reponse.matchAll(/\[\[(\d{1,3})\]\][ \t]*([\s\S]*?)(?=\s*\[\[\d{1,3}\]\]|\s*<\/document>|$)/g)) if (!vus.has(+m[1])) vus.set(+m[1], m[2].trim().replace(/ ?⏎ ?/g, "\n"));
   const barres = (t: string) => t.split("|").length, a_verifier: number[] = [];
@@ -28,6 +31,7 @@ export function relever(reponse: string, passages: string[]): { textes: (string 
     if (t && !/^\s*\|/.test(p)) t = t.replace(/^\|\s*/, "");
     if (!t || (/^\s*\|/.test(p) && barres(p) !== barres(t))) return null;
     const r = p.includes("\n") ? t : t.replace(/\s*\n\s*/g, " ");
+    if (action === "traduire" && nonTraduit(p, r)) return null;
     if (chiffres(p) !== chiffres(r)) a_verifier.push(i);
     return r;
   });

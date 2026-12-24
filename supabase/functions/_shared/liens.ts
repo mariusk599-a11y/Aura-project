@@ -16,7 +16,9 @@ export function findLinks(message: string): string[] {
   return out;
 }
 
-const decode = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+const SIGNES: Record<string, string> = { rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", laquo: "«", raquo: "»", ndash: "–", mdash: "—", hellip: "…", oelig: "œ", OElig: "Œ", euro: "€", deg: "°" };
+const ACCENTS: Record<string, string> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327" };
+const decode = (s: string) => s.replace(/&([A-Za-z])(acute|grave|circ|uml|tilde|cedil);/g, (_, l, a) => (l + ACCENTS[a]).normalize("NFC")).replace(/&([A-Za-z]{3,6});/g, (m, n) => SIGNES[n] ?? m).replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
   .replace(/&#(\d+);/g, (_, n) => { const c = Number(n); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : " "; });
 
 /** Texte lisible d'une page HTML : contenu principal si possible, sans scripts, menus ni pied de page. */

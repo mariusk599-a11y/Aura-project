@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     const taille = b.passages.reduce((n, x) => n + x.length, 0);
     const r = await hostedChat(consigne(b.action, b.passages, b), () => {}, { signal: req.signal, timeoutMs: 55_000, deadlineMs: 55_000, maxChars: 16_000, effort: "low", temperature: 0.1, maxTokens: b.action === "notes" ? 900 : Math.min(6000, 700 + Math.round(taille * 1.5)) });
     if (b.action === "notes") return json({ notes: r.text.trim().slice(0, 2000) }, 200, cors);
-    return json(relever(r.text, b.passages), 200, cors);
+    return json(relever(r.text, b.passages, b.action), 200, cors);
   } catch (e) {
     console.error("aura-document", e instanceof Error ? e.message.slice(0, 200) : "erreur");
     return json({ code: "attendre", error: "Le service est très sollicité." }, 503, cors);
