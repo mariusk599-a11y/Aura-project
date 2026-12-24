@@ -21,13 +21,13 @@ export function preparerConfig(texte: string): string {
 
 type Opts = { accountId: string; token: string; fetchImpl?: typeof fetch };
 
-async function cf(o: Opts, path: string, init: RequestInit): Promise<Record<string, unknown>> {
+async function cf(o: Opts, etape: string, path: string, init: RequestInit): Promise<Record<string, unknown>> {
   const res = await (o.fetchImpl ?? fetch)(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(o.accountId)}${path}`, {
     ...init, headers: { Authorization: `Bearer ${o.token}`, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(120_000),
   });
   const body = await res.json().catch(() => ({})) as { success?: boolean; result?: Record<string, unknown>; errors?: { message?: string }[] };
   if (res.status === 401 || res.status === 403) throw new LoraErreur("La clé Cloudflare enregistrée n'a pas le droit « Workers AI : modifier ». Créez une clé avec ce droit et remplacez CLOUDFLARE_API_TOKEN dans les secrets Supabase.");
-  if (!res.ok || body.success === false) throw new LoraErreur(`Cloudflare a refusé (${res.status}) : ${(body.errors ?? []).map((e) => e.message).filter(Boolean).join(" ; ").slice(0, 200) || "erreur inconnue"}`);
+  if (!res.ok || body.success === false) throw new LoraErreur(`Cloudflare a refusé (${etape}, ${res.status}) : ${(body.errors ?? []).map((e) => e.message).filter(Boolean).join(" ; ").slice(0, 200) || "erreur inconnue"}`);
   return body.result ?? {};
 }
 
@@ -37,21 +37,31 @@ export async function publierLora(o: Opts & { nom: string; config: string; poids
   if (!o.poids.size) throw new LoraErreur("adapter_model.safetensors est vide.");
   if (o.poids.size > MAX_OCTETS) throw new LoraErreur("adapter_model.safetensors dépasse 300 Mo : Cloudflare le refusera.");
   const config = preparerConfig(o.config);
-  const cree = await cf(o, "/ai/finetunes", {
+  // Une couche déjà envoyée ne se modifie pas chez Cloudflare : si le nom est pris, on ajoute un numéro.
+  const pris = new Set(([await cf(o, "liste des versions", "/ai/finetunes", { method: "GET" }).catch(() => [])] as unknown[]).flat(3).map((f) => (f as { name?: string } | null)?.name));
+  let nom = o.nom;
+  for (let i = 2; pris.has(nom); i++) nom = `${o.nom}-${i}`;
+  const cree = await cf(o, "création de la version", "/ai/finetunes", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: LORA_BASE, name: o.nom, description: "Modèle Aura : Mistral 7B + couche entraînée sur la bibliothèque d'Aura" }),
+    body: JSON.stringify({ model: LORA_BASE, name: nom, description: "Modèle Aura : Mistral 7B + couche entraînée sur la bibliothèque d'Aura" }),
   });
   const id = String(cree.id ?? "");
   if (!id) throw new LoraErreur("Cloudflare n'a pas renvoyé d'identifiant pour la couche.");
-  for (const [nom, fichier] of [["adapter_config.json", new Blob([config], { type: "application/json" })], ["adapter_model.safetensors", o.poids]] as const) {
+  try {
+  for (const [fichierNom, fichier] of [["adapter_config.json", new Blob([config], { type: "application/json" })], ["adapter_model.safetensors", o.poids]] as const) {
     const form = new FormData();
-    form.append("file_name", nom);
-    form.append("file", fichier, nom);
-    await cf(o, `/ai/finetunes/${encodeURIComponent(id)}/finetune-assets/`, { method: "POST", body: form });
+    form.append("file_name", fichierNom);
+    form.append("file", fichier, fichierNom);
+    await cf(o, `envoi de ${fichierNom}`, `/ai/finetunes/${encodeURIComponent(id)}/finetune-assets`, { method: "POST", body: form });
   }
-  const run = await cf(o, `/ai/run/${LORA_BASE}`, {
+  } catch (e) {
+    // Ne laisse pas chez Cloudflare la version incomplète qui vient d'être créée.
+    await cf(o, "nettoyage", `/ai/finetunes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+    throw e;
+  }
+  const run = await cf(o, "essai du modèle", `/ai/run/${LORA_BASE}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ prompt: mistralPrompt([{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }]), raw: true, lora: id, max_tokens: 80 }),
   });
-  return { id, nom: o.nom, essai: String(run.response ?? "").trim() };
+  return { id, nom, essai: String(run.response ?? "").trim() };
 }

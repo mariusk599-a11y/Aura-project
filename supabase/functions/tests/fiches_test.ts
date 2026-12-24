@@ -833,18 +833,31 @@ Deno.test("modèle Aura : envoi de la couche à Cloudflare (création, deux fich
   const fake = (async (u: string, init?: RequestInit) => {
     const corps = init?.body instanceof FormData ? [...init.body.keys()].join(",") + ":" + String(init.body.get("file_name")) : JSON.parse(String(init?.body ?? "{}"));
     appels.push({ url: u, method: init?.method ?? "GET", corps });
+    if (init?.method === "GET") return Response.json({ success: true, result: [[{ name: "aura-v0" }, { name: "aura-pris" }]] });
     if (u.endsWith("/ai/finetunes")) return Response.json({ success: true, result: { id: "ft-123" } });
-    if (u.includes("/finetune-assets/")) return Response.json({ success: true, result: {} });
+    if (u.endsWith("/finetune-assets")) return Response.json({ success: true, result: {} });
     return Response.json({ success: true, result: { response: " Je suis Aura. " } });
   }) as unknown as typeof fetch;
   const r = await publierLora({ accountId: "acc", token: "tok", fetchImpl: fake, nom: "aura-v1", config: JSON.stringify({ r: 8, base_model_name_or_path: "mistralai/Mistral-7B-Instruct-v0.2" }), poids: new Blob([new Uint8Array(10)]) });
   assertEquals(r, { id: "ft-123", nom: "aura-v1", essai: "Je suis Aura." });
+  assertEquals(appels.shift()?.method, "GET");
   assertEquals(appels.length, 4);
   assertEquals((appels[0].corps as { model: string }).model, "@cf/mistral/mistral-7b-instruct-v0.2-lora");
   assertEquals(appels[1].corps, "file_name,file:adapter_config.json");
   assertEquals(appels[2].corps, "file_name,file:adapter_model.safetensors");
   assertEquals((appels[3].corps as { lora: string }).lora, "ft-123");
   assertEquals(JSON.parse(preparerConfig(JSON.stringify({ r: 8 }))).model_type, "mistral");
+  const envoi = (nom: string, f: typeof fetch) => publierLora({ accountId: "acc", token: "tok", fetchImpl: f, nom, config: JSON.stringify({ r: 8 }), poids: new Blob(["x"]) });
+  assertEquals((await envoi("aura-pris", fake)).nom, "aura-pris-2");
+  // Envoi refusé : l'étape est nommée et seule la version qui vient d'être créée est effacée.
+  const effaces: string[] = [];
+  const casse = (async (u: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") { effaces.push(u); return Response.json({ success: true, result: {} }); }
+    if (u.endsWith("/finetune-assets")) return Response.json({ success: false, errors: [{ message: "Route not found" }] }, { status: 404 });
+    return fake(u, init);
+  }) as unknown as typeof fetch;
+  assertMatch(await envoi("aura-v1", casse).then(() => "", (e) => e.message), /envoi de adapter_config\.json, 404\) : Route not found/);
+  assertEquals(effaces.map((u) => u.split("/accounts/acc")[1]), ["/ai/finetunes/ft-123"]);
   // Refus clairs : rang trop élevé, autre modèle de base, nom invalide, clé sans le bon droit.
   const echec = async (f: () => Promise<unknown>) => { try { await f(); return ""; } catch (e) { assert(e instanceof LoraErreur); return (e as Error).message; } };
   assertMatch(await echec(async () => preparerConfig(JSON.stringify({ r: 64 }))), /Rang/);
