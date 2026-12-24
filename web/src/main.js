@@ -495,6 +495,8 @@ async function donnerCreation(act, btn, li, block) {
 }
 function fillAssistant(li, text, sources, final) {
   if (sources) renderSources(li, sources);
+  // Anciennes réponses enregistrées : l'avertissement qui citait des mots (parfois le prénom) n'est plus montré.
+  text = String(text ?? '').replace(/\n*> ⚠️ \*\*À vérifier :\*\* cette réponse mentionne des éléments absents des sources[^\n]*/g, '');
   const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
   li._text = text; li._blocks = blocks;
   const body = li.querySelector('.body');
@@ -645,7 +647,7 @@ async function localRewrite(st, data) {
       const bad = unfaithfulParts(final, req.extracts, st.payload.message);
       if (bad.length) {
         fillAssistant(li, original, null, true);
-        li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${isAdmin() ? `Reformulation de l’IA locale écartée : non fidèle aux sources (${esc(bad.slice(0, 3).join(', '))}).` : 'Reformulation écartée car elle n’était pas fidèle aux sources.'} Réponse sourcée d’origine conservée.</p>`);
+        li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Reformulation écartée car elle n’était pas fidèle aux sources. Réponse sourcée d’origine conservée.</p>`);
         return;
       }
       fillAssistant(li, `${final}\n\n*Reformulé sur votre appareil à partir des sources citées, puis contrôlé.*`, null, true);

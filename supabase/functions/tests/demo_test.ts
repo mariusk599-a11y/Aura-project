@@ -5,7 +5,7 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[] } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
@@ -13,11 +13,11 @@ async function demander(body: Record<string, unknown>, o: { quota?: boolean; ret
     const url = String(u instanceof Request ? u.url : u);
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     if (o.panne) return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
-    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
+    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const r = o.retard ?? 0, s = {
     userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
-    insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => lent([], r), matchNews: () => lent([], r), competence: () => lent(null, r), hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
+    insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => { o.appels?.push("bibliothèque"); return lent([], r); }, matchNews: () => { o.appels?.push("actualités"); return lent(o.actus ?? [], r); }, competence: () => lent(null, r), hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
     history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: () => lent(null, r), memories: async () => [], safety: async () => {},
   } as unknown as Store;
   const t = performance.now();
@@ -56,6 +56,15 @@ Deno.test("démo : un nouveau message n'est jamais doublé ni oublié dans l'his
   const r = await demander({ message: "Et pourquoi ?", conversation_id: id }, { histoire: [{ role: "user", content: "Le ciel est bleu." }, { role: "assistant", content: "Oui." }] });
   const m = JSON.parse(r.envois[0]).messages.filter((x: { role: string }) => x.role !== "system");
   assertEquals(m.filter((x: { content: string }) => x.content.includes("Et pourquoi ?")).length, 1); assert(m.at(-1).content.includes("Et pourquoi ?")); assert(JSON.stringify(m).includes("Le ciel est bleu."));
+});
+const XI = [{ id: "1", title: "Hostilité américaine, 4e mandat, économie : les défis de Xi Jinping en 2027", summary: "La Chine fait face à des défis.", url: "https://information.tv5monde.com/x", published_at: "2026-12-21T08:00:00Z", publisher: "TV5Monde", trust: 2, official: false, corroboration: 1, score: 1 }];
+Deno.test("photo du 24/12 : « peux tu relevé un defis ? » → aucune recherche, aucun article, aucun nom exposé", async () => {
+  for (const voice of [false, true]) {
+    const appels: string[] = [], r = await demander({ message: "peux tu relevé un defis ?", voice }, { actus: XI, appels, reponse: "Bien sûr, Marius ! Lance ton défi." });
+    assertEquals(appels, []); assert(!r.envois[0].includes("Xi Jinping"), "article donné au modèle"); assert(!r.brut.includes("TV5Monde") && !r.brut.includes("vérifier"), r.brut.slice(0, 300));
+  }
+  const vraie = await demander({ message: "Que devient Xi Jinping ?" }, { actus: XI, reponse: "Il prépare 2027, selon Dupontel et Marius [1]." });
+  assert(vraie.brut.includes("TV5Monde"), "source perdue pour une vraie question"); assert(vraie.brut.includes("Certains détails") && !/absents des sources|\((Dupontel|Marius)/.test(vraie.brut), "avertissement");
 });
 Deno.test("réveil : une lecture simple ne crée ni message ni quota", async () => {
   const r = await handleFiches(new Request("http://x"), { store: {} as Store, allowedOrigin: "*" }); assertEquals(r.status, 204); assertEquals(r.headers.get("Access-Control-Max-Age"), "7200");
