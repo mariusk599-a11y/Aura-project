@@ -70,6 +70,16 @@ export interface NewsHit { id: string; title: string; summary: string | null; ur
 
 export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois|derni[eè]re?s? (nouvelles?|infos?|informations?)|nouvelles?|infos?\b|news|r[ée]cent|en ce moment|se passe|quoi de neuf|annonc|monde actuel|actualit[ée] (du|dans le) monde|situation (actuelle )?(du|dans le) monde)/i;
 export const GREETING = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|hey|bjr|slt|bonne (journ[ée]e|soir[ée]e))\b[\s!.,]*(aura)?[\s!.,]*$/i;
+// Formules de politesse : si le message n'est fait que de cela, aucune recherche (« Bonjour Aura, comment ça va ? » ouvrait une fiche d'actrice).
+const POLITESSE = new RegExp("(?<![\\p{L}\\p{N}])(?:" + [
+  "bonjour", "bonsoir", "salut", "coucou", "hello", "hi", "hey", "bjr", "slt", "hola", "aura", "bonne (?:journ[ée]e|soir[ée]e|nuit)", "[àa] (?:bient[ôo]t|demain|plus(?: tard)?)", "au revoir", "good (?:morning|evening|night)", "bye",
+  "(?:et )?(?:comment )?(?:est-ce que )?(?:tu vas|vous allez|vas[- ]tu|allez[- ]vous|[çc]a va|[çc]a roule|tu te portes|te portes[- ]tu)(?: bien)?(?: aujourd['’]hui)?", "quoi de neuf", "(?:tu es|t['’]es|vous [êe]tes) l[àa]",
+  "(?:et )?(?:toi|vous)(?: aussi)?", "(?:moi (?:aussi )?)?(?:je vais|[çc]a va) (?:tr[èe]s |plut[ôo]t )?bien", "tr[èe]s bien", "bien", "merci(?: beaucoup| bien)?", "d['’]accord", "ok", "super", "parfait", "enchant[ée]e?",
+  "how are you(?: doing)?(?: today)?", "i['’]?m fine", "thank(?:s| you)(?: very much)?", "what['’]s up", "c[óo]mo est[áa]s", "gracias", "mon ami[e]?", "cher|ch[èe]re",
+].join("|") + ")(?![\\p{L}\\p{N}])", "giu");
+export const politesse = (m: string) => m.length <= 120 && /\p{L}/u.test(m) && !/\p{L}|\p{N}/u.test(m.replace(POLITESSE, " "));
+/** Demande de traduction d'un texte donné : le modèle suffit, une recherche ne ferait que retarder et brouiller la réponse. */
+export const TRADUCTION = /^\s*(?:aura[\s,]+)?(?:s['’]il (?:te|vous) pla[îi]t[\s,]+)?(?:(?:peux[- ]tu|tu peux|pouvez[- ]vous|vous pouvez|can you|could you|please)\s+)*(?:(?:me|nous)\s+)?(?:tradui\p{L}*|translate|traduce|traducir)(?![\p{L}])|^\s*(?:comment (?:dit[- ]on|on dit|dire|tu dis)|how do you say)(?![\p{L}])/iu;
 
 const dateFr = (iso: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(iso));
 

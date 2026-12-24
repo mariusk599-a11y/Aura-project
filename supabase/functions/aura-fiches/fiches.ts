@@ -7,7 +7,7 @@ import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
 import { type ChatMessage, ollamaChat } from "../_shared/ollama.ts";
-import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
+import { GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
@@ -548,9 +548,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (IMAGE_REQUEST.test(body.message)) {
     answer = { text: "La création d'images n'est pas disponible pour le moment. Réessayez un peu plus tard.", sources: [] };
     used = "image";
-  } else if (GREETING.test(body.message)) {
+  } else if (GREETING.test(body.message) || politesse(body.message)) {
     answer = greetingAnswer(body.message);
     used = "accueil";
+  } else if (TRADUCTION.test(body.message) && hostedAvailable() && !body.model_id) {
+    answer = noFicheAnswer();
+    used = "traduction";
   } else if (TOOL_KINDS.has(kind)) {
     answer = demoAnswer(body.message, kind, HEADER) as { text: string; sources: PublicSource[] };
   } else {
@@ -660,7 +663,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Une suite (« ajoute un menu », « ça ne marche pas ») après une réponse avec du code compte aussi.
     const dernier = (await historyP).slice(0, -1).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
     const codeDemande = !body.voice && (demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
-    const found = answer.sources.filter(() => asks && !codeDemande && used !== "aucune_source" && used !== "accueil");
+    const found = answer.sources.filter(() => asks && !codeDemande && !["aucune_source", "accueil", "traduction"].includes(used));
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
@@ -671,7 +674,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     competenceId = competence?.id ?? null;
     // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
     const demarche = competence?.id.startsWith("administration-") === true && !["detresse", "refus"].includes(used);
-    const knowledgeQuestion = !codeDemande && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante"));
+    const knowledgeQuestion = !codeDemande && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
