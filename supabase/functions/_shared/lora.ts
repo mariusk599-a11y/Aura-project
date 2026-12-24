@@ -1,6 +1,7 @@
 // Envoi de la couche « modèle Aura » (LoRA entraînée sur Kaggle) à Cloudflare Workers AI, depuis la console d'administration.
 // Clés : CLOUDFLARE_API_TOKEN (droit « Workers AI : modifier ») et CLOUDFLARE_ACCOUNT_ID, secrets Supabase, jamais dans le code.
 import { mistralPrompt } from "./heberge.ts";
+import type { ChatMessage } from "./ollama.ts";
 
 export const LORA_BASE = "@cf/mistral/mistral-7b-instruct-v0.2-lora";
 const MAX_OCTETS = 300 * 1024 * 1024;   // limite de Cloudflare
@@ -31,6 +32,15 @@ async function cf(o: Opts, etape: string, path: string, init: RequestInit): Prom
   return body.result ?? {};
 }
 
+/** Pose une question à une couche déjà envoyée, qu'elle soit active ou non. */
+export async function demanderLora(o: Opts, lora: string, messages: ChatMessage[], maxTokens = 900): Promise<string> {
+  const run = await cf(o, "essai du modèle", `/ai/run/${LORA_BASE}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt: mistralPrompt(messages), raw: true, lora, max_tokens: maxTokens, temperature: 0.3 }),
+  });
+  return String(run.response ?? "").trim();
+}
+
 /** Crée la couche chez Cloudflare, envoie ses deux fichiers, puis pose une question d'essai. */
 export async function publierLora(o: Opts & { nom: string; config: string; poids: Blob }): Promise<{ id: string; nom: string; essai: string }> {
   if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(o.nom)) throw new LoraErreur("Nom de version invalide : lettres minuscules, chiffres et tirets (par exemple aura-v1).");
@@ -59,9 +69,6 @@ export async function publierLora(o: Opts & { nom: string; config: string; poids
     await cf(o, "nettoyage", `/ai/finetunes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     throw e;
   }
-  const run = await cf(o, "essai du modèle", `/ai/run/${LORA_BASE}`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt: mistralPrompt([{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }]), raw: true, lora: id, max_tokens: 80 }),
-  });
-  return { id, nom, essai: String(run.response ?? "").trim() };
+  const essai = await demanderLora(o, id, [{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }], 80);
+  return { id, nom, essai };
 }

@@ -2,6 +2,9 @@
 // Lancée chaque matin par pg_cron (secret conservé dans Vault) ; le résultat s'affiche dans la console d'administration.
 import { adminClient } from "../_shared/store.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
+import { comparer } from "../_shared/comparer.ts";
+import { demanderLora } from "../_shared/lora.ts";
+import { hostedChat } from "../_shared/heberge.ts";
 
 const db = adminClient();
 function sameSecret(a: string, b: string): boolean {
@@ -19,6 +22,20 @@ Deno.serve(async (req) => {
   const isService = sameSecret(bearer, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
   const isCron = !isService && cron.length === 64 && (await db.rpc("aura_cron_secret_ok", { p_given: cron })).data === true;
   if (!isService && !isCron) return json({ error: "Accès refusé." }, 401);
+  // Comparaison demandée à la main avant d'activer un modèle entraîné ; elle ne change aucun réglage.
+  const c = (await req.json().catch(() => ({})) as { comparer?: { debut?: number; par?: number; matieres?: string[] } }).comparer;
+  if (c) {
+    const { data } = await db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle();
+    const id = String((data?.value as { id?: string } | null)?.id ?? "");
+    if (!id) return json({ error: "Aucun modèle envoyé." }, 400);
+    const cle = { accountId: Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "", token: Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "" };
+    const sansAura = (k: string) => k === "AURA_LORA" ? "" : (Deno.env.get(k) ?? "").trim();
+    return json(await comparer({
+      debut: Math.max(0, Number(c.debut) || 0), par: Math.min(2, Math.max(1, Number(c.par) || 1)), matieres: c.matieres,
+      aura: (m) => demanderLora(cle, id, m),
+      actuel: async (m) => (await hostedChat(m, () => {}, { env: sansAura, maxTokens: 900, temperature: 0.3 })).text,
+    }));
+  }
   const r = await verifierEtEnregistrer(db);
   return json({ verifie_le: r.verifie_le, pannes: r.controles.filter((c) => c.niveau === "panne").length, attention: r.controles.filter((c) => c.niveau === "attention").length });
 });

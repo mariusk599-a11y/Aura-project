@@ -806,6 +806,15 @@ Deno.test("modèle Aura : requête au format de l'entraînement, réponse de Clo
   resetCatalog();
 });
 
+Deno.test("modèle Aura : comparaison avec les mêmes questions, sans exécuter de code", async () => {
+  const { comparer } = await import("../_shared/comparer.ts");
+  const l = await comparer({ debut: 0, par: 1, matieres: ["calcul", "code", "sources", "actualite"], aura: async () => "17 × 23 = 391. Une vingtaine d’années [1].", actuel: async (m) => { if (m[1].content.includes("23")) throw new Error("panne"); return "Je ne sais pas."; } });
+  const note = (m: string, q: string) => l.find((x) => x.modele === m && x.matiere === q)?.ok;
+  assertEquals(l.length, 6);
+  assertEquals([note("aura", "calcul"), note("aura", "code"), note("aura", "sources")], [true, null, true]);
+  assertEquals([note("actuel", "calcul"), note("actuel", "sources")], [null, false]);
+});
+
 Deno.test("modèle Aura : envoi par morceaux, reprise, fichier incomplet ou abîmé refusé", async () => {
   const { assembler, dejaRecus, effacer, recevoir } = await import("../_shared/morceaux.ts");
   const m = new Map<string, Blob>();
