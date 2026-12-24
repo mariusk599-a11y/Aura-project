@@ -27,3 +27,5 @@ Deux sortes de voix : celles du téléphone, dont la liste dépend de l'appareil
 **Absences connues** : pas de voix naturelle pour l'Océanie, ni pour le japonais, le coréen, le thaï, l'hébreu et l'indonésien (licence non commerciale ou écriture non prise en charge par le moteur). Les voix du téléphone les couvrent quand elles sont installées. Aucune voix naturelle n'a l'accent ivoirien.
 
 **Contrôle** : chaque voix a été fabriquée dans Chromium, puis transcrite par Whisper large-v3-turbo pour vérifier la langue et les mots. Cela ne juge pas la beauté de la voix : seule une personne qui parle la langue le peut.
+
+**Moteur** : le phonémiseur (18 Mo) est chargé une seule fois par ouverture, puis lu en mémoire. La bibliothèque le redemandait à chaque phrase, et la protection de Vercel finissait par répondre 403 (constaté sur le vrai site le 24/12/2026).

@@ -17,6 +17,19 @@ self.fetch = async (url, options) => {
   return r;
 };
 
+// La bibliothèque redemande le phonémiseur (18 Mo) à chaque phrase, et le site finit par refuser : il est chargé une seule fois, puis lu en mémoire.
+const enMemoire = async (url, type) => {
+  for (let essai = 0; ; essai++) {
+    const r = await chercher(url).catch(() => null);
+    if (r?.ok) return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type }));
+    if (essai === 2) throw new Error('Le moteur de voix n’a pas pu être chargé.');
+    await new Promise((ok) => setTimeout(ok, 800 * (essai + 1)));
+  }
+};
+let phonemiseur = null;
+const preparer = () => (phonemiseur ??= Promise.all([enMemoire(WASM.piperData, 'application/octet-stream'), enMemoire(WASM.piperWasm, 'application/wasm')])
+  .then(([data, wasm]) => { WASM.piperData = data; WASM.piperWasm = wasm; }).catch((e) => { phonemiseur = null; throw e; }));
+
 // Réglages de la phrase en cours : vitesse (sans changer le timbre) et personne qui parle, pour les voix qui en ont plusieurs.
 const ort = moduleOrt.default || moduleOrt, creer = ort.InferenceSession.create.bind(ort.InferenceSession);
 let phrase = null;
@@ -48,7 +61,7 @@ self.onmessage = async (e) => {
   const { id, text, voiceId, vitesse } = e.data ?? {}, [modele, personne] = voiceId.split('#');
   let fiche;
   try {
-    fiche = await ouvrir(modele); const s = await fiche.session;
+    await preparer(); fiche = await ouvrir(modele); const s = await fiche.session;
     const wav = await (tour = tour.catch(() => {}).then(() => { phrase = { fiche, vitesse: Math.min(1.5, Math.max(0.7, Number(vitesse) || 1)), personne: Number(personne) || 0 }; return s.predict(String(text).slice(0, 3000)); }));
     self.postMessage({ type: 'audio', id, wav });
   } catch (err) {
