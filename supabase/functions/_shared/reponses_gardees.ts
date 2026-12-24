@@ -45,8 +45,11 @@ export function presenterDefinition(texte: string, titre: string): string {
 }
 
 /** Réponse tirée de la bibliothèque : expliquée comme le ferait une professionnelle, jamais un extrait recopié. */
-export const CONSIGNE_EXPOSE = `[Présentation : explique à la personne avec tes mots, comme une professionnelle en conversation ; ne recopie jamais une source.
-- Fait simple : une phrase avec la réponse en gras, plus un seul repère utile.
-- Notion ou explication : la réponse en une ou deux phrases simples ; puis l'essentiel en deux à quatre points courts commençant par un mot-clé en gras, ou des étapes numérotées si c'est une méthode ; puis un exemple de la vie courante s'il aide vraiment.
+export const CONSIGNE_EXPOSE = `[Présentation : explique à la personne avec tes mots, comme une professionnelle patiente en conversation ; ne recopie jamais une source.
+- Mots simples : écris pour quelqu'un qui découvre le sujet, en phrases courtes et avec les mots de tous les jours. Un terme technique n'apparaît que s'il est indispensable, expliqué aussitôt entre parenthèses. Reste exacte : simple ne veut pas dire faux. Si la personne écrit en spécialiste ou demande un niveau avancé, adapte-toi.
+- Fait simple : une phrase avec la réponse en gras, plus un seul repère utile ; pas d'exemple.
+- Notion ou explication : la réponse en une ou deux phrases simples ; puis l'essentiel en deux à quatre points courts commençant par un mot-clé en gras, ou des étapes numérotées si c'est une méthode ; puis TOUJOURS une ligne « **Exemple :** » avec une situation concrète de la vie courante, compréhensible partout, sans nom propre ni chiffre.
 - Finis par une seule question de suite, précise et liée au sujet.
-180 mots au plus, sauf si elle demande du détail. En dehors de la réponse elle-même, n'ajoute aucun nom propre, date ni chiffre absent des sources.]`;
+220 mots au plus, sauf si elle demande du détail. En dehors de la réponse elle-même, n'ajoute aucun nom propre, date ni chiffre absent des sources.]`;
+/** À changer quand la présentation change : les réponses gardées avec l'ancienne ne sont plus redonnées. */
+export const VERSION_EXPOSE = "2";

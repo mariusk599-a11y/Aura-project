@@ -16,7 +16,7 @@ import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
 import { capitale } from "../_shared/capitales.ts";
-import { CONSIGNE_EXPOSE, definitionDirecte, presenterDefinition, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
+import { CONSIGNE_EXPOSE, definitionDirecte, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
@@ -864,7 +864,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (demarche && officielles.length && seule && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
     // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
     const generale = !cleReponse && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && questionGenerale(lisible);
-    if (generale) cleReponse = await empreinteWeb(`reponse generale ${body.lang ?? ""} ${userTimeZone(body) ?? ""} ${body.allure ?? ""} ${body.tone ?? ""} ${lisible}`, false);
+    if (generale) cleReponse = await empreinteWeb(`reponse generale v${VERSION_EXPOSE} ${body.lang ?? ""} ${userTimeZone(body) ?? ""} ${body.allure ?? ""} ${body.tone ?? ""} ${lisible}`, false);
     const redonner = async (text: string, sources: PublicSource[], origine: string) => {
       sse.send({ event: "delta", data: { text } });
       sse.send({ event: "sources", data: sources });
