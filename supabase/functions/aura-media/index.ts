@@ -57,8 +57,10 @@ Deno.serve(async (req) => {
   try {
     if (oral) {
       const e = await ecouter(async (l) => lireEcoute(await transcrire(l)), usuelles);
-      if (estBruit(e)) return json({ text: "", language: null }, 200, cors);
-      return json({ text: e.text.slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure }, 200, cors);
+      // Fiabilité mesurée, sans le texte écarté : sert à régler les seuils et à comprendre une phrase mal entendue.
+      const mesure = { confiance: +e.confiance.toFixed(2), silence: +e.silence.toFixed(3), duree: +e.duree.toFixed(1) };
+      if (estBruit(e)) return json({ text: "", language: null, mesure }, 200, cors);
+      return json({ text: e.text.slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, mesure }, 200, cors);
     }
     const out = await transcrire(language || undefined), text = String(out?.text ?? "").trim();
     if (!text) return json({ error: "Aucune parole détectée dans ce fichier." }, 422, cors);
