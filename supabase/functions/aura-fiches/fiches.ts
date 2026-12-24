@@ -20,7 +20,7 @@ import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { CONSIGNE_MODELE, modeleCherche, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, corpsModele, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
@@ -684,11 +684,17 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
     const modele = codeDemande || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
-    if (modele && webSearchAvailable()) {
+    if (modele) {
       sse.send({ event: "state", data: { state: "searching" } });
       const cle = await empreinteWeb(`modele-reconnu ${modele.demande}`, false);
       let hits = await store.webMemoire?.(cle, 30 * 86_400_000).catch(() => null) ?? null;
-      if (!hits && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+      if (!hits?.length && PAGES[modele.type]) {
+        // Page officielle lue en direct : aucun quota de recherche consommé.
+        const pages = await Promise.all(PAGES[modele.type].map((u) => within(readLink(u, { maxChars: 9000 }).catch(() => null), 6000, null)));
+        hits = pages.flatMap((p) => p && reconnu(p.url) ? [{ title: p.title, url: p.url, content: corpsModele(p.text), date: null }] : []);
+        if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
+      }
+      if (!hits?.length && webSearchAvailable() && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
         hits = await within(webSearch(modele.demande, { max: 6, domaines: RECONNUS }), 6000, []);
         if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
       }

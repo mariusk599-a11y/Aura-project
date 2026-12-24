@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { consigne, langueValide, relever } from "../_shared/traduction.ts";
-import { modeleCherche, reconnu } from "../_shared/modeles.ts";
+import { corpsModele, modeleCherche, PAGES, reconnu } from "../_shared/modeles.ts";
 
 Deno.test("traduction : passages manquants, tableaux cassés et chiffres changés sont repérés", () => {
   const p = ["Bonjour", "| Prix | 3 000 |", "Le 12 mai 2026", "Fin"];
@@ -20,5 +20,9 @@ Deno.test("modèles : cherchés pour un document à rédiger, sans rien envoyer 
   assertEquals(t("Rédige un contrat de travail au Sénégal", "Africa/Abidjan"), "modèle contrat de travail Sénégal 2026");
   assertEquals(t("fais moi un rapport de stage"), "modèle rapport de stage 2026"); assert(t("Je voudrais un CV moderne")); assert(t("Crée une facture pour mon client"));
   for (const m of ["C'est quoi un contrat de travail ?", "Traduis ce rapport en anglais", "Bonjour", "Comment calculer une facture d'eau ?", "Écris un poème"]) assertEquals(t(m), null, m);
+  for (const [type, pages] of Object.entries(PAGES)) for (const u of pages) assert(reconnu(u) && u.startsWith("https://"), `${type} : ${u}`);
+  for (const [m, type] of [["Rédige une lettre de motivation", "lettre de motivation"], ["Fais-moi un CV", "CV"], ["Crée un devis", "devis mentions obligatoires"], ["Rédige le procès-verbal", "compte rendu de réunion"], ["Rédige les statuts de mon association", "statuts association ou société"], ["Fais une reconnaissance de dette", "reconnaissance de dette"]]) { const x = modeleCherche(m, null, d)?.type ?? ""; assertEquals(x, type); assert(PAGES[x]); }
+  assertEquals(corpsModele("- Accueil\n- \n## Titre\n- \n\nTexte"), "## Titre\nTexte");
+  assertEquals(relever("[[1]] | Bonjour", ["Hello"]).textes, ["Bonjour"]);
   assert(reconnu("https://www.service-public.gouv.fr/x") && reconnu("https://emploi.gouv.ci/a") && reconnu("https://owl.purdue.edu/") && !reconnu("https://modeles-gratuits.com") && !reconnu("https://service-public.fr.pirate.com"));
 });

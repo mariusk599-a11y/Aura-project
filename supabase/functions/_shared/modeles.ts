@@ -20,10 +20,30 @@ export function modeleCherche(message: string, tz: string | null, date = new Dat
   const m = pli(message), pays = PAYS.find((p) => m.includes(pli(p))) ?? FUSEAUX[tz ?? ""] ?? "";
   return { type, demande: `modèle ${type} ${pays} ${date.getUTCFullYear()}`.replace(/\s+/g, " ") };
 }
+/** Pages officielles repérées et ouvertes une à une le 24 décembre 2026. Aura les relit en direct (30 jours au plus), sans recherche web. */
+const SP = "https://www.service-public.gouv.fr/", CT = "https://code.travail.gouv.fr/", QC = "https://vitrinelinguistique.oqlf.gouv.qc.ca/", ADM = "la-redaction-et-la-communication/redaction-administrative-et-commerciale/";
+export const PAGES: Record<string, string[]> = {
+  "lettre de motivation": ["https://www.francetravail.fr/candidat/vos-recherches/preparer-votre-candidature/cv-lettre-de-motivation-e-mail/10-astuces-pour-ecrire-votre-let.html", "https://europass.europa.eu/en/create-europass-cover-letter"],
+  "CV": ["https://europass.europa.eu/en/create-europass-cv"],
+  "lettre de démission": [`${CT}modeles-de-courriers/lettre-de-demission`, `${SP}particuliers/vosdroits/F2883`],
+  "facture mentions obligatoires": ["https://entreprendre.service-public.gouv.fr/vosdroits/F23208"],
+  "devis mentions obligatoires": ["https://entreprendre.service-public.gouv.fr/vosdroits/F31144"],
+  "business plan": ["https://www.bdc.ca/fr/articles-outils/demarrer-acheter-entreprise/demarrer-entreprise/comment-faire-plan-affaires"],
+  "rapport de stage": ["https://coop.uottawa.ca/fr/guide-redaction-du-rapport-stage-annexe-a-lignes-directrices"],
+  "compte rendu de réunion": [`${QC}22825/${ADM}documents-relatifs-a-la-tenue-de-reunions/redaction-dun-compte-rendu`, `${QC}22821/${ADM}documents-relatifs-a-la-tenue-de-reunions/redaction-dun-proces-verbal`],
+  "note de service et de synthèse": [`${QC}22182/${ADM}documents-a-usage-interne/note`],
+  "attestation": [`${SP}simulateur/calcul/AttestationHonneur`],
+  "reconnaissance de dette": [`${SP}particuliers/vosdroits/F2975`],
+  "statuts association ou société": ["https://associations.gouv.fr/le-kit-gratuit-pour-votre-association"],
+  "règlement intérieur": [`${CT}fiche-ministere-travail/le-reglement-interieur`],
+  "politique de confidentialité et mentions légales": ["https://www.cnil.fr/fr/exemples-de-formulaire-de-collecte-de-donnees-caractere-personnel"],
+};
+/** Texte utile d'une page : à partir de son premier titre, sans le fil d'Ariane ni les puces vides. */
+export const corpsModele = (t: string, max = 3000) => { const i = t.search(/(^|\n)## /); return (i >= 0 && i < 2500 ? t.slice(i) : t).replace(/^\s*-\s*$/gm, "").replace(/\n{2,}/g, "\n").trim().slice(0, max); };
 /** Organismes reconnus : États, organisations internationales, services publics de l'emploi, universités. */
-export const RECONNUS = "service-public.fr service-public.gouv.fr entreprendre.service-public.gouv.fr economie.gouv.fr travail-emploi.gouv.fr legifrance.gouv.fr justice.fr education.gouv.fr culture.gouv.fr francetravail.fr apec.fr bpifrance-creation.fr cnil.fr inrs.fr urssaf.fr onisep.fr servicepublic.gouv.ci cepici.gouv.ci dgi.gouv.ci servicepublic.gouv.sn canada.ca quebec.ca guichetemplois.gc.ca educaloi.qc.ca belgium.be ch.ch admin.ch europa.eu ilo.org who.int un.org unesco.org ohada.org gov.uk sba.gov usa.gov careeronestop.org owl.purdue.edu w3.org".split(" ");
+export const RECONNUS = "service-public.fr service-public.gouv.fr entreprendre.service-public.gouv.fr economie.gouv.fr travail-emploi.gouv.fr legifrance.gouv.fr justice.fr education.gouv.fr culture.gouv.fr francetravail.fr apec.fr bpifrance-creation.fr cnil.fr inrs.fr urssaf.fr onisep.fr servicepublic.gouv.ci cepici.gouv.ci dgi.gouv.ci servicepublic.gouv.sn canada.ca quebec.ca guichetemplois.gc.ca educaloi.qc.ca belgium.be ch.ch admin.ch europa.eu ilo.org who.int un.org unesco.org ohada.org gov.uk sba.gov usa.gov careeronestop.org owl.purdue.edu w3.org gouv.qc.ca bdc.ca uottawa.ca".split(" ");
 export const reconnu = (url: string) => { try { const h = new URL(url).hostname.toLowerCase(); return RECONNUS.some((d) => h === d || h.endsWith(`.${d}`)) || /(^|\.)gou?v\.[a-z]{2}$|\.gov$|\.edu$|\.ac\.[a-z]{2}$|\.int$/.test(h); } catch { return false; } };
 export const PUBLIEUR_MODELE = "Modèle consulté : ";
 export const CONSIGNE_MODELE = (trouve: boolean) => trouve
-  ? "[Des modèles publiés par des organismes reconnus sont dans les sources. Inspire-toi de leur structure actuelle et de leurs mentions obligatoires, sans recopier leurs phrases, et adapte tout à la demande. Donne le document complet, prêt à l'emploi, avec un titre et des champs [Nom], [Date] pour ce que tu ignores. N'écris aucun numéro de source dans le document. Après le document, dis en une phrase de quel modèle tu t'es inspiré et ce qui reste à vérifier dans le pays de la personne.]"
+  ? "[Des modèles publiés par des organismes reconnus sont dans les sources. Inspire-toi de leur structure actuelle et de leurs mentions obligatoires, sans recopier leurs phrases, et adapte tout à la demande. Ces modèles viennent souvent de France, du Canada ou d'Europe : ne présente jamais leurs articles de loi, délais, montants ou formulaires comme ceux d'un autre pays, laisse un champ à compléter. Donne le document complet, prêt à l'emploi, avec un titre et des champs [Nom], [Date] pour ce que tu ignores. N'écris aucun numéro de source dans le document. Après le document, dis en une phrase de quel modèle tu t'es inspiré et ce qui reste à vérifier dans le pays de la personne.]"
   : "[Aucun modèle officiel récent n'a pu être consulté cette fois. Donne le document complet, prêt à l'emploi, avec un titre et des champs [Nom], [Date] pour ce que tu ignores. Après le document, dis en une phrase simple que les mentions obligatoires sont à vérifier auprès d'un organisme officiel. N'invente aucune référence.]";

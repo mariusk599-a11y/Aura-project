@@ -24,7 +24,8 @@ export function relever(reponse: string, passages: string[]): { textes: (string 
   for (const m of reponse.matchAll(/\[\[(\d{1,3})\]\][ \t]*([\s\S]*?)(?=\s*\[\[\d{1,3}\]\]|\s*<\/document>|$)/g)) if (!vus.has(+m[1])) vus.set(+m[1], m[2].trim().replace(/ ?⏎ ?/g, "\n"));
   const barres = (t: string) => t.split("|").length, a_verifier: number[] = [];
   const textes = passages.map((p, i) => {
-    const t = vus.get(i + 1);
+    let t = vus.get(i + 1);
+    if (t && !/^\s*\|/.test(p)) t = t.replace(/^\|\s*/, "");
     if (!t || (/^\s*\|/.test(p) && barres(p) !== barres(t))) return null;
     const r = p.includes("\n") ? t : t.replace(/\s*\n\s*/g, " ");
     if (chiffres(p) !== chiffres(r)) a_verifier.push(i);
