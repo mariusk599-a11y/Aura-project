@@ -859,6 +859,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return new Response(sse.stream, { headers });
   }
 
+  // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
+  if (used === "aucune_source" && demandeCode(body.message)) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
   const messageId = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
   (async () => {
     sse.send({ event: "state", data: { state: "searching" } });

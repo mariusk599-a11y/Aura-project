@@ -1134,3 +1134,9 @@ Deno.test("le code des réponses n'est jamais modifié : t[0], indentation, « <
   for (const t of ["a < b", "#include <stdio.h>", "vector<int> v", "<html>", "cout << x"]) assertEquals(montrable(t), -1, t);
   for (const [t, i] of [["ok <", 3], ["ok <<souv", 3], ["a < b <<souvenir: aime le thé>>", 6]] as [string, number][]) assertEquals(montrable(t), i, t);
 });
+
+Deno.test("programme demandé sans rédaction disponible : la vraie raison est dite", async () => {
+  const { s } = store([]);
+  const e = await events(await handleFiches(req({ message: "Écris en C un tri fusion" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+  assert(JSON.stringify(e).includes("trop de demandes"), JSON.stringify(e).slice(0, 300));
+});
