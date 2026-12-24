@@ -96,7 +96,9 @@ export const PROVIDERS: Provider[] = [
   { id: "cerebras", label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", host: "api.cerebras.ai", chat: () => "https://api.cerebras.ai/v1/chat/completions", models: () => "https://api.cerebras.ai/v1/models", fallback: ["gpt-oss-120b", "llama-3.3-70b"] },
   { id: "sambanova", label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", host: "api.sambanova.ai", chat: () => "https://api.sambanova.ai/v1/chat/completions", models: () => "https://api.sambanova.ai/v1/models", fallback: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct"] },
   { id: "nvidia", label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", host: "integrate.api.nvidia.com", chat: () => "https://integrate.api.nvidia.com/v1/chat/completions", models: () => "https://integrate.api.nvidia.com/v1/models", fallback: ["openai/gpt-oss-120b", "meta/llama-3.3-70b-instruct"] },
-  { id: "openrouter", label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", host: "openrouter.ai", chat: () => "https://openrouter.ai/api/v1/chat/completions", models: () => "https://openrouter.ai/api/v1/models", freeOnly: /:free$/, fallback: ["openai/gpt-oss-120b:free", "meta-llama/llama-3.3-70b-instruct:free"] },
+  { id: "openrouter", label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", host: "openrouter.ai", chat: () => "https://openrouter.ai/api/v1/chat/completions", models: () => "https://openrouter.ai/api/v1/models", freeOnly: /:free$/,
+    // Aucun modèle par défaut : ces modèles gratuits enregistrent les questions. Ils ne servent que si la personne les choisit.
+    fallback: [] },
   { id: "huggingface", label: "Hugging Face", keyEnv: "HF_API_KEY", host: "router.huggingface.co", chat: () => "https://router.huggingface.co/v1/chat/completions", models: () => "https://router.huggingface.co/v1/models", fallback: ["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct"] },
   { id: "cloudflare", label: "Cloudflare", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "CLOUDFLARE_ACCOUNT_ID", host: "api.cloudflare.com",
     chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/v1/chat/completions`, models: () => null,
@@ -120,10 +122,13 @@ const realEnv = (k: string) => (Deno.env.get(k) ?? "").trim();
 const configured = (p: Provider, env: (k: string) => string) => env(p.keyEnv).length > 10 && (!p.extraEnv || env(p.extraEnv).length > 3) && (p.needEnv ?? []).every((k) => env(k).length > 3);
 
 export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configured(p, env));
+export const fournisseurPret = (id: string, env: (k: string) => string = realEnv) => PROVIDERS.some((p) => p.id === id && configured(p, env));
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
+type Opts = { /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
+  /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
+  choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
@@ -135,6 +140,16 @@ export function resetCatalog() { catalog = null; paused.clear(); }
 
 /** Prépare la liste des modèles à l'ouverture de la page : la première question n'attend plus cette lecture. Sans quota. */
 export function prechauffer(): void { if (hostedAvailable()) (catalog ??= discover({})).catch(() => { catalog = null; }); }
+
+/** Liste brute publiée par un service. */
+export async function listeModeles(p: Provider, opts: Opts = {}): Promise<Record<string, unknown>[] | null> {
+  const env = opts.env ?? realEnv, url = p.models(env), cle = env(p.keyEnv);
+  if (!url) return null;
+  const res = await fetcherFor(p, opts, 8000)(url, { headers: { Accept: "application/json", ...(cle ? { Authorization: `Bearer ${cle}` } : {}) }, signal: AbortSignal.timeout(8000) });
+  if (!res.ok) { await res.body?.cancel().catch(() => {}); return null; }
+  const body = await res.json(), l = Array.isArray(body) ? body : body?.data ?? body?.models;
+  return Array.isArray(l) ? l : null;
+}
 
 async function discover(opts: Opts): Promise<Map<string, string[]>> {
   const env = opts.env ?? realEnv;
@@ -175,7 +190,9 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
 export function modelOptions(p: Provider, model: string, effort: "low" | "medium" | "high" = "low"): Record<string, unknown> {
   if (p.id === "groq" && /gpt-oss/.test(model)) return { reasoning_effort: effort, include_reasoning: false };
   if (p.id === "groq" && /qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
-  if (/gpt-oss/.test(model) && ["cerebras", "openrouter", "nvidia", "huggingface", "sambanova"].includes(p.id)) return { reasoning_effort: effort };
+  if (p.id === "openrouter") return { reasoning: { effort, exclude: true } };
+  if (p.id === "cloudflare" && /nemotron/.test(model)) return { chat_template_kwargs: { enable_thinking: effort === "high" } };
+  if (/gpt-oss/.test(model) && ["cerebras", "nvidia", "huggingface", "sambanova"].includes(p.id)) return { reasoning_effort: effort };
   return {};
 }
 
@@ -260,7 +277,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const habituel = (m: string) => /gpt-oss/i.test(m);
   const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
   const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
-  const etapes = [...avis, ...suite];
+  const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
+  const etapes = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele] }] : []), ...(opts.seul ? [] : [...avis, ...suite])];
   for (const [rang, { p, noms }] of etapes.entries()) {
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
@@ -273,8 +291,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
       // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).
-      const lastResort = rang === etapes.length - 1;
-      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : firstByteMs, left));
+      const lastResort = rang === etapes.length - 1, choisi = Boolean(pc) && rang === 0;
+      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : choisi ? firstByteMs * 1.5 : firstByteMs, left));
       let res: Response;
       try {
         res = await fetcherFor(p, opts, left + 5_000)(p.chat(env), {
@@ -304,9 +322,9 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         } else pause(`${p.id}/${model}`, wait);
         if (!res.ok) { quota = true; waits.push(Math.max(wait, 1000)); lastError = `${p.id}/${model} : HTTP 429`; continue; }
       }
-      if (res.status === 402) {   // crédits épuisés : tout le fournisseur en pause 10 min
+      if (res.status === 402) {   // crédits épuisés : tout le fournisseur en pause 10 min (ou le seul modèle choisi, s'il est payant)
         await res.body?.cancel().catch(() => {});
-        pause(p.id, 10 * 60_000); waits.push(10 * 60_000); quota = true; lastError = `${p.id} : HTTP 402`;
+        pause(choisi ? `${p.id}/${model}` : p.id, 10 * 60_000); waits.push(10 * 60_000); quota = true; lastError = `${p.id} : HTTP 402`;
         break;
       }
       if (!res.ok) {

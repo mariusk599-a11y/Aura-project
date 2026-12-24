@@ -9,7 +9,8 @@ import { GROUPES } from "../_shared/metiers_revue.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
-import { hostedAvailable, hostedProviderNames } from "../_shared/heberge.ts";
+import { catalogueEnDirect, CLE_MODELES, ListeModeles, lireModeles } from "../_shared/modeles_ligne.ts";
+import { hostedAvailable, hostedChat, hostedProviderNames } from "../_shared/heberge.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed as embedLibOne, embeddingsAvailable, vectorColumns } from "../_shared/vecteurs.ts";
 const embedLib = async (texts: string[]) => { const out: number[][] = []; for (let i = 0; i < texts.length; i += 40) out.push(...await embedLibOne(texts.slice(i, i + 40))); return out; };
@@ -386,6 +387,28 @@ Deno.serve(async (req) => {
         must(await db.from("app_settings").upsert(Object.entries(values).map(([key, value]) => ({ key, value, updated_at: now, updated_by: user.id }))));
         await log(user.id, "reglages", values);
         return json({ ok: true, note: "Appliqué dans la minute qui suit." }, 200, cors);
+      }
+
+      // ----- Modèles du sélecteur du site -----
+      case "modeles_ligne_lire": {
+        const [r, { modeles: catalogue, services }] = await Promise.all([db.from("app_settings").select("value,updated_at").eq("key", CLE_MODELES).maybeSingle(), catalogueEnDirect()]);
+        const ligne = must(r) as { value: unknown; updated_at: string } | null;
+        return json({ modeles: lireModeles(ligne?.value), enregistre_le: ligne?.updated_at ?? null, catalogue, services }, 200, cors);
+      }
+      case "modeles_ligne_enregistrer": {
+        const modeles = ListeModeles.parse(body.modeles);
+        if (modeles.some((m) => m.actif && m.payant) && body.accepte_payant !== true) return json({ code: "payant", error: "Un modèle payant est activé : confirmez d'abord." }, 409, cors);
+        must(await db.from("app_settings").upsert({ key: CLE_MODELES, value: modeles, updated_at: new Date().toISOString(), updated_by: user.id }));
+        await log(user.id, "modeles_ligne", modeles.map((m) => ({ id: m.id, modele: m.modele, actif: m.actif })));
+        return json({ ok: true }, 200, cors);
+      }
+      case "modele_ligne_essai": {
+        const v = z.object({ fournisseur: z.string().max(30), modele: z.string().max(120) }).parse(body);
+        const debut = Date.now(), le = new Date().toISOString();
+        try {
+          const o = await hostedChat([{ role: "user", content: "Réponds en une phrase courte : quelle est la capitale de la Côte d'Ivoire ?" }], () => {}, { choisi: v, seul: true, deadlineMs: 35_000, firstByteMs: 14_000, maxTokens: 1000 });
+          return json({ essai: { ok: true, le, ms: Date.now() - debut, detail: o.text.slice(0, 200) } }, 200, cors);
+        } catch (e) { return json({ essai: { ok: false, le, ms: Date.now() - debut, detail: (e instanceof Error ? e.message : "erreur").slice(0, 200) } }, 200, cors); }
       }
 
       // ----- Serveur de modèles et catalogue (réservé aux administrateurs) -----

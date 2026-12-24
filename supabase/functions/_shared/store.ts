@@ -1,3 +1,4 @@
+import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
@@ -52,6 +53,8 @@ export interface Store {
   hostedQuota?(userId: string): Promise<boolean>;
   /** Identifiant du modèle Aura chez Cloudflare (roue de secours), ou null. */
   modeleSecours?(): Promise<string | null>;
+  /** Modèles du sélecteur, réglés dans la console (gardés une minute). */
+  modelesLigne?(): Promise<ModeleLigne[]>;
   /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
@@ -249,6 +252,13 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 7 * 86_400_000).toISOString());
   }
   async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
+  private ligne: { at: number; liste: ModeleLigne[] } | null = null;
+  async modelesLigne() {
+    if (this.ligne && Date.now() - this.ligne.at < 60_000) return this.ligne.liste;
+    const r = must(await this.db.from("app_settings").select("value").eq("key", CLE_MODELES).maybeSingle()) as { value?: unknown } | null;
+    this.ligne = { at: Date.now(), liste: lireModeles(r?.value) };
+    return this.ligne.liste;
+  }
   async modeleSecours() {
     const r = must(await this.db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;
     return r?.value?.id || null;

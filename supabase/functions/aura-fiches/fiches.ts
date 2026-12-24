@@ -18,6 +18,7 @@ import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee, secoursPermis 
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
+import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modeles_ligne.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
@@ -110,6 +111,7 @@ const Body = z.object({
   mode: z.string().max(30).nullish(),
   use_files: z.boolean().optional(),
   model_id: z.string().uuid().nullish(),
+  modele: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,59}$/).nullish(),   // modèle du sélecteur (liste de la console) ; l'oral reste automatique
   allure: z.enum(["rapide", "approfondi", "autre"]).nullish(),   // choix de la personne à l'écrit ; l'oral reste toujours rapide
   // Transcription d'un audio ou d'une vidéo envoyé(e) juste avant (fonction aura-media).
   attachment_name: z.string().max(200).nullish(),
@@ -482,6 +484,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const { store } = deps;
   const cors = corsHeaders(deps.allowedOrigin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method === "GET" && new URL(req.url).searchParams.has("modeles")) {
+    prechauffer();
+    return json({ modeles: modelesPublics(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? []) }, 200, cors);
+  }
   if (req.method === "GET") { prechauffer(); return new Response(null, { status: 204, headers: cors }); }   // réveil à l'ouverture de la page
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -513,6 +519,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     server = model ? await store.llmServer?.().catch(() => null) ?? null : null;
     if (!model || !server) return json({ code: "modele", error: "Ce modèle n'est plus disponible. Choisissez-en un autre." }, 409, cors);
   }
+
+  // Modèle du sélecteur : seulement un modèle activé dans la console et dont le service a sa clé.
+  const choix = body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null;
+  if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
 
   let conversationId = body.conversation_id ?? null;
   let projectId = body.project_id ?? null;
@@ -829,7 +839,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // La ligne « <<souvenir: …>> » n'est jamais montrée : le texte à partir d'un « < » est retenu jusqu'à la fin.
         let held = "";
         let firstTok = true;
-        const allure = body.voice ? null : body.allure;
+        const allure = body.voice ? null : choix ? (choix.reflexion ? "approfondi" : null) : body.allure;
         const out = await hostedChat(messages, (t) => {
           if (firstTok) { firstTok = false; lap("premier_mot"); console.log("aura-temps", JSON.stringify(temps)); }
           held += t;
@@ -837,7 +847,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const shown = i === -1 ? held : held.slice(0, i);
           if (shown) sse.send({ event: "delta", data: { text: shown } });
           held = i === -1 ? "" : held.slice(i);
-        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, leger: (Boolean(body.voice) || allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande || modele || allure === "approfondi" ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (Boolean(body.voice) || allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande || modele || allure === "approfondi" ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
           secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null });
         const memo = extractMemory(out.text, memories);
@@ -878,7 +888,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...(choix ? { choix: { nom: choix.nom, repondu: out.model === choix.modele } } : {}), intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).

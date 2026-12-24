@@ -10,7 +10,8 @@ import { renderDocument } from './document/outil.js';
 import { oublierFacture, renderFacture, texteSimple } from './facture.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
-import { renderVoix } from './voix-choix.js';
+import { nomVoix, renderVoix } from './voix-choix.js';
+import { chargerModeles, choixModele, feuille, ouvrirModeles } from './modeles.js';
 import { langueTexte, languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
@@ -129,19 +130,10 @@ const realAdmin = () => S.profile?.role === 'admin';
 const asPublic = () => localStorage.getItem('aura-voir-public') === 'oui';
 const isAdmin = () => realAdmin() && !asPublic();
 
-/** Choix du modèle, sans nom technique : chacun change vraiment le modèle ou la réflexion côté serveur (`allure`). */
-const ALLURES = [['', 'Aura Auto', 'Auto : Aura choisit selon votre question.'], ['rapide', 'Aura Rapide', 'Rapide : un modèle léger pour les questions simples.'], ['approfondi', 'Aura Réflexion', 'Réflexion : réponse plus lente et plus travaillée.'], ['autre', 'Aura Autre avis', 'Autre avis : un modèle différent, pour comparer deux réponses.']];
-const allure = () => ($('#modelPick').value && ALLURES.some(([v]) => v === $('#modelPick').value) ? $('#modelPick').value : null);
-/** Modèles proposés par l'administrateur : choisis comme une option, ni téléchargés ni supprimables par l'utilisateur. */
-async function loadModels() {
-  const pick = $('#modelPick');
-  const list = await S.backend.models().catch(() => []);
-  pick.innerHTML = `${ALLURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
-  const saved = localStorage.getItem('aura-modele');
-  pick.value = ALLURES.some(([v]) => v === saved) || list.some((m) => m.id === saved) ? saved : list[0]?.id ?? '';
-  pick.hidden = false;
-  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : ALLURES.find(([v]) => v === pick.value)[2]); };
-}
+const loadModels = () => chargerModeles(S.backend);
+/** Bouton « Voix » : son nom suit la langue de la conversation. */
+const peindreVoix = () => { $('#voixBtn b').textContent = nomVoix(langueDiscussion()); };
+const optionsVoix = () => ({ langue: langueDiscussion(), change: peindreVoix, ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
 /** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
 function localAiAllowed() {
   // Les utilisateurs ne téléchargent jamais de modèle : seuls les administrateurs peuvent l'essayer dans leur navigateur.
@@ -276,6 +268,10 @@ function bindUi() {
   $('#recCancel').addEventListener('click', () => dictation.cancel());
   $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); $('#fileInput').click(); });
   $('#fileInput').addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await uploadFile(f); });
+  $('#modelBtn').onclick = ouvrirModeles;
+  $('#voixBtn').onclick = () => { const d = feuille('Voix d’Aura', (zone) => renderVoix(zone, optionsVoix())); d.addEventListener('close', () => speaker.stop()); };
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();   // Android ne prépare la liste qu'après une première demande
+  peindreVoix();
   $('#input').addEventListener('focus', () => S.backend.reveiller?.('aura-fiches'));
   $('#newChatBtn').addEventListener('click', newConversation);
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
@@ -524,7 +520,8 @@ async function send() {
   addUser(text);
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
-  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: allure() ? null : $('#modelPick').value || null, ...(allure() ? { allure: allure() } : {}),
+  peindreVoix();
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
   if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
   renderContext();
@@ -607,6 +604,7 @@ async function finish(st, data) {
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
   fillAssistant(li, data.text ?? st.text, null, true);
   if (data.fallback && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
+  if (data.choix) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.choix.repondu ? `Réponse de ${esc(data.choix.nom)}` : `${esc(data.choix.nom)} n’était pas disponible : un autre modèle a répondu.`}</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
   if ('role' in data) paintRole(data.role);
   if (data.competence && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
@@ -1161,7 +1159,7 @@ function renderSettings(body) {
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
-  renderVoix($('#zoneVoix', body), { langue: langueDiscussion(), ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
+  renderVoix($('#zoneVoix', body), optionsVoix());
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');

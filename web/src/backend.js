@@ -64,6 +64,11 @@ export class RemoteBackend {
     const { data } = await this.db.rpc('aura_models_public');
     return data ?? [];
   }
+  /** Modèles du sélecteur : liste réglée dans la console. */
+  async modelesLigne() {
+    const r = await fetch(`${this.url}/functions/v1/aura-fiches${this.region ? `${this.region}&` : '?'}modeles=1`, { headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key } });
+    return r.status === 200 ? (await r.json()).modeles ?? [] : [];
+  }
   async token() { const { data } = await this.db.auth.getSession(); return data.session?.access_token ?? ''; }
   /** Réveille les fonctions avant la première question (au plus toutes les 4 minutes) : aucun quota, aucun message. */
   async reveiller(...fonctions) {

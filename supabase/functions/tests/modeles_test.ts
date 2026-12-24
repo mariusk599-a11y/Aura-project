@@ -1,0 +1,52 @@
+// Sélecteur de modèles : liste publique, appel du modèle exact, remplacement annoncé.
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { catalogueEnDirect, lireModeles, ListeModeles, MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modeles_ligne.ts";
+import { hostedChat, resetCatalog } from "../_shared/heberge.ts";
+
+const envDe = (o: Record<string, string>) => (k: string) => o[k] ?? "";
+const groq = { GROQ_API_KEY: "cle-test-groq-123456" }, or = { OPENROUTER_API_KEY: "cle-test-openrouter-1" };
+const flux = (t: string) => new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\ndata: [DONE]\n\n`);
+/** Faux services : `refus` donne le code HTTP renvoyé pour un modèle. */
+function services(refus: Record<string, number> = {}) {
+  const vus: Record<string, unknown>[] = [];
+  const f = (async (u: string | URL | Request, i?: RequestInit) => {
+    if (String(u).endsWith("/models")) return Response.json({ data: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"].map((id) => ({ id })) });
+    const b = JSON.parse(String(i?.body)); vus.push({ ...b, service: new URL(String(u)).host });
+    return refus[b.model] ? new Response("{}", { status: refus[b.model] }) : flux("Oui.");
+  }) as typeof fetch;
+  return { f, vus };
+}
+const poser = async (o: Record<string, unknown>) => { resetCatalog(); try { return await hostedChat([{ role: "user", content: "x" }], () => {}, o); } finally { resetCatalog(); } };
+const ULTRA = "nvidia/nemotron-3-ultra-550b-a55b:free";
+
+Deno.test("liste : valide au départ, une valeur abîmée ne casse rien", () => {
+  assert(ListeModeles.safeParse(MODELES_DEPART).success); assertEquals(lireModeles("abîmé"), MODELES_DEPART); assertEquals(lireModeles([]), []);
+  assert(!ListeModeles.safeParse([MODELES_DEPART[0], MODELES_DEPART[0]]).success); assert(MODELES_DEPART.every((m) => !m.payant || !m.actif));
+});
+Deno.test("public : seulement les modèles activés dont la clé existe, sans détail technique", () => {
+  const sans = modelesPublics(MODELES_DEPART, envDe(groq)), avec = modelesPublics(MODELES_DEPART, envDe({ ...groq, ...or }));
+  assert(!sans.some((m) => /Nemotron/.test(m.nom)) && sans.some((m) => m.id === "gpt-oss-120b")); assert(avec.some((m) => m.nom === "Nemotron 3 Ultra") && avec.some((m) => m.nom === "Nemotron 3.5 Super VL"));
+  assert(!avec.some((m) => /ERNIE/.test(m.nom))); assertEquals(Object.keys(avec[0]).sort(), ["description", "id", "nom", "note", "payant"]);
+  assertEquals(trouverModele(MODELES_DEPART, "ernie-5.5-flash", envDe(or)), null); assertEquals(trouverModele(MODELES_DEPART, "nemotron-3-ultra", envDe(groq)), null);
+});
+Deno.test("choix : le modèle demandé est appelé en premier, tel quel", async () => {
+  const s = services(), r = await poser({ env: envDe({ ...groq, ...or }), fetchImpl: s.f, choisi: { fournisseur: "openrouter", modele: ULTRA }, effort: "high" });
+  assertEquals([s.vus.length, s.vus[0].model, s.vus[0].service, r.model], [1, ULTRA, "openrouter.ai", ULTRA]); assertEquals(s.vus[0].reasoning, { effort: "high", exclude: true });
+});
+Deno.test("choix en panne ou payant refusé : un autre modèle répond et le résultat le dit ; l'essai de la console échoue", async () => {
+  for (const code of [429, 402, 404]) {
+    const s = services({ [ULTRA]: code }), o = { env: envDe({ ...groq, ...or }), fetchImpl: s.f, choisi: { fournisseur: "openrouter", modele: ULTRA } };
+    assertEquals((await poser(o)).model, "openai/gpt-oss-120b", String(code));
+    let echec = false; await poser({ ...o, seul: true }).catch(() => { echec = true; }); assert(echec, String(code));
+  }
+});
+Deno.test("Auto n'envoie jamais une question aux modèles gratuits d'OpenRouter", async () => {
+  const s = services({ "openai/gpt-oss-120b": 500, "openai/gpt-oss-20b": 500 }); await poser({ env: envDe({ ...groq, ...or }), fetchImpl: s.f }).catch(() => {});
+  assert(s.vus.length > 0 && s.vus.every((v) => v.service === "api.groq.com"), JSON.stringify(s.vus.map((v) => v.service)));
+});
+Deno.test("catalogue : prix lus chez OpenRouter même sans clé, modèles hors conversation écartés", async () => {
+  const f = (async (u: string | URL | Request) => Response.json({ data: String(u).includes("openrouter") ? [{ id: "a/b:free", name: "B", pricing: { prompt: "0", completion: "0" } }, { id: "a/c", name: "C", pricing: { prompt: "0.1", completion: "1" } }] : [{ id: "whisper-large-v3" }, { id: "openai/gpt-oss-120b" }] })) as typeof fetch;
+  const c = await catalogueEnDirect({ env: envDe(groq), fetchImpl: f });
+  assertEquals(c.modeles.map((m) => [m.modele, m.gratuit]), [["openai/gpt-oss-120b", null], ["a/b:free", true], ["a/c", false]].sort((x, y) => c.modeles.findIndex((m) => m.modele === x[0]) - c.modeles.findIndex((m) => m.modele === y[0])));
+  assertEquals(c.services.find((x) => x.id === "openrouter"), { id: "openrouter", nom: "OpenRouter", pret: false, lu: true });
+});
