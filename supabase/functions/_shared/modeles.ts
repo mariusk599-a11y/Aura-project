@@ -42,6 +42,8 @@ export const PAGES: Record<string, string[]> = {
 export const memePage = (demandee: string, lue: string) => { const f = (u: string) => new URL(u).pathname.replace(/\/+$/, "").split("/").pop(); return reconnu(lue) && f(demandee) === f(lue); };
 /** Page officielle à lire pour une démarche précise, ouverte et vérifiée le 24 décembre 2026. */
 export const pagesDemarche = (t: string): string[] => CREER_ENTREPRISE.test(t) && /ivoir|abidjan/i.test(t) ? ["https://cepici.ci/creation-entreprise"] : [];
+/** Ligne ajoutée quand la page officielle n'a pas pu être lue : un lien à ouvrir, pas une source citée. */
+export const lienOfficiel = (urls: string[]) => `**Page officielle à consulter :** ${urls.map((u) => `[${u.replace(/^https:\/\//, "")}](${u})`).join(" · ")}`;
 /** Texte utile d'une page : à partir de son premier titre, sans le fil d'Ariane ni les puces vides. */
 export const corpsModele = (t: string, max = 3000) => { const i = t.search(/(^|\n)## /); return (i >= 0 && i < 2500 ? t.slice(i) : t).replace(/^\s*-\s*$/gm, "").replace(/\n{2,}/g, "\n").trim().slice(0, max); };
 /** Organismes reconnus : États, organisations internationales, services publics de l'emploi, universités. */
