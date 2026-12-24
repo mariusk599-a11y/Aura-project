@@ -190,6 +190,14 @@ export class RemoteBackend {
     return () => ctrl.abort();
   }
 
+  /** Code dont l'essai a échoué : Aura le corrige et met à jour sa réponse. */
+  async corrigerCode(messageId, bloc, erreur) {
+    const res = await fetch(`${this.url}/functions/v1/aura-fiches`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ correction: { message_id: messageId, bloc, erreur: erreur.slice(-2500) } }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.texte) throw new Error(j.error || 'Correction impossible pour le moment.');
+    return j;
+  }
+
   // Documents et code versionnés
   async documents(projectId) {
     let q = this.db.from('documents').select('id,title,kind,language,current_version,project_id,updated_at').order('updated_at', { ascending: false }).limit(100);

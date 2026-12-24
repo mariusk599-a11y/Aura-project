@@ -1,4 +1,5 @@
 // AURA — interface principale.
+import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
@@ -415,6 +416,7 @@ function fillAssistant(li, text, sources, final) {
   body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
   body.classList.toggle('caret', !final && Boolean(html));
   hydrateImages(body);
+  if (li._essais) for (const i of Object.keys(li._essais)) peindreEssai(li, i);
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
@@ -461,6 +463,50 @@ function resetSend() {
   $('#sendBtn').classList.remove('stop'); $('#sendBtn').setAttribute('aria-label', 'Envoyer');
   $('#sendBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 }
+// ------------------------------------------------------------------ Code testé : exécuté dans un espace isolé, corrigé si besoin
+function peindreEssai(li, i, etat) {
+  if (etat) (li._essais ??= {})[i] = etat;
+  const e = li._essais?.[i], z = li.querySelector(`[data-essai="${i}"]`);
+  if (!e || !z) return;
+  z.hidden = false; z.className = `essai ${e.type}`;
+  z.innerHTML = `<p>${esc(e.titre)}</p>${e.detail ? `<details${e.type === 'ko' ? ' open' : ''}><summary>${e.type === 'ko' ? 'Voir l’erreur' : 'Voir le résultat'}</summary><pre>${esc(e.detail.slice(0, 4000))}</pre></details>` : ''}`;
+}
+async function testerCode(li, i) {
+  if (li._essaiEnCours) return;
+  li._essaiEnCours = true;
+  const b0 = li._blocks[i], python = langueEssai(b0.lang, b0.code) === 'python';
+  let corrections = 0;
+  try {
+    for (;;) {
+      const b = li._blocks[i];
+      peindreEssai(li, i, { type: 'cours', titre: `${corrections ? 'Nouvel essai du code corrigé' : 'Essai du code'}…${python ? ' (la première fois, le moteur Python se télécharge)' : ''}` });
+      const r = await essayer(b.lang, b.code);
+      if (r.etat === 'non') return peindreEssai(li, i, { type: 'non', titre: `Non testé : ${r.raison}.` });
+      if (r.etat === 'ok') {
+        const v = r.verifs ? ` · ${r.verifs} vérification${r.verifs > 1 ? 's' : ''} réussie${r.verifs > 1 ? 's' : ''}` : '';
+        return peindreEssai(li, i, { type: 'ok', titre: `${corrections ? `Corrigé par Aura (${corrections} erreur${corrections > 1 ? 's' : ''} trouvée${corrections > 1 ? 's' : ''}), puis exécuté` : 'Exécuté'} sans erreur${v}.`, detail: r.sortie });
+      }
+      const echec = (fin) => peindreEssai(li, i, { type: 'ko', titre: `Ce code contient une erreur. ${fin}`, detail: r.erreur });
+      if (corrections >= 2) return echec('Aura n’a pas réussi à la corriger en deux essais.');
+      if (!li.dataset.id || !S.backend.corrigerCode) return echec('');
+      peindreEssai(li, i, { type: 'cours', titre: `Erreur trouvée. Aura corrige son code (${corrections + 1} sur 2)…`, detail: r.erreur });
+      let c;
+      try { c = await S.backend.corrigerCode(li.dataset.id, i, r.erreur); } catch (e) { return echec(e.message); }
+      corrections++;
+      fillAssistant(li, c.texte, null, true);
+      if (!li._blocks[i]) return;
+    }
+  } finally { li._essaiEnCours = false; }
+}
+/** Après une réponse : le code principal est essayé tout seul. Python attend un appui si la connexion est lente ou payante. */
+function testerReponse(li, question) {
+  if (S.oral || !essaiPossible() || !li._blocks?.length) return;
+  const i = blocPrincipal(li._blocks, question);
+  if (i < 0) return;
+  const b = li._blocks[i];
+  if (langueEssai(b.lang, b.code) === 'python' && !pythonAuto()) return peindreEssai(li, i, { type: 'non', titre: 'Pas encore testé. Appuyez sur « Tester » (environ 5 Mo à télécharger la première fois).' });
+  testerCode(li, i).catch(() => {});
+}
 async function finish(st, data) {
   const li = st.li;
   li.dataset.id = data.message_id ?? '';
@@ -475,6 +521,7 @@ async function finish(st, data) {
     li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Les services de rédaction sont très demandés en ce moment : voici la réponse tirée des sources vérifiées. Réessayez dans ${d} pour une réponse rédigée.</p>`);
   }
   if (S.documentId && li._blocks?.length) offerVersion(li);
+  testerReponse(li, st.payload.message);
   if (localAI.ready && localAiAllowed() && (data.sans_ia || data.offline)) await localRewrite(st, data);
   resetSend(); setAura('idle');
   if (data.balance) refreshBalance(data.balance);
@@ -595,6 +642,7 @@ async function onMessageClick(e) {
   if (act === 'copy') { await copy(li._text); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
+  if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
   if (act === 'preview' && block) { openPreview(block.code, 'Aperçu'); return; }
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
   if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.textContent ?? 'Document').slice(0, 80) }); return; }

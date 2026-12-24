@@ -43,6 +43,13 @@ if (!process.env.AURA_OUT) {
   console.log(`dist/ia : ${readdirSync('dist/ia').length} fichiers (IA locale)`);
 }
 
+// Espace d'essai du code : page isolée + moteur Python servi par le site, chargé seulement quand un code Python est testé.
+if (!process.env.AURA_OUT) {
+  mkdirSync('dist/python', { recursive: true });
+  copyFileSync('web/executer.html', 'dist/executer.html');
+  for (const f of ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json']) copyFileSync(`node_modules/pyodide/${f}`, `dist/python/${f}`);
+}
+
 // Voix de synthèse (Piper) : module chargé seulement quand on produit une vidéo ; phonémiseur servi par le site.
 if (!process.env.AURA_OUT) {
   mkdirSync('dist/voix', { recursive: true });

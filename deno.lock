@@ -203,6 +203,7 @@
         "npm:deno@^2.9.9",
         "npm:esbuild@~0.28.2",
         "npm:playwright@^1.63.0",
+        "npm:pyodide@^314.0.8",
         "npm:unpdf@^3.1.0",
         "npm:zod@^4.6.7"
       ]

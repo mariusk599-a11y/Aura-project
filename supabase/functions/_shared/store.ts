@@ -25,6 +25,8 @@ export interface Store {
   history(conversationId: string, limit: number): Promise<{ role: "user" | "assistant"; content: string }[]>;
   insertMessage(row: Record<string, unknown>): Promise<string>;
   updateMessage(id: string, patch: Record<string, unknown>): Promise<void>;
+  reponsePourCorrection?(user: string, id: string): Promise<{ content: string; corrections: number; question: string } | null>;
+  reserverCorrection?(user: string, id: string, deja: number): Promise<boolean>;
   touchConversation(id: string): Promise<void>;
   insertSources(messageId: string, rows: SourceRow[]): Promise<void>;
   matchLocal(query: string, embedding: string | null, count: number, category: string | null): Promise<LocalChunk[]>;
@@ -119,6 +121,16 @@ export class SupabaseStore implements Store {
   async insertMessage(row: Record<string, unknown>) {
     const d = must(await this.db.from("messages").insert(row).select("id").single());
     return (d as { id: string }).id;
+  }
+  async reponsePourCorrection(user: string, id: string) {
+    const m = must(await this.db.from("messages").select("content,corrections,conversation_id,created_at").eq("id", id).eq("user_id", user).eq("role", "assistant").maybeSingle()) as { content: string; corrections: number; conversation_id: string; created_at: string } | null;
+    if (!m) return null;
+    const q = must(await this.db.from("messages").select("content").eq("conversation_id", m.conversation_id).eq("user_id", user).eq("role", "user").lte("created_at", m.created_at).order("created_at", { ascending: false }).limit(1)) as { content: string }[];
+    return { content: m.content, corrections: m.corrections, question: q[0]?.content ?? "" };
+  }
+  async reserverCorrection(user: string, id: string, deja: number) {
+    const r = must(await this.db.from("messages").update({ corrections: deja + 1 }).eq("id", id).eq("user_id", user).eq("corrections", deja).select("id")) as unknown[];
+    return r.length === 1;
   }
   async updateMessage(id: string, patch: Record<string, unknown>) { must(await this.db.from("messages").update(patch).eq("id", id)); }
   async touchConversation(id: string) { must(await this.db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", id)); }

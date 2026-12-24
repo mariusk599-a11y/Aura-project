@@ -1083,3 +1083,43 @@ Deno.test("compétences : examen hors ligne (366 demandes, 60 silences), réglag
   const st = Object.create(SupabaseStore.prototype); st.db = { from: () => muet };
   const t = Date.now(); assertEquals((await st.competence(q))?.id, id); assert(Date.now() - t < 1500);
 });
+
+Deno.test("code testé : la correction doit être complète, différente et garder ses vérifications ; les numéros de blocs suivent l'affichage", async () => {
+  const { blocs, demandeCode, garder, remplacer } = await import("../_shared/code.ts");
+  // @ts-ignore module du navigateur
+  const { renderMarkdown } = await import("../../../web/src/markdown.js");
+  const t = "Avant\n```python\nx = 1\nassert x == 2\n```\nmilieu\n\n```\nrien\n```\nfin";
+  assertEquals(blocs(t).map((b) => b.code), renderMarkdown(t, 0).blocks.map((b: { code: string }) => b.code));
+  assertEquals(remplacer(t, blocs(t)[0], "x = 2\nassert x == 2"), t.replace("x = 1", "x = 2"));
+  assertEquals(blocs(remplacer("```js\ncoupé", blocs("```js\ncoupé")[0], "a()"))[0].code, "a()");
+  const code = blocs(t)[0].code;
+  assertEquals(garder(code, "```python\nx = 2\nassert x == 2\n```"), "x = 2\nassert x == 2");
+  for (const r of ["Désolé.", "```python\n" + code + "\n```", "```python\nx = 2  # vérification retirée\n```", "```python\nx = 2\nassert x == 2"]) assertEquals(garder(code, r), null, r);
+  for (const q of ["écris une fonction python qui trie une liste", "crée une page web pour mon salon", "corrige mon code"]) assert(demandeCode(q), q);
+  for (const q of ["bonjour", "que dit le code du travail ?", "écris une lettre à mon patron", "c'est quoi le code postal de Bouaké", "donne le code de la route"]) assert(!demandeCode(q), q);
+});
+
+Deno.test("code testé : correction réservée à sa propre réponse, deux fois au plus, quota respecté, réponse enregistrée", async () => {
+  const { resetCatalog } = await import("../_shared/heberge.ts"); const vraiFetch = globalThis.fetch; let appels = 0;
+  Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (url.includes("groq")) { appels++; return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "```python\nx = 2\nassert x == 2\n```" } }] })}\n\ndata: [DONE]\n\n`); }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const { s } = store([]); const id = "00000000-0000-4000-8000-000000000001"; let n = 0, quota = true, ecrit = "";
+    Object.assign(s, { hostedQuota: async () => quota, safety: async () => {}, updateMessage: async (_: string, x: { content: string }) => { ecrit = x.content; },
+      reponsePourCorrection: async (_u: string, i: string) => i === id ? { content: "Voici\n```python\nx = 1\nassert x == 2\n```", corrections: n, question: "écris" } : null,
+      reserverCorrection: async (_u: string, _i: string, d: number) => d === n && Boolean(++n) });
+    const demander = (c: unknown) => handleFiches(req({ correction: c }), { store: s, allowedOrigin: "*", fetchImpl: noWiki });
+    const c = { message_id: id, bloc: 0, erreur: "AssertionError" };
+    const r = await demander(c); assertEquals(r.status, 200); assertEquals((await r.json()).texte, "Voici\n```python\nx = 2\nassert x == 2\n```"); assertEquals(ecrit.includes("x = 2"), true);
+    assertEquals((await demander({ ...c, bloc: 4 })).status, 404);
+    assertEquals((await demander({ ...c, message_id: id.replace("0001", "0002") })).status, 404);
+    assertEquals((await demander({ ...c, erreur: "" })).status, 400);
+    quota = false; assertEquals((await demander(c)).status, 429); assertEquals(n, 1); quota = true;
+    assertEquals((await demander(c)).status, 200); assertEquals((await demander(c)).status, 409); assertEquals(appels, 2);
+  } finally { globalThis.fetch = vraiFetch; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+});

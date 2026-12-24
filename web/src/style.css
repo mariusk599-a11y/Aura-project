@@ -87,6 +87,10 @@ figure.code figcaption { display: flex; align-items: center; justify-content: sp
 .code-actions button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #cfe0ff; font-size: 13px; }
 .code-actions button:hover { background: #1a2333; }
 figure.code pre { margin: 0; padding: 12px; overflow-x: auto; max-height: 60vh; }
+.essai { border-top: 1px solid #1f2a3a; padding: 8px 12px; font-size: 13px; color: #c5d0e0; background: #0d1219; }
+.essai p { margin: 0; } .essai p::before { margin-right: 6px; }
+.essai.ok p::before { content: '✓'; color: #4ade80; } .essai.ko p::before { content: '✕'; color: #ff8f82; } .essai.non p::before { content: 'ⓘ'; color: #9fb0c8; } .essai.cours p::before { content: '…'; }
+.essai summary { cursor: pointer; padding: 6px 0; color: #9fb0c8; } figure.code .essai pre { padding: 8px 0 2px; max-height: 30vh; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 figure.code code { padding: 0; background: none; color: inherit; font-size: 13.5px; white-space: pre; }
 .cite { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin: 0 2px; padding: 0 5px; border: 0; border-radius: 7px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); font-size: 12px; font-weight: 600; vertical-align: 2px; }
 .cite:hover { background: var(--accent); color: #fff; }

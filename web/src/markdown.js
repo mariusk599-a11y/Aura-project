@@ -39,8 +39,9 @@ export function renderMarkdown(md, sourceCount = 0) {
       const code = body.join('\n');
       blocks.push({ lang, code });
       const idx = blocks.length - 1;
+      const testable = ['python', 'py', 'python3', 'javascript', 'js', 'node', 'html', 'htm'].includes(lang) || /^\s*(<!doctype html|<html)/i.test(code);
       const canPreview = ['html', 'htm', 'svg'].includes(lang) || /^\s*<!doctype html|^\s*<html/i.test(code);
-      out.push(`<figure class="code" data-block="${idx}"><figcaption><span>${esc(lang || 'texte')}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button><button type="button" data-act="to-workshop">Atelier</button>${canPreview ? '<button type="button" data-act="preview">Aperçu</button>' : ''}</span></figcaption><pre><code>${esc(code)}</code></pre></figure>`);
+      out.push(`<figure class="code" data-block="${idx}"><figcaption><span>${esc(lang || 'texte')}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button><button type="button" data-act="to-workshop">Atelier</button>${testable ? '<button type="button" data-act="essayer">Tester</button>' : ''}${canPreview ? '<button type="button" data-act="preview">Aperçu</button>' : ''}</span></figcaption><pre><code>${esc(code)}</code></pre><div class="essai" data-essai="${idx}" role="status" hidden></div></figure>`);
       continue;
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {

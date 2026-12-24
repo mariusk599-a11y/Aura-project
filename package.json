@@ -27,6 +27,7 @@
     "@supabase/supabase-js": "^2.120.1",
     "deno": "^2.9.9",
     "esbuild": "^0.28.2",
+    "pyodide": "^314.0.8",
     "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },

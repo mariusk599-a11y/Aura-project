@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>Espace d’essai isolé</title>
+<!-- Ouvert seulement dans une iframe « sandbox » sans même origine : pas de compte, pas de données, réseau limité aux fichiers du moteur Python du site. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; frame-src 'self' about: data:; form-action 'none'; base-uri 'none'">
+</head><body><script>
+'use strict';
+const BASE = new URL('python/', location.href).href;
+const MAX = 20000;
+
+// ---- Ouvrier JavaScript : neuf à chaque essai.
+const JS = `
+const poster = self.postMessage.bind(self);
+let sortie = '', verifs = 0, fini = false;
+const ecrire = (...a) => { if (sortie.length < ${MAX}) sortie += a.map((x) => { if (typeof x === 'string') return x; if (x instanceof Error) return String(x); try { return JSON.stringify(x, (k, v) => typeof v === 'bigint' ? String(v) : v) ?? String(x); } catch { return String(x); } }).join(' ') + '\\n'; };
+const rendre = (r) => { if (!fini) { fini = true; poster({ ...r, sortie, verifs }); } };
+const rater = (e) => rendre({ erreur: e && e.stack && !String(e.stack).startsWith(String(e)) ? String(e) : String(e), manque: e && e.manque });
+const manque = (quoi) => { const e = new Error(quoi); e.manque = quoi; return e; };
+self.addEventListener('error', (e) => { e.preventDefault(); rater(e.error || e.message); });
+self.addEventListener('unhandledrejection', (e) => { e.preventDefault(); rater(e.reason); });
+self.onmessage = async (m) => {
+  self.onmessage = null;
+  const console = { log: ecrire, info: ecrire, warn: ecrire, error: ecrire, debug: ecrire, table: ecrire, dir: ecrire, group: ecrire, groupEnd() {}, time() {}, timeEnd() {}, trace() {}, assert: (c, ...a) => { if (!c) throw new Error('Vérification échouée' + (a.length ? ' : ' + a.join(' ') : '')); verifs++; } };
+  const module = { exports: {} };
+  const require = (n) => { throw manque('le module Node.js « ' + n + ' »'); }; require.main = module;
+  const process = { argv: ['node', 'essai.js'], env: {}, exit: (c) => { rendre(c ? { erreur: 'Le programme s’est arrêté avec le code ' + c } : { ok: true }); }, stdout: { write: (t) => ecrire(String(t).replace(/\\n$/, '')) }, nextTick: (f) => queueMicrotask(f), on() {} };
+  const reseau = () => { throw manque('un accès à Internet'); };
+  self.postMessage = undefined;
+  try {
+    const F = (async () => {}).constructor;
+    await new F('console', 'module', 'exports', 'require', 'process', 'fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', m.data)(console, module, module.exports, require, process, reseau, reseau, reseau, reseau);
+    setTimeout(() => rendre({ ok: true }), 250);
+  } catch (e) { rater(e); }
+};`;
+
+// ---- Ouvrier Python : gardé entre deux essais (le moteur est long à charger), variables neuves à chaque fois.
+const PY = `
+let py; const poster = self.postMessage.bind(self);
+let sortie = '';
+const ajouter = (t) => { if (sortie.length < ${MAX}) sortie += t + '\\n'; };
+const pret = (async () => { const { loadPyodide } = await import(${JSON.stringify(BASE)} + 'pyodide.mjs'); py = await loadPyodide({ indexURL: ${JSON.stringify(BASE)}, stdout: ajouter, stderr: ajouter }); py.setStdin({ error: true });
+  // Un vrai module principal neuf à chaque essai (unittest, dataclasses…) ; sys.exit() rend son code au lieu d'arrêter le moteur.
+  py.runPython("import sys, types\\nfrom pyodide.code import eval_code_async\\nasync def _aura_essai(code):\\n    m = types.ModuleType('__main__'); sys.modules['__main__'] = m; sys.argv = ['essai.py']\\n    try:\\n        await eval_code_async(code, m.__dict__)\\n    except SystemExit as e:\\n        return '' if e.code in (None, 0, False) else str(e.code)\\n    finally:\\n        sys.stdout.flush(); sys.stderr.flush()\\n    return ''", { filename: '<aura>' }); })();
+pret.then(() => poster({ pret: true }), (e) => poster({ panne: String(e && e.message || e) }));
+self.onmessage = async (m) => {
+  await pret; sortie = '';
+  try { const c = await py.globals.get('_aura_essai')(m.data); poster(c ? { erreur: sortie.slice(-1200) + '\\nSystemExit: ' + c, sortie } : { ok: true, sortie }); }
+  catch (e) { poster({ erreur: String(e && e.message || e), type: e && e.type, sortie }); }
+};`;
+
+const ouvrier = (code, type) => { const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); const w = new Worker(u, { type }); setTimeout(() => URL.revokeObjectURL(u), 60000); return w; };
+const LENT = { erreur: 'Le programme ne s’arrête pas (plus de 10 secondes) : boucle sans fin probable.', lent: true };
+
+function essayerJs(code) {
+  return new Promise((ok) => {
+    const w = ouvrier(JS, 'classic');
+    const t = setTimeout(() => { w.terminate(); ok(LENT); }, 10000);
+    w.onmessage = (e) => { clearTimeout(t); w.terminate(); ok(e.data); };
+    w.onerror = (e) => { clearTimeout(t); w.terminate(); ok({ erreur: e.message || 'Erreur inconnue' }); };
+    w.postMessage(code);
+  });
+}
+let py = null;
+function essayerPy(code) {
+  return new Promise((ok) => {
+    let t;
+    const finir = (r, casser) => { clearTimeout(t); if (casser && py) { py.w.terminate(); py = null; } ok(r); };
+    if (!py) py = { w: ouvrier(PY, 'classic'), pret: false };
+    const lancer = () => { py.pret = true; t = setTimeout(() => finir(LENT, true), 10000); py.w.postMessage(code); };
+    py.w.onerror = (e) => finir({ panne: e.message || 'moteur Python indisponible' }, true);
+    py.w.onmessage = (e) => { clearTimeout(t); if (e.data.pret) return lancer(); if (e.data.panne) return finir(e.data, true); finir(e.data); };
+    if (py.pret) lancer(); else t = setTimeout(() => finir({ panne: 'chargement trop long' }, true), 90000);
+  });
+}
+// ---- Page web : ouverte dans une seconde iframe isolée ; on relève les erreurs de ses scripts.
+function essayerHtml(code) {
+  return new Promise((ok) => {
+    const cle = Math.random().toString(36).slice(2);
+    const sonde = `<script>(()=>{const p=parent,m=(e)=>p.postMessage({cle:'${cle}',e:String(e)},'*');for(const n of ['localStorage','sessionStorage']){const d=new Map();Object.defineProperty(window,n,{value:{getItem:k=>d.has(String(k))?d.get(String(k)):null,setItem:(k,v)=>{d.set(String(k),String(v))},removeItem:k=>{d.delete(String(k))},clear:()=>d.clear(),key:i=>[...d.keys()][i]??null,get length(){return d.size}}})}
+addEventListener('error',e=>{if(e.message)m(e.message)});addEventListener('unhandledrejection',e=>m(e.reason));addEventListener('load',()=>setTimeout(()=>p.postMessage({cle:'${cle}',fin:1},'*'),700))})()<\/script>`;
+    const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.style.cssText = 'width:390px;height:700px;border:0';
+    const erreurs = [];
+    const finir = (r) => { clearTimeout(t); removeEventListener('message', voir); f.remove(); ok(r); };
+    const voir = (e) => { if (e.source !== f.contentWindow || e.data?.cle !== cle) return; if (e.data.fin) finir(erreurs.length ? { erreur: erreurs.slice(0, 3).join('\n') } : { ok: true }); else erreurs.push(String(e.data.e).slice(0, 500)); };
+    const t = setTimeout(() => finir(erreurs.length ? { erreur: erreurs.join('\n') } : LENT), 10000);
+    addEventListener('message', voir);
+    f.srcdoc = /<head[^>]*>/i.test(code) ? code.replace(/<head[^>]*>/i, (m) => m + sonde) : /<html[^>]*>/i.test(code) ? code.replace(/<html[^>]*>/i, (m) => m + sonde) : sonde + code;
+    document.body.append(f);
+  });
+}
+let file = Promise.resolve();
+addEventListener('message', (e) => {
+  if (e.source !== parent || parent === self || typeof e.data?.code !== 'string') return;
+  const { id, langue, code } = e.data;
+  file = file.then(async () => { const r = await (langue === 'python' ? essayerPy : langue === 'html' ? essayerHtml : essayerJs)(code).catch((x) => ({ panne: String(x) })); parent.postMessage({ id, r }, '*'); });
+});
+parent.postMessage({ pret: true }, '*');
+</script></body></html>

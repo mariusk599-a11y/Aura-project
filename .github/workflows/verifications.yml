@@ -55,6 +55,8 @@ jobs:
         run: node tests/admin-competences.test.cjs
       - name: Prompts et rôles
         run: node tests/prompts.test.cjs
+      - name: Code testé (exécution isolée Python, JavaScript, HTML)
+        run: node tests/code-teste.test.cjs
       - name: Compétences (16 813 fiches)
         run: python3 -m pip install -q pytest && python3 competences/generer.py --verifier && python3 -m pytest -q competences/tests
       - name: Modèle Aura (préparation des exemples, sans carte graphique)
