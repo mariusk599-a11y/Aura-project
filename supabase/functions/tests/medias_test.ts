@@ -115,3 +115,12 @@ Deno.test("« moi et Aura » refusé à tort : le préparateur est relancé ; un
   for (const q of ["tu peux générer une image de lion ?", "peux-tu créer des images de mangues ?", "tu peux faire un film sur Abidjan ?"]) assert(!demandeCapacite(q), q);
   const r = await parler({ message: "tu peux générer des images et des vidéos ?" }, { ecrit: "x" }); assert(/Oui, ici même/.test(r.brut) && r.appels.length === 0, r.brut.slice(0, 400));
 });
+import { avertirDemarche, CREER_ENTREPRISE } from "../_shared/prudence.ts";
+import { comprendre } from "../_shared/comprendre.ts";
+Deno.test("créer une entreprise : reconnu même mal écrit, montant sans source signalé ; santé sans médicament", async () => {
+  assert(CREER_ENTREPRISE.test(comprendre("cmt fair pr crer 1 entreprise en cote divoire") ?? "") && CREER_ENTREPRISE.test("Je veux ouvrir une SARL à Dakar"));
+  assert(!CREER_ENTREPRISE.test("Écris une lettre pour une entreprise") && !CREER_ENTREPRISE.test("crée un logo"));
+  assert(/À vérifier/.test(avertirDemarche("Capital minimum : 1 000 USD.")));
+  const r = await parler({ message: "J'ai mal à la tête depuis trois jours, que faire ?" }, { ecrit: "Consultez." });
+  assert(r.appels.some((a) => /Ne nomme AUCUN médicament/.test(a.corps)), "la consigne accompagne la question");
+});

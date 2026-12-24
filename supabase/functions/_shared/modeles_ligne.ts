@@ -32,7 +32,6 @@ export const MODELES_DEPART: ModeleLigne[] = [
   { id: "gpt-oss-20b", nom: "GPT-OSS 20B", description: "Réponses rapides, questions simples", fournisseur: "groq", modele: "openai/gpt-oss-20b", note: "", reflexion: false, payant: false, actif: true },
   { id: "gemini-flash", nom: "Gemini 3.5 Flash-Lite", description: "Réponses rapides, rédaction", fournisseur: "gemini", modele: "gemini-3.5-flash-lite", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
   // Le quota gratuit de Cloudflare sert aussi aux images et à l'écoute : ce modèle le viderait en quelques dizaines de réponses.
-  { id: "nemotron-3-super", nom: "Nemotron 3 Super", description: "Usage général", fournisseur: "cloudflare", modele: "@cf/nvidia/nemotron-3-120b-a12b", note: "", reflexion: false, payant: false, actif: false },
 ];
 
 type Env = (k: string) => string;
