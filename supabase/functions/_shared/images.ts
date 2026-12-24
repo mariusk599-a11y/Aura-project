@@ -63,10 +63,18 @@ export async function imageDepuis(prompt: string, reference: string, opts: { fet
   f.append("input_image_0", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type }), "reference.jpg");
   const url = `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${MODELE_REFERENCE}`, init = { method: "POST", headers: { Authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` }, body: f };
   const res = opts.fetchImpl ? await opts.fetchImpl(url, init) : await safeFetch(url, init, ["api.cloudflare.com"], undefined, 60_000);
-  if (!res.ok) { console.log("aura-image-reference", res.status, (await res.text().catch(() => "")).slice(0, 200)); throw new Error(`image : HTTP ${res.status}`); }
+  if (!res.ok) throw await echecImage(res);
   const image = (await res.json())?.result?.image;
   if (typeof image !== "string" || image.length < 1000) throw new Error("image : réponse inattendue");
   return Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+}
+
+/** Réserve gratuite du jour vide : inutile de proposer de réessayer « dans un instant ». */
+export class ImagesEpuisees extends Error { constructor() { super("image : réserve du jour épuisée (HTTP 429)"); } }
+async function echecImage(res: Response): Promise<Error> {
+  const detail = (await res.text().catch(() => "")).slice(0, 300);
+  console.log("aura-image-echec", res.status, detail.slice(0, 200));
+  return res.status === 429 && /daily|allocation|neuron/i.test(detail) ? new ImagesEpuisees() : new Error(`image : HTTP ${res.status}`);
 }
 
 /** Produit l'image (JPEG) avec FLUX sur Cloudflare. */
@@ -79,7 +87,7 @@ export async function generateImage(prompt: string, opts: { fetchImpl?: typeof f
     body: JSON.stringify({ prompt, steps: 8 }),   // 8 = qualité maximale de FLUX schnell
     signal: AbortSignal.timeout(55_000),
   });
-  if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`image : HTTP ${res.status}`); }
+  if (!res.ok) throw await echecImage(res);
   const b64 = (await res.json())?.result?.image;
   if (typeof b64 !== "string" || b64.length < 1000) throw new Error("image : réponse inattendue");
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

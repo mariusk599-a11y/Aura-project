@@ -31,6 +31,8 @@ export const MODELES_DEPART: ModeleLigne[] = [
   { id: "qwen-3.8", nom: "Qwen 3.8", description: "Usage général", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true },
   { id: "gpt-oss-20b", nom: "GPT-OSS 20B", description: "Réponses rapides, questions simples", fournisseur: "groq", modele: "openai/gpt-oss-20b", note: "", reflexion: false, payant: false, actif: true },
   { id: "gemini-flash", nom: "Gemini 3.5 Flash-Lite", description: "Réponses rapides, rédaction", fournisseur: "gemini", modele: "gemini-3.5-flash-lite", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
+  { id: "gemma-4-31b", nom: "Gemma 4 31B", description: "Usage général, rédaction", fournisseur: "gemini", modele: "gemma-4-31b-it", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
+  { id: "gemma-4-26b", nom: "Gemma 4 26B", description: "Réponses rapides", fournisseur: "gemini", modele: "gemma-4-26b-a4b-it", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
   // Le quota gratuit de Cloudflare sert aussi aux images et à l'écoute : ce modèle le viderait en quelques dizaines de réponses.
 ];
 
@@ -40,6 +42,16 @@ export function lireModeles(valeur: unknown): ModeleLigne[] { const r = ListeMod
 /** Ce que voit le public : modèles activés dont le service a sa clé. */
 export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, description, note, payant }) => ({ id, nom, description, note, payant }));
 export const trouverModele = (l: ModeleLigne[], id: string, env?: Env) => l.find((m) => m.id === id && m.actif && fournisseurPret(m.fournisseur, env)) ?? null;
+
+/** Raison d'un essai manqué, en clair pour la console. */
+export function raisonEssai(m: string): string {
+  const r = /429|402|quota|pause/i.test(m) ? "Limite gratuite atteinte pour ce modèle : réessayez plus tard, ou demain."
+    : /410|404/.test(m) ? "Ce modèle n’existe plus chez ce service : retirez-le."
+    : /401|403/.test(m) ? "Clé refusée par ce service."
+    : /timed? ?out|timeout|à temps|délai/i.test(m) ? "Trop lent : aucune réponse à temps."
+    : /400/.test(m) ? "Ce modèle n’accepte pas ce type de demande." : "Pas de réponse.";
+  return `${r} (${m.slice(0, 90)})`;
+}
 
 export type EntreeCatalogue = { fournisseur: string; modele: string; nom: string; gratuit: boolean | null };
 const HORS_CONVERSATION = /guard|embed|whisper|tts|audio|image|rerank|ocr|moderation|orpheus|transcri|veo|imagen|lyria|robotics|live|aqa|computer-use|deep-research/i;

@@ -11,7 +11,7 @@ import { GROUPES } from "../_shared/metiers_revue.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
-import { catalogueEnDirect, CLE_MODELES, ListeModeles, lireModeles } from "../_shared/modeles_ligne.ts";
+import { raisonEssai, catalogueEnDirect, CLE_MODELES, ListeModeles, lireModeles } from "../_shared/modeles_ligne.ts";
 import { hostedAvailable, hostedChat, hostedProviderNames } from "../_shared/heberge.ts";
 import { chunkSheet } from "../_shared/chunk.ts";
 import { embed as embedLibOne, embeddingsAvailable, vectorColumns } from "../_shared/vecteurs.ts";
@@ -410,7 +410,7 @@ Deno.serve(async (req) => {
         try {
           const o = await hostedChat([{ role: "user", content: "Réponds en une phrase courte : quelle est la capitale de la Côte d'Ivoire ?" }], () => {}, { choisi: v, seul: true, deadlineMs: 35_000, firstByteMs: 14_000, maxTokens: 1000 });
           return json({ essai: { ok: true, le, ms: Date.now() - debut, detail: o.text.slice(0, 200) } }, 200, cors);
-        } catch (e) { return json({ essai: { ok: false, le, ms: Date.now() - debut, detail: (e instanceof Error ? e.message : "erreur").slice(0, 200) } }, 200, cors); }
+        } catch (e) { return json({ essai: { ok: false, le, ms: Date.now() - debut, detail: raisonEssai(e instanceof Error ? e.message : "erreur") } }, 200, cors); }
       }
 
       // ----- Serveur de modèles et catalogue (réservé aux administrateurs) -----

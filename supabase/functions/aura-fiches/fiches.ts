@@ -25,7 +25,7 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
-import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
+import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
 import { alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { parseScenario, SCENARIO_SYSTEM } from "../_shared/production.ts";
@@ -810,7 +810,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         for (let i = combienImages(body.message); i > 1; i--) if (await store.imageQuota?.(user.id).catch(() => false) ?? true) { const p = await creer().catch(() => null); if (p) paths.push(p); }
         text = `${plan.legende}\n\n${paths.map((p) => `![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${p})`).join("\n\n")}`;
       } catch (e) {
-        text = e instanceof Refus ? e.message : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
+        text = e instanceof Refus ? e.message : e instanceof ImagesEpuisees ? "Toutes les images du jour ont déjà été créées. Redemandez-la-moi demain : je la ferai. En attendant, je peux préparer avec vous sa description exacte." : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
         if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "image").catch(() => {});
       }
       sse.send({ event: "delta", data: { text } });

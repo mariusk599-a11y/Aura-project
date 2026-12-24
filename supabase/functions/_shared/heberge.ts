@@ -192,6 +192,7 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
 export function modelOptions(p: Provider, model: string, effort: "low" | "medium" | "high" = "low"): Record<string, unknown> {
   if (p.id === "groq" && /gpt-oss/.test(model)) return { reasoning_effort: effort, include_reasoning: false };
   if (p.id === "groq" && /qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
+  if (p.id === "gemini" && /gemma/.test(model)) return {};   // Gemma refuse ce réglage (HTTP 400)
   if (p.id === "gemini") return { reasoning_effort: effort };   // sans consigne, il réfléchit longtemps avant le premier mot
   if (p.id === "openrouter") return { reasoning: { effort, exclude: true } };
   if (p.id === "cloudflare" && /nemotron/.test(model)) return { chat_template_kwargs: { enable_thinking: effort === "high" } };
@@ -203,9 +204,9 @@ export function modelOptions(p: Provider, model: string, effort: "low" | "medium
 const nomModele = (m: string) => m.split("/").at(-1)!.replace(/:free$/, "").toLowerCase();
 export const memeModele = (a: string, b: string) => nomModele(a) === nomModele(b);
 
-/** Retire un éventuel raisonnement laissé entre balises <think> (certains modèles l'écrivent dans la réponse). */
+/** Retire un éventuel raisonnement laissé entre balises <think> ou <thought> (certains modèles l'écrivent dans la réponse). */
 export function stripThinking(text: string): string {
-  return text.replace(/<think>[\s\S]*?(<\/think>|$)/gi, "").replace(/^\s+/, "");
+  return text.replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/gi, "").replace(/^\s+/, "");
 }
 
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
@@ -230,7 +231,7 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
       const visible = stripThinking(out);
-      const inThink = /<think>(?![\s\S]*<\/think>)/i.test(out);
+      const inThink = /<(think|thought)>(?![\s\S]*<\/\1>)/i.test(out) || /^\s*<[a-z]{0,7}$/i.test(out);
       if (!inThink && visible.length > shown) { onDelta(visible.slice(shown)); shown = visible.length; }
     }
   }
@@ -296,7 +297,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
     for (const model of noms) {
       if (opts.signal?.aborted) throw new Error("conversation interrompue");
       // 429 : les limites sont par modèle (Groq, OpenRouter) ; un modèle saturé est sauté sans être rappelé.
-      if (pauseLeft(`${p.id}/${model}`)) { waits.push(pauseLeft(`${p.id}/${model}`)); quota = true; continue; }
+      if (pauseLeft(`${p.id}/${model}`)) { waits.push(pauseLeft(`${p.id}/${model}`)); quota = true; lastError ||= `${p.id}/${model} : HTTP 429`; continue; }
       const left = deadline - Date.now();
       if (left < 1500) { lastError ||= "délai total dépassé"; break; }
       const total = AbortSignal.timeout(left);

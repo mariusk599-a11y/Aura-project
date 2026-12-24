@@ -58,3 +58,24 @@ Deno.test("catalogue : prix lus chez OpenRouter même sans clé, modèles hors c
   assertEquals(c.modeles.map((m) => [m.modele, m.gratuit]), [["openai/gpt-oss-120b", null], ["a/b:free", true], ["a/c", false]].sort((x, y) => c.modeles.findIndex((m) => m.modele === x[0]) - c.modeles.findIndex((m) => m.modele === y[0])));
   assertEquals(c.services.find((x) => x.id === "openrouter"), { id: "openrouter", nom: "OpenRouter", pret: false, lu: true });
 });
+
+Deno.test("Gemma : aucun réglage de réflexion envoyé, raisonnement masqué ; essais manqués expliqués", async () => {
+  const { modelOptions, PROVIDERS, stripThinking, hostedChat, resetCatalog } = await import("../_shared/heberge.ts");
+  const { raisonEssai } = await import("../_shared/modeles_ligne.ts");
+  const g = PROVIDERS.find((p) => p.id === "gemini")!;
+  assertEquals(modelOptions(g, "gemma-4-31b-it"), {}); assertEquals(modelOptions(g, "gemini-3.5-flash-lite"), { reasoning_effort: "low" });
+  assertEquals(stripThinking("<thought>je calcule</thought>Bonjour"), "Bonjour");
+  resetCatalog();
+  const vu: string[] = [], sse = ["<tho", "ught>secret", "</thought>", "Yamous", "soukro."].map((c) => `data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`).join("") + "data: [DONE]\n\n";
+  const faux = (async (u: string) => u.includes("/models") ? new Response('{"data":[]}') : new Response(sse)) as unknown as typeof fetch;
+  const r = await hostedChat([{ role: "user", content: "x" }], (t) => vu.push(t), { choisi: { fournisseur: "gemini", modele: "gemma-4-31b-it" }, seul: true, fetchImpl: faux, env: (k) => k === "GEMINI_API_KEY" ? "cle-test-gemini-12345" : "" });
+  assertEquals([r.text, vu.join("")], ["Yamoussoukro.", "Yamoussoukro."]); resetCatalog();
+  assert(/Limite gratuite/.test(raisonEssai("groq/x : HTTP 429")) && /n’existe plus/.test(raisonEssai("HTTP 410")) && /Trop lent/.test(raisonEssai("Signal timed out.")));
+});
+
+Deno.test("images : réserve du jour vide reconnue, simple saturation non", async () => {
+  const { generateImage, ImagesEpuisees } = await import("../_shared/images.ts");
+  const essai = async (t: string) => { try { await generateImage("x", { fetchImpl: (async () => new Response(t, { status: 429 })) as unknown as typeof fetch }); } catch (e) { return e instanceof ImagesEpuisees; } };
+  assertEquals(await essai('{"errors":[{"message":"you have used up your daily free allocation of 10,000 neurons"}]}'), true);
+  assertEquals(await essai('{"errors":[{"message":"rate limited"}]}'), false);
+});
