@@ -12,8 +12,8 @@ const passer = async (o: Uint8Array | string, t: CompressionStream | Decompressi
 export const compresser = (t: string) => passer(t, new CompressionStream("gzip"));
 export const decompresser = async (o: Uint8Array) => new TextDecoder().decode(await passer(o, new DecompressionStream("gzip")));
 const empreinte = async (o: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", o as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
-/** Les vecteurs de la bibliothèque sont lourds : peu de blocs à la fois. */
-const pas = (table: string) => table === "knowledge_chunks" ? 40 : 300;
+/** Les vecteurs et les textes de la bibliothèque sont lourds : peu de blocs à la fois. */
+const pas = (table: string) => ({ knowledge_chunks: 40, knowledge_sources: 8 })[table] ?? 300;
 
 export async function avancer(c: Coffre, s: Etat) {
   const table = s.tables[s.position], blocs = pas(table), p = await c.page(table, s.bloc, blocs), fichiers = [...s.fichiers];
