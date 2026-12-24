@@ -904,11 +904,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     // Recherche web indisponible (quota du jour) : la page officielle connue est lue directement.
+    const pagesLues = new Set<number>();
     if (demarche && !webText) for (const u of pagesDemarche(`${prevQuery ?? ""} ${lisible}`)) {
       const page = await within(readLink(u, { maxChars: 6000 }).catch(() => null), 5000, null);
       if (!page || !memePage(u, page.url)) continue;
       const n = found.length + 1;
       found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 3 });
+      pagesLues.add(n);
       webText += `\n[${n}] Site officiel : ${page.title} (${page.url}) : ${page.text.slice(0, 3500)}`;
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
@@ -962,7 +964,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
-    const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : [];
+    const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));
     (async () => {
       sse.send({ event: "state", data: { state: found.length ? "searching" : "writing" } });
       sse.send({ event: "state", data: { state: "writing" } });

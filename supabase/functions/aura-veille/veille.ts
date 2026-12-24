@@ -44,7 +44,7 @@ export async function runVeille(db: VeilleDb, fetchImpl: typeof fetch = fetch, f
   let added = 0, errors = 0;
   await Promise.all(feeds.map(async (f) => {
     try {
-      const r = await fetchImpl(f.url, { headers: { "User-Agent": "AuraVeille/1.0 (assistant ivoirien ; veille d'actualités)", Accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(15000) });
+      const r = await fetchImpl(f.url, { headers: { "User-Agent": "AuraVeille/1.0 (assistant ivoirien ; veille d'actualites)", Accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const items = parseFeed(await r.text());
       if (!items.length) throw new Error("flux vide ou illisible");

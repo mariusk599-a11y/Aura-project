@@ -29,7 +29,7 @@ export function htmlToText(html: string): { title: string; text: string } {
   if (main && main.replace(/<[^>]+>/g, "").trim().length > 400) h = main;
   else h = h.replace(/<(nav|header|footer|aside)[\s\S]*?<\/\1>/gi, " ");
   const text = decode(h.replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)[^>]*>/gi, "\n").replace(/<h[1-6][^>]*>/gi, "\n## ").replace(/<li[^>]*>/gi, "\n- ").replace(/<[^>]+>/g, " "))
-    .replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    .replace(/[ \t\r\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/^(-|##)\n+(?=\S)/gm, (_, x) => x === "##" ? "## " : "").replace(/^(-|##)$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   return { title, text };
 }
 
@@ -39,7 +39,8 @@ export async function readLink(raw: string, opts: { fetchImpl?: typeof fetch; re
   let current = raw;
   for (let hop = 0; hop < 4; hop++) {
     const url = await assertPublicHttpsUrl(current, [new URL(current).hostname.toLowerCase()], opts.resolve);
-    const res = await doFetch(url, { redirect: "manual", headers: { "User-Agent": "AuraAssistant/1.0 (lecture d'un lien partagé)", Accept: "text/html,text/plain;q=0.9" }, signal: AbortSignal.timeout(10_000) });
+    // En-tête sans accent : certains serveurs (celui du CEPICI) répondent « erreur 500 » à un caractère non ASCII.
+    const res = await doFetch(url, { redirect: "manual", headers: { "User-Agent": "AuraAssistant/1.0 (lecture d'un lien partage)", Accept: "text/html,text/plain;q=0.9" }, signal: AbortSignal.timeout(10_000) });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location"); await res.body?.cancel().catch(() => {});
       if (!loc) return null;

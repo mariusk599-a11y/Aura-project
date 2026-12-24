@@ -93,3 +93,17 @@ Deno.test("modèle Google ajouté depuis la console sans conseil : l'avertisseme
   const [p] = modelesPublics([m], (k: string) => k === "GEMINI_API_KEY" ? "x".repeat(40) : "");
   if (!/Google/.test(p?.note ?? "")) throw new Error(JSON.stringify(p));
 });
+
+Deno.test("lecture d'une page : en-tête sans accent, titres et puces vides retirés", async () => {
+  const { readLink, htmlToText } = await import("../_shared/liens.ts");
+  let ua = "";
+  const page = `<title>T</title><ul><li>\r\n</li><li>Statuts</li></ul><h2>\r\n<span>Pièces</span></h2><p>${"texte ".repeat(30)}</p>`;
+  const r = await readLink("https://exemple.org/a", { resolve: async () => ["93.184.216.34"], fetchImpl: (async (_u: unknown, i: RequestInit) => { ua = (i.headers as Record<string, string>)["User-Agent"]; return new Response(page, { headers: { "content-type": "text/html" } }); }) as typeof fetch });
+  if (!r || /[^\x20-\x7e]/.test(ua) || !/AuraAssistant/.test(ua)) throw new Error(ua);
+  const { text } = htmlToText(page);
+  if (/^(-|##)$/m.test(text) || !/- Statuts/.test(text) || !/## Pièces/.test(text)) throw new Error(text);
+  for (const f of ["../_shared/liens.ts", "../aura-veille/veille.ts", "../_shared/savoir.ts"]) {
+    const s = await Deno.readTextFile(new URL(f, import.meta.url));
+    for (const m of s.matchAll(/(?:"User-Agent": |UA = )"([^"]*)"/g)) if (/[^\x20-\x7e]/.test(m[1])) throw new Error(`${f} : ${m[1]}`);
+  }
+});
