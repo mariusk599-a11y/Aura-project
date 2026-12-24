@@ -58,8 +58,11 @@ export function reasoningEffort(message: string, voice = false): "low" | "medium
   const code = /(écris (un|une) (programme|fonction|script|code)|function |class |```|en python|en javascript|en java\b|requête sql)/.test(m);
   if (hard || message.length > 900) return "high";
   // Problème chiffré, énigme ou code : un peu de réflexion. Tout le reste (conversation, explications) : réponse rapide.
-  return COMPUTATION.test(message) || code || /(énigme|enigme|devinette|logique)/.test(m) ? "medium" : "low";
+  return COMPUTATION.test(message) || RAISONNEMENT.test(message) || code || /(énigme|enigme|devinette|logique)/.test(m) ? "medium" : "low";
 }
+
+/** Raisonnement pur (syllogisme, suite, énigme) : la réponse est dans l'énoncé, une recherche ne ferait qu'égarer. */
+export const RAISONNEMENT = /(en conclure|en d[ée]duire|peut-on (conclure|d[ée]duire)|syllogisme|compl[èe]te la suite|suite logique|[ée]nigme|devinette|\btous les [^.?!]{2,40} sont [^?!]{2,80}\. ?(certain|tous|aucun|or)|(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que [^?!]{2,80}\b(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que)/i;
 
 /** Énoncé de calcul ou de problème chiffré (au moins deux nombres et une demande de calcul). */
 export const COMPUTATION = /(?=(?:[^\d]*\d){2})[\s\S]*(combien|calcul|quel(le)? est (le|la) (prix|montant|total|bénéfice|benefice|résultat|resultat|durée|duree)|how (much|many|long)|total|bénéfice|benefice|pourcentage|%)/i;
@@ -600,7 +603,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     let webText = "";
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
     const oeuvre = oeuvreCitee(body.message) !== null;
-    const knowledgeQuestion = oeuvre || used !== "outil" && used !== "accueil" && !used.startsWith("sante");
+    const raisonne = RAISONNEMENT.test(body.message);
+    const knowledgeQuestion = oeuvre || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante");
     if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens)) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -645,7 +649,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         ownText += `\n\n[${n}] Document importé par la personne : « ${doc.name} »\n${doc.text}`;
       }
     }
-    const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
+    const extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
     const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) : "";
     const history = await historyP;

@@ -848,6 +848,9 @@ Deno.test("relecture : corrige une réponse infidèle, garde l'original si la co
   assertEquals((await relire(base, async () => "Vaincu en 1500 par Alexandre, près de Carthage et de Rome [1].")).texte, texte);
   assertEquals((await relire(base, async () => { throw new Error("quota"); })).texte, texte);
   assertEquals((await relire(base, async () => "")).relu, false);
+  // Une relecture qui vide la réponse ou perd ses sources est refusée.
+  assertEquals((await relire(base, async () => "Les sources ne donnent pas cette information.")).texte, texte);
+  assertEquals((await relire(base, async () => "Le royaume de Sosso est vaincu par Soundiata Keita vers 1235.")).texte, texte);
   let appels = 0;
   await relire({ ...base, douteux: [] }, async () => { appels++; return ""; });
   assertEquals(appels, 0);   // réponse déjà fidèle : aucun appel de plus
@@ -887,4 +890,12 @@ Deno.test("œuvre inventée : la demande de résumé déclenche une recherche et
     assert(vus.includes("web"), "une recherche web est faite");
     assert(vus.some((v) => v.includes("aucune source ne mentionne l'œuvre")), "la consigne de prudence est transmise");
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
+});
+
+Deno.test("raisonnement pur : reconnu et mieux réfléchi, sans confondre avec une question de culture", async () => {
+  const { RAISONNEMENT, reasoningEffort } = await import("../aura-fiches/fiches.ts");
+  for (const q of ["Tous les chats sont des animaux. Certains animaux sont noirs. Peut-on en conclure que certains chats sont noirs ?", "Paul est plus grand que Jean, et Jean est plus grand que Luc. Qui est le plus petit ?", "Complète la suite : 2, 6, 12, 20, 30, …"]) {
+    assert(RAISONNEMENT.test(q), q); assertEquals(reasoningEffort(q), "medium");
+  }
+  for (const q of ["Qui a vaincu Soumaoro Kanté à Kirina ?", "Tous les pays d'Afrique sont-ils indépendants ?", "Le Nil est-il plus long que l'Amazone ?"]) assert(!RAISONNEMENT.test(q), q);
 });
