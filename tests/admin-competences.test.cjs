@@ -1,4 +1,4 @@
-// Console, onglet Compétences : liste, recherche, pages, essai sans IA, modification, désactivation, rétablissement. Serveur simulé.
+// Console, onglet Compétences, puis envoi du modèle par morceaux : liste, recherche, pages, essai sans IA, modification, désactivation, rétablissement. Serveur simulé.
 const { chromium } = require('playwright'); const http = require('http'); const fs = require('fs'); const path = require('path');
 const page0 = fs.readFileSync(path.resolve(__dirname, '..', 'dist', 'admin.html'));
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(page0); });
@@ -6,16 +6,21 @@ let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; c
 const user = { id: 'u1', email: 'admin@exemple.test', is_anonymous: false, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, factors: [] };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const exp = Math.floor(Date.now() / 1000) + 3600, jeton = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', exp, aal: 'aal2' })}.x`;
-srv.listen(4198, async () => {
+srv.listen(4204, async () => {
   const b = await chromium.launch();
   try {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-    const appels = []; let actif = true, modifiee = false;
+    const appels = []; const morceaux = []; let coupe = false, actif = true, modifiee = false;
     const fiche = () => ({ id: 'metiers-macon-devis', famille: 'metiers', domaine: 'maçon', titre: 'Maçon : <img src=x onerror=alert(1)>', mots_domaine: ['macon', 'beton'], mots_methode: ['devis'], fiche: 'Méthode — faire un devis, avec toutes les étapes nécessaires.', actif, modifiee, usage: { n: 12, plus: 3, moins: 1 } });
     await p.route('**/auth/v1/**', (r) => r.fulfill({ json: r.request().url().includes('/user') ? user : { access_token: jeton, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user } }));
     await p.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await p.route('**/functions/v1/**', (r) => {
+      const brut = r.request().postDataBuffer().toString('latin1');
+      if (brut.includes('lora_morceau')) { const n = Number(/name="n"\r\n\r\n(\d+)/.exec(brut)[1]); if (n === 1 && !coupe) { coupe = true; return r.abort(); } morceaux.push(n); return r.fulfill({ json: { ok: true } }); }
       const c = r.request().postDataJSON(); appels.push(c);
+      if (c.action === 'lora_etat') return r.fulfill({ json: { recus: [0] } });
+      if (c.action === 'lora_publier') return r.fulfill({ json: { id: 'ft-1', nom: 'aura-v1', essai: 'Je suis Aura.', actif: false } });
+      if (c.action === 'status') return r.fulfill({ json: { keys: {}, quality: [], safety: [], spent_today_usd: 0, users: 1, revenue_month_xof: 0, sources: { published: 1, draft: 0 } } });
       if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } });
       if (c.action === 'competences_liste') return r.fulfill({ json: { total: 16000, page: c.page, pages: 400, competences: [fiche()], resume: { integrees: 16000, modifiees: modifiee ? 1 : 0, desactivees: 0, utilisees: 1, ouvertures: 12, plus: 3, moins: 1 } } });
       if (c.action === 'competence_essayer') return r.fulfill({ json: { resultats: c.phrases.split('\n').map((x, i) => ({ phrase: x, id: i ? null : 'x', titre: i ? null : 'Maçon : faire un devis' })) } });
@@ -24,7 +29,7 @@ srv.listen(4198, async () => {
       if (c.action === 'competence_retablir') { actif = true; modifiee = false; }
       return r.fulfill({ json: { ok: true } });
     });
-    const url = 'http://localhost:4198/admin#competences';
+    const url = 'http://localhost:4204/admin#competences';
     await p.goto(url); await p.fill('#email', 'admin@exemple.test'); await p.fill('#pwd', 'motdepasse-test'); await p.click('#loginForm .primary');
     await p.waitForSelector('#compListe table', { timeout: 8000 });
     check(/16\s000/.test(await p.textContent('#compKpi')), 'les 16 000 compétences sont annoncées dès l’ouverture');
@@ -39,6 +44,13 @@ srv.listen(4198, async () => {
     check(appels.some((c) => c.action === 'competence_enregistrer' && c.id === 'metiers-macon-devis' && c.titre === 'Devis de maçon') && /Modifiée/.test(await p.textContent('#compListe')), 'une fiche se modifie');
     await p.click('[data-actif]'); await p.waitForTimeout(300); check(actif === false && /Activer/.test(await p.textContent('#compListe')), 'une fiche se désactive');
     p.on('dialog', (d) => d.accept()); await p.click('[data-retablir]'); await p.waitForTimeout(300); check(actif && !modifiee, 'une fiche se rétablit');
+    await p.goto(url.replace('#competences', '#')); await p.reload(); await p.waitForSelector('#loraForm', { timeout: 8000 });
+    await p.setInputFiles('#loraForm [name=config]', { name: 'adapter_config.json', mimeType: 'application/json', buffer: Buffer.from('{"r":8}') });
+    await p.setInputFiles('#loraForm [name=poids]', { name: 'adapter_model.safetensors', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1400000, 7) });
+    await p.click('#loraForm button'); await p.waitForFunction(() => /[✅❌]/.test(document.querySelector('#loraEtat').textContent), null, { timeout: 15000 });
+    check(/✅.*Je suis Aura/.test(await p.textContent('#loraEtat')), 'le modèle est envoyé et essayé');
+    check(coupe && morceaux.join() === '1,2', 'seuls les morceaux manquants partent, même après une coupure');
+    check(appels.some((c) => c.action === 'lora_publier' && c.total === 3 && /^[0-9a-f]{64}$/.test(c.empreinte)), 'l’empreinte du fichier est transmise');
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'aucun débordement sur téléphone');
     check(errors.length === 0, `aucune erreur JavaScript${errors.length ? ` (${errors[0]})` : ''}`);
   } catch (e) { fails++; console.log('  ✗ ' + e.message.split('\n')[0]); }

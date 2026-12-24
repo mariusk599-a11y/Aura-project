@@ -250,11 +250,31 @@ const VIEWS = {
     $('#loraForm', el).onsubmit = async (e) => {
       e.preventDefault();
       const f = e.target, etat = $('#loraEtat', el), btn = f.querySelector('button');
-      const data = new FormData(f); data.append('action', 'lora_publier');
-      btn.disabled = true; etat.textContent = 'Envoi à Cloudflare… (une à deux minutes)';
+      btn.disabled = true; etat.textContent = 'Lecture du fichier…';
       try {
-        const { data: r, error } = await db.functions.invoke('aura-admin', { body: data });
-        if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || error.message); }
+        const poids = f.poids.files[0], config = await f.config.files[0].text();
+        let octets; try { octets = await poids.arrayBuffer(); } catch { throw new Error('Le téléphone n’arrive pas à lire ce fichier. Téléchargez-le de nouveau depuis Kaggle, puis choisissez-le.'); }
+        if (!octets.byteLength) throw new Error('Le fichier adapter_model.safetensors est vide : téléchargez-le de nouveau depuis Kaggle.');
+        const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', octets))].map((x) => x.toString(16).padStart(2, '0')).join('');
+        const PAS = 512 * 1024, total = Math.ceil(octets.byteLength / PAS), mo = (octets.byteLength / 1048576).toFixed(1).replace('.', ',');
+        const recus = new Set((await api('lora_etat', { empreinte })).recus); let faits = recus.size;
+        const montrer = (t = '') => { etat.textContent = `Envoi : ${Math.round(faits / total * 100)} % de ${mo} Mo. Gardez cette page ouverte.${t}`; };
+        montrer();
+        for (let n = 0; n < total; n++) {
+          if (recus.has(n)) continue;
+          for (let essai = 1; ; essai++) {
+            const d = new FormData(); d.append('action', 'lora_morceau'); d.append('empreinte', empreinte); d.append('n', n); d.append('morceau', new Blob([octets.slice(n * PAS, (n + 1) * PAS)]), 'm');
+            const { error } = await db.functions.invoke('aura-admin', { body: d });
+            if (!error) break;
+            const msg = await error.context?.json?.().then((x) => x.error).catch(() => null);
+            if (msg && error.context?.status < 500) throw new Error(msg);
+            if (essai === 5) throw new Error(`Réseau trop instable : ${Math.round(faits / total * 100)} % déjà reçus. Touchez de nouveau le bouton, l’envoi reprendra où il s’est arrêté.`);
+            montrer(` Connexion coupée, nouvel essai (${essai})…`); await new Promise((ok) => setTimeout(ok, essai * 1500));
+          }
+          faits++; montrer();
+        }
+        etat.textContent = 'Fichier reçu. Aura l’envoie à Cloudflare et le teste… (une minute environ)';
+        const r = await api('lora_publier', { empreinte, total, config, nom: f.nom.value });
         etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>${r.actif ? 'Le modèle Aura est actif.' : 'Dernière étape : ajouter le secret <code>AURA_LORA</code> = <code>' + esc(r.nom) + '</code> dans Supabase (ou demandez-le à Claude).'}`;
       } catch (err) { etat.textContent = `❌ ${err.message}`; }
       btn.disabled = false;

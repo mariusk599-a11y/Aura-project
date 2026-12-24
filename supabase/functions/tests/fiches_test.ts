@@ -806,6 +806,27 @@ Deno.test("modèle Aura : requête au format de l'entraînement, réponse de Clo
   resetCatalog();
 });
 
+Deno.test("modèle Aura : envoi par morceaux, reprise, fichier incomplet ou abîmé refusé", async () => {
+  const { assembler, dejaRecus, effacer, recevoir } = await import("../_shared/morceaux.ts");
+  const m = new Map<string, Blob>();
+  const r = { lister: async (d: string) => [...new Set([...m.keys()].filter((k) => !d || k.startsWith(d + "/")).map((k) => d ? k.slice(d.length + 1) : k.split("/")[0]))], ecrire: async (c: string, b: Blob) => { m.set(c, b); }, lire: async (c: string) => m.get(c)!, effacer: async (c: string[]) => c.forEach((x) => m.delete(x)) };
+  const rate = async (f: () => Promise<unknown>) => { try { await f(); return "aucune erreur"; } catch (e) { return (e as Error).message; } };
+  const octets = crypto.getRandomValues(new Uint8Array(5000));
+  const e = [...new Uint8Array(await crypto.subtle.digest("SHA-256", octets))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  m.set(`${"a".repeat(64)}/0000`, new Blob(["vieux"]));
+  assertEquals(await dejaRecus(r, e), []); assertEquals(m.size, 0);
+  await recevoir(r, e, 1, new Blob([octets.slice(3000)]));
+  assertMatch(await rate(() => assembler(r, e, 2)), /incomplet/);
+  assertEquals(await dejaRecus(r, e), [1]);
+  await recevoir(r, e, 0, new Blob([octets.slice(0, 3000)]));
+  assertEquals(new Uint8Array(await (await assembler(r, e, 2)).arrayBuffer()), octets);
+  await recevoir(r, e, 0, new Blob(["autre"]));
+  assertMatch(await rate(() => assembler(r, e, 2)), /abîmé/); assertEquals(m.size, 0);
+  assertMatch(await rate(() => recevoir(r, "../secret", 0, new Blob(["x"]))), /non reconnu/);
+  assertMatch(await rate(() => recevoir(r, e, 0, new Blob([new Uint8Array(1024 * 1024 + 1)]))), /invalide/);
+  await effacer(r, e);
+});
+
 Deno.test("modèle Aura : envoi de la couche à Cloudflare (création, deux fichiers, essai) et refus clairs", async () => {
   const { publierLora, preparerConfig, LoraErreur } = await import("../_shared/lora.ts");
   const appels: { url: string; method: string; corps: unknown }[] = [];

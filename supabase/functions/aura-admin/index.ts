@@ -3,6 +3,7 @@
 // Toutes les modifications sont inscrites au journal admin_log.
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { LoraErreur, publierLora } from "../_shared/lora.ts";
+import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
@@ -18,6 +19,13 @@ import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollama
 const db = adminClient();
 const cors = corsHeaders(Deno.env.get("AURA_ADMIN_ORIGIN") || Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
 const VOYAGE = Deno.env.get("VOYAGE_API_KEY") ?? "";
+const seau = () => db.storage.from("aura-modele");
+const rangement: Rangement = {
+  lister: async (d) => (must(await seau().list(d, { limit: 1000 })) ?? []).map((f: { name: string }) => f.name),
+  ecrire: async (c, b) => { must(await seau().upload(c, b, { upsert: true, contentType: "application/octet-stream" })); },
+  lire: async (c) => must(await seau().download(c)) as Blob,
+  effacer: async (c) => { if (c.length) must(await seau().remove(c)); },
+};
 const EDITOR_ACTIONS = new Set(["me", "sources_list", "source_get", "source_save", "source_status"]);
 const CATEGORIES = ["demarche", "travail", "ohada", "fiscalite", "entreprise", "education", "sante", "autre"] as const;
 
@@ -214,13 +222,26 @@ Deno.serve(async (req) => {
         return json({ ok: true }, 200, cors);
       }
 
-      case "lora_publier": {
-        const config = form?.get("config"), poids = form?.get("poids");
-        if (!(config instanceof File) || !(poids instanceof File)) return json({ error: "Choisissez les deux fichiers : adapter_config.json et adapter_model.safetensors." }, 400, cors);
+      case "lora_etat": case "lora_morceau": case "lora_publier": {
+        const empreinte = String(body.empreinte ?? "");
+        try {
+          if (action === "lora_etat") return json({ recus: await dejaRecus(rangement, empreinte) }, 200, cors);
+          if (action === "lora_morceau") {
+            const m = form?.get("morceau");
+            if (!(m instanceof File)) return json({ error: "Morceau de fichier absent." }, 400, cors);
+            await recevoir(rangement, empreinte, Number(body.n), m);
+            return json({ ok: true }, 200, cors);
+          }
+        } catch (e) {
+          if (e instanceof LoraErreur) return json({ error: e.message }, 400, cors);
+          throw e;
+        }
         const accountId = Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "", token = Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "";
         if (!accountId || !token) return json({ error: "Clés Cloudflare absentes des secrets Supabase." }, 400, cors);
         try {
-          const r = await publierLora({ accountId, token, nom: String(body.nom ?? "aura-v1").trim().toLowerCase(), config: await config.text(), poids });
+          const poids = await assembler(rangement, empreinte, Number(body.total));
+          const r = await publierLora({ accountId, token, nom: String(body.nom ?? "aura-v1").trim().toLowerCase(), config: String(body.config ?? ""), poids });
+          await effacer(rangement, empreinte).catch(() => {});
           await db.from("app_settings").upsert({ key: "modele_aura", value: { ...r, publie_le: new Date().toISOString() }, updated_at: new Date().toISOString() });
           return json({ ...r, actif: Boolean(Deno.env.get("AURA_LORA")) }, 200, cors);
         } catch (e) {
