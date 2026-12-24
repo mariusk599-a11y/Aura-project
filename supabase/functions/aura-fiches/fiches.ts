@@ -28,7 +28,7 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
-import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
+import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
 import { plusieursEpisodes, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { parseScenario, SCENARIO_SYSTEM } from "../_shared/production.ts";
@@ -645,7 +645,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (refusPourSoi(body.message, plan)) return await preparer(`\n\n(${RAPPEL_SOI})`);
     // Refus à tort, ou image bien demandée mais jugée sans sujet : redemandé une fois, à un autre modèle, avec ce qui a été dit avant.
     const sansSujet = !plan.ok && plan.autre && IMAGE_REQUEST.test(body.message) && echanges.length > 0;
-    if (plan.ok || !(sansSujet || refusIncapable(plan.raison) || refusPersonnage(body.message, plan.raison))) return plan;
+    if (plan.ok || !(sansSujet || !plan.autre && !refusFonde(plan.raison) || refusPersonnage(body.message, plan.raison))) return plan;
     const second = await preparer(`\n\n(${RAPPEL_OUTIL})`, contexteLarge());
     if (!second.ok && refusIncapable(second.raison)) throw new Error("image : refusée à tort");
     return second;
@@ -790,8 +790,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const r = reglagesFilm(source), langue = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
           // La suite d'un film reprend son scénario ; « fais-en une vidéo » reprend le texte de l'échange précédent.
           const contexte: ChatMessage[] = !suite && renvoieAvant(body.message) ? contexteLarge() : avant.aura ? [{ role: "user", content: avant.personne.slice(0, 1500) }, { role: "assistant", content: suite ? avant.aura.slice(0, 9000) : alleger(avant.aura).slice(0, 3000) }] : [];
-          const demander = async (autre = false) => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}` : body.message }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3000, autre })).text);
-          const sc = await demander().catch((e) => { if (sse.signal.aborted) throw e; return demander(true); });   // un scénario illisible est redemandé une fois
+          const demander = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3000, autre })).text);
+          let sc = await demander().catch((e) => { if (sse.signal.aborted) throw e; return demander(true, `\n\n(${RAPPEL_OUTIL} Écris un seul épisode.)`); });   // un scénario illisible ou refusé sans raison valable est redemandé une fois
+          if (!sc.ok && refusPersonnage(body.message, sc.raison)) sc = await demander(true, `\n\n(${RAPPEL_OUTIL})`);
           if (!sc.ok) throw new Refus(sc.raison);
           text = texteFilm(sc, { ...r, langue, auto: !scenarioSeul(source) });
           if (langue === "français" && plusieursEpisodes(body.message)) text += "\n\nVoici le premier épisode. Quand il vous plaît, écrivez « Crée l'épisode suivant » : je garde les mêmes personnages.";

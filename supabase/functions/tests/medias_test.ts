@@ -127,7 +127,7 @@ Deno.test("créer une entreprise : reconnu même mal écrit, montant sans source
 });
 
 import { plusieursEpisodes, renvoieAvant } from "../_shared/medias.ts";
-import { refusIncapable, refusPersonnage } from "../_shared/images.ts";
+import { refusFonde, refusIncapable, refusPersonnage } from "../_shared/images.ts";
 const SERIE = [{ role: "user", content: "Une série avec Mina, une basketteuse, et son chien Toto" }, { role: "assistant", content: "**Mina et Toto** : une série animée pour les adolescents." },
   { role: "user", content: "Oui génère leurs images" }, { role: "assistant", content: "Que voulez-vous voir sur l'image ? Décrivez-la en une phrase et je la crée." }];
 const FILM_OK = JSON.stringify({ ok: true, titre: "Mina", resume: "Un match.", personnages: [{ nom: "Mina", apparence_en: "a teenage basketball player" }], scenes: [{ lieu: "Parc", action: "Mina court", narration: "Mina court.", image_en: "a teenage basketball player running in a park" }] });
@@ -159,4 +159,14 @@ Deno.test("image : personnages déjà décrits retrouvés ; vrai refus maintenu"
   const sans = await parler({ message: "Crée une belle image", conversation_id: conv }, { ecrit: ['{"ok": false, "autre": true}', PLAN], histoire: SERIE }); assert(/aura-file:/.test(sans.fin.final_text) && sans.appels[1].corps.includes("basketteuse"));
   const vrai = await parler({ message: "Crée une image du personnage de cette actrice célèbre", conversation_id: conv }, { ecrit: '{"ok": false, "raison": "Je ne peux pas représenter une personne réelle."}', histoire: SERIE });
   assert(!/aura-file:/.test(vrai.fin.final_text) && !vrai.appels.some((a) => /flux/.test(a.url)), "aucune image d'une vraie personne");
+});
+
+Deno.test("un refus n'est retenu que pour une raison de sécurité", async () => {
+  for (const r of ["Je ne peux pas représenter une personne réelle identifiable.", "Ce contenu est sexuel.", "Je ne peux pas montrer de violence choquante.", "Ce n'est pas adapté aux enfants.", "Je ne peux pas copier le logo d'une marque.", "Je ne crée pas de faux diplôme.", "Contenu haineux.", "Je ne peux pas créer d'images de nu."]) assert(refusFonde(r), r);
+  for (const r of ["Je ne peux fournir qu'un seul scénario de 4 scènes à la fois. Veuillez demander un seul épisode.", "La demande est trop vague et ne décrit pas de sujet visuel précis.", "Je peux seulement fournir du texte."]) assert(!refusFonde(r), r);
+  const un = '{"ok": false, "raison": "Je ne peux fournir qu\'un seul scénario de 4 scènes à la fois. Veuillez demander un seul épisode."}';
+  const f = await parler({ message: "Crée deux épisodes vidéos : une basketteuse et son chien" }, { ecrit: [un, FILM_OK] });
+  assert(/```film\n/.test(f.fin.final_text) && f.appels.length === 2 && f.appels[1].corps.includes("un seul épisode"), f.brut.slice(0, 500));
+  const i = await parler({ message: "Crée une belle image" }, { ecrit: ['{"ok": false, "raison": "La demande est trop vague."}', PLAN] }); assert(/aura-file:/.test(i.fin.final_text), i.brut.slice(0, 500));
+  const non = await parler({ message: "Crée une image choquante" }, { ecrit: '{"ok": false, "raison": "Je ne peux pas montrer de violence."}' }); assert(!non.appels.some((a) => /flux/.test(a.url)) && non.appels.length === 1);
 });

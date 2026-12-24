@@ -535,9 +535,8 @@ Deno.test("Production : lecture du scénario, refus, styles", async () => {
   const { parseScenario, STYLES, SCENARIO_SYSTEM } = await import("../_shared/production.ts");
   const sc = parseScenario('```json\n{"ok": true, "titre": "Léo le lion", "resume": "Un lionceau apprend à partager.", "personnages": [{"nom": "Léo", "apparence_en": "a small golden lion cub"}], "scenes": [{"lieu": "Savane", "action": "Léo garde ses fruits", "narration": "Léo ne voulait rien partager.", "image_en": "a small golden lion cub hugging fruits"}, {"narration": "sans image"}]}\n```');
   assert(sc.ok && sc.scenes.length === 1 && sc.titre === "Léo le lion");
-  assert(!parseScenario('{"ok": false, "raison": "Non"}').ok);
-  let err = false; try { parseScenario("rien"); } catch { err = true; }
-  assert(err);
+  assert(!parseScenario('{"ok": false, "raison": "Je ne peux pas mettre en scène une personne réelle."}').ok);
+  for (const illisible of ["rien", '{"ok": false, "raison": "Non"}']) { let err = false; try { parseScenario(illisible); } catch { err = true; } assert(err, illisible); }
   assert(STYLES.realiste.includes("photorealistic"));
   assert(SCENARIO_SYSTEM("realiste", "anglais", 5).includes("5 scènes exactement"));
 });
