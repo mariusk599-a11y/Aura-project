@@ -954,3 +954,56 @@ Deno.test("recherche web réutilisée : la même question posée autrement ne co
     assertEquals([recherches, quota], [1, 1]);
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("TAVILY_API_KEY"); Deno.env.delete("GROQ_API_KEY"); (await import("../_shared/heberge.ts")).resetCatalog(); }
 });
+
+Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour un bavardage ou une question de culture", async () => {
+  const { choisirCompetence } = await import("../_shared/competences.ts");
+  const cs = JSON.parse(await Deno.readTextFile(new URL("../../../competences/competences.json", import.meta.url))) as { id: string; mots_domaine: string[]; mots_methode: string[] }[];
+  const index = cs.map((c) => [c.id, c.mots_domaine, c.mots_methode] as [string, string[], string[]]);
+  assertEquals(index.length, 1000);
+  const attendu: [string, string][] = [
+    ["Je veux ouvrir un maquis à Bouaké, par quoi commencer ?", "metiers-restaurateur-lancer"],
+    ["Fais-moi un devis pour construire un mur en parpaings de 10 mètres", "metiers-macon-devis"],
+    ["Mon poulailler a un problème, les poulets ne mangent plus", "metiers-eleveur-diagnostiquer"],
+    ["Un client mécontent de ma boutique demande un remboursement, aide-moi à lui répondre", "metiers-commercant-client"],
+    ["Prépare-moi à un entretien d'embauche de comptable", "metiers-comptable-entretien"],
+    ["Écris une checklist de contrôle pour la vidange dans mon garage", "metiers-mecanicien-procedure"],
+    ["Comment fixer mes prix de retouche en couture ?", "metiers-couturier-prix"],
+    ["Explique-moi les fractions en maths", "etudes-maths-expliquer"],
+    ["Fais-moi un quiz sur la photosynthèse", "etudes-svt-quiz"],
+    ["Aide-moi à réviser la philo pour le bac", "etudes-philosophie-examen"],
+    ["Corrige ma rédaction en anglais", "etudes-anglais-corriger"],
+    ["Comment retenir par cœur les dates de la colonisation en histoire ?", "etudes-histoire-memoriser"],
+    ["Quels documents faut-il pour un passeport ?", "administration-passeport-pieces"],
+    ["Ma demande de visa Schengen a été refusée, comment contester ?", "administration-visa-recours"],
+    ["Écris une lettre à mon propriétaire pour récupérer ma caution", "administration-bail-lettre"],
+    ["Toujours rien pour ma carte d'identité, je veux relancer la mairie", "administration-identite-relancer"],
+    ["Écris-moi un poème sur la mer", "creation-poeme-ecrire"],
+    ["Trouve un titre pour mon podcast", "creation-podcast-titre"],
+    ["Donne-moi ton avis sur les paroles de ma chanson", "creation-chanson-critiquer"],
+    ["Ai-je le droit d'utiliser cette musique dans mon montage vidéo ? Question de copyright", "creation-video-droits"],
+    ["Fais-moi un menu de la semaine avec des recettes simples", "quotidien-cuisine-semaine"],
+    ["Mon wifi ne fonctionne plus, que faire ?", "quotidien-numerique-resoudre"],
+    ["Comment économiser sur ma facture d'électricité ?", "quotidien-energie-economiser"],
+    ["Mon bébé a de la fièvre, est-ce grave ?", "quotidien-parent-danger"],
+    // Phrases écrites après coup, pour vérifier que la recherche ne dépend pas de mes propres mots.
+    ["jveux creer une appli mobile, je commence par ou", "metiers-developpeur-realiser"],
+    ["écris une fonction javascript qui trie un tableau", "metiers-developpeur-realiser"],
+    ["mon code python affiche une erreur", "metiers-developpeur-diagnostiquer"],
+    ["ma femme veut divorcer comment garder mes enfants", "administration-divorce-etapes"],
+    ["aide moi a rediger une lettre de motivation", "administration-chomage-lettre"],
+    ["comment faire un bon riz gras pour 10 personnes", "quotidien-cuisine-debuter"],
+    ["mon patron refuse de payer mes heures supplementaires que faire", "administration-travail-recours"],
+    ["comment avoir un prêt bancaire sans garantie", "administration-banque-etapes"],
+    ["raconte une histoire pour enfant sur un lion", "creation-nouvelle-ecrire"],
+    ["comment perdre du ventre en un mois", "quotidien-sport-debuter"],
+    ["j'ai un problème avec mon voisin bruyant", "quotidien-relations-resoudre"],
+    ["Quel téléphone choisir avec 100 000 FCFA ?", "quotidien-numerique-choisir"],
+  ];
+  const faux = attendu.map(([q, id]) => [q, id, choisirCompetence(q, index)]).filter(([, id, r]) => id !== r);
+  assertEquals(faux, []);
+  for (const q of ["Bonjour, comment vas-tu ?", "Qui a découvert la pénicilline ?", "Quelle est la capitale de l'Australie ?", "Je suis un peu triste aujourd'hui.", "Merci beaucoup !", "J'ai visité un château hier", "Combien font 17 × 23 ?", "Qui a vaincu Soumaoro Kanté à Kirina ?", "Qui a écrit le roman Les Soleils des indépendances ?", "Quelle est la population du Mali ?", "Le prix du cacao cette semaine", "J'ai mal au ventre depuis hier", "Traduis bonjour en anglais"]) assertEquals(choisirCompetence(q, index), null, q);
+  // Chacune des 1 000 fiches est atteignable avec ses propres mots les plus précis.
+  const atteinte = (c: typeof cs[number]) => c.mots_domaine.some((d) => c.mots_methode.some((m) => choisirCompetence(`${d} , ${m}`, index) === c.id));
+  const perdues = cs.filter((c) => !atteinte(c)).map((c) => c.id);
+  assert(perdues.length === 0, `${perdues.length} fiches jamais choisies : ${perdues.slice(0, 12).join(", ")}`);
+});

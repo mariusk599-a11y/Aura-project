@@ -460,6 +460,7 @@ async function finish(st, data) {
   fillAssistant(li, data.text ?? st.text, null, true);
   if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours${isAdmin() ? ` (${esc(data.model ?? '')})` : ''}.</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
+  if (data.competence) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
   if (data.retry_after) {
     const t = data.retry_after, d = t >= 60 ? `${Math.round(t / 60)} min` : `${t} s`;
     li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Les services de rédaction sont très demandés en ce moment : voici la réponse tirée des sources vérifiées. Réessayez dans ${d} pour une réponse rédigée.</p>`);

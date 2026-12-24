@@ -11,7 +11,7 @@ const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fisca
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['competences', 'Compétences'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -147,7 +147,47 @@ async function renderSante(el, refresh) {
     <ol>${A_FAIRE_MANUEL.map(([t, d]) => `<li><strong>${esc(t)}</strong> — ${esc(d)}</li>`).join('')}</ol>`;
 }
 
+const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Administration', creation: 'Création', quotidien: 'Vie quotidienne' };
 const VIEWS = {
+  async competences(el) {
+    const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
+    el.innerHTML = `<section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Des fiches de méthode qu’Aura ouvre toute seule selon la demande. Vos changements s’appliquent en dix minutes environ.</p>
+      <form id="compCherche" class="comp-form"><label>Rechercher <input name="q" type="search" placeholder="devis, passeport, poème…"></label><label>Famille <select name="famille"><option value="">Toutes</option>${familles('')}</select></label>
+      <div><button class="btn primary">Rechercher</button> <button type="button" class="btn" id="compNew">+ Nouvelle compétence</button></div></form>
+      <p class="muted small" id="compEtat" role="status"></p><div id="compForm"></div><div id="compListe"></div></section>`;
+    let liste = [];
+    const etat = $('#compEtat', el), zone = $('#compForm', el);
+    const charger = async () => {
+      const f = new FormData($('#compCherche', el)); etat.textContent = 'Chargement…';
+      try {
+        const r = await api('competences_liste', { q: f.get('q'), famille: f.get('famille') }); liste = r.competences;
+        etat.textContent = `${fmt(r.total)} compétence(s)${r.total > liste.length ? ` ; ${liste.length} affichées, précisez la recherche` : ''}.`;
+        $('#compListe', el).innerHTML = table(['Compétence', 'Famille', 'État', ''], liste.map((c) => `<tr><td>${esc(c.titre)}${c.origine === 'admin' ? ' <span class="tag">Modifiée</span>' : ''}</td><td>${esc(FAMILLES[c.famille] ?? '')}</td><td>${yes(c.actif)}</td><td><button type="button" class="btn small" data-voir="${esc(c.id)}">Ouvrir</button> <button type="button" class="btn small" data-actif="${esc(c.id)}">${c.actif ? 'Désactiver' : 'Activer'}</button></td></tr>`));
+      } catch (e) { etat.textContent = e.message; }
+    };
+    const ouvrir = (c) => {
+      zone.innerHTML = `<form class="comp-form"><h3>${c.id ? 'Modifier' : 'Nouvelle compétence'}</h3><label>Titre <input name="titre" required value="${esc(c.titre ?? '')}"></label><label>Famille <select name="famille">${familles(c.famille ?? 'metiers')}</select></label>
+        <label>Mots qui la déclenchent (séparés par des virgules) <input name="mots_domaine" required value="${esc((c.mots_domaine ?? []).join(', '))}"></label>
+        <label>Mots de la tâche (facultatif : devis, lettre…) <input name="mots_methode" value="${esc((c.mots_methode ?? []).join(', '))}"></label>
+        <label>Méthode à suivre <textarea name="fiche" rows="9" required minlength="40">${esc(c.fiche ?? '')}</textarea></label>
+        <div><button class="btn primary">Enregistrer</button> <button type="button" class="btn" data-fermer>Annuler</button></div></form>`;
+      zone.scrollIntoView({ block: 'start' });
+      $('[data-fermer]', zone).onclick = () => { zone.innerHTML = ''; };
+      $('form', zone).onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api('competence_enregistrer', { ...Object.fromEntries(new FormData(e.target)), id: c.id, domaine: c.domaine, actif: c.actif }); zone.innerHTML = ''; await charger(); etat.textContent = 'Compétence enregistrée. ' + etat.textContent; } catch (err) { etat.textContent = err.message; }
+      };
+    };
+    $('#compCherche', el).onsubmit = (e) => { e.preventDefault(); charger(); };
+    $('#compNew', el).onclick = () => ouvrir({});
+    $('#compListe', el).onclick = async (e) => {
+      const v = e.target.closest('[data-voir]')?.dataset.voir, a = e.target.closest('[data-actif]')?.dataset.actif;
+      if (v) ouvrir(liste.find((c) => c.id === v));
+      if (a) { try { await api('competence_activer', { id: a, actif: !liste.find((c) => c.id === a).actif }); await charger(); } catch (err) { etat.textContent = err.message; } }
+    };
+    await charger();
+  },
+
   async dash(el) {
     const s = await api('status');
     const auth = await fetch(`${cfg.supabaseUrl}/auth/v1/settings`, { headers: { apikey: cfg.supabaseKey } }).then((r) => r.json()).catch(() => ({}));

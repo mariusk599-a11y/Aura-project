@@ -1,4 +1,5 @@
 import type { WebHit } from "./web.ts";
+import { choisirCompetence, type EntreeIndex } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
@@ -50,6 +51,8 @@ export interface Store {
   /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
+  /** Compétence (fiche de méthode) adaptée à la demande, ou null. */
+  competence?(message: string): Promise<{ id: string; titre: string; fiche: string } | null>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
   webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
@@ -64,6 +67,8 @@ export interface Store {
   guard?(req: Request, isAnonymous: boolean): Promise<{ ok: boolean; status: number; reason: string }>;
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
 }
+
+let indexCompetences: { expire: number; index: EntreeIndex[] } = { expire: 0, index: [] };
 
 export function adminClient(): SupabaseClient {
   const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -193,6 +198,17 @@ export class SupabaseStore implements Store {
     let text = "";
     for (const r of rows) { if (text.length + r.content.length > maxChars) break; text += (text ? "\n\n" : "") + r.content; }
     return { name: f.name, text };
+  }
+  async competence(message: string) {
+    if (Date.now() > indexCompetences.expire) {
+      const { data, error } = await this.db.rpc("aura_competences_index");
+      if (error || !Array.isArray(data)) return null;
+      indexCompetences = { expire: Date.now() + 600_000, index: data as EntreeIndex[] };   // relu toutes les 10 minutes
+    }
+    const id = choisirCompetence(message, indexCompetences.index);
+    if (!id) return null;
+    const { data } = await this.db.from("competences").select("id,titre,fiche").eq("id", id).eq("actif", true).maybeSingle();
+    return data as { id: string; titre: string; fiche: string } | null;
   }
   async webMemoire(cle: string, dureeMs: number) {
     const { data } = await this.db.from("web_memoire").select("resultats").eq("cle", cle).gte("cree_le", new Date(Date.now() - dureeMs).toISOString()).maybeSingle();

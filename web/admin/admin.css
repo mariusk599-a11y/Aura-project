@@ -36,3 +36,5 @@ body.admin { overflow: auto; }
 #loraForm { display: grid; gap: 10px; max-width: 520px; }
 #loraForm label { display: grid; gap: 4px; font-size: 14px; }
 #loraForm input[type="file"] { font-size: 14px; }
+.comp-form { display: grid; gap: 10px; max-width: 640px; margin: 10px 0; }
+.comp-form label { display: grid; gap: 4px; font-size: 14px; }
