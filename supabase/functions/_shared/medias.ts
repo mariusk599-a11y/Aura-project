@@ -18,7 +18,7 @@ export const demandeMontage = (m: string) => SES_FICHIERS.test(m) && ASSEMBLER.t
 export const demandeFilm = (m: string) => !QUESTION.test(m) && !demandeCode(m) && (DEMANDE.test(m) || EN_FILM.test(m));
 
 const SUITE = /(?<!\p{L})(disons|plut[oô]t|(?:une|un) autres?|encore (?:une|un)|refais|refaire|recommence|r[ée]essaye?|vas[- ]?y|allez[- ]?y|change[rz]?|modifie[rz]?|ajoute[rz]?|rajoute|enl[èe]ve[rz]?|retire[rz]?|remplace[rz]?|mets|agrandis|am[ée]liore|m[êe]me (?:image|chose|sc[èe]ne|personnage)|(?:une|un|celle|celui) (?:qui|avec|sans|o[uù]|plus|en)|plus (?:de |d['’])?(?:clair|sombre|r[ée]aliste|grand|petit|color|lumi|beau|belle)\p{L}*|en (?:noir|couleurs?|bleu|rouge|vert|jaune|blanc|rose|aquarelle|manga|dessin|3d|style)|sans (?:le|la|les|texte)|another|again|instead|change|add|remove|redo)(?!\p{L})/iu;
-const REFUS_IMAGE = /(personne[s]? r[ée]elle|cr[ée]er (?:cette |ce type d['’]|l['’]|d['’])?image|pr[ée]parer cette image|cr[ée]ations d['’]images)/i;
+const REFUS_IMAGE = /(personne[s]? r[ée]elle|cr[ée]er (?:cette |ce type d['’]|l['’]|d['’])?image|pr[ée]parer cette image|cr[ée]ations d['’]images|images du jour ont d[ée]j[àa]|r[ée]ussi [àa] cr[ée]er l['’]image)/i;
 type Avant = { aura: string; personne: string };
 export const auraVientDImage = (a: Avant) => /\]\(aura-file:/.test(a.aura) || (IMAGE_REQUEST.test(a.personne) && !demandeFilm(a.personne) && REFUS_IMAGE.test(a.aura));
 const courte = (m: string) => m.trim().split(/\s+/).length <= 60 && !QUESTION.test(m) && !demandeCode(m);

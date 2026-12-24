@@ -2,9 +2,9 @@
 // Le nom renvoyé est en français, tel qu'il est donné au modèle (« Réponds en français »).
 
 const MOTS: Record<string, string> = {
-  français: "le la les est sont je tu vous nous il elle on de du des et un une pour que qui mon ma mes ton ta comment quel quelle quoi où pas sur dans avec ça suis vais vas va bien ai as cest jai pourquoi combien bonjour bonsoir salut coucou merci oui non moi toi j l d c qu n peux veux donne explique parle dis",
+  français: "le la les est sont je tu vous nous il elle on de du des et un une pour que qui mon ma mes ton ta comment quel quelle quoi où pas sur dans avec ça suis vais vas va bien ai as cest jai pourquoi combien bonjour bonsoir salut coucou merci oui non moi toi j l d c qu n peux veux donne explique parle dis en ce cette ces au aux demain matin traduis fais faire peut très aussi écris aide",
   anglais: "the you your is are am what how can i my to and of for with please this that it do does have good hello hi hey thanks thank yes no why when who where me we they give tell explain speak don t s m",
-  espagnol: "el los las es yo usted por para que como una mi qué cómo gracias hola está estoy muy pero con buenos días sí tú dónde cuál puedes quiero",
+  espagnol: "el los las es yo usted por para que como una mi qué cómo gracias hola está estoy muy pero con buenos días sí tú dónde cuál puedes quiero en",
   portugais: "o os as é eu você para que como uma meu obrigado obrigada olá não está estou muito com bom dia sim onde qual pode quero",
   allemand: "der die das ist ich du sie und nicht wie was mein bitte danke ein eine mit guten tag hallo ja nein warum kannst geht es dir mir wir kann",
   italien: "il lo gli è io che come una mio grazie ciao non sono di per con buongiorno questo sì dove quale puoi voglio",

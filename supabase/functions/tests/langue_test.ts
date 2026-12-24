@@ -25,3 +25,9 @@ Deno.test("sans modèle : phrase honnête dans la bonne langue", () => {
 Deno.test("langue : une écriture partagée ne confond pas l'ourdou, le persan et l'ukrainien avec leurs voisines", () => {
   for (const [t, l] of [["یہ میری آواز ہے", "ourdou"], ["چطور می‌توانم کمک بگیرم", "persan"], ["كيف حالك", "arabe"], ["Як справи, що ти робиш і де", "ukrainien"], ["Как дела", "russe"], ["আপনি কেমন আছেন", "bengali"], ["எப்படி இருக்கிறீர்கள்", "tamoul"]]) assertEquals(langueMessage(t), l, t);
 });
+
+Deno.test("« en » et « je » sont français aussi : jamais de réponse en néerlandais par erreur", () => {
+  for (const m of ["Traduis en anglais : je pars demain matin.", "je suis en retard", "je reviens en bus"]) assertEquals(langueReponse(m, [], "français"), "français", m);
+  assertEquals(langueReponse("Ik wil graag een brief, het is voor mijn werk", [], "français"), "néerlandais");
+  assertEquals(langueReponse("Vivo en Madrid y quiero una carta", [], "français"), "espagnol");
+});

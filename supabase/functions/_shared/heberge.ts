@@ -43,7 +43,13 @@ export function parseWaitMs(h: Headers, now = Date.now()): number | null {
 const paused = new Map<string, number>();
 export function pauseLeft(key: string, now = Date.now()): number { return Math.max(0, (paused.get(key) ?? 0) - now); }
 export function pause(key: string, ms: number, now = Date.now()) { paused.set(key, now + Math.min(Math.max(ms, 1000), 86_400_000)); }
-export function resetPauses() { paused.clear(); }
+export function resetPauses() { paused.clear(); lents.clear(); }
+/** Services muets ou en panne à l'instant : pendant 2 minutes ils passent après les autres, au lieu de faire attendre chaque question. */
+const lents = new Map<string, number>();
+const estLent = (id: string, model: string) => Math.max(lents.get(id) ?? 0, lents.get(`${id}/${model}`) ?? 0) > Date.now();
+const noterLent = (cle: string) => { lents.set(cle, Date.now() + 120_000); };
+/** Réserve gratuite du jour vide (Cloudflare) : inutile de rappeler ce service avant minuit, heure universelle. */
+const jusquaMinuit = (now = Date.now()) => 86_400_000 - now % 86_400_000;
 
 export type Provider = {
   id: string; label: string; keyEnv: string; host: string;
@@ -138,7 +144,7 @@ const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
 
 /** Modèles retenus par service (découverts une fois par instance). */
 let catalog: Promise<Map<string, string[]>> | null = null;
-export function resetCatalog() { catalog = null; paused.clear(); }
+export function resetCatalog() { catalog = null; resetPauses(); }
 
 /** Prépare la liste des modèles à l'ouverture de la page : la première question n'attend plus cette lecture. Sans quota. */
 export function prechauffer(): void { if (hostedAvailable()) (catalog ??= discover({})).catch(() => { catalog = null; }); }
@@ -164,7 +170,7 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
     let models: string[] = [];
     if (url) {
       try {
-        const res = await fetcherFor(p, opts, 8000)(url, { headers: { Authorization: `Bearer ${env(p.keyEnv)}`, Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+        const res = await fetcherFor(p, opts, 3000)(url, { headers: { Authorization: `Bearer ${env(p.keyEnv)}`, Accept: "application/json" }, signal: AbortSignal.timeout(3000) });
         if (res.ok) {
           const body = await res.json();
           const list = Array.isArray(body) ? body : (body?.data ?? body?.models ?? []);
@@ -275,9 +281,9 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const models = await catalog;
   let quota = false, lastError = "";
   // Délai total (jamais plus de 40 s d'attente) et délai de démarrage par fournisseur : un service qui ne commence pas
-  // à répondre en 12 s est abandonné pour le suivant, au lieu de faire attendre la personne.
+  // à répondre en 7 s est abandonné pour le suivant, au lieu de faire attendre la personne.
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
-  const firstByteMs = opts.firstByteMs ?? (opts.oral ? 3_500 : 12_000);
+  const firstByteMs = opts.firstByteMs ?? (opts.oral ? 3_500 : 7_000);
   const waits: number[] = [];
   // Un petit modèle se trompe sur les noms et les œuvres : il ne sert qu'après les grands modèles de TOUS les services.
   const petit = (m: string) => /(^|[^\d])(20|1[0-9]|[1-9])b\b/i.test(m);
@@ -289,9 +295,13 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   if (opts.oral) { const reserve = (e: { p: Provider }) => e.p.id === "mistral" || e.p.id === "gemini"; suite.splice(0, suite.length, ...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)); }
   const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
   const ailleurs = pc && !opts.seul ? active.filter((p) => p !== pc).map((p) => ({ p, noms: [...new Set([...liste(p), ...(p.aussi ?? [])])].filter((m) => memeModele(m, opts.choisi!.modele)) })).filter((e) => e.noms.length) : [];
-  const etapes = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele] }] : []), ...ailleurs, ...(opts.seul ? [] : [...avis, ...suite])];
-  for (const [rang, { p, noms }] of etapes.entries()) {
-    if (pc && rang === 1 + ailleurs.length) console.log("aura-choix-echec", opts.choisi!.modele, lastError || "en pause");
+  type Etape = { p: Provider; noms: string[]; voulu?: "choix" | "ailleurs" };
+  const toutes: Etape[] = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele], voulu: "choix" as const }] : []), ...ailleurs.map((e) => ({ ...e, voulu: "ailleurs" as const })), ...(opts.seul ? [] : [...avis, ...suite])];
+  const garder = (lent: boolean) => toutes.map((e) => ({ ...e, noms: e.noms.filter((m) => estLent(e.p.id, m) === lent) })).filter((e) => e.noms.length);
+  const etapes = opts.seul ? toutes : [...garder(false), ...garder(true)];
+  let abandonNote = false;
+  for (const [rang, { p, noms, voulu }] of etapes.entries()) {
+    if (pc && !voulu && !abandonNote && (abandonNote = true)) console.log("aura-choix-echec", opts.choisi!.modele, lastError || "en pause");
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
     for (const model of noms) {
@@ -303,8 +313,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
       // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).
-      const lastResort = rang === etapes.length - 1, choisi = Boolean(pc) && rang === 0;
-      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : choisi ? firstByteMs * 1.5 : firstByteMs, left));
+      const lastResort = rang === etapes.length - 1, choisi = voulu === "choix";
+      const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : choisi ? Math.max(firstByteMs, 12_000) : firstByteMs, left));
       let res: Response;
       try {
         res = await fetcherFor(p, opts, left + 5_000)(p.chat(env), {
@@ -313,12 +323,13 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
           signal: AbortSignal.any([total, start.signal, ...(opts.signal ? [opts.signal] : [])]),
           body: JSON.stringify(bodyFor(p, env, model, messages, opts)),
         });
-      } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
+      } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; noterLent(p.id); lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       clearTimeout(startTimer);
       const reste = res.headers.get("x-ratelimit-remaining-requests");   // quota gratuit restant, sans rien de la conversation
       if (reste !== null) console.log("aura-quota", JSON.stringify({ modele: model, code: res.status, reste_jour: reste, reste_minute: res.headers.get("x-ratelimit-remaining-tokens"), attente: res.headers.get("retry-after") }));
       if (res.status === 429) {
-        const wait = parseWaitMs(res.headers) ?? 60_000;   // 60 s si le service n'indique rien
+        const annonce = parseWaitMs(res.headers);
+        const wait = annonce ?? (/daily|allocation|neuron/i.test(await res.text().catch(() => "")) ? jusquaMinuit() : 60_000);   // 60 s si le service n'indique rien
         // Attente très courte (2 s au plus) et assez de temps devant nous : un seul nouvel essai sur le même modèle.
         if (wait <= 2000 && deadline - Date.now() > wait + 4000) {
           await res.body?.cancel().catch(() => {});
@@ -344,6 +355,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
         lastError = `${p.id}/${model} : HTTP ${res.status}`;
+        if (res.status >= 500) noterLent(`${p.id}/${model}`);
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
         continue;                                               // modèle indisponible ou quota : modèle suivant
       }

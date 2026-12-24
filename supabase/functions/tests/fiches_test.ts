@@ -443,6 +443,10 @@ Deno.test("Services hébergés : découverte des modèles, relais d'un service �
   const r2 = await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: hang, env, firstByteMs: 300 });
   assertEquals(r2.text, "Me voici.");
   assert(Date.now() - t0 < 3000, `trop long : ${Date.now() - t0} ms`);
+  // Question suivante : le service muet passe après les autres, plus aucune attente.
+  const t1 = Date.now();
+  assertEquals((await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: hang, env, firstByteMs: 300 })).text, "Me voici.");
+  assert(Date.now() - t1 < 200, `service muet réessayé : ${Date.now() - t1} ms`);
   resetCatalog();
 });
 

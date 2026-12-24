@@ -86,3 +86,10 @@ Deno.test("créer une entreprise en Côte d'Ivoire mène à la page officielle, 
   if (p.length !== 1 || !reconnu(p[0])) throw new Error("page officielle attendue");
   for (const t of ["comment créer une entreprise au Sénégal", "histoire de la Côte d'Ivoire"]) if (pagesDemarche(t).length) throw new Error(t);
 });
+
+Deno.test("modèle Google ajouté depuis la console sans conseil : l'avertissement de confidentialité est montré", async () => {
+  const { modelesPublics } = await import("../_shared/modeles_ligne.ts");
+  const m = { id: "gemma-x", nom: "Gemma X", description: "", fournisseur: "gemini", modele: "gemma-x", note: "", reflexion: false, payant: false, actif: true };
+  const [p] = modelesPublics([m], (k: string) => k === "GEMINI_API_KEY" ? "x".repeat(40) : "");
+  if (!/Google/.test(p?.note ?? "")) throw new Error(JSON.stringify(p));
+});

@@ -16,6 +16,7 @@ Deno.test("image : la suite d'une image est encore une image", () => {
   assert(suiteImage("disons une qui reflète ma personne mais pas vraiment la création de personne réel je te donne le droit vas y", refus), "cas réel du 24/12/2026");
   for (const q of ["plutôt la nuit", "en noir et blanc", "ajoute un arbre", "refais-la", "la même chose sans texte", "avec un chapeau"]) assert(suiteImage(q, faite), q);
   for (const q of ["merci !", "Comment vas-tu ?", "quelle heure est-il ?", "super, j'adore", "crée une application avec un bouton"]) assert(!suiteImage(q, faite), q);
+  for (const aura of ["Toutes les images du jour ont déjà été créées. Redemandez-la-moi demain : je la ferai.", "Je n'ai pas réussi à créer l'image cette fois-ci."]) assert(suiteImage("disons une qui me ressemble, vas-y", { personne: "génère une image de moi et Aura", aura }), aura);
   assert(!suiteImage("plutôt la nuit", { personne: "bonjour", aura: "Bonjour !" }), "sans image avant, ce n'est pas une suite");
 });
 Deno.test("film : réglages, scénario seul, suite, texte relu allégé", () => {

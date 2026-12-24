@@ -22,6 +22,7 @@ export type ModeleLigne = z.infer<typeof ModeleLigne>;
 export const ListeModeles = z.array(ModeleLigne).max(20).refine((l) => new Set(l.map((m) => m.id)).size === l.length, "Deux modèles ont le même identifiant");
 
 const NVIDIA = "N’écrivez rien de personnel : NVIDIA enregistre les questions posées à ce modèle gratuit.";
+const GOOGLE = "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.";
 export const MODELES_DEPART: ModeleLigne[] = [
   { id: "nemotron-3-ultra", nom: "Nemotron 3 Ultra", description: "Raisonnement, questions complexes", fournisseur: "openrouter", modele: "nvidia/nemotron-3-ultra-550b-a55b:free", note: NVIDIA, reflexion: true, payant: false, actif: true },
   { id: "ernie-5.5-flash", nom: "ERNIE 5.5 Flash", description: "Réponses rapides", fournisseur: "openrouter", modele: "baidu/ernie-5.5-flash-preview", note: "", reflexion: false, payant: true, actif: false },
@@ -30,17 +31,17 @@ export const MODELES_DEPART: ModeleLigne[] = [
   { id: "gpt-oss-120b", nom: "GPT-OSS 120B", description: "Raisonnement, questions complexes", fournisseur: "groq", modele: "openai/gpt-oss-120b", note: "", reflexion: true, payant: false, actif: true },
   { id: "qwen-3.8", nom: "Qwen 3.8", description: "Usage général", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true },
   { id: "gpt-oss-20b", nom: "GPT-OSS 20B", description: "Réponses rapides, questions simples", fournisseur: "groq", modele: "openai/gpt-oss-20b", note: "", reflexion: false, payant: false, actif: true },
-  { id: "gemini-flash", nom: "Gemini 3.5 Flash-Lite", description: "Réponses rapides, rédaction", fournisseur: "gemini", modele: "gemini-3.5-flash-lite", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
-  { id: "gemma-4-31b", nom: "Gemma 4 31B", description: "Usage général, rédaction", fournisseur: "gemini", modele: "gemma-4-31b-it", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
-  { id: "gemma-4-26b", nom: "Gemma 4 26B", description: "Réponses rapides", fournisseur: "gemini", modele: "gemma-4-26b-a4b-it", note: "N’écrivez rien de personnel : Google peut réutiliser les questions posées à son offre gratuite.", reflexion: false, payant: false, actif: true },
+  { id: "gemini-flash", nom: "Gemini 3.5 Flash-Lite", description: "Réponses rapides, rédaction", fournisseur: "gemini", modele: "gemini-3.5-flash-lite", note: GOOGLE, reflexion: false, payant: false, actif: true },
+  { id: "gemma-4-31b", nom: "Gemma 4 31B", description: "Usage général, rédaction", fournisseur: "gemini", modele: "gemma-4-31b-it", note: GOOGLE, reflexion: false, payant: false, actif: true },
+  { id: "gemma-4-26b", nom: "Gemma 4 26B", description: "Réponses rapides", fournisseur: "gemini", modele: "gemma-4-26b-a4b-it", note: GOOGLE, reflexion: false, payant: false, actif: true },
   // Le quota gratuit de Cloudflare sert aussi aux images et à l'écoute : ce modèle le viderait en quelques dizaines de réponses.
 ];
 
 type Env = (k: string) => string;
 /** Liste enregistrée si elle est valide, sinon la liste de départ. */
 export function lireModeles(valeur: unknown): ModeleLigne[] { const r = ListeModeles.safeParse(valeur); return r.success ? r.data : MODELES_DEPART; }
-/** Ce que voit le public : modèles activés dont le service a sa clé. */
-export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, description, note, payant }) => ({ id, nom, description, note, payant }));
+/** Ce que voit le public : modèles activés dont le service a sa clé. Un modèle Google ajouté sans conseil reçoit celui de confidentialité. */
+export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, description, note, payant, fournisseur }) => ({ id, nom, description, note: note || (fournisseur === "gemini" ? GOOGLE : ""), payant }));
 export const trouverModele = (l: ModeleLigne[], id: string, env?: Env) => l.find((m) => m.id === id && m.actif && fournisseurPret(m.fournisseur, env)) ?? null;
 
 /** Raison d'un essai manqué, en clair pour la console. */
