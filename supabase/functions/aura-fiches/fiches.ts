@@ -336,7 +336,7 @@ const SENSITIVE = /(sant[ée]|malad|diab[eè]t|vih|sida|cancer|d[ée]pression|en
 export function extractMemory(text: string, known: string[] = []): { text: string; memory: string | null } {
   // Forme attendue « <<souvenir: …>> » ; une ligne « souvenir: … » mal formée est aussi retirée (jamais montrée).
   const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?\s*souvenir\s*:\s*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
-  const clean = text.replace(/<<\s*souvenir\s*:[^>]*>>?/gi, "").replace(/^[ \t]*<?\s*souvenir\s*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+  const clean = text.replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/^[ \t]*<?\s*souvenir\s*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>[ \t]*)+$/, "").replace(/\s+$/, "");
   if (!m) return { text: clean, memory: null };
   const memory = m[1].replace(/\s+/g, " ").trim().slice(0, 280);
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "");
@@ -705,7 +705,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;
-        const rest = held.replace(/<<\s*souvenir\s*:[^>]*>>?/gi, "").replace(/\s+$/, "");
+        const rest = held.replace(/<{1,2}\s*souvenir\s*:[^>]*>{0,2}/gi, "").replace(/\s+$/, "");
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(memo.text, found.length);
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.

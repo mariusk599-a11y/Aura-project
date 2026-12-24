@@ -1036,3 +1036,12 @@ Deno.test("démarches : un délai ou un montant sans source est signalé, une r�
   for (const t of ["Le délai est souvent de 30 ou 60 jours.", "Comptez 40 000 FCFA.", "La demande coûte 86 €."]) assertMatch(avertirDemarche(t), /À vérifier/);
   for (const t of ["Le délai est de 30 jours [1].", "Voici 3 étapes à suivre.", "Écrivez au consulat."]) assertEquals(avertirDemarche(t), t);
 });
+
+Deno.test("souvenir : la ligne technique n'est jamais visible, même mal écrite ou dans une citation", async () => {
+  const { extractMemory } = await import("../aura-fiches/fiches.ts");
+  for (const t of ["Voici la carte.\n\n> Résumé utile.\n>  \n> <souvenir: La personne aime la géologie>", "Bonjour <souvenir: La personne aime le thé>", "Bonjour\n<<souvenir: La personne aime le thé>>", "Bonjour\n> <<souvenir: La personne aime le thé>"]) {
+    assert(!/souvenir|>\s*$/i.test(extractMemory(t).text), extractMemory(t).text);
+  }
+  assertEquals(extractMemory("Voici la carte.\n\n> Résumé utile.\n>  \n> <souvenir: La personne aime la géologie>").text, "Voici la carte.\n\n> Résumé utile.");
+  assertEquals(extractMemory("Un <strong>mot</strong> et 3 > 2").text, "Un <strong>mot</strong> et 3 > 2");
+});
