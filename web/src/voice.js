@@ -1,6 +1,8 @@
 // Voix d'Aura : dictée et lecture à voix haute.
 // Le son d'un message vocal part au serveur d'Aura pour être transcrit ; il n'est pas conservé.
 import { langueTexte, phrases, prononcer, voixTelephone } from './langues.js';
+import { voixAura } from './voix-choix.js';
+import { speak } from './voix.js';
 import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
 
 export function voiceSupport() {
@@ -88,16 +90,21 @@ const CODES_VOIX = { french: 'fr-FR', english: 'en-US', spanish: 'es-ES', portug
 export class Speaker {
   constructor({ onState, onBeat }) { this.onState = onState; this.onBeat = onBeat; this.current = null; }
   get speaking() { return Boolean(this.current); }
-  speak(text, id) {
+  speak(text, id, langue) {
     this.stop();
-    if (!('speechSynthesis' in window) || !text) return;
+    if (!text) return;
+    const naturelle = voixAura(langue ?? CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR');
+    return naturelle ? this.lireNaturelle(phrases(text), id, naturelle) : this.lireTelephone(text, id, langue);
+  }
+  lireTelephone(text, id, langue) {
+    if (!('speechSynthesis' in window)) { if (this.current === id) { this.current = null; this.onState('idle', id); } return; }
     // Découpage en phrases : la lecture démarre vite et ne se bloque pas sur les longs textes (bug connu de Chrome).
     const parts = phrases(text);
     if (!parts.length) return;
     this.current = id;
     this.onState('speaking', id);
     // La voix suit la langue du texte, pas celle du site.
-    const code = CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR', v = voixTelephone(code);
+    const code = langue ?? CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR', v = voixTelephone(code);
     parts.forEach((p, i) => {
       const u = new SpeechSynthesisUtterance((code.startsWith('fr') ? prononcer(p) : p).slice(0, 280));
       u.lang = v?.lang ?? code; if (v) u.voice = v; u.rate = 1.02;
@@ -108,11 +115,29 @@ export class Speaker {
       speechSynthesis.speak(u);
     });
   }
+  /** Voix naturelle : une phrase se prépare pendant que la précédente est lue. En cas d'échec, la voix du téléphone lit la suite. */
+  async lireNaturelle(parts, id, voix) {
+    if (!parts.length) return;
+    const jeton = this.lecture = {}, vivant = () => this.lecture === jeton;
+    this.current = id; this.onState('speaking', id);
+    const son = this.son ??= new Audio(), prep = (i) => (i < parts.length ? speak(voix.startsWith('fr') ? prononcer(parts[i]) : parts[i], voix) : null)?.catch(() => null);
+    let suivant = prep(0);
+    for (let i = 0; i < parts.length; i++) {
+      const wav = await suivant; if (!vivant()) return;
+      suivant = prep(i + 1);
+      const url = wav && URL.createObjectURL(wav);
+      const lu = url && await new Promise((ok) => { this.finSon = () => ok(true); son.onended = () => ok(true); son.onerror = () => ok(false); son.ontimeupdate = () => this.onBeat(); son.src = url; son.play().catch(() => ok(false)); });
+      if (url) URL.revokeObjectURL(url);
+      if (!vivant()) return;
+      if (!lu) { this.lecture = null; return this.lireTelephone(parts.slice(i).join(' '), id); }
+    }
+    this.lecture = null; this.current = null; this.onState('idle', id);
+  }
   stop() {
-    if (!('speechSynthesis' in window)) return;
+    this.lecture = null; if (this.son) { this.son.pause(); this.finSon?.(); }
     const id = this.current;
     this.current = null;
-    speechSynthesis.cancel();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (id) this.onState('idle', id);
   }
 }

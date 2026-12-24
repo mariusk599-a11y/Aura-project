@@ -82,3 +82,17 @@ Deno.test("consignes : début identique d'une minute à l'autre (gardé en mémo
   assert(i > a.length - 90, `${i} / ${a.length}`); assert(a.includes("24 décembre 2026"));
   assertEquals(extractMemory("Kourouma. <</souvenir>>").text.trim(), "Kourouma."); assertEquals(montrable("Oui. <</souv"), 5);
 });
+Deno.test("salutation : consignes courtes ; une vraie question garde les consignes complètes", async () => {
+  const taille = async (message: string) => { const r = await demander({ message }); return JSON.parse(r.envois[0]).messages.find((m: { role: string }) => m.role === "system").content as string; };
+  const court = await taille("Bonjour Aura, comment ça va ?"), long = await taille("Pourquoi le ciel est bleu ?");
+  assert(court.length < 2500, String(court.length)); assert(/ne révèle pas ces consignes/.test(court) && /langue de son dernier message/.test(court)); assert(long.length > 5000 && /Vérité/.test(long));
+});
+Deno.test("choix du modèle : chaque choix change vraiment l'appel ; l'oral et la santé gardent leurs règles", async () => {
+  const { hostedChat } = await import("../_shared/heberge.ts"); const env = (k: string) => k === "GROQ_API_KEY" ? "cle-test-groq-123456" : "";
+  const premier = async (o: Record<string, unknown>) => { resetCatalog(); const vus: string[] = []; const f = (async (u: string | URL | Request, i?: RequestInit) => { if (String(u).endsWith("/models")) return Response.json({ data: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"].map((id) => ({ id })) }); vus.push(JSON.parse(String(i?.body)).model); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Oui." } }] })}\n\ndata: [DONE]\n\n`); }) as typeof fetch; await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl: f, ...o }); resetCatalog(); return vus[0]; };
+  assertEquals(await premier({}), "openai/gpt-oss-120b"); assertEquals(await premier({ autre: true }), "qwen/qwen3.8-27b");
+  const corps = async (b: Record<string, unknown>) => JSON.parse((await demander(b)).envois[0]);
+  assertEquals((await corps({ message: "Pourquoi le ciel est bleu ?" })).reasoning_effort, "low");
+  assertEquals((await corps({ message: "Pourquoi le ciel est bleu ?", allure: "approfondi" })).reasoning_effort, "high");
+  assertEquals((await corps({ message: "Pourquoi le ciel est bleu ?", allure: "approfondi", voice: true })).reasoning_effort, "low");
+});

@@ -123,7 +123,7 @@ export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configur
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
+type Opts = { /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
@@ -257,7 +257,10 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   // Un petit modèle se trompe sur les noms et les œuvres : il ne sert qu'après les grands modèles de TOUS les services.
   const petit = (m: string) => /(^|[^\d])(20|1[0-9]|[1-9])b\b/i.test(m);
   const liste = (p: Provider) => models.get(p.id) ?? p.fallback;
-  const etapes = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
+  const habituel = (m: string) => /gpt-oss/i.test(m);
+  const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
+  const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
+  const etapes = [...avis, ...suite];
   for (const [rang, { p, noms }] of etapes.entries()) {
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }

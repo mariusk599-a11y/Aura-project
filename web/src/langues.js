@@ -1,4 +1,5 @@
 // Langues : celles de la personne, et langue probable d'un texte (pour le lire avec la bonne voix).
+import { voixTelChoisie } from './voix-choix.js';
 
 /** Langues du téléphone (codes à 2 lettres), la principale en premier ; `actuelle` : langue de la conversation en cours. */
 export function languesUsuelles(actuelle = '', nav = typeof navigator !== 'undefined' ? navigator : {}) {
@@ -31,7 +32,8 @@ export function langueTexte(texte) {
 }
 /** Voix du téléphone pour un code de langue (« fr-FR »), la plus naturelle d'abord. */
 export function voixTelephone(code) {
-  const v = speechSynthesis.getVoices(), c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
+  const v = speechSynthesis.getVoices(), choix = voixTelChoisie(code, v); if (choix) return choix;
+  const c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
   return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => c(x).slice(0, 2) === code.slice(0, 2)) || null;
 }
 const SUITE = new Set('et ou mais que de du des le les un une pour avec dans sur à au aux par sans chez parce donc comme quand mon ma mes ta tes ses euh heu and or the to of with because my your pero el los una para con porque mas um uma com'.split(' '));

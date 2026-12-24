@@ -7,8 +7,10 @@ import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from '
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
+import { oublierFacture, renderFacture, texteSimple } from './facture.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
+import { renderVoix } from './voix-choix.js';
 import { langueTexte, languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
@@ -66,6 +68,7 @@ const localAI = new LocalAI();
 async function boot() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const savedTheme = localStorage.getItem('aura-theme');
+  setTaille(localStorage.getItem('aura-taille'));
   setTheme(savedTheme === 'light' ? 'light' : 'dark'); // thème « nuit » par défaut ; le clair reste au choix dans les réglages
   engine = new AuraEngine($('#aura'), { reducedMotion: reduced });
   engine.setLight(document.documentElement.dataset.theme === 'light');
@@ -126,16 +129,18 @@ const realAdmin = () => S.profile?.role === 'admin';
 const asPublic = () => localStorage.getItem('aura-voir-public') === 'oui';
 const isAdmin = () => realAdmin() && !asPublic();
 
+/** Choix du modèle, sans nom technique : chacun change vraiment le modèle ou la réflexion côté serveur (`allure`). */
+const ALLURES = [['', 'Aura Auto', 'Auto : Aura choisit selon votre question.'], ['rapide', 'Aura Rapide', 'Rapide : un modèle léger pour les questions simples.'], ['approfondi', 'Aura Réflexion', 'Réflexion : réponse plus lente et plus travaillée.'], ['autre', 'Aura Autre avis', 'Autre avis : un modèle différent, pour comparer deux réponses.']];
+const allure = () => ($('#modelPick').value && ALLURES.some(([v]) => v === $('#modelPick').value) ? $('#modelPick').value : null);
 /** Modèles proposés par l'administrateur : choisis comme une option, ni téléchargés ni supprimables par l'utilisateur. */
 async function loadModels() {
   const pick = $('#modelPick');
   const list = await S.backend.models().catch(() => []);
-  if (!list.length) { pick.hidden = true; pick.innerHTML = ''; return; }
-  pick.innerHTML = `<option value="">Aura</option>${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
+  pick.innerHTML = `${ALLURES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}${list.map((m) => `<option value="${esc(m.id)}" title="${esc(m.description ?? '')}">${esc(m.label)}</option>`).join('')}`;
   const saved = localStorage.getItem('aura-modele');
-  pick.value = list.some((m) => m.id === saved) ? saved : list[0].id;
+  pick.value = ALLURES.some(([v]) => v === saved) || list.some((m) => m.id === saved) ? saved : list[0]?.id ?? '';
   pick.hidden = false;
-  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : 'Aura'); };
+  pick.onchange = () => { localStorage.setItem('aura-modele', pick.value); const m = list.find((x) => x.id === pick.value); toast(m ? `${m.label}${m.description ? ` — ${m.description}` : ''}` : ALLURES.find(([v]) => v === pick.value)[2]); };
 }
 /** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
 function localAiAllowed() {
@@ -501,7 +506,7 @@ function fillAssistant(li, text, sources, final) {
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, SMS, e-mail…">Partager</button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
   }
 }
@@ -519,7 +524,7 @@ async function send() {
   addUser(text);
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
-  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null,
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: allure() ? null : $('#modelPick').value || null, ...(allure() ? { allure: allure() } : {}),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
   if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
   renderContext();
@@ -728,6 +733,7 @@ async function onMessageClick(e) {
   const fig = btn.closest('figure.code');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
   if (act === 'copy') { await copy(li._text); return; }
+  if (act === 'partager') { await partager(texteSimple(li._text)); return; }
   if (['telecharger', 'png', 'zip', 'word', 'pdf', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
@@ -761,6 +767,14 @@ const FEEDBACK_REASONS = [['faux', 'Incorrect'], ['source_absente', 'Source manq
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie impossible sur ce navigateur.', true); }
 }
+/** Menu de partage du téléphone (WhatsApp, SMS, e-mail) ; sans ce menu, WhatsApp directement. */
+async function partager(text) {
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (text.length > 1800) { await copy(text); toast('Texte long : il est copié, collez-le dans votre message.'); return; }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+}
+const TAILLES = [['1', 'Normale'], ['1.15', 'Grande'], ['1.3', 'Très grande']];
+function setTaille(t) { document.documentElement.style.setProperty('--taille', TAILLES.some(([v]) => v === t) ? t : '1'); }
 function guessTitle(block) {
   return nomFichier(block);
 }
@@ -889,6 +903,7 @@ async function openPanel(name, fichiers = null) {
     if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers,
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
+    if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
     if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
@@ -1122,7 +1137,9 @@ function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
   body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Désactivé par défaut : Aura s’affiche en thème nuit. Activez-le pour un fond clair, plus lisible en plein soleil.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
-    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix de votre téléphone, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
+    <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div id="zoneVoix"></div>
+    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Avec la voix choisie, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}
@@ -1144,6 +1161,8 @@ function renderSettings(body) {
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
+  renderVoix($('#zoneVoix', body), { ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
+  $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
   const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
@@ -1156,7 +1175,7 @@ function renderSettings(body) {
   body.querySelector('[data-logout]')?.addEventListener('click', async () => { await S.backend.signOut(); location.reload(); });
   body.querySelector('[data-wipe]').addEventListener('click', async () => {
     if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire et rappels ?')) return;
-    try { await S.backend.deleteAllData(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
+    try { await S.backend.deleteAllData(); oublierFacture(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
   });
 }
 

@@ -566,3 +566,14 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .doc-bloc { margin-top: 18px; } .doc-bloc h3 { margin: 0 0 8px; font-size: 15px; } .doc-bloc .input { width: auto; flex: 1 1 180px; min-width: 0; }
 .doc-apercu { margin-top: 12px; } .doc-apercu .md { max-height: 34vh; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .doc-bloc [data-non] { opacity: .55; } [data-avance] progress { flex: 1; min-width: 120px; accent-color: var(--accent); }
+
+/* Taille du texte choisie dans les réglages */
+.msg .body, .msg .bubble, .sheet-body { zoom: var(--taille, 1); }
+/* Devis et factures */
+.fa-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; align-items: end; }
+.fa-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.fa-ligne legend { padding: 0 6px; color: var(--muted); font-size: 13px; } .fa-ligne label { min-width: 0; font-size: 14px; } .fa-ligne label:first-of-type { grid-column: 1 / -1; }
+.fa-total { font-size: 20px; font-weight: 700; } .fa-doc { overflow-wrap: anywhere; } .fa-doc table { overflow-wrap: normal; word-break: normal; } .fa-doc .table-actions { display: none; }
+.fa-doc table { font-size: 14px; } .fa-doc th, .fa-doc td { padding-left: 8px; padding-right: 8px; } .fa-doc td:nth-child(n+3) { white-space: nowrap; }
+.dock-meta .toggle { white-space: nowrap; } #input::placeholder { white-space: nowrap; }
+@media (max-width: 380px) { .dock-meta .model-pick { max-width: 34vw; } }

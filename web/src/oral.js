@@ -9,6 +9,7 @@ import { inachevee, langueTexte, phrases, prononcer, recoller, voixTelephone } f
 export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
 import { speak } from './voix.js';
+import { voixAura, voixChoisie } from './voix-choix.js';
 
 /** Langues reconnues par la transcription → nom pour Aura, code de la voix du téléphone, voix naturelles. */
 export const LANGS = {
@@ -93,7 +94,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
     speak('.', id)   // téléchargée en silence : la voix du téléphone sert en attendant
       .then(() => { st.natural.add(id); }).catch(() => {});
   };
-  const voiceId = (l = st.lang) => LANGS[l].voices[0];
+  const voiceId = (l = st.lang) => voixAura(LANGS[l].code) ?? (voixChoisie(LANGS[l].code) ? null : LANGS[l].voices[0]);   // voix du téléphone choisie : pas de voix naturelle
   if (!saved.lent) warm(voiceId());
 
   const playWav = (blob) => new Promise((done) => {
