@@ -69,6 +69,9 @@ if (!process.env.AURA_OUT) {
   console.log(`dist/voix : ${readdirSync('dist/voix').length} fichiers (voix)`);
 }
 
+// Politique de confidentialité : page simple, sans script.
+if (!process.env.AURA_OUT) copyFileSync('web/confidentialite.html', 'dist/confidentialite.html');
+
 // Audit : à qui appartient une plage d'adresses IP (domaine public, iptoasn.com), lu par le serveur morceau par morceau.
 if (!process.env.AURA_OUT) { mkdirSync('dist/reseaux', { recursive: true }); for (const f of readdirSync('web/reseaux')) copyFileSync(`web/reseaux/${f}`, `dist/reseaux/${f}`); }
 

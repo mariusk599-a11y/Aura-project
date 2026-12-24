@@ -1095,7 +1095,7 @@ function renderAccount(body) {
   body.innerHTML = `<img class="aura-visual" src="${VISUAL('02-connexion')}" alt="" width="1344" height="756"><p>Saisissez votre e-mail : vous recevez un <strong>lien de connexion</strong>. Pas de mot de passe à retenir.</p>
     <form id="acctOne" class="field"><label for="acctOneEmail">E-mail</label><input id="acctOneEmail" class="input" type="email" required autocomplete="email" placeholder="vous@exemple.com">
     <button class="btn primary" type="submit" style="margin-top:10px">Recevoir mon lien</button></form>
-    <p class="small muted">Nouveau ? Votre compte est créé automatiquement, et ce que vous avez déjà fait ici est conservé.</p>`;
+    <p class="small muted">Nouveau ? Votre compte est créé automatiquement, et ce que vous avez déjà fait ici est conservé. <a href="/confidentialite">Politique de confidentialité</a></p>`;
   body.querySelector('#acctOne').onsubmit = async (e) => {
     e.preventDefault();
     const email = body.querySelector('#acctOneEmail').value.trim();
@@ -1161,7 +1161,9 @@ function renderSettings(body) {
     ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
-    <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>`;
+    <p><a href="/confidentialite">Politique de confidentialité</a></p>
+    <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>
+    ${remote && !realAdmin() ? '<p><button type="button" class="linklike" data-compte-supprimer>Supprimer mon compte</button></p>' : ''}`;
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
@@ -1177,8 +1179,17 @@ function renderSettings(body) {
   $('#acctForm', body)?.addEventListener('submit', async (e) => { e.preventDefault(); try { await S.backend.upgradeEmail($('#acctEmail', body).value.trim()); toast('Vérifiez votre boîte mail pour confirmer votre compte.'); } catch (err) { toast(err.message, true); } });
   body.querySelector('[data-login]')?.addEventListener('click', async () => { const email = $('#acctEmail', body).value.trim(); if (!email) return toast('Saisissez votre e-mail.', true); try { await S.backend.signInEmail(email); toast('Lien de connexion envoyé par e-mail.'); } catch (err) { toast(err.message, true); } });
   body.querySelector('[data-logout]')?.addEventListener('click', async () => { await S.backend.signOut(); location.reload(); });
+  body.querySelector('[data-compte-supprimer]')?.addEventListener('click', async (e) => {
+    if (!confirm('Supprimer définitivement votre compte, vos conversations et vos fichiers ?')) return;
+    e.target.disabled = true;
+    try {
+      const r = await S.backend.deleteAccount(); oublierFacture();
+      toast(r === 'vide' ? 'Vos données sont effacées. Seule votre preuve d’achat est conservée.' : 'Votre compte est supprimé.');
+      setTimeout(() => location.reload(), 1500);
+    } catch (err) { toast(err.message, true); e.target.disabled = false; }
+  });
   body.querySelector('[data-wipe]').addEventListener('click', async () => {
-    if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire et rappels ?')) return;
+    if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire, rappels, démarches et candidatures ?')) return;
     try { await S.backend.deleteAllData(); oublierFacture(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
   });
 }

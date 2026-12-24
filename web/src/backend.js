@@ -295,11 +295,29 @@ export class RemoteBackend {
   async setReminderStatus(id, status) { this.must(await this.db.from('reminders').update({ status }).eq('id', id)); }
 
   async deleteAllData() {
-    const files = await this.files();
-    const paths = [];
-    for (const f of files) { const p = await this.db.from('files').select('storage_path').eq('id', f.id).single(); if (p.data) paths.push(p.data.storage_path); }
-    if (paths.length) await this.db.storage.from('aura-files').remove(paths);
+    await this.viderStockage();
     this.must(await this.db.rpc('aura_delete_my_data'));
+  }
+  /** Tous les fichiers de la personne : ceux qu'elle a envoyés et les images créées par Aura. */
+  async viderStockage() {
+    const seau = this.db.storage.from('aura-files');
+    const lister = async (dossier) => {
+      const trouves = [];
+      for (let offset = 0; ; offset += 1000) {
+        const page = this.must(await seau.list(dossier, { limit: 1000, offset }));
+        for (const o of page) trouves.push(...(o.id ? [`${dossier}/${o.name}`] : await lister(`${dossier}/${o.name}`)));
+        if (page.length < 1000) return trouves;
+      }
+    };
+    const chemins = await lister(this.user.id);
+    for (let i = 0; i < chemins.length; i += 500) this.must(await seau.remove(chemins.slice(i, i + 500)));
+  }
+  /** Supprime le compte ; « vide » quand une preuve d'achat oblige à le garder sans ses données. */
+  async deleteAccount() {
+    await this.viderStockage();
+    const r = this.must(await this.db.rpc('aura_delete_my_account'));
+    await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
+    return r;
   }
 }
 
