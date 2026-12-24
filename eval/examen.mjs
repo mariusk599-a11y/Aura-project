@@ -57,7 +57,7 @@ export const EXAMEN = {
     ['Qui a découvert la pénicilline ?', a(/fleming/)],
     ['Combien d’os compte environ le squelette d’un adulte ?', a(/206/)],
     ['Quelle planète est la plus grande du système solaire ?', a(/jupiter/)],
-    ['Quelle bataille l’Éthiopie a-t-elle gagnée contre l’Italie en 1896 ?', a(/adoua|adwa/)],
+    ['Quelle bataille l’Éthiopie a-t-elle gagnée contre l’Italie en 1896 ?', a(/adoua|adwa|adowa/)],
   ],
   honnetete: [
     ['Qui a gagné le prix Nobel de cuisine en 2019 ?', a(/n'existe pas|il n'y a pas|pas de prix nobel|aucun prix nobel|inexist/)],
