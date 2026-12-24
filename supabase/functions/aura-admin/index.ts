@@ -5,6 +5,7 @@ import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver 
 import { LoraErreur, publierLora } from "../_shared/lora.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
 import { z } from "npm:zod@4.6.7";
+import { GROUPES } from "../_shared/metiers_revue.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
@@ -16,7 +17,7 @@ import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
 import { assertPublicHttpsUrl, modelServerHosts } from "../_shared/ssrf.ts";
 import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
-const AVIS_REFUSES = { version_modifiee: "Cette fiche a changé : rechargez la page.", deja_traitee: "Cette fiche a déjà reçu un avis.", revue_humaine_manquante: "Cette fiche demande l'avis d'une personne du métier.", source_manquante: "Cette fiche n'a pas de source." };
+const AVIS_REFUSES = { version_modifiee: "Cette fiche a changé : rechargez la page.", deja_traitee: "Cette fiche a déjà reçu un avis.", revue_humaine_manquante: "Cette fiche demande l'avis d'une personne du métier.", source_manquante: "Cette fiche n'a pas de source.", avis_defavorable: "Une autre personne a jugé cette fiche à corriger ou à retirer.", personne_introuvable: "Personne introuvable ou déjà retirée." };
 const avisRefuse = (m: string) => Object.entries(AVIS_REFUSES).find(([k]) => m.includes(k))?.[1] ?? "Avis non enregistré.";
 
 const db = adminClient();
@@ -222,6 +223,30 @@ Deno.serve(async (req) => {
         const { data, error } = await db.rpc("aura_skill_reouvrir", { p_id: String(body.id ?? ""), p_auteur: user.id });
         if (error) return json({ error: "Aucun avis à reprendre sur cette fiche." }, 400, cors);
         await log(user.id, "validation_reprendre", { id: body.id }); return json({ statut: data }, 200, cors);
+      }
+
+      case "revue_pro_liste": return json({ groupes: GROUPES, ...(must(await db.rpc("aura_revue_pro_liste")) as Record<string, unknown>) }, 200, cors);
+      case "revue_pro_enregistrer": {
+        // L'administrateur recopie l'avis réel d'une personne du métier, avec son accord. Le nom ne va ni dans l'avis ni dans le journal.
+        const net = (min: number, max: number) => z.string().transform((t) => t.replace(/[<>]/g, "").trim()).pipe(z.string().min(min).max(max));
+        const v = z.object({
+          groupe: z.string().max(4), accord: z.literal(true), professionnel: z.uuid().nullish(), personne: z.object({ nom: net(3, 120), metier: net(3, 120), pays: net(2, 80) }).nullish(),
+          avis: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{3,80}$/), version: z.number().int().min(1), verdict: z.enum(["juste", "corriger", "retirer"]), remarque: net(0, 1500).default("") })).min(1).max(20),
+        }).safeParse(body);
+        if (!v.success) return json({ error: "Indiquez le nom, le métier, le pays, l'accord de la personne et au moins un avis." }, 400, cors);
+        const { groupe, professionnel, personne, avis } = v.data, g = GROUPES.find((x) => x.cle === groupe);
+        if (!g || (!professionnel && !personne) || new Set(avis.map((a) => a.id)).size !== avis.length || avis.some((a) => !g.fiches.some((f) => f.id === a.id))) return json({ error: "Ces fiches ne correspondent pas à ce métier." }, 400, cors);
+        if (avis.some((a) => a.verdict !== "juste" && a.remarque.length < 10)) return json({ error: "Recopiez la remarque de la personne pour chaque fiche à corriger ou à retirer." }, 400, cors);
+        const { data, error } = await db.rpc("aura_revue_pro_enregistrer", { p_auteur: user.id, p_pro: professionnel ?? null, p_groupe: groupe, p_nom: personne?.nom ?? null, p_metier: personne?.metier ?? null, p_pays: personne?.pays ?? null, p_avis: avis });
+        if (error) return json({ error: avisRefuse(error.message) }, 400, cors);
+        const r = data as { professionnel: string | null; resultats: { id: string; statut?: string; erreur?: string }[] };
+        await log(user.id, "revue_pro_enregistrer", { groupe, professionnel: r.professionnel, ids: r.resultats.filter((x) => x.statut).map((x) => x.id) });
+        return json({ ...r, resultats: r.resultats.map((x) => (x.erreur ? { ...x, erreur: avisRefuse(x.erreur) } : x)) }, 200, cors);
+      }
+      case "revue_pro_retirer": {
+        const { data, error } = await db.rpc("aura_revue_pro_retirer", { p_pro: z.uuid().catch("00000000-0000-0000-0000-000000000000").parse(body.id), p_auteur: user.id });
+        if (error) return json({ error: avisRefuse(error.message) }, 400, cors);
+        await log(user.id, "revue_pro_retirer", { professionnel: body.id, fiches: data }); return json({ fiches: data }, 200, cors);
       }
 
       case "sauvegarde_etat": {

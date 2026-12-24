@@ -63,6 +63,8 @@ jobs:
         run: node tests/dictee.test.cjs
       - name: Console (validation des fiches et sauvegarde)
         run: node tests/admin-validation.test.cjs
+      - name: Avis des professionnels (console)
+        run: node tests/admin-revue.test.cjs
       - name: Compétences (16 813 fiches)
         run: python3 -m pip install -q pytest && python3 competences/generer.py --verifier && python3 -m pytest -q competences/tests
       - name: Modèle Aura (préparation des exemples, sans carte graphique)

@@ -1,6 +1,6 @@
 # Sources qui valident une compétence
 
-**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lots 2 à 6 : `sources_lot2.ts` à `sources_lot6.ts`) ; un test refuse tout autre site.
+**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lots 2 à 7 : `sources_lot2.ts` à `sources_lot7.ts`) ; un test refuse tout autre site.
 
 1. Trouver la page, recopier **mot pour mot** la phrase qui appuie la fiche, écrire quelle règle elle confirme (et rien de plus).
 2. `node scripts/verifier-sources.mjs` relit chaque page et cherche la phrase.
@@ -18,3 +18,13 @@ Le lot 6 termine les fiches à risque faible ou modéré : 95 sourcées, 6 laiss
 ## Validation en groupe
 
 Dans la console, on peut afficher 10, 25, 50, 100 ou toutes les fiches, en cocher autant qu'on veut et les valider ensemble. Chaque fiche reçoit son propre avis, signé, avec un motif qui dit « Validation groupée » : l'historique distingue ainsi une fiche lue une par une d'une fiche acceptée après sondage. Les fiches à risque élevé restent refusées par la base tant qu'une personne du métier n'a pas donné son avis. Un avis peut toujours être repris.
+
+## Fiches à risque élevé : avis d'un professionnel
+
+Le lot 7 donne une source officielle aux 65 fiches à risque élevé. **Une source ne suffit pas à les valider** : il faut l'avis d'une personne du métier. Les phrases viennent d'organismes français, britanniques et américains : elles appuient un geste ou une méthode, elles ne disent pas la loi du pays de la personne.
+
+Dans la console (*Compétences → Avis d'un professionnel*), l'administrateur choisit le métier, puis recopie ce que la personne a réellement répondu : juste, à corriger ou à retirer, avec sa remarque. Le classement par métier est dans `supabase/functions/_shared/metiers_revue.ts` ; un test vérifie que les 65 fiches y sont.
+
+- « Juste » valide la fiche. « À corriger » et « À retirer » la refusent ; la fiche reste utilisée par Aura tant qu'on ne la désactive pas dans la liste des compétences.
+- Le nom est gardé dans une seule table (`aura_skill_professionnels`), avec l'accord de la personne. Sur demande, on l'efface : ses avis ne comptent plus et les fiches qui ne tenaient que par elle repassent en validation. Le métier et la remarque restent dans l'historique, sans nom : n'écrivez jamais un nom dans une remarque.
+- Le numéro professionnel n'est pas enregistré. On n'invente jamais un avis.

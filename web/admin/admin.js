@@ -234,12 +234,67 @@ async function renderValidation(el, apres) {
   };
   try { fiches = (await api('validation_liste')).fiches ?? []; dessiner(); } catch (e) { etat.textContent = e.message; }
 }
+/** Avis d'une personne du métier sur les fiches à risque élevé : l'administrateur recopie ce qu'elle a réellement dit, avec son accord. */
+async function renderRevue(el, apres) {
+  const z = $('#revZone', el), etat = $('#revEtat', el); let d = { groupes: [], fiches: [], personnes: [] }, cle = '';
+  const fiche = (id) => d.fiches.find((f) => f.id === id), siennes = (g) => g.fiches.map((x) => ({ ...x, f: fiche(x.id) })).filter((x) => x.f);
+  const lien = (s) => (/^https:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Ouvrir la source : ${esc(s.titre)}</a>` : '');
+  const texte = (f) => `<p><strong>Aura doit :</strong> ${esc(f.contenu.regles ?? f.contenu.etapes ?? '')}</p>${f.contenu.pieges ? `<p><strong>Erreurs à éviter :</strong> ${esc(f.contenu.pieges)}</p>` : ''}${f.contenu.limite ? `<p><strong>Limite :</strong> ${esc(f.contenu.limite)}</p>` : ''}
+    ${f.sources.length ? f.sources.map((s) => `<div class="notice"><strong>${esc(s.organisme ?? '')}</strong> confirme : ${esc(s.confirme ?? '')}<br><q>${esc(s.extrait ?? '')}</q><br>${lien(s)}</div>`).join('') : '<p class="muted">Pas encore de source officielle : cette fiche ne peut pas être validée.</p>'}`;
+  const donnes = (f) => f.avis.map((a) => `<p class="small"><span class="tag ${a.avis === 'favorable' ? 'local' : 'warn'}">${a.retire ? 'Avis retiré' : a.avis === 'favorable' ? 'Juste' : 'À revoir'}</span> ${esc([a.retire ? 'Nom effacé' : a.nom, a.metier, a.pays].filter(Boolean).join(', '))} : ${esc(a.motif)}</p>`).join('');
+  const dessiner = () => {
+    const ok = d.fiches.filter((f) => f.statut === 'PUBLIEE').length;
+    etat.textContent = `${fmt(ok)} fiche(s) validée(s) par un professionnel sur ${fmt(d.fiches.length)}.`;
+    const g = d.groupes.find((x) => x.cle === cle), tous = g ? siennes(g) : [], a = tous.filter((x) => x.f.statut === 'EN_VALIDATION'), faites = tous.filter((x) => x.f.statut !== 'EN_VALIDATION'), gens = d.personnes.filter((p) => p.groupe === cle);
+    z.innerHTML = `<div class="comp-form"><label>Métier de la personne <select id="revGroupe"><option value="">Choisir…</option>${d.groupes.map((x) => { const s = siennes(x); return `<option value="${esc(x.cle)}" ${x.cle === cle ? 'selected' : ''}>${esc(x.titre)} (${s.filter((y) => y.f.statut === 'PUBLIEE').length}/${s.length})</option>`; }).join('')}</select></label></div>`
+      + (g && a.length ? `<form id="revForm"><p class="muted small">À faire relire par ${esc(g.qui)}.</p><div class="comp-form">
+        ${gens.length ? `<label>Personne <select name="professionnel"><option value="">Nouvelle personne</option>${gens.map((p) => `<option value="${esc(p.id)}">${esc(p.nom)}, ${esc(p.metier)}</option>`).join('')}</select></label>` : ''}
+        <div id="revPersonne" class="comp-form"><label>Nom et prénom <input name="nom" maxlength="120" autocomplete="off"></label><label>Métier et spécialité <input name="metier" maxlength="120" autocomplete="off"></label><label>Pays où elle exerce <input name="pays" maxlength="80" autocomplete="off"></label></div></div>
+        ${a.map(({ id, question, f }) => `<article class="val" data-rev="${esc(id)}"><h3>${esc(f.nom)}</h3>${texte(f)}<p><strong>Question posée :</strong> ${esc(question)}</p>${donnes(f)}
+          <fieldset class="rev-choix"><legend>Son avis</legend>${[['juste', 'Juste'], ['corriger', 'À corriger'], ['retirer', 'À retirer']].map(([v, t]) => `<label class="val-lu"><input type="radio" name="v-${esc(id)}" value="${v}" ${v === 'juste' && !f.sources.length ? 'disabled' : ''}> <span>${t}</span></label>`).join('')}</fieldset>
+          <label class="rev-remarque">Sa remarque (obligatoire si « À corriger » ou « À retirer », sans son nom)<textarea name="r-${esc(id)}" rows="2" maxlength="1500"></textarea></label></article>`).join('')}
+        <div class="val-barre"><label class="val-lu"><input type="checkbox" name="accord"> <span>Cette personne a vraiment donné ces avis et accepte que son nom soit gardé</span></label><button class="btn primary">Enregistrer ses avis</button></div></form>` : g ? '<p>Toutes les fiches de ce métier ont reçu un avis.</p>' : '')
+      + (faites.length ? `<details><summary>Avis déjà donnés (${fmt(faites.length)})</summary>${faites.map(({ f }) => `<article class="val"><h3>${esc(f.nom)} <span class="tag ${f.statut === 'PUBLIEE' ? 'local' : 'warn'}">${f.statut === 'PUBLIEE' ? 'Validée' : 'À revoir'}</span></h3>${donnes(f)}<button type="button" class="btn small" data-rouvrir="${esc(f.id)}">Rouvrir cette fiche</button></article>`).join('')}</details>` : '')
+      + (gens.length ? `<details><summary>Personnes (${fmt(gens.length)})</summary>${table(['Personne', 'Pays', ''], gens.map((p) => `<tr><td>${esc(p.nom)}<br><span class="muted small">${esc(p.metier)}</span></td><td>${esc(p.pays)}</td><td><button type="button" class="btn small" data-retirer="${esc(p.id)}">Retirer</button></td></tr>`))}</details>` : '');
+  };
+  const charger = async () => { d = await api('revue_pro_liste'); dessiner(); };
+  const dire = (t) => { etat.textContent = t; etat.scrollIntoView({ block: 'center' }); };
+  z.onchange = (e) => {
+    if (e.target.id === 'revGroupe') { cle = e.target.value; dessiner(); }
+    if (e.target.name === 'professionnel') $('#revPersonne', z).hidden = !!e.target.value;
+  };
+  z.onsubmit = async (e) => {
+    e.preventDefault(); const q = Object.fromEntries(new FormData(e.target)), b = $('.val-barre .btn', z);
+    const avis = [...z.querySelectorAll('[data-rev]')].map((x) => x.dataset.rev).filter((id) => q[`v-${id}`]).map((id) => ({ id, version: fiche(id).version, verdict: q[`v-${id}`], remarque: q[`r-${id}`].trim() }));
+    const muet = avis.find((a) => a.verdict !== 'juste' && a.remarque.length < 10);
+    if (!avis.length) return dire('❌ Choisissez au moins un avis.');
+    if (muet) return dire(`❌ Écrivez la remarque pour « ${fiche(muet.id).nom} ».`);
+    if (!q.professionnel && !(q.nom.trim().length > 2 && q.metier.trim().length > 2 && q.pays.trim().length > 1)) return dire('❌ Indiquez le nom, le métier et le pays de la personne.');
+    if (!q.accord) return dire('❌ Cochez l’accord de la personne.');
+    b.disabled = true; b.textContent = 'Enregistrement…';
+    try {
+      const r = await api('revue_pro_enregistrer', { groupe: cle, accord: true, avis, ...(q.professionnel ? { professionnel: q.professionnel } : { personne: { nom: q.nom, metier: q.metier, pays: q.pays } }) }), non = r.resultats.filter((x) => x.erreur);
+      await charger(); dire(`${non.length ? '❌' : '✅'} ${fmt(r.resultats.length - non.length)} avis enregistré(s)${non.length ? `, ${fmt(non.length)} refusé(s). ${non.slice(0, 3).map((x) => `${fiche(x.id)?.nom ?? x.id} : ${x.erreur}`).join(' ')}` : '.'}`); apres();
+    } catch (err) { b.disabled = false; b.textContent = 'Enregistrer ses avis'; dire(`❌ ${err.message}`); }   // la saisie reste à l'écran
+  };
+  z.onclick = async (e) => {
+    const b = e.target.closest('[data-rouvrir], [data-retirer]'); if (!b) return;
+    if (b.dataset.retirer && !confirm('Effacer le nom de cette personne et écarter ses avis ? Les fiches validées seulement par elle seront à revoir.')) return;
+    b.disabled = true;
+    try {
+      const r = b.dataset.retirer ? await api('revue_pro_retirer', { id: b.dataset.retirer }) : await api('validation_reprendre', { id: b.dataset.rouvrir });
+      await charger(); if (b.dataset.retirer) dire(`✅ Nom effacé. ${fmt(r.fiches)} fiche(s) à revoir.`); apres();
+    } catch (err) { b.disabled = false; dire(`❌ ${err.message}`); }
+  };
+  try { await charger(); } catch (e) { etat.textContent = e.message; }
+}
 const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Administration', creation: 'Création', quotidien: 'Vie quotidienne' };
 const VIEWS = {
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
     el.innerHTML = `<div class="kpis" id="compKpi"></div><p class="muted small" id="compRegistre" hidden></p>
       <section class="card"><h2>Fiches à valider</h2><p class="muted small">Lisez la fiche et la phrase de la source. Si elles disent la même chose, validez-la, ou cochez plusieurs fiches pour les valider ensemble. L’avis est enregistré à votre nom et reste modifiable.</p><p id="valEtat" role="status">Chargement…</p><div id="valListe"></div></section>
+      <section class="card"><h2>Avis d’un professionnel</h2><p class="muted small">Santé, droit, argent, sécurité : ces fiches ne se valident qu’avec l’avis d’une personne du métier. Recopiez ici ce qu’elle a répondu sur le dossier. Son nom peut être effacé à sa demande.</p><p id="revEtat" role="status">Chargement…</p><div id="revZone"></div></section>
       <section class="card"><h2>Essayer sans utiliser l’IA</h2><p class="muted small">Écrivez une demande par ligne : la console indique la compétence qu’Aura ouvrirait. Aucun quota n’est consommé.</p>
         <form id="compEssai" class="comp-form"><textarea name="phrases" rows="3" required placeholder="Fais un devis pour un mur en parpaings&#10;Mon bébé a de la fièvre"></textarea><div><button class="btn">Essayer</button></div></form><div id="compEssaiRes"></div></section>
       <section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Vos changements s’appliquent en cinq minutes environ. « À améliorer » : fiches dont les réponses ont reçu surtout des avis négatifs.</p>
@@ -289,7 +344,7 @@ const VIEWS = {
         if (d.retablir && confirm('Annuler vos changements sur cette compétence ?')) { await api('competence_retablir', { id: d.retablir }); await charger(); }
       } catch (err) { etat.textContent = err.message; }
     };
-    await Promise.all([charger(), renderValidation(el, charger)]);
+    await Promise.all([charger(), renderValidation(el, charger), renderRevue(el, charger)]);
   },
 
   async dash(el) {

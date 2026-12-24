@@ -44,3 +44,5 @@ body.admin { overflow: auto; }
 #valListe details { margin-top: 16px; } .val h3 .val-lu { margin: 0; }
 .val-outils { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; } .val-outils .val-lu { margin: 0; }
 .val-barre { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 4px 0 12px; } .val-barre .val-lu { margin: 4px 0; } .val-barre .btn { width: 100%; }
+.rev-choix { border: 0; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 0 20px; } .rev-choix legend { font-weight: 600; padding: 0; } .rev-choix .val-lu { margin: 0; } .rev-remarque { display: grid; gap: 4px; font-size: 14px; } .rev-remarque textarea { width: 100%; }
+#revPersonne[hidden] { display: none; } #revZone details { margin-top: 16px; }

@@ -11,5 +11,6 @@ sql() { psql -X -q -v ON_ERROR_STOP=1 -h "$tmp" -U postgres "$@"; }
 sql -c "create role anon; create role authenticated; create role service_role bypassrls; create schema extensions; create extension pgcrypto schema extensions; grant usage on schema public to anon, authenticated, service_role; create table public.profiles(id uuid primary key); insert into public.profiles values ('00000000-0000-0000-0000-000000000001')"
 sql < "$ici/supabase/migrations/049_registre_competences.sql"; sql < "$ici/supabase/migrations/049_registre_competences.sql" 2>/dev/null   # rejouable
 sql < "$ici/supabase/migrations/050_validation_et_sauvegarde_auto.sql"; sql < "$ici/supabase/migrations/050_validation_et_sauvegarde_auto.sql" 2>/dev/null
-sql < "$ici/tests/registre.sql"; sql < "$ici/tests/validation.sql"
+sql < "$ici/supabase/migrations/052_avis_professionnels.sql"; sql < "$ici/supabase/migrations/052_avis_professionnels.sql" 2>/dev/null
+sql < "$ici/tests/registre.sql"; sql < "$ici/tests/validation.sql"; sql < "$ici/tests/avis-pro.sql"
 echo "Registre : règles et accès vérifiés."

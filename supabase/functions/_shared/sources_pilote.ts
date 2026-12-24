@@ -3,6 +3,7 @@ import { LOT3 } from "./sources_lot3.ts";
 import { LOT4 } from "./sources_lot4.ts";
 import { LOT5 } from "./sources_lot5.ts";
 import { LOT6 } from "./sources_lot6.ts";
+import { LOT7 } from "./sources_lot7.ts";
 // Lot pilote : 50 briques à faible risque, chacune appuyée par un organisme reconnu. Règles : docs/SOURCES.md
 // `extrait` est recopié mot pour mot de la page ; `confirme` dit quelle partie de la fiche il appuie, pas plus. Contrôle : node scripts/verifier-sources.mjs
 export type Preuve = { id: string; organisme: string; titre: string; url: string; licence: string; extrait: string; confirme: string };
@@ -46,6 +47,8 @@ export const ORGANISMES: Record<string, string> = {
   "learnenglish.britishcouncil.org": "British Council", "www.britishcouncil.org.ua": "British Council", "www.getty.edu": "Musée Getty", "www.museumofplay.org": "The Strong, musée national du jeu (États-Unis)",
   "mgnsw.org.au": "Museums & Galleries of NSW (Australie)", "www.bpl.org": "Bibliothèque publique de Boston", "www.healthychildren.org": "Académie américaine de pédiatrie", "kidshealth.org": "Nemours KidsHealth",
   "mediasmarts.ca": "HabiloMédias (Canada)", "www.ceramictilefoundation.org": "Ceramic Tile Education Foundation", "pfa.org": "Polyurethane Foam Association", "www.craftyarncouncil.com": "Craft Yarn Council",
+  "www.bls.gov": "Bureau américain des statistiques du travail", "www.e-education.psu.edu": "Université d'État de Pennsylvanie", "www.nei.nih.gov": "Institut américain de l'œil (NIH)",
+  "www.rcvs.org.uk": "RCVS (ordre des vétérinaires, Royaume-Uni)", "www.socialworkers.org": "NASW (association nationale des travailleurs sociaux, États-Unis)", "www.stopbullying.gov": "StopBullying.gov (État américain)",
   "helpx.adobe.com": "Adobe (documentation officielle)", "docs.cloud.google.com": "Google Cloud (documentation officielle)",
 };
 const US = "Domaine public (État américain)", CITE = "Droits de l'éditeur : court extrait cité", OS = "https://openstax.org/books/";
@@ -103,4 +106,4 @@ const LOT: [id: string, titre: string, url: string, licence: string, extrait: st
   ["creation-prompt", "Techniques d'ingénierie de prompt", "https://learn.microsoft.com/fr-fr/azure/ai-foundry/openai/concepts/prompt-engineering", CITE, "un ensemble d’exemples d’entraînement est fourni dans le cadre de l’invite pour donner davantage de contexte au modèle", "Donner du contexte et un exemple."],
 ];
 export const VERIFIE_LE = "2026-12-24";
-export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4, ...LOT5, ...LOT6].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
+export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4, ...LOT5, ...LOT6, ...LOT7].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
