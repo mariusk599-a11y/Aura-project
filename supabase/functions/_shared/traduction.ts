@@ -31,6 +31,7 @@ export function relever(reponse: string, passages: string[], action: Action = "c
     if (t && !/^\s*\|/.test(p)) t = t.replace(/^\|\s*/, "");
     if (!t || (/^\s*\|/.test(p) && barres(p) !== barres(t))) return null;
     const r = p.includes("\n") ? t : t.replace(/\s*\n\s*/g, " ");
+    if (p.length > 50 && r.length < p.length * 0.2) return null; // presque tout a disparu : passage résumé ou consigne du document suivie
     if (action === "traduire" && nonTraduit(p, r)) return null;
     if (chiffres(p) !== chiffres(r)) a_verifier.push(i);
     return r;
