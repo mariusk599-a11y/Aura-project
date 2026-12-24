@@ -15,6 +15,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
+import { definitionDirecte, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
@@ -857,18 +858,24 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const officielles = raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
     const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible) || officielles.length > 0) && !["detresse", "refus"].includes(used);
     // Même démarche, déjà répondue avec sa page officielle : la réponse est redonnée sans appeler d'IA (quotas préservés).
-    if (demarche && !body.voice && !choix && !body.conversation_id && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
-    const [gardee, avecSources] = officielles.length && cleReponse ? await within(store.webMemoire?.(cleReponse, 7 * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
-    if (gardee && avecSources) {
-      const sources = JSON.parse(avecSources.content) as PublicSource[];
-      sse.send({ event: "delta", data: { text: gardee.content } });
+    const seule = !body.voice && !choix && !body.conversation_id && !roleAura && !codeDemande && !body.attachment_text;
+    if (demarche && officielles.length && seule && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
+    // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
+    const generale = !cleReponse && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && questionGenerale(lisible);
+    if (generale) cleReponse = await empreinteWeb(`reponse generale ${body.lang ?? ""} ${userTimeZone(body) ?? ""} ${body.allure ?? ""} ${body.tone ?? ""} ${lisible}`, false);
+    const redonner = async (text: string, sources: PublicSource[], origine: string) => {
+      sse.send({ event: "delta", data: { text } });
       sse.send({ event: "sources", data: sources });
-      const id = await save(gardee.content, sources, `conversation:${used}`, "aucun (réponse gardée)");
-      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: citees(gardee.content), charged: 0, balance: null, model: tech("réponse gardée"), fallback: false, intent: used, suggestions: {}, final_text: gardee.content } });
+      const id = await save(text, sources, `conversation:${used}`, `aucun (${origine})`);
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: citees(text), charged: 0, balance: null, model: tech(origine), fallback: false, intent: used, suggestions: {}, final_text: text } });
       generating--;
       sse.close();
       return new Response(sse.stream, { headers });
-    }
+    };
+    const [gardee, avecSources] = cleReponse ? await within(store.webMemoire?.(cleReponse, 7 * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
+    if (gardee && avecSources) return await redonner(gardee.content, JSON.parse(avecSources.content) as PublicSource[], "réponse gardée");
+    // La bibliothèque a l'article exact de la chose demandée : elle répond seule, sauf si une réponse approfondie est voulue.
+    if (generale && body.allure !== "approfondi" && !body.tone && !answer.parSens && definitionDirecte(lisible, answer.text, answer.sources)) return await redonner(answer.text, answer.sources, "bibliothèque");
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
     const modele = codeDemande || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
@@ -1035,9 +1042,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         if (demarche) text = avertirDemarche(text);
         if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
-        // Gardée avec ses sources, si elle montre la page officielle et ne contient rien de la personne (ni fichier, ni souvenir, ni prénom).
-        if (cleReponse && officielles.length && !memories.length && out.provider !== "Aura" && shown.some((x) => pagesLues.has(x.n)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
-          store.retenirWeb?.(cleReponse, [{ title: "reponse", url: officielles[0].url, content: text, date: null }, { title: "sources", url: officielles[0].url, content: JSON.stringify(shown), date: null }]).catch(() => {});
+        // Gardée avec ses sources, si elle montre la page officielle (ou, pour une question générale, cite une source stable)
+        // et ne contient rien de la personne : ni fichier, ni souvenir, ni prénom.
+        if (cleReponse && !sse.signal.aborted && !memories.length && out.provider !== "Aura" && (officielles.length ? shown.some((x) => pagesLues.has(x.n)) : sourcesStables(citees(text), shown)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
+          const url = shown[0].url ?? "";
+          store.retenirWeb?.(cleReponse, [{ title: "reponse", url, content: text, date: null }, { title: "sources", url, content: JSON.stringify(shown), date: null }]).catch(() => {});
         }
         if (shown.length) sse.send({ event: "sources", data: shown });
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
