@@ -320,6 +320,14 @@ export function privateAnswer(message: string): { text: string; sources: PublicS
 
 /** Questions sur Aura elle-même : réponse courte et directe, sans source ni recherche. */
 export const SELF_QUESTION = /^\s*(qui es[- ]tu|tu es qui|t'?es qui|c'?est quoi aura|qu'?est[- ]ce qu'?aura|que sais[- ]tu( faire)?|qu'?est[- ]ce que tu (sais|peux) faire|que peux[- ]tu faire|tu (sais|peux) faire quoi|tu sers [àa] quoi|comment (tu )?(fonctionnes|marches)[- ]tu|quelles sont tes capacit[ée]s|t'?es (une )?(ia|intelligence artificielle))\s*(aura)?\s*[?!.]*\s*$/i;
+/**
+ * Phrase adressée à Aura elle-même (« peux-tu relever un défi ? », « on joue ? », « tu aimes la musique ? ») : c'est de la conversation.
+ * Aucune recherche : le 24/12/2026, « défi » avait ramené un article sur les défis de la Chine, et Aura en avait parlé.
+ */
+const PROPOSITION = /^\s*(aura[\s,]+)?((est[- ]ce que |et )?(tu |t'|on |peux[- ]tu|veux[- ]tu|sais[- ]tu|pourrais[- ]tu|aimes[- ]tu|es[- ]tu)|(j'ai|j’ai|je te (lance|propose|donne)) (un|une) )/i;
+const ENTRE_NOUS = /\bd[ée]fis?\b|\b(jou(er|e|es|ons)|jeu|devinette|blague|rire|chanter|discuter|bavarder|causer|papoter)\b|\b(m'|m’)(aider|aides|entends|[ée]coutes?|[ée]couter|comprends|aimes)\b|\b(tu|t'|t’)\s*(aimes|pr[ée]f[èe]res|penses|es (l[àa]|pr[êe]te?|libre|contente?|fatigu[ée]e?))(?!\p{L})|\baimes[- ]tu\b|\bes[- ]tu (l[àa]|pr[êe]te?)(?!\p{L})/iu;
+export const entreNous = (m: string) => m.trim().split(/\s+/).length <= 10 && PROPOSITION.test(m) && ENTRE_NOUS.test(m) && !/\d/.test(m) && !/\S\s+\p{Lu}\p{Ll}/u.test(m) && !faitPrecis(m) && !NEWS_QUESTION.test(m) && !ADMIN_QUESTION.test(m);
+
 export function selfAnswer(message: string): { text: string; sources: PublicSource[] } {
   const who = /qui|c'?est quoi|qu'?est[- ]ce qu'?aura|ia|intelligence/i.test(message);
   return {
@@ -643,7 +651,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const q = words.join(" or ");
     const newsFirst = NEWS_QUESTION.test(body.message);
     // À l'oral, une phrase de simple conversation (« ça va bien, et toi ? ») ne demande aucune recherche.
-    const smallTalk = Boolean(body.voice) && !newsFirst && keywords(body.message).length <= 2 && !/\b(qui|quoi|comment|pourquoi|combien|quand|o[uù]|quel(le)?s?|explique|raconte|what|who|why|how|when|where|which)\b/i.test(body.message);
+    const smallTalk = entreNous(body.message) || Boolean(body.voice) && !newsFirst && keywords(body.message).length <= 2 && !/\b(qui|quoi|comment|pourquoi|combien|quand|o[uù]|quel(le)?s?|explique|raconte|what|who|why|how|when|where|which)\b/i.test(body.message);
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
     // Temps total accordé aux recherches : au-delà, Aura répond avec ce qu'elle sait déjà. Une démarche officielle ou une
     // actualité, où la source compte plus que la vitesse, a droit à un peu plus.
@@ -785,7 +793,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}] Modèle officiel du site ${new URL(h.url).hostname.replace(/^www\./, "")} : ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
-    const knowledgeQuestion = !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
+    const knowledgeQuestion = !entreNous(body.message) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -903,9 +911,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
         let relu = false;
         if (shown.length && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
-          let douteux = elementsDouteux(text, extracts, body.message);
+          const connu = `${body.message} ${profile?.display_name ?? ""} ${history.filter((m) => m.role === "user").map((m) => m.content).join(" ")}`;   // son prénom et ses propres mots ne sont pas douteux
+          let douteux = elementsDouteux(text, extracts, connu);
           if (douteux.length && !body.voice && !sse.signal.aborted) {
-            const r = await relire({ texte: text, extraits: extracts, question: body.message, nbSources: found.length, douteux },
+            const r = await relire({ texte: text, extraits: extracts, question: connu.slice(0, 1500), nbSources: found.length, douteux },
               async (m) => (await hostedChat(m, () => {}, { signal: sse.signal, deadlineMs: 12_000, firstByteMs: 6_000, effort: "low", temperature: 0.1, maxTokens: 1500 })).text);
             text = r.texte; relu = r.relu; douteux = r.restants;
             if (relu) {   // une source qui n'est plus citée n'est plus affichée
