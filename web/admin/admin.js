@@ -275,7 +275,7 @@ const VIEWS = {
         }
         etat.textContent = 'Fichier reçu. Aura l’envoie à Cloudflare et le teste… (une minute environ)';
         const r = await api('lora_publier', { empreinte, total, config, nom: f.nom.value });
-        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>${r.actif ? 'Le modèle Aura est actif.' : 'Dernière étape : ajouter le secret <code>AURA_LORA</code> = <code>' + esc(r.nom) + '</code> dans Supabase (ou demandez-le à Claude).'}`;
+        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>${r.actif ? 'Le modèle Aura est actif.' : 'Le modèle est gardé en réserve : il ne répond pas aux visiteurs. Il ne doit être activé que s’il fait mieux que l’Aura actuelle à la comparaison.'}`;
       } catch (err) { etat.textContent = `❌ ${err.message}`; }
       btn.disabled = false;
     };
