@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type Ecoute, ecouter, estBruit, lireEcoute, mots } from "../_shared/ecoute.ts";
+import { contexteEcoute, type Ecoute, ecouter, estBruit, incertaine, lireEcoute, mots, repeteContexte } from "../_shared/ecoute.ts";
 
 const e = (text: string, language: string, avg = -0.3, nsp = 0.05, duree = 2) => lireEcoute({ text, language, duration: duree, segments: [{ start: 0, end: duree, avg_logprob: avg, no_speech_prob: nsp, compression_ratio: 1 }] });
 /** Fausse transcription : `libre` sans langue imposée, `fr` si le français est imposé. Compte les appels. */
@@ -30,4 +30,11 @@ Deno.test("bruit : silences et formules inventées écartés, vrais mots courts 
   for (const x of [e("", "french"), e("Sous-titrage ST' 501", "french"), e("Thanks for watching!", "english"), e("so", "english", -0.8), e("Sí.", "spanish", -0.3, 0.5), e("...", "english"), e("Bonjour", "french", -0.2, 0.9)]) assert(estBruit(x), x.text);
   for (const x of [e("Merci.", "french", -0.2, 0.01), e("Oui.", "french"), e("Bonjour Aura", "french"), e("你好吗", "chinese")]) assert(!estBruit(x), x.text);
   assertEquals([mots("C'est-à-dire que oui"), mots("你好吗")], [3, 2]);
+});
+
+Deno.test("contexte d'écoute : court et sans balises ; recopié sur un bruit, il est écarté", () => {
+  assertEquals(contexteEcoute("**Bonjour**\n<b>Kouassi</b> [1]"), "Bonjour b Kouassi /b 1"); assertEquals(contexteEcoute("a".repeat(900)).length, 400);
+  const c = "Je peux t'aider à trouver un emploi à Cocody.";
+  assert(repeteContexte(e("trouver un emploi à Cocody", "french", -0.5, 0.3), c) && !repeteContexte(e("trouver un emploi à Cocody", "french", -0.1, 0.01), c) && !repeteContexte(e("Oui.", "french", -0.5, 0.3), "Oui. Non."));
+  assert(incertaine(e("Le lé dans la rue", "french", -0.7)) && !incertaine(e("Quel temps fait-il ?", "french", -0.2)));
 });

@@ -1,7 +1,7 @@
 // « aura-media » : transcription d'un audio ou d'une vidéo envoyé(e) par la personne (Whisper, via Groq, offre gratuite).
 // Le texte obtenu est renvoyé au navigateur, qui le joint à la question suivante. Le fichier n'est pas conservé.
 // Sécurité : session obligatoire, 25 Mo au plus, formats audio et vidéo seulement, quota par personne et pour le site.
-import { ecouter, estBruit, lireEcoute } from "../_shared/ecoute.ts";
+import { contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, repeteContexte } from "../_shared/ecoute.ts";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { safeFetch } from "../_shared/ssrf.ts";
@@ -20,12 +20,13 @@ Deno.serve(async (req) => {
   const key = (Deno.env.get("GROQ_API_KEY") ?? "").trim();
   if (!key) return json({ error: "La transcription n'est pas disponible pour le moment." }, 503, cors);
 
-  let file: File | null = null; let language = ""; let oral = false; let usuelles: string[] = [];
+  let file: File | null = null; let language = ""; let oral = false; let usuelles: string[] = [], contexte = "";
   try {
     const form = await req.formData(); const f = form.get("file"); file = f instanceof File ? f : null;
     // Langue de la conversation orale (code ISO à 2 lettres) : rend la transcription plus fiable.
     const l = String(form.get("language") ?? ""); if (/^[a-z]{2}$/.test(l)) language = l;
     usuelles = String(form.get("usuelles") ?? "").split(",").filter((x) => /^[a-z]{2}$/.test(x)).slice(0, 4);   // langues de la personne, la principale en premier
+    contexte = contexteEcoute(String(form.get("contexte") ?? ""));   // dernière réponse d'Aura : aide à écrire les noms propres
     oral = form.get("mode") === "oral";   // conversation orale : phrases courtes, quota dédié, langue détectée
   } catch { /* corps illisible */ }
   if (!file) return json({ error: "Aucun fichier reçu." }, 400, cors);
@@ -47,6 +48,7 @@ Deno.serve(async (req) => {
       form.append("file", son, nom); form.append("model", modele); form.append("temperature", "0");
       form.append("response_format", "verbose_json");   // donne aussi la langue détectée et la fiabilité
       if (langue) form.append("language", langue);
+      if (oral && contexte) form.append("prompt", contexte);
       const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, 120_000);
       if (res.ok) return await res.json();
       statut = res.status; await res.body?.cancel().catch(() => {});
@@ -59,8 +61,8 @@ Deno.serve(async (req) => {
       const e = await ecouter(async (l) => lireEcoute(await transcrire(l)), usuelles);
       // Fiabilité mesurée, sans le texte écarté : sert à régler les seuils et à comprendre une phrase mal entendue.
       const mesure = { confiance: +e.confiance.toFixed(2), silence: +e.silence.toFixed(3), duree: +e.duree.toFixed(1) };
-      if (estBruit(e)) return json({ text: "", language: null, mesure }, 200, cors);
-      return json({ text: e.text.slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, mesure }, 200, cors);
+      if (estBruit(e) || contexte && repeteContexte(e, contexte)) return json({ text: "", language: null, mesure }, 200, cors);
+      return json({ text: e.text.slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), mesure }, 200, cors);
     }
     const out = await transcrire(language || undefined), text = String(out?.text ?? "").trim();
     if (!text) return json({ error: "Aucune parole détectée dans ce fichier." }, 422, cors);

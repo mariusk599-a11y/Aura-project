@@ -31,7 +31,11 @@ async function contientVoix(ac, blob) {
 export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, onParole = () => {}, attenteMs = 30000, maxMs = 180000, silenceMs = 0, courtMs = 0, muetMs = 0 } = {}) {
   // Moteur audio neuf à chaque prise : sur Android, celui qui existait avant l'ouverture du micro peut rester bloqué à zéro.
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
-  const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
+  const an = ac.createAnalyser(); an.fftSize = 1024; 
+  // Le volume est mesuré sur la bande de la voix seulement : grondement de rue, moteur et ventilateur comptent beaucoup moins. L'enregistrement reste intact.
+  let fil = ac.createMediaStreamSource(stream);
+  for (const [type, f] of [['highpass', 120], ['highpass', 120], ['lowpass', 3400]]) { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; fil = fil.connect(b); }
+  fil.connect(an);
   const mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
   if (silenceMs) { v.finMs = silenceMs; v.courtMs = courtMs; }
   let demande = false, annule = false, entendu = false, secondes = -1; const diag = { muet: false, niveau: 0, moteur: '', octets: 0 };

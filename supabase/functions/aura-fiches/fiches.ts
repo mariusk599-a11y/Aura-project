@@ -124,6 +124,7 @@ const Body = z.object({
   attachment_document: z.boolean().optional(),   // document lu sur l'appareil (et non une transcription)
   // Conversation orale : réponse lue à voix haute, dans la langue et le ton choisis.
   voice: z.boolean().optional(),
+  mal_entendu: z.boolean().optional(),   // transcription peu sûre
   tone: z.enum(["amical", "professionnel", "enfant", "motivant", "apaisant", "drole"]).optional(),
   lang: z.string().max(30).regex(/^[\p{L} ()-]+$/u).optional(),
 }).passthrough();
@@ -143,9 +144,10 @@ export const TONES: Record<string, string> = {
 };
 
 /** Consignes supplémentaires pour la conversation orale (langue, ton, réponse faite pour être écoutée). */
-export function oralStyle(b: { voice?: boolean; tone?: string; lang?: string }): string {
+export function oralStyle(b: { voice?: boolean; mal_entendu?: boolean; tone?: string; lang?: string }): string {
   const out: string[] = [];
   if (b.voice) out.push("CONVERSATION ORALE : ta réponse sera lue à voix haute. Réponds en 1 à 4 phrases naturelles, comme à l'oral. Aucune liste, aucun titre, aucun symbole, aucun lien, aucun numéro de source, aucun émoji. Écris les nombres comme on les dit. Termine si c'est naturel par une courte question pour relancer l'échange.");
+  if (b.voice && b.mal_entendu) out.push("La phrase a été mal entendue (bruit ou voix lointaine) : des mots peuvent être faux. Si le sens reste clair grâce à la conversation, réponds normalement. Sinon, ne devine pas : dis en une phrase ce que tu as cru comprendre et demande confirmation.");
   if (b.lang) out.push(`Langue parlée par la personne : ${b.lang}. Réponds dans cette langue, sauf si elle demande une traduction ou une autre langue : donne alors directement le texte dans la langue demandée, puis continue dans sa langue.`);
   if (b.tone && TONES[b.tone]) out.push(`Ton demandé : ${TONES[b.tone]}`);
   return out.join("\n");

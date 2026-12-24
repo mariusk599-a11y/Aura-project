@@ -31,6 +31,14 @@ export function estBruit(e: Ecoute): boolean {
   return mots(e.text) <= 2 && e.silence > 0.35 && e.confiance < -0.5;
 }
 
+const plat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** Derniers mots de la conversation, donnés à la transcription pour bien écrire les noms : texte simple et court. */
+export const contexteEcoute = (t: string) => t.replace(/[\p{Cc}<>{}\[\]|`*_#]+/gu, " ").replace(/\s+/g, " ").trim().slice(-400);
+/** Sur un bruit, la transcription peut recopier ce contexte au lieu d'écouter. */
+export const repeteContexte = (e: Ecoute, contexte: string) => mots(e.text) >= 3 && ` ${plat(contexte)} `.includes(` ${plat(e.text)} `) && (e.silence > 0.1 || e.confiance < -0.35);
+/** Phrase gardée, mais mal entendue : Aura doit faire confirmer au lieu de deviner. */
+export const incertaine = (e: Ecoute) => e.confiance < -0.55;
+
 /** La phrase suffit-elle à elle seule pour affirmer que la langue a changé ? */
 export const langueClaire = (e: Ecoute, usuelles: string[]) => Boolean(e.language) && e.confiance > -0.55 && e.silence < 0.4 && mots(e.text) >= (e.code && usuelles.includes(e.code) ? 3 : 4);
 

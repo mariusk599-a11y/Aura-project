@@ -32,5 +32,14 @@ export function voixTelephone(code) {
   const v = speechSynthesis.getVoices(), c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
   return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => c(x).slice(0, 2) === code.slice(0, 2)) || null;
 }
+const SUITE = new Set('et ou mais que de du des le les un une pour avec dans sur à au aux par sans chez parce donc comme quand mon ma mes ta tes ses euh heu and or the to of with because my your pero el los una para con porque mas um uma com'.split(' '));
+/** Phrase coupée par une hésitation (« je voudrais aller à… ») : la personne n'a pas fini. */
+export function inachevee(t) {
+  const s = String(t ?? '').trim(); if (/[?!？！。]$/.test(s)) return false;
+  const m = s.toLowerCase().match(/[\p{L}'’]+/gu) ?? [];
+  return m.length >= 2 && (/(\.\.\.|…|,)$/.test(s) || !/-\p{L}+[\s.]*$/u.test(s) && SUITE.has(m.at(-1)));
+}
+/** Réunit deux morceaux d'une même phrase. */
+export const recoller = (a, b) => `${a.replace(/[\s.…,]+$/, '')} ${b.replace(/^[\s.…,]+/, '')}`;
 /** Phrases d'un texte ; « 3.5 » et « 10.000 » ne sont pas coupés. */
 export const phrases = (t) => String(t).match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)/g)?.map((p) => p.trim()).filter(Boolean) ?? [];

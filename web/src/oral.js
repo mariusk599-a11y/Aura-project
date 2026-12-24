@@ -5,7 +5,7 @@
 //  - si personne ne parle au début, Aura salue la première ;
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
 import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
-import { langueTexte, phrases, voixTelephone } from './langues.js';
+import { inachevee, langueTexte, phrases, recoller, voixTelephone } from './langues.js';
 export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
 import { speak } from './voix.js';
@@ -55,7 +55,7 @@ const COUPEE = Symbol('coupée');
 
 /**
  * Ouvre la conversation (à appeler pendant un toucher : c'est ce qui autorise le son et le micro).
- * ask(text, opts, onPartiel) → promesse du texte de la réponse ; transcribe(file, langue) → { text, language, code, sure }.
+ * ask(text, opts, onPartiel) → promesse du texte de la réponse ; transcribe(file, langue, contexte) → { text, language, code, sure, incertaine }.
  */
 export function openOral({ ask, transcribe, toast, name = '' }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
@@ -194,9 +194,19 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         greeted = st.greeted = true; quiet = 0;
         phase('thinking');
         const code = LANGS[st.lang].code.slice(0, 2);
-        const r = await transcribe(blob, code).catch(async () => { await new Promise((ok) => setTimeout(ok, 2500)); return alive() ? transcribe(blob, code) : null; });   // coupure passagère : un second essai
+        const lire = (son, avant = '') => { const c = `${st.dit ?? ''} ${avant}`.trim().slice(-400); return transcribe(son, code, c).catch(async () => { await new Promise((ok) => setTimeout(ok, 2500)); return alive() ? transcribe(son, code, c) : null; }); };   // coupure passagère : un second essai
+        const r = await lire(blob);
         if (!alive()) return;
-        const heard = (r?.text ?? '').trim();
+        let heard = (r?.text ?? '').trim(), incertaine = Boolean(r?.incertaine);
+        // La personne cherche ses mots (« je voudrais aller à… ») : on lui laisse le temps de finir au lieu de répondre à une demi-phrase.
+        for (let k = 0; k < 2 && inachevee(heard); k++) {
+          $('.oral-you').textContent = `${heard.replace(/[\s.…,]+$/, '')}…`;
+          const son = await listenOnce(3000, gen); if (!alive()) return;
+          if (!son) break;
+          phase('thinking'); const suite = await lire(son, heard); if (!alive()) return;
+          if (!suite?.text?.trim()) break;
+          heard = recoller(heard, suite.text.trim()); incertaine ||= Boolean(suite.incertaine);
+        }
         if (!heard) { $('.oral-hint').textContent = 'Je n’ai pas bien compris. Vous pouvez répéter ?'; continue; }
         let lang = st.lang;
         if (r.language && (LANGS[r.language] || r.code)) { LANGS[r.language] ??= { code: r.code, voices: [] }; lang = r.language; }
@@ -204,10 +214,11 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         $('.oral-you').textContent = heard; $('.oral-aura').textContent = ''; phase('thinking');
         const voix = lecteur(gen, lang);
         try {
-          const demande = ask(heard, { voice: true, tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) }, (t) => { if (alive()) voix.ajouter(t); });
+          const demande = ask(heard, { voice: true, ...(incertaine ? { mal_entendu: true } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) }, (t) => { if (alive()) voix.ajouter(t); });
           demande.catch(() => {});
           const reponse = await Promise.race([demande, voix.coupee]);   // interrompue : on écoute sans attendre la fin de la réponse
           if (!alive()) return;
+          st.dit = `${heard} ${reponse === COUPEE ? '' : toSpeech(reponse)}`.slice(-400);
           if (reponse !== COUPEE) await voix.finir(reponse);
         } finally { voix.couper(); }
       }

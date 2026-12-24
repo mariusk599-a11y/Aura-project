@@ -1,7 +1,8 @@
 // Tests unitaires de la détection de la voix (niveaux sonores réalistes de micros de téléphone).
 // Lancer : node tests/oral-vad.test.mjs
 import { vadInit, vadStep, vadHeardSomething, recordingName, toSpeech, deviceLang, greeting } from '../web/src/oral.js';
-import { voixPresente } from '../web/src/vad.js';
+import { filtreVoix, voixPresente } from '../web/src/vad.js';
+import { inachevee, recoller } from '../web/src/langues.js';
 
 let passed = 0, failed = 0;
 const t = (name, fn) => { try { fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '—', e.message); } };
@@ -36,12 +37,32 @@ t('pause courte au milieu d’une phrase : la phrase n’est pas coupée', () =>
 t('silence total : rien à envoyer', () => { const { v } = play([[0.0005, 9000]]); assert(!v.speaking && !vadHeardSomething(v), 'envoi inutile'); });
 t('son audible mais jamais net : envoi de secours', () => { const v = vadInit(); for (let i = 0; i < 20; i++) vadStep(v, 0.0015); for (let i = 0; i < 2; i++) vadStep(v, 0.02); for (let i = 0; i < 100; i++) vadStep(v, 0.0015); assert(vadHeardSomething(v), 'son bref perdu'); });
 
+t('bruit de rue fort et irrégulier : la fin de la phrase est quand même trouvée', () => { const { doneAt } = play([[0.02, 1500], [0.06, 3000, true], [0.02, 2200]].map(([l, d, x]) => [l, d, x])); assert(doneAt && doneAt >= 4900 && doneAt <= 6300, `fin mal placée (${doneAt})`); });
+t('gens qui parlent autour, moins fort : la fin de la phrase est trouvée', () => {
+  let g = 9; const r = () => (g = (g * 16807) % 2147483647) / 2147483647, v = vadInit(); let fin = null;
+  for (let ms = 0; ms < 8000; ms += 60) { const autour = 0.012 * (0.5 + r()), voix = ms > 1000 && ms < 4000 && ms % 360 < 240 ? 0.06 * (0.75 + r() * 0.5) : 0; vadStep(v, Math.hypot(autour, voix)); if (v.done && fin === null) fin = ms; }
+  assert(fin && fin > 4600 && fin < 6500, `fin mal placée (${fin})`);
+});
+
+console.log('Phrases coupées par une hésitation');
+t('phrase inachevée reconnue, phrase finie laissée tranquille', () => {
+  for (const p of ['Je voudrais aller à', 'Je voudrais aller à.', 'Explique-moi comment…', 'Je cherche un travail de', 'I want to go to the', 'Alors, euh…']) assert(inachevee(p), p);
+  for (const p of ['Oui.', 'Vas-y.', 'Fais-le.', 'Augmente le son.', 'Quel temps fait-il ?', 'Explique-moi ça', 'Merci', '', 'Où est la gare']) assert(!inachevee(p), p);
+});
+t('les deux morceaux sont réunis en une phrase', () => { assert(recoller('Je voudrais aller à…', '…Bouaké demain.') === 'Je voudrais aller à Bouaké demain.'); });
+
 console.log('Voix ou bruit');
 const FR = 16000, alea = (() => { let g = 7; return () => ((g = (g * 16807) % 2147483647) / 2147483647) * 2 - 1; })();
 const son = (ms, f) => Float32Array.from({ length: FR * ms / 1000 }, (_, i) => f(i / FR));
 const voix = (hz, force) => (x) => force * [1, 2, 3, 4, 5, 6].reduce((s, h) => s + Math.sin(2 * Math.PI * hz * h * x) / h, 0) + 0.002 * alea();
 t('voix grave, aiguë ou faible : reconnue', () => { for (const [hz, f] of [[95, 0.05], [210, 0.05], [300, 0.03], [120, 0.01]]) assert(voixPresente(son(400, voix(hz, f)), FR), `${hz} Hz`); });
 t('silence, souffle faible ou fort, chocs : refusés', () => { for (const f of [() => 0, () => 0.003 * alea(), () => 0.08 * alea(), (x) => Math.exp(-60 * (x % 0.5)) * 0.3 * alea()]) assert(!voixPresente(son(3000, f), FR), 'bruit pris pour une voix'); });
+
+t('voix dans un bruit de rue aussi fort qu’elle : gardée ; le même bruit seul : refusé', () => {
+  let b = 0; const rue = () => (b = b * 0.985 + 0.02 * alea()) + 0.004 * alea(), v = voix(170, 0.03);
+  assert(voixPresente(son(3000, (x) => rue() + (x > 1 && x < 2 ? v(x) : 0)), FR), 'voix rejetée dans le bruit'); b = 0; assert(!voixPresente(son(3000, rue), FR), 'bruit de rue pris pour une voix');
+});
+t('le filtre garde la voix et retire le grondement', () => { const f = (hz) => { const y = filtreVoix(son(500, (x) => Math.sin(2 * Math.PI * hz * x)), FR).subarray(2000); return Math.sqrt(y.reduce((s, z) => s + z * z, 0) / y.length); }; assert(f(50) < 0.1 && f(500) > 0.6, `${f(50)} ${f(500)}`); });
 
 console.log('Formats et textes');
 t('nom de fichier selon le format (iPhone = MP4)', () => { assert(recordingName('audio/mp4') === 'oral.m4a' && recordingName('audio/webm;codecs=opus') === 'oral.webm' && recordingName('audio/ogg') === 'oral.ogg'); });

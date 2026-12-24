@@ -243,8 +243,8 @@ export class RemoteBackend {
     if (!res.ok) throw Object.assign(new Error(j.error || 'Service indisponible pour le moment.'), { code: j.code ?? (res.status >= 500 ? 'attendre' : null) });
     return j;
   }
-  async transcribe(file, lang, mode, usuelles) {
-    const form = new FormData(); form.append('file', file, file.name); if (lang) form.append('language', lang); if (mode) form.append('mode', mode); if (usuelles?.length) form.append('usuelles', usuelles.join(','));
+  async transcribe(file, lang, mode, usuelles, contexte) {
+    const form = new FormData(); form.append('file', file, file.name); if (lang) form.append('language', lang); if (mode) form.append('mode', mode); if (usuelles?.length) form.append('usuelles', usuelles.join(',')); if (contexte) form.append('contexte', contexte.slice(-400));
     const res = await fetch(`${this.url}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || 'Transcription impossible.');

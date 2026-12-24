@@ -25,7 +25,7 @@ function fakeServer() {
     const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
-    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
+    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); (calls.corps ??= []).push(calls.lastMediaBody); return json(200, Array.isArray(calls.reponseMedia) ? calls.reponseMedia[Math.min(calls.media, calls.reponseMedia.length) - 1] : calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
     if (url.pathname === '/functions/v1/aura-fiches') {
       const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
       const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
@@ -107,6 +107,17 @@ async function scenario(name, wav, check, prep) {
   await lancer('bruits sans voix (chocs, souffle) : rien n’est envoyé, Aura n’invente pas de phrase', 'oral-bruit.wav', async (calls) => {
     assert(calls.media === 0 && calls.fiches.length === 0, `${calls.media} bruit(s) envoyé(s)`);
   });
+  await lancer('bruit de rue fort : la phrase est entendue, sa fin est trouvée toute seule', 'oral-rue.wav', async (calls, steps) => {
+    assert(calls.media >= 1 && calls.fiches.length >= 1, 'phrase perdue dans le bruit');
+    const t = parseFloat(steps.find((x) => /thinking/.test(x))); assert(t < 9, `fin de phrase trouvée trop tard : ${t} s`);
+  });
+  await lancer('hésitation au milieu : Aura attend la suite et répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {
+    assert(calls.fiches[0].message === 'Je voudrais aller à Bouaké demain.', `reçu : ${calls.fiches[0]?.message}`); assert(calls.fiches.length === 1, 'réponse donnée à une demi-phrase');
+    assert(/name="contexte"\r\n\r\n[^\r]*Je voudrais aller/.test(calls.corps[1]), 'le début n’est pas donné à la transcription');
+  }, { media: [{ text: 'Je voudrais aller à…', language: 'french', code: 'fr', sure: true }, { text: 'Bouaké demain.', language: 'french', code: 'fr', sure: true }] });
+  await lancer('phrase mal entendue : Aura est prévenue pour faire confirmer', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.fiches[0].mal_entendu === true, 'doute non transmis');
+  }, { media: { text: 'Le lé dans la rue', language: 'french', code: 'fr', sure: true, incertaine: true } });
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
