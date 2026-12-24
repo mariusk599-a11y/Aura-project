@@ -425,7 +425,9 @@ const citees = (text: string): number[] => { const v: number[] = []; horsCode(te
 /** Ce qui peut être montré tout de suite : seul un début de ligne « <<souvenir: …>> » est retenu, pas un « < » de code ou de texte. */
 export function montrable(t: string): number {
   for (let i = t.indexOf("<"); i !== -1; i = t.indexOf("<", i + 1)) if (/^<{1,2}\s*(s|so|sou|souv|souve|souven|souveni|souvenir[\s\S]*)?$/i.test(t.slice(i))) return i;
-  return -1;
+  // Même ligne écrite sans chevrons (« Souvenir : La personne… ») : retenue aussi, sinon la voix la lirait.
+  const m = /(^|\s)(?:souvenir\s*:[\s\S]*|s(?:o(?:u(?:v(?:e(?:n(?:i(?:r\s*)?)?)?)?)?)?)?)$/i.exec(t);
+  return m ? m.index + m[1].length : -1;
 }
 
 const Correction = z.object({ message_id: z.string().uuid(), bloc: z.number().int().min(0).max(50), erreur: z.string().trim().min(1).max(3000) });

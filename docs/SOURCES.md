@@ -10,3 +10,7 @@
 Une source appuie une partie de la fiche, pas toujours toute la fiche. Si le texte d'une fiche change, sa source et son avis ne comptent plus : elle repasse en validation. Les pages d'OpenStax sont en CC BY-NC-SA : on cite une phrase, on ne les importe pas dans la bibliothèque.
 
 Le lot 4 (démarches surtout) cite Service Public, le site officiel de l'État français, en Licence Ouverte 2.0. Ces phrases décrivent la règle **en France** : elles appuient la méthode de la fiche, pas la règle d'un autre pays. Les fiches à risque modéré peuvent être validées par l'administrateur ; celles à risque élevé, jamais.
+
+## Validation en groupe
+
+Dans la console, on peut afficher 10, 25, 50, 100 ou toutes les fiches, en cocher autant qu'on veut et les valider ensemble. Chaque fiche reçoit son propre avis, signé, avec un motif qui dit « Validation groupée » : l'historique distingue ainsi une fiche lue une par une d'une fiche acceptée après sondage. Les fiches à risque élevé restent refusées par la base tant qu'une personne du métier n'a pas donné son avis. Un avis peut toujours être repris.

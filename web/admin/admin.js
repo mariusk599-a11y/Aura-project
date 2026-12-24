@@ -177,33 +177,59 @@ async function renderSauvegarde(el) {
     b.disabled = false;
   };
 }
-/** Validation : dix fiches à la fois, chacune avec sa source et la phrase qui l'appuie. L'avis est signé par la personne connectée. */
+/** Validation : une par une ou en groupe (fiches cochées), chacune avec sa source. L'avis est signé par la personne connectée. */
 async function renderValidation(el, apres) {
-  const z = $('#valListe', el), etat = $('#valEtat', el); let fiches = [];
-  const LOT = 10, attente = () => fiches.filter((f) => f.statut === 'EN_VALIDATION');
+  const z = $('#valListe', el), etat = $('#valEtat', el), choix = new Set(); let fiches = [], lot = 10;
+  const attente = () => fiches.filter((f) => f.statut === 'EN_VALIDATION'), vues = () => attente().slice(0, lot);
+  const compte = () => {
+    const n = choix.size, tout = $('#valCocher', z), v = vues(); if (!tout) return;
+    tout.checked = v.length > 0 && v.every((f) => choix.has(f.id)); tout.indeterminate = n > 0 && !tout.checked;
+    $('#valTout', z).textContent = n ? `Valider ${n > 1 ? `les ${fmt(n)} fiches cochées` : 'la fiche cochée'}` : 'Cochez des fiches à valider';
+    $('#valTout', z).disabled = !n || !$('#valLu', z).checked;
+  };
   const dessiner = () => {
-    const a = attente(), vues = a.slice(0, LOT), faites = fiches.filter((f) => f.statut !== 'EN_VALIDATION');
+    const a = attente(), v = vues(), faites = fiches.filter((f) => f.statut !== 'EN_VALIDATION'); choix.forEach((id) => { if (!v.some((f) => f.id === id)) choix.delete(id); });
     etat.textContent = fiches.length ? `${fmt(faites.filter((f) => f.statut === 'PUBLIEE').length)} validée(s), ${fmt(a.length)} à lire, sur ${fmt(fiches.length)} fiches qui ont une source.` : 'Aucune fiche n’a encore de source.';
-    z.innerHTML = vues.map((f) => `<article class="val" data-id="${esc(f.id)}"><h3>${esc(f.nom)} <span class="tag">${esc(FAMILLES[f.famille] ?? '')}</span></h3>
+    const tailles = [10, 25, 50, 100].filter((n) => n < a.length || n === 10);
+    z.innerHTML = (a.length ? `<div class="val-outils"><label>Fiches affichées <select id="valLot">${tailles.map((n) => `<option value="${n}" ${n === lot ? 'selected' : ''}>${n}</option>`).join('')}<option value="1000000" ${lot > 100 ? 'selected' : ''}>Toutes (${fmt(a.length)})</option></select></label>
+      <label class="val-lu"><input type="checkbox" id="valCocher"> Tout cocher (${fmt(v.length)})</label></div>` : '')
+      + v.map((f) => `<article class="val" data-id="${esc(f.id)}"><h3><label class="val-lu"><input type="checkbox" data-choix="${esc(f.id)}" ${choix.has(f.id) ? 'checked' : ''}> <span>${esc(f.nom)}</span></label></h3><p><span class="tag">${esc(FAMILLES[f.famille] ?? '')}</span>${f.risque === 'modere' ? ' <span class="tag warn">À lire avec attention</span>' : ''}</p>
       <p><strong>Aura doit :</strong> ${esc(f.contenu.regles ?? f.contenu.etapes ?? '')}</p>${f.contenu.pieges ? `<p><strong>Erreurs à éviter :</strong> ${esc(f.contenu.pieges)}</p>` : ''}
       ${f.sources.map((s) => `<div class="notice"><strong>${esc(s.organisme ?? '')}</strong> confirme : ${esc(s.confirme ?? '')}<br><q>${esc(s.extrait ?? '')}</q><br>${/^https:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Ouvrir la source : ${esc(s.titre)}</a>` : ''}</div>`).join('')}
       <div class="row-gap"><button type="button" class="btn small" data-avis="favorable">Valider</button> <button type="button" class="btn small" data-avis="defavorable">Refuser…</button></div></article>`).join('')
-      + (vues.length > 1 ? `<label class="val-lu"><input type="checkbox" id="valLu"> J’ai lu les ${vues.length} fiches ci-dessus et leurs sources</label><button type="button" class="btn primary" id="valTout" disabled>Valider ces ${vues.length} fiches</button>` : '')
+      + (a.length ? `<div class="val-barre"><label class="val-lu"><input type="checkbox" id="valLu"> <span>J’ai consulté assez de fiches et de sources pour m’y fier</span></label><button type="button" class="btn primary" id="valTout" disabled></button></div>` : '')
       + (faites.length ? `<details><summary>Avis déjà donnés (${fmt(faites.length)})</summary>${table(['Fiche', 'Avis', ''], faites.map((f) => `<tr><td>${esc(f.nom)}</td><td>${f.statut === 'PUBLIEE' ? '<span class="tag local">Validée</span>' : '<span class="tag warn">Refusée</span>'}</td><td><button type="button" class="btn small" data-reprendre="${esc(f.id)}">Reprendre</button></td></tr>`))}</details>` : '');
-    const lu = $('#valLu', z); if (lu) lu.onchange = () => { $('#valTout', z).disabled = !lu.checked; };
+    compte();
   };
-  const avis = async (f, choix, remarque = '') => { f.statut = (await api('validation_avis', { id: f.id, version: f.version, avis: choix, lu: choix === 'favorable', remarque })).statut; };
+  z.onchange = (e) => {
+    const t = e.target;
+    if (t.id === 'valLot') { lot = Number(t.value); dessiner(); return; }
+    if (t.id === 'valCocher') { vues().forEach((f) => (t.checked ? choix.add(f.id) : choix.delete(f.id))); z.querySelectorAll('[data-choix]').forEach((x) => { x.checked = t.checked; }); }
+    if (t.dataset.choix) t.checked ? choix.add(t.dataset.choix) : choix.delete(t.dataset.choix);
+    compte();
+  };
+  const avis = async (f, reponse, remarque = '') => { f.statut = (await api('validation_avis', { id: f.id, version: f.version, avis: reponse, lu: reponse === 'favorable', remarque })).statut; };
+  /** Envois de 25 : en cas de coupure, ce qui est déjà validé le reste et les autres fiches restent cochées. */
+  const grouper = async (bouton) => {
+    const liste = fiches.filter((f) => choix.has(f.id)), refus = []; let fait = 0;
+    for (let i = 0; i < liste.length; i += 25) {
+      bouton.textContent = `Validation… ${fmt(i)} sur ${fmt(liste.length)}`;
+      const { resultats } = await api('validation_groupe', { fiches: liste.slice(i, i + 25).map((f) => ({ id: f.id, version: f.version })), confiance: true, total: liste.length });
+      for (const r of resultats) { const f = fiches.find((x) => x.id === r.id); if (r.statut) { f.statut = r.statut; choix.delete(r.id); fait++; } else refus.push(`${f.nom} : ${r.erreur}`); }
+    }
+    return refus.length ? `${fmt(fait)} validée(s), ${fmt(refus.length)} non validée(s). ${refus.slice(0, 3).join(' ')}` : '';
+  };
   z.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const f = fiches.find((x) => x.id === (b.dataset.reprendre ?? b.closest('.val')?.dataset.id)); let remarque = '', pb = '';
     if (b.dataset.avis === 'defavorable') { remarque = prompt('Qu’est-ce qui ne va pas dans cette fiche ? (10 caractères au moins)') ?? ''; if (!remarque) return; }
-    z.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    z.querySelectorAll('button, input, select').forEach((x) => { x.disabled = true; });
     try {
-      if (b.id === 'valTout') for (const x of attente().slice(0, LOT)) await avis(x, 'favorable');
+      if (b.id === 'valTout') pb = await grouper(b);
       else if (b.dataset.reprendre) f.statut = (await api('validation_reprendre', { id: f.id })).statut;
       else await avis(f, b.dataset.avis, remarque);
     } catch (err) { pb = err.message; }
-    dessiner(); if (pb) etat.textContent = `❌ ${pb}`; else if (b.id === 'valTout') etat.scrollIntoView({ block: 'center' });
+    dessiner(); if (pb) etat.textContent = `❌ ${pb}`; if (pb || b.id === 'valTout') etat.scrollIntoView({ block: 'center' });
     apres();
   };
   try { fiches = (await api('validation_liste')).fiches ?? []; dessiner(); } catch (e) { etat.textContent = e.message; }
@@ -213,7 +239,7 @@ const VIEWS = {
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
     el.innerHTML = `<div class="kpis" id="compKpi"></div><p class="muted small" id="compRegistre" hidden></p>
-      <section class="card"><h2>Fiches à valider</h2><p class="muted small">Lisez la fiche et la phrase de la source. Si elles disent la même chose, validez. L’avis est enregistré à votre nom et reste modifiable.</p><p id="valEtat" role="status">Chargement…</p><div id="valListe"></div></section>
+      <section class="card"><h2>Fiches à valider</h2><p class="muted small">Lisez la fiche et la phrase de la source. Si elles disent la même chose, validez-la, ou cochez plusieurs fiches pour les valider ensemble. L’avis est enregistré à votre nom et reste modifiable.</p><p id="valEtat" role="status">Chargement…</p><div id="valListe"></div></section>
       <section class="card"><h2>Essayer sans utiliser l’IA</h2><p class="muted small">Écrivez une demande par ligne : la console indique la compétence qu’Aura ouvrirait. Aucun quota n’est consommé.</p>
         <form id="compEssai" class="comp-form"><textarea name="phrases" rows="3" required placeholder="Fais un devis pour un mur en parpaings&#10;Mon bébé a de la fièvre"></textarea><div><button class="btn">Essayer</button></div></form><div id="compEssaiRes"></div></section>
       <section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Vos changements s’appliquent en cinq minutes environ. « À améliorer » : fiches dont les réponses ont reçu surtout des avis négatifs.</p>

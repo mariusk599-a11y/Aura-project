@@ -16,6 +16,9 @@ import { extractFileText, mimeFromName, sniffOk } from "../_shared/extract.ts";
 import { assertPublicHttpsUrl, modelServerHosts } from "../_shared/ssrf.ts";
 import { MODEL_TAG, type LlmServer, ollamaDelete, ollamaPull, ollamaTags, ollamaVersion } from "../_shared/ollama.ts";
 
+const AVIS_REFUSES = { version_modifiee: "Cette fiche a changé : rechargez la page.", deja_traitee: "Cette fiche a déjà reçu un avis.", revue_humaine_manquante: "Cette fiche demande l'avis d'une personne du métier.", source_manquante: "Cette fiche n'a pas de source." };
+const avisRefuse = (m: string) => Object.entries(AVIS_REFUSES).find(([k]) => m.includes(k))?.[1] ?? "Avis non enregistré.";
+
 const db = adminClient();
 const cors = corsHeaders(Deno.env.get("AURA_ADMIN_ORIGIN") || Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
 const VOYAGE = Deno.env.get("VOYAGE_API_KEY") ?? "";
@@ -198,10 +201,22 @@ Deno.serve(async (req) => {
         if (!pour && remarque.length < 10) return json({ error: "Expliquez en quelques mots ce qui ne va pas." }, 400, cors);
         const { data, error } = await db.rpc("aura_skill_avis", { p_id: id, p_version: Number(body.version), p_relecteur: user.id, p_avis: body.avis, p_motif: pour ? `Fiche lue et source consultée.${remarque ? ` ${remarque}` : ""}` : remarque });
         if (error) {
-          const clair = { version_modifiee: "Cette fiche a changé : rechargez la page.", deja_traitee: "Cette fiche a déjà reçu un avis.", revue_humaine_manquante: "Cette fiche demande l'avis d'une personne du métier.", source_manquante: "Cette fiche n'a pas de source." };
-          return json({ error: Object.entries(clair).find(([k]) => error.message.includes(k))?.[1] ?? "Avis non enregistré." }, 400, cors);
+          return json({ error: avisRefuse(error.message) }, 400, cors);
         }
         await log(user.id, "validation_avis", { id, avis: body.avis }); return json({ statut: data }, 200, cors);
+      }
+      case "validation_groupe": {
+        // Plusieurs fiches d'un coup. Le motif dit la vérité : la personne en a consulté assez, pas forcément toutes. Risque élevé : refusé par la base.
+        const v = z.object({ fiches: z.array(z.object({ id: z.string().regex(/^[a-z0-9-]{3,80}$/), version: z.number().int().min(1) })).min(1).max(25), confiance: z.literal(true), total: z.number().int().min(1).max(100000) }).safeParse(body);
+        if (!v.success) return json({ error: "Cochez la confirmation et choisissez entre 1 et 25 fiches par envoi." }, 400, cors);
+        const motif = `Validation groupée (${v.data.total} fiches) : la personne déclare avoir consulté assez de fiches et de sources pour s'y fier. Phrase de la source contrôlée automatiquement.`;
+        const resultats: { id: string; statut?: string; erreur?: string }[] = [], reste = [...new Map(v.data.fiches.map((f) => [f.id, f])).values()];
+        while (reste.length) resultats.push(...await Promise.all(reste.splice(0, 5).map(async (f) => {
+          const { data, error } = await db.rpc("aura_skill_avis", { p_id: f.id, p_version: f.version, p_relecteur: user.id, p_avis: "favorable", p_motif: motif });
+          return error ? { id: f.id, erreur: avisRefuse(error.message) } : { id: f.id, statut: String(data) };
+        })));
+        await log(user.id, "validation_groupe", { total: resultats.length, ids: resultats.filter((r) => r.statut).map((r) => r.id) });
+        return json({ resultats }, 200, cors);
       }
       case "validation_reprendre": {
         const { data, error } = await db.rpc("aura_skill_reouvrir", { p_id: String(body.id ?? ""), p_auteur: user.id });

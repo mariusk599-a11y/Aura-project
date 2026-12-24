@@ -1210,7 +1210,7 @@ Deno.test("le code des réponses n'est jamais modifié : t[0], indentation, « <
   assertEquals(keepValidCitations(`Vu [1] et [7] .\n${code}\nEt \`t[0]\` [2].`, 2), `Vu [1] et.\n${code}\nEt \`t[0]\` [2].`);
   assertEquals(keepValidCitations("```js\na[0] = 1", 0), "```js\na[0] = 1");   // bloc non fermé
   for (const t of ["a < b", "#include <stdio.h>", "vector<int> v", "<html>", "cout << x"]) assertEquals(montrable(t), -1, t);
-  for (const [t, i] of [["ok <", 3], ["ok <<souv", 3], ["a < b <<souvenir: aime le thé>>", 6]] as [string, number][]) assertEquals(montrable(t), i, t);
+  for (const [t, i] of [["ok <", 3], ["ok <<souv", 3], ["a < b <<souvenir: aime le thé>>", 6], ["Dakar. Souvenir: La personne aime la géographie", 7], ["Dakar. Souve", 7]] as [string, number][]) assertEquals(montrable(t), i, t);
 });
 
 Deno.test("programme demandé sans rédaction disponible : la vraie raison est dite", async () => {

@@ -20,6 +20,7 @@ srv.listen(4205, async () => {
       if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } });
       if (c.action === 'validation_liste') return r.fulfill({ json: { fiches } });
       if (c.action === 'validation_avis') return c.id.endsWith('f11') ? r.fulfill({ status: 400, json: { error: 'Cette fiche a changé : rechargez la page.' } }) : r.fulfill({ json: { statut: c.avis === 'favorable' ? 'PUBLIEE' : 'REFUSEE' } });
+      if (c.action === 'validation_groupe') return r.fulfill({ json: { resultats: c.fiches.map((x) => (x.id.endsWith('f11') ? { id: x.id, erreur: 'Cette fiche a changé : rechargez la page.' } : { id: x.id, statut: 'PUBLIEE' })) } });
       if (c.action === 'validation_reprendre') return r.fulfill({ json: { statut: 'EN_VALIDATION' } });
       if (c.action === 'competences_liste') return r.fulfill({ json: { total: 0, page: 0, pages: 1, competences: [], resume: { integrees: 16813, modifiees: 0, utilisees: 0, ouvertures: 0, plus: 0, moins: 0, registre: { briques: 616, qualifiees: 0, en_validation: 616, risque_eleve: 65 } } } });
       if (c.action === 'status') return r.fulfill({ json: { keys: {}, quality: [], safety: [], spent_today_usd: 0, users: 1, revenue_month_xof: 0, sources: { published: 1, draft: 0 } } });
@@ -31,12 +32,17 @@ srv.listen(4205, async () => {
     await p.waitForSelector('.val', { timeout: 8000 });
     check(await p.locator('.val').count() === 10 && /0 validée\(s\), 12 à lire/.test(await p.textContent('#valEtat')), 'dix fiches à la fois, compteur juste');
     check(await p.locator('#valListe img').count() === 0 && await p.locator('#valListe a[href^="javascript"]').count() === 0, 'ni titre piégé ni lien piégé');
-    check(await p.isDisabled('#valTout'), 'rien ne se valide en groupe sans confirmer la lecture');
+    await p.check('#valCocher'); check(await p.isDisabled('#valTout') && await p.locator('[data-choix]:checked').count() === 10, 'tout cocher : dix fiches, mais rien ne part sans la confirmation');
+    await p.uncheck('#valCocher'); await p.check('#valLu'); check(await p.isDisabled('#valTout'), 'rien ne part sans fiche cochée'); await p.uncheck('#valLu');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/validation.png` });
     p.once('dialog', (d) => d.accept('La règle est incomplète')); await p.click('.val [data-avis="defavorable"]'); await p.waitForTimeout(250);
     check(appels.some((c) => c.avis === 'defavorable' && c.remarque === 'La règle est incomplète' && c.lu === false), 'un refus part avec son motif');
-    await p.check('#valLu'); await p.click('#valTout'); await p.waitForFunction(() => /10 validée/.test(document.querySelector('#valEtat').textContent));
-    check(appels.filter((c) => c.avis === 'favorable' && c.lu === true && c.version === 1).length === 10, 'dix avis favorables, un par fiche');
+    for (const i of [0, 1, 2]) await p.locator('[data-choix]').nth(i).check(); await p.check('#valLu');
+    if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/groupe.png` });
+    check(await p.textContent('#valTout') === 'Valider les 3 fiches cochées', 'le bouton dit combien'); await p.click('#valTout'); await p.waitForFunction(() => /3 validée/.test(document.querySelector('#valEtat').textContent));
+    await p.selectOption('#valLot', { label: 'Toutes (8)' }); await p.check('#valCocher'); await p.check('#valLu'); await p.click('#valTout'); await p.waitForFunction(() => /non validée/.test(document.querySelector('#valEtat').textContent));
+    const g = appels.filter((c) => c.action === 'validation_groupe'); check(g.length === 2 && g[0].fiches.length === 3 && g[1].fiches.length === 8 && g.every((c) => c.confiance === true && c.fiches.every((x) => x.version === 1)), 'sélection de trois, puis toutes les autres');
+    check(/❌ 7 validée\(s\), 1 non validée/.test(await p.textContent('#valEtat')), 'la fiche refusée par le serveur est annoncée, les autres sont validées');
     await p.click('.val [data-avis="favorable"]'); await p.waitForTimeout(250);
     check(/❌.*a changé/.test(await p.textContent('#valEtat')) && await p.locator('.val').count() === 1, 'un refus du serveur s’affiche et la fiche reste à lire');
     await p.click('#valListe summary'); await p.click('[data-reprendre]'); await p.waitForTimeout(250); check(await p.locator('.val').count() === 2, 'un avis se reprend');

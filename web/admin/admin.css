@@ -41,4 +41,6 @@ body.admin { overflow: auto; }
 /* Validation des fiches */
 .val { padding: 14px 0; border-top: 1px solid var(--line); } .val p { margin: 6px 0; } .val q { font-style: italic; overflow-wrap: anywhere; } .val .row-gap { margin-top: 10px; }
 .val-lu { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 14px 0 8px; } .val-lu input { width: 22px; height: 22px; flex: none; }
-#valListe details { margin-top: 16px; }
+#valListe details { margin-top: 16px; } .val h3 .val-lu { margin: 0; }
+.val-outils { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; } .val-outils .val-lu { margin: 0; }
+.val-barre { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); padding: 4px 0 12px; } .val-barre .val-lu { margin: 4px 0; } .val-barre .btn { width: 100%; }
