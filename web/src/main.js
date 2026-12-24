@@ -133,7 +133,7 @@ const isAdmin = () => realAdmin() && !asPublic();
 const loadModels = () => chargerModeles(S.backend);
 /** Bouton « Voix » : son nom suit la langue de la conversation. */
 const peindreVoix = () => { $('#voixBtn b').textContent = nomVoix(langueDiscussion()); };
-const optionsVoix = () => ({ langue: langueDiscussion(), change: peindreVoix, ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
+const optionsVoix = () => ({ langue: langueDiscussion(), change: peindreVoix, arreter: () => speaker.stop(), ecouter: (t, l, voix, progress) => speaker.speak(t, 'essai-voix', l, voix ? { voix, progress } : undefined) });
 /** L'option « IA sur l'appareil » est décidée dans la console d'administration. */
 function localAiAllowed() {
   // Les utilisateurs ne téléchargent jamais de modèle : seuls les administrateurs peuvent l'essayer dans leur navigateur.

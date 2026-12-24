@@ -1,5 +1,6 @@
 // Langues : celles de la personne, et langue probable d'un texte (pour le lire avec la bonne voix).
 import { voixTelChoisie } from './voix-choix.js';
+import { courte } from './voix.js';
 
 /** Langues du téléphone (codes à 2 lettres), la principale en premier ; `actuelle` : langue de la conversation en cours. */
 export function languesUsuelles(actuelle = '', nav = typeof navigator !== 'undefined' ? navigator : {}) {
@@ -20,12 +21,31 @@ const MOTS = {
   swahili: 'na ya wa kwa ni habari asante mimi wewe sana jambo nini karibu hii',
   turkish: 've bir bu ne ben sen için çok nasıl teşekkür merhaba var değil',
   polish: 'i nie to jest się na co jak dziękuję proszę dzień dobry mam ty',
+  afrikaans: 'nie ek jy hy sy dié vir baie dankie goeie ons hulle kan sal hoekom',
+  romanian: 'și este sunt nu că ce cum pentru care din mulțumesc bună ziua mai foarte în aceasta',
+  swedish: 'och är jag inte det att som för hur vad tack hej från på min här',
+  norwegian: 'og jeg ikke å som hvordan hva takk hei fra på dette er min',
+  danish: 'og jeg ikke at som hvordan hvad tak hej fra dette er min',
+  finnish: 'ja ei että minä sinä mitä miten kiitos hei tämä ovat olen hyvää',
+  hungarian: 'és nem hogy egy az én köszönöm szia jó napot vagyok ez',
+  czech: 'není že jsem jsme jak děkuji dobrý den prosím také jsou který při je můj',
+  slovak: 'nie že som ako čo ďakujem dobrý deň prosím tiež sú ktorý pri je môj',
+  catalan: 'és què gràcies hola amb però molt els les estic són aquesta sóc soc meva',
+  vietnamese: 'là và của tôi bạn không có được một những xin chào cảm ơn này với đây',
 };
 const LISTES = Object.entries(MOTS).map(([l, m]) => [l, new Set(m.split(' '))]);
+const ECRITURES = [['japanese', /[\u3040-\u30ff\u4e00-\u9fff](?=[\s\S]*[\u3040-\u30ff])|[\u3040-\u30ff]/g], ['chinese', /[\u4e00-\u9fff]/g], ['korean', /[\uac00-\ud7af]/g], ['arabic', /[\u0600-\u06ff]/g], ['russian', /[\u0400-\u04ff]/g], ['greek', /[\u0370-\u03ff\u1f00-\u1fff]/g], ['hebrew', /[\u0590-\u05ff]/g], ['thai', /[\u0e00-\u0e7f]/g],
+  ['hindi', /[\u0900-\u097f]/g], ['bengali', /[\u0980-\u09ff]/g], ['gujarati', /[\u0a80-\u0aff]/g], ['tamil', /[\u0b80-\u0bff]/g], ['telugu', /[\u0c00-\u0c7f]/g], ['kannada', /[\u0c80-\u0cff]/g], ['malayalam', /[\u0d00-\u0d7f]/g], ['sinhala', /[\u0d80-\u0dff]/g]];
+/** Langues qui partagent une écriture : les lettres ou les mots que seule l'une d'elles emploie. */
+const VOISINES = {
+  arabic: [['urdu', /[ٹڈڑےں]/], ['persian', /[پچژگ]|(^|\s)(است|این|برای|را|من)(\s|$)/]],
+  russian: [['ukrainian', /[іїєґ]/i], ['bulgarian', /(^|\s)(съм|това|ще|като|която|който|са|си|се|от|за|на)(?=\s)(?![\s\S]*[ыэё])[\s\S]*ъ|ъ[^\p{L}]*\p{L}+[\s\S]*(^|\s)(съм|това|са|се)(\s|$)/iu]],
+  hindi: [['marathi', /ळ|(^|\s)(आहे|आणि|मी|नाही|आहेत|हा)(?=[\s।.,?!]|$)/], ['nepali', /(^|\s)(छ|हो|छन्|हुँ|हुन्छ|तपाईं|गर्न|मेरो)(?=[\s।.,?!]|$)/]],
+};
 /** Langue d'un texte, ou null si ce n'est pas net. */
 export function langueTexte(texte) {
   const t = String(texte ?? '');
-  for (const [l, r] of [['arabic', /[\u0600-\u06ff]/g], ['russian', /[\u0400-\u04ff]/g], ['chinese', /[\u4e00-\u9fff]/g]]) if ((t.match(r)?.length ?? 0) > t.length * 0.3) return l;
+  for (const [l, r] of ECRITURES) if ((t.match(r)?.length ?? 0) > t.length * 0.3) return VOISINES[l]?.find(([, propre]) => propre.test(t))?.[0] ?? l;
   const mots = t.toLowerCase().match(/\p{L}+/gu) ?? [];
   const [a, b] = LISTES.map(([l, s]) => [l, mots.filter((m) => s.has(m)).length]).sort((x, y) => y[1] - x[1]);
   return a[1] >= 2 && a[1] - b[1] >= 2 || (mots.length <= 4 && a[1] >= 2 && b[1] === 0) ? a[0] : null;
@@ -34,7 +54,7 @@ export function langueTexte(texte) {
 export function voixTelephone(code) {
   const v = speechSynthesis.getVoices(), choix = voixTelChoisie(code, v); if (choix) return choix;
   const c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
-  return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => c(x).slice(0, 2) === code.slice(0, 2)) || null;
+  return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => courte(c(x)) === courte(code)) || null;
 }
 const SUITE = new Set('et ou mais que de du des le les un une pour avec dans sur à au aux par sans chez parce donc comme quand mon ma mes ta tes ses euh heu and or the to of with because my your pero el los una para con porque mas um uma com'.split(' '));
 /** Phrase coupée par une hésitation (« je voudrais aller à… ») : la personne n'a pas fini. */

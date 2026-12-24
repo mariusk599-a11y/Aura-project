@@ -12,9 +12,9 @@ srv.listen(4232, async () => {
   try {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1 }), p = await ctx.newPage(), errors = [], envois = []; p.on('pageerror', (e) => errors.push(e.message));
     await ctx.addInitScript(() => {
-      window.dits = []; window.joues = 0; class U { constructor(t) { this.text = t; } } window.SpeechSynthesisUtterance = U;
-      const v = [['Amélie', 'fr-CA', true], ['Google français', 'fr-FR', false], ['Thomas <b>', 'fr-FR', true], ['Samantha', 'en-US', true]].map(([name, lang, localService]) => ({ name, lang, localService }));
-      const f = { getVoices: () => v, speak: (u) => { window.dits.push([u.text, u.voice?.name]); setTimeout(() => { u.onstart?.(); u.onend?.(); }, 20); }, cancel() {}, addEventListener() {}, removeEventListener() {}, resume() {}, pause() {} };
+      window.dits = []; window.vitesses = []; window.joues = 0; class U { constructor(t) { this.text = t; } } window.SpeechSynthesisUtterance = U;
+      const v = [['Amélie', 'fr-CA', true], ['Google français', 'fr-FR', false], ['Thomas <b>', 'fr-FR', true], ['Samantha', 'en-US', true], ['Karen', 'en-AU', true]].map(([name, lang, localService]) => ({ name, lang, localService }));
+      const f = { getVoices: () => v, speak: (u) => { window.vitesses.push(u.rate); window.dits.push([u.text, u.voice?.name]); setTimeout(() => { u.onstart?.(); u.onend?.(); }, 20); }, cancel() {}, addEventListener() {}, removeEventListener() {}, resume() {}, pause() {} };
       Object.defineProperty(window, 'speechSynthesis', { value: f }); const j = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.joues++; return j.call(this); };
     });
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
@@ -31,10 +31,19 @@ srv.listen(4232, async () => {
     check(/Réponse de Nemotron 3 Ultra/.test(await p.textContent('#messages')), 'la réponse dit quel modèle a répondu'); await modele('panne'); await fermer(); await demander(); check(/n’était pas disponible/.test(await p.textContent('#messages')), 'un remplacement est annoncé');
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'aucun débordement'); await p.reload(); await p.waitForTimeout(900); check(await p.textContent('#modelBtn b') === 'Nemotron 3.5 Super VL', 'le modèle choisi est gardé');
     const reglages = async () => { await p.click('#voixBtn'); await p.waitForSelector('.feuille .choix'); };
-    await reglages(); check((await p.locator('.feuille .choix').count()) === 6 && !(await p.locator('.feuille .choix b').count()), 'bouton « Voix » : automatique, 3 du téléphone, 2 naturelles'); await photo('voix');
+    await reglages(); const ici = p.locator('.feuille [role="radiogroup"]').first(); check((await ici.locator('.choix').count()) === 8 && !(await p.locator('.feuille .choix b').count()), 'bouton « Voix » : automatique, 3 du téléphone, 4 naturelles pour le français'); await photo('voix');
+    check(/France/.test(await ici.locator('.choix').nth(1).textContent()) && /Canada/.test(await ici.locator('.choix').nth(3).textContent()), 'France avant Canada');
+    check((await p.locator('.voix-continent').evaluateAll((l) => l.map((x) => x.dataset.continent).join())) === 'Afrique,Amériques,Asie,Moyen-Orient,Europe,Océanie', 'voix du monde rangées par continent, Océanie comprise (voix du téléphone)');
+    await p.click('[data-continent="Asie"] summary'); check(await p.locator('[data-continent="Asie"] .voix-ligne:visible').count() >= 12, 'l’Asie s’ouvre'); await photo('voix-asie');
+    await p.evaluate(() => { window.joues = 0; }); await p.click('[data-lire="aura:hi_IN-rohan-medium"]'); await p.waitForTimeout(500); check(await p.evaluate(() => window.joues > 0 && !localStorage.getItem('aura-voix')), '▶ fait entendre une voix sans la choisir');
+    await p.check('.feuille input[value="aura:hi_IN-rohan-medium"]'); check(await p.evaluate(() => localStorage.getItem('aura-voix')) === '{"hi":"aura:hi_IN-rohan-medium"}' && await p.textContent('#voixBtn b') === 'Automatique', 'une voix hindi ne change pas la voix du français');
+    await p.click('[data-lire="aura:fr_FR-tom-medium"]'); await p.waitForTimeout(400); check(await p.textContent('[data-lire="aura:fr_FR-tom-medium"]') === 'Échec' && !(await p.evaluate(() => window.dits.length)), 'voix impossible à charger : c’est dit, sans faire entendre une autre voix');
+    await p.click('[data-voix-auto]'); check(await p.evaluate(() => localStorage.getItem('aura-voix')) === null, 'tout remettre en automatique');
+    await p.locator('[data-vitesse]').fill('1.3'); await p.click('[data-lire="tel:Amélie"]'); await p.waitForTimeout(150); check(await p.evaluate(() => Math.abs(window.vitesses.at(-1) - 1.326) < 0.001), 'la vitesse choisie s’applique');
+    check(await p.evaluate(() => document.querySelector('.feuille').scrollWidth <= innerWidth), 'feuille des voix sans débordement'); await p.locator('[data-vitesse]').fill('1');
     await p.check('.feuille input[value="tel:Amélie"]'); await p.waitForTimeout(100); check(await p.evaluate(() => window.dits.at(-1)?.[1]) === 'Amélie', 'la voix choisie se présente aussitôt');
     check(!(await p.locator('#voixLangue').count()), 'aucune langue à choisir'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-    await p.fill('#input', 'Why is the sky blue? Please explain it to me.'); await p.click('#sendBtn'); await p.waitForSelector('[data-act="listen"]'); await reglages(); check(/Samantha/.test(await p.textContent('.feuille')) && !/Amélie/.test(await p.textContent('.feuille')), 'conversation en anglais : les voix anglaises arrivent toutes seules'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.fill('#input', 'Why is the sky blue? Please explain it to me.'); await p.click('#sendBtn'); await p.waitForSelector('[data-act="listen"]'); await reglages(); check(/Samantha/.test(await ici.textContent()) && !/Amélie/.test(await ici.textContent()), 'conversation en anglais : les voix anglaises arrivent toutes seules'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
     const lire = async () => { await demander(); await p.evaluate(() => { window.dits = []; window.joues = 0; }); await p.locator('[data-act="listen"]').last().click(); await p.waitForTimeout(900); return p.evaluate(() => [window.dits, window.joues]); };
     let [d, j] = await lire(); check(d.length === 2 && d.every((x) => x[1] === 'Amélie'), 'les réponses sont lues avec la voix choisie');
     await p.evaluate(() => localStorage.setItem('aura-voix', JSON.stringify({ fr: 'aura:fr_FR-siwis-medium' }))); await p.reload(); await p.waitForTimeout(900);

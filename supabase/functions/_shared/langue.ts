@@ -12,13 +12,16 @@ const MOTS: Record<string, string> = {
   swahili: "na ya wa kwa ni habari asante mimi wewe sana jambo nini karibu hii",
 };
 const LISTES = Object.entries(MOTS).map(([l, m]) => [l, new Set(m.split(" "))] as const);
-const ECRITURES: [string, RegExp][] = [["japonais", /[\u3040-\u30ff]/g], ["chinois", /[\u4e00-\u9fff]/g], ["coréen", /[\uac00-\ud7af]/g], ["arabe", /[\u0600-\u06ff]/g], ["russe", /[\u0400-\u04ff]/g], ["hindi", /[\u0900-\u097f]/g], ["grec", /[\u0370-\u03ff]/g], ["hébreu", /[\u0590-\u05ff]/g], ["thaï", /[\u0e00-\u0e7f]/g]];
+const ECRITURES: [string, RegExp][] = [["japonais", /[\u3040-\u30ff]/g], ["chinois", /[\u4e00-\u9fff]/g], ["coréen", /[\uac00-\ud7af]/g], ["arabe", /[\u0600-\u06ff]/g], ["russe", /[\u0400-\u04ff]/g], ["hindi", /[\u0900-\u097f]/g], ["grec", /[\u0370-\u03ff]/g], ["hébreu", /[\u0590-\u05ff]/g], ["thaï", /[\u0e00-\u0e7f]/g],
+  ["bengali", /[\u0980-\u09ff]/g], ["gujarati", /[\u0a80-\u0aff]/g], ["tamoul", /[\u0b80-\u0bff]/g], ["télougou", /[\u0c00-\u0c7f]/g], ["kannada", /[\u0c80-\u0cff]/g], ["malayalam", /[\u0d00-\u0d7f]/g], ["cingalais", /[\u0d80-\u0dff]/g]];
+/** Langues qui partagent une écriture, reconnues à leurs lettres propres. */
+const VOISINES: Record<string, [string, RegExp][]> = { arabe: [["ourdou", /[ٹڈڑےں]/], ["persan", /[پچژگ]/]], russe: [["ukrainien", /[іїєґ]/i]] };
 
 /** Langue d'un message d'après ses mots ; null si ce n'est pas net (« Ok », un nom propre). */
 export function langueMessage(message: string): string | null {
   const t = String(message ?? ""), lettres = (t.match(/\p{L}/gu) ?? []).length;
   if (!lettres) return null;
-  for (const [l, r] of ECRITURES) if ((t.match(r)?.length ?? 0) > lettres * 0.3) return l;
+  for (const [l, r] of ECRITURES) if ((t.match(r)?.length ?? 0) > lettres * 0.3) return VOISINES[l]?.find(([, propre]) => propre.test(t))?.[0] ?? l;
   const mots = t.toLowerCase().match(/\p{L}+/gu) ?? [], uniques = [...new Set(mots)];
   const [a, b] = LISTES.map(([l, s]) => [l, uniques.filter((m) => s.has(m)).length] as const).sort((x, y) => y[1] - x[1]);
   return a[1] > b[1] && (a[1] >= 2 || mots.length <= 4 && b[1] === 0 && uniques.some((m) => m.length >= 3 && LISTES.find(([l]) => l === a[0])![1].has(m))) ? a[0] : null;

@@ -21,3 +21,7 @@ Deno.test("sans modèle : phrase honnête dans la bonne langue", () => {
   assertEquals(politesseSimple("Je vais bien et toi", "français"), "Je vais bien, merci ! De quoi avez-vous envie de parler ?");
   assertEquals(politesseSimple("Hello", "anglais"), "Hello! How are you?");
 });
+
+Deno.test("langue : une écriture partagée ne confond pas l'ourdou, le persan et l'ukrainien avec leurs voisines", () => {
+  for (const [t, l] of [["یہ میری آواز ہے", "ourdou"], ["چطور می‌توانم کمک بگیرم", "persan"], ["كيف حالك", "arabe"], ["Як справи, що ти робиш і де", "ukrainien"], ["Как дела", "russe"], ["আপনি কেমন আছেন", "bengali"], ["எப்படி இருக்கிறீர்கள்", "tamoul"]]) assertEquals(langueMessage(t), l, t);
+});

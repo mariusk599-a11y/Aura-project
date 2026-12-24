@@ -1,8 +1,8 @@
 // Voix d'Aura : dictée et lecture à voix haute.
 // Le son d'un message vocal part au serveur d'Aura pour être transcrit ; il n'est pas conservé.
 import { langueTexte, phrases, prononcer, voixTelephone } from './langues.js';
-import { voixAura } from './voix-choix.js';
-import { speak } from './voix.js';
+import { vitesse, voixAura } from './voix-choix.js';
+import { LANGUES, speak } from './voix.js';
 import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
 
 export function voiceSupport() {
@@ -86,17 +86,19 @@ export class Dictation {
   }
 }
 
-const CODES_VOIX = { french: 'fr-FR', english: 'en-US', spanish: 'es-ES', portuguese: 'pt-BR', german: 'de-DE', italian: 'it-IT', dutch: 'nl-NL', swahili: 'sw-KE', turkish: 'tr-TR', polish: 'pl-PL', arabic: 'ar-SA', russian: 'ru-RU', chinese: 'zh-CN' };
 export class Speaker {
   constructor({ onState, onBeat }) { this.onState = onState; this.onBeat = onBeat; this.current = null; }
   get speaking() { return Boolean(this.current); }
-  speak(text, id, langue) {
+  /** `essai` : voix à faire entendre sans la choisir (« tel:Nom » ou « aura:id ») ; la promesse dit si elle a pu être lue. */
+  speak(text, id, langue, essai) {
     this.stop();
     if (!text) return;
-    const naturelle = voixAura(langue ?? CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR');
+    if (essai?.voix.startsWith('aura:')) return this.lireNaturelle(phrases(text), id, essai.voix.slice(5), essai);
+    if (essai) return new Promise((ok) => { this.finEssai = ok; this.lireTelephone(text, id, langue, speechSynthesis.getVoices().find((v) => `tel:${v.name}` === essai.voix && v.lang.replace('_', '-') === langue)); });
+    const naturelle = voixAura(langue ?? LANGUES[langueTexte(text)]?.code ?? navigator.language ?? 'fr-FR');
     return naturelle ? this.lireNaturelle(phrases(text), id, naturelle) : this.lireTelephone(text, id, langue);
   }
-  lireTelephone(text, id, langue) {
+  lireTelephone(text, id, langue, imposee) {
     if (!('speechSynthesis' in window)) { if (this.current === id) { this.current = null; this.onState('idle', id); } return; }
     // Découpage en phrases : la lecture démarre vite et ne se bloque pas sur les longs textes (bug connu de Chrome).
     const parts = phrases(text);
@@ -104,23 +106,23 @@ export class Speaker {
     this.current = id;
     this.onState('speaking', id);
     // La voix suit la langue du texte, pas celle du site.
-    const code = langue ?? CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR', v = voixTelephone(code);
+    const code = langue ?? LANGUES[langueTexte(text)]?.code ?? navigator.language ?? 'fr-FR', v = imposee ?? voixTelephone(code);
     parts.forEach((p, i) => {
       const u = new SpeechSynthesisUtterance((code.startsWith('fr') ? prononcer(p) : p).slice(0, 280));
-      u.lang = v?.lang ?? code; if (v) u.voice = v; u.rate = 1.02;
+      u.lang = v?.lang ?? code; if (v) u.voice = v; u.rate = 1.02 * vitesse();
       u.onboundary = () => this.onBeat();
       u.onstart = () => this.onBeat();
-      if (i === parts.length - 1) u.onend = () => { if (this.current === id) { this.current = null; this.onState('idle', id); } };
-      u.onerror = () => { if (this.current === id) { this.current = null; this.onState('idle', id); } };
+      if (i === parts.length - 1) u.onend = () => { if (this.current === id) { this.current = null; this.finEssai?.(true); this.finEssai = null; this.onState('idle', id); } };
+      u.onerror = () => { if (this.current === id) { this.current = null; this.finEssai?.(false); this.finEssai = null; this.onState('idle', id); } };
       speechSynthesis.speak(u);
     });
   }
   /** Voix naturelle : une phrase se prépare pendant que la précédente est lue. En cas d'échec, la voix du téléphone lit la suite. */
-  async lireNaturelle(parts, id, voix) {
+  async lireNaturelle(parts, id, voix, essai) {
     if (!parts.length) return;
     const jeton = this.lecture = {}, vivant = () => this.lecture === jeton;
     this.current = id; this.onState('speaking', id);
-    const son = this.son ??= new Audio(), prep = (i) => (i < parts.length ? speak(voix.startsWith('fr') ? prononcer(parts[i]) : parts[i], voix) : null)?.catch(() => null);
+    const son = this.son ??= new Audio(), prep = (i) => (i < parts.length ? speak(voix.startsWith('fr') ? prononcer(parts[i]) : parts[i], voix, { vitesse: vitesse(), progress: essai?.progress }) : null)?.catch(() => null);
     let suivant = prep(0);
     for (let i = 0; i < parts.length; i++) {
       const wav = await suivant; if (!vivant()) return;
@@ -129,11 +131,13 @@ export class Speaker {
       const lu = url && await new Promise((ok) => { this.finSon = () => ok(true); son.onended = () => ok(true); son.onerror = () => ok(false); son.ontimeupdate = () => this.onBeat(); son.src = url; son.play().catch(() => ok(false)); });
       if (url) URL.revokeObjectURL(url);
       if (!vivant()) return;
+      if (!lu && essai) { this.stop(); return false; }
       if (!lu) { this.lecture = null; return this.lireTelephone(parts.slice(i).join(' '), id); }
     }
-    this.lecture = null; this.current = null; this.onState('idle', id);
+    this.lecture = null; this.current = null; this.onState('idle', id); return true;
   }
   stop() {
+    this.finEssai?.(); this.finEssai = null;
     this.lecture = null; if (this.son) { this.son.pause(); this.finSon?.(); }
     const id = this.current;
     this.current = null;

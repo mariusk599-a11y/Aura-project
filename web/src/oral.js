@@ -8,26 +8,11 @@ import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
 import { inachevee, langueTexte, phrases, prononcer, recoller, voixTelephone } from './langues.js';
 export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
-import { speak } from './voix.js';
-import { voixAura, voixChoisie } from './voix-choix.js';
+import { LANGUES, speak } from './voix.js';
+import { vitesse, voixAura, voixChoisie } from './voix-choix.js';
 
 /** Langues reconnues par la transcription → nom pour Aura, code de la voix du téléphone, voix naturelles. */
-export const LANGS = {
-  french: { name: 'français', code: 'fr-FR', voices: ['fr_FR-siwis-medium', 'fr_FR-tom-medium'] },
-  english: { name: 'anglais', code: 'en-US', voices: ['en_US-hfc_female-medium', 'en_US-ryan-medium'] },
-  spanish: { name: 'espagnol', code: 'es-ES', voices: ['es_ES-davefx-medium', 'es_MX-ald-medium'] },
-  portuguese: { name: 'portugais', code: 'pt-BR', voices: ['pt_BR-faber-medium'] },
-  german: { name: 'allemand', code: 'de-DE', voices: ['de_DE-thorsten-medium'] },
-  italian: { name: 'italien', code: 'it-IT', voices: ['it_IT-riccardo-x_low'] },
-  arabic: { name: 'arabe', code: 'ar-SA', voices: ['ar_JO-kareem-medium'] },
-  swahili: { name: 'swahili', code: 'sw-KE', voices: ['sw_CD-lanfrica-medium'] },
-  russian: { name: 'russe', code: 'ru-RU', voices: ['ru_RU-irina-medium'] },
-  turkish: { name: 'turc', code: 'tr-TR', voices: ['tr_TR-dfki-medium'] },
-  chinese: { name: 'chinois', code: 'zh-CN', voices: ['zh_CN-huayan-medium'] },
-  vietnamese: { name: 'vietnamien', code: 'vi-VN', voices: ['vi_VN-vais1000-medium'] },
-  dutch: { name: 'néerlandais', code: 'nl-NL', voices: ['nl_NL-mls-medium'] },
-  polish: { name: 'polonais', code: 'pl-PL', voices: ['pl_PL-gosia-medium'] },
-};
+export const LANGS = LANGUES;
 const GREET = {
   french: (n) => `Salut${n ? ` ${n}` : ''} ! Ça va ? Je t'écoute, dis-moi tout.`,
   english: (n) => `Hi${n ? ` ${n}` : ''}! How are you? I'm listening.`,
@@ -112,9 +97,9 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
     const L = LANGS[lang], v = voixTelephone(L.code);
     const parts = [text]; let left = parts.length;
     // Garde-fou : certains téléphones ne signalent jamais la fin de la lecture.
-    const guard = setTimeout(() => { st.stopVoice = null; level(0); done(); }, 2500 + text.split(/\s+/).length * 450);
+    const guard = setTimeout(() => { st.stopVoice = null; level(0); done(); }, 2500 + text.split(/\s+/).length * 450 / vitesse());
     st.stopVoice = () => { clearTimeout(guard); speechSynthesis.cancel(); done(); };
-    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p.slice(0, 280)); u.lang = v?.lang ?? L.code; if (v) u.voice = v; u.onboundary = () => level(0.12); u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); done(); } }; speechSynthesis.speak(u); });
+    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p.slice(0, 280)); u.lang = v?.lang ?? L.code; if (v) u.voice = v; u.rate = vitesse(); u.onboundary = () => level(0.12); u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); done(); } }; speechSynthesis.speak(u); });
   });
   /**
    * Lit une réponse phrase par phrase, même si elle n'est pas finie : `ajouter(texte)` reçoit tout le texte connu,
@@ -130,7 +115,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       while (vues < pretes) file.push(p[vues++]);
       $('.oral-aura').textContent = toSpeech(texte); bouger();
     };
-    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(francais(ph, l) ? prononcer(ph) : ph, id).then((w) => { if (premiere && performance.now() - t > 1800) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
+    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(francais(ph, l) ? prononcer(ph) : ph, id, { vitesse: vitesse() }).then((w) => { if (premiere && performance.now() - t > 1800) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
     const lire = (async () => {
       for (;;) {
         if (!vivant()) return;

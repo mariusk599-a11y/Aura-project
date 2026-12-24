@@ -11,3 +11,19 @@
 7. **Près de la base** : `supabaseRegion` (`aura.config.json`) fait tourner les réponses à Paris, à côté de la base, où que soit la personne. En cas de panne de cette région (502, 504), l'appel repart vers la plus proche. L'autorisation du navigateur est gardée 2 h (`Access-Control-Max-Age`), et les fonctions sont réveillées à l'ouverture de l'écran oral ou de la zone de saisie, sans quota.
 
 Limites connues : Groq annonce 100 transcriptions par jour et par modèle dans son offre gratuite. Quand ses deux modèles sont saturés, la phrase passe par le même type de modèle chez Cloudflare (`aura-media-secours` dans les journaux). Le filtre de voix coupe sous 120 Hz et au-dessus de 3400 Hz, pour la détection seulement : l'enregistrement envoyé n'est pas modifié.
+
+## Voix du monde
+
+L'écran « Voix » montre d'abord les voix de la langue de la conversation (Côte d'Ivoire, puis France, puis les autres pays), ensuite celles du reste du monde par continent. La langue parlée reste automatique : choisir une voix hindi veut dire « quand Aura parle hindi, elle prend cette voix ». Le bouton ▶ fait entendre une voix sans la choisir. La vitesse va de 0,7 à 1,5 (`aura-vitesse`).
+
+Deux sortes de voix : celles du téléphone, dont la liste dépend de l'appareil, et les voix naturelles Piper (`web/src/voix.js`), téléchargées une fois (63 à 77 Mo) depuis le catalogue officiel `rhasspy/piper-voices`, à une version fixe (`web/voix/worker.js`).
+
+**Licences, d'après la fiche de chaque voix.**
+- Domaine public, CC0, CC BY, CC BY-SA, Apache 2.0, MIT ou Unlicense : toutes, sauf les suivantes. Les licences CC BY et CC BY-SA demandent de citer les auteurs : le catalogue et ses fiches (`MODEL_CARD`) sont sur https://huggingface.co/rhasspy/piper-voices.
+- AGPL v3 : `fr_FR-tom`.
+- **À régler avant une offre payante** : `tr_TR-dfki` (usage non commercial) ; `zh_CN-huayan`, `sw_CD-lanfrica` (licence non précisée) ; `hi_IN-rohan` (licence de l'IIT Madras, document inaccessible le 24/12/2026).
+- Retirées le 24/12/2026 et remplacées (`REMPLACEES`) : `en_US-hfc_female`, `en_US-ryan` (non commercial), `ar_JO-kareem`, `ru_RU-irina` (licence non précisée), `it_IT-riccardo` (absente du catalogue officiel), `nl_NL-mls` (incompréhensible au contrôle).
+
+**Absences connues** : pas de voix naturelle pour l'Océanie, ni pour le japonais, le coréen, le thaï, l'hébreu et l'indonésien (licence non commerciale ou écriture non prise en charge par le moteur). Les voix du téléphone les couvrent quand elles sont installées. Aucune voix naturelle n'a l'accent ivoirien.
+
+**Contrôle** : chaque voix a été fabriquée dans Chromium, puis transcrite par Whisper large-v3-turbo pour vérifier la langue et les mots. Cela ne juge pas la beauté de la voix : seule une personne qui parle la langue le peut.

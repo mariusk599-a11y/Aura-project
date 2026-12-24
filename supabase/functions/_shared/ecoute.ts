@@ -7,7 +7,7 @@ import { langueMessage } from "./langue.ts";
 
 export type Ecoute = { text: string; code: string | null; language: string | null; confiance: number; silence: number; duree: number; repetition: number };
 
-const CODES: Record<string, string> = { french: "fr", english: "en", spanish: "es", portuguese: "pt", german: "de", italian: "it", arabic: "ar", swahili: "sw", russian: "ru", turkish: "tr", chinese: "zh", vietnamese: "vi", dutch: "nl", polish: "pl", japanese: "ja", korean: "ko", hindi: "hi", indonesian: "id", malay: "ms", romanian: "ro", greek: "el", ukrainian: "uk", hebrew: "he", persian: "fa", urdu: "ur", bengali: "bn", tamil: "ta", thai: "th", czech: "cs", swedish: "sv", danish: "da", norwegian: "no", finnish: "fi", hungarian: "hu", catalan: "ca", lingala: "ln", yoruba: "yo", hausa: "ha", amharic: "am", somali: "so", shona: "sn", malagasy: "mg", afrikaans: "af" };
+const CODES: Record<string, string> = { french: "fr", english: "en", spanish: "es", portuguese: "pt", german: "de", italian: "it", arabic: "ar", swahili: "sw", russian: "ru", turkish: "tr", chinese: "zh", vietnamese: "vi", dutch: "nl", polish: "pl", japanese: "ja", korean: "ko", hindi: "hi", indonesian: "id", malay: "ms", romanian: "ro", greek: "el", ukrainian: "uk", hebrew: "he", persian: "fa", urdu: "ur", bengali: "bn", tamil: "ta", thai: "th", czech: "cs", swedish: "sv", danish: "da", norwegian: "no", finnish: "fi", hungarian: "hu", catalan: "ca", lingala: "ln", yoruba: "yo", hausa: "ha", amharic: "am", somali: "so", shona: "sn", malagasy: "mg", afrikaans: "af", telugu: "te", gujarati: "gu", kannada: "kn", malayalam: "ml", marathi: "mr", nepali: "ne", sinhala: "si", bulgarian: "bg", slovak: "sk" };
 const NOMS = Object.fromEntries(Object.entries(CODES).map(([n, c]) => [c, n]));
 
 export const mots = (t: string) => {
@@ -51,8 +51,10 @@ const NOMS_FR: Record<string, string> = { français: "french", anglais: "english
 const SALUTATION = /^[\s¡]*(bonjour|bonsoir|salut|coucou|hello|good (morning|evening|afternoon)|buenos d[ií]as|buenas tardes|bom dia|boa (tarde|noite)|guten (tag|morgen|abend)|buongiorno|buonasera)(?![\p{L}])/iu;
 /** Langue des mots eux-mêmes (nom anglais), quand elle ne fait aucun doute. */
 export const langueMots = (t: string) => mots(t) >= 2 || SALUTATION.test(t) ? NOMS_FR[langueMessage(t) ?? ""] ?? null : null;
+/** Langues qui s'écrivent avec les mêmes lettres : l'écriture seule ne corrige pas l'étiquette donnée par le son. */
+const MEME_ECRITURE: Record<string, string[]> = { arabic: ["persian", "urdu"], russian: ["ukrainian", "bulgarian"] };
 /** Étiquette corrigée d'après les mots. */
-const etiqueter = <T extends Ecoute>(e: T): T => { const l = langueMots(e.text); return l && l !== e.language ? { ...e, language: l, code: CODES[l] } : e; };
+const etiqueter = <T extends Ecoute>(e: T): T => { const l = langueMots(e.text); return l && l !== e.language && !MEME_ECRITURE[l]?.includes(e.language ?? "") ? { ...e, language: l, code: CODES[l] } : e; };
 
 /**
  * Transcrit une phrase. `usuelles` : langues de la personne, la principale en premier.

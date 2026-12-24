@@ -105,8 +105,11 @@ async function scenario(name, wav, check, prep) {
     assert(calls.fiches[0].lang === 'anglais', `langue : ${calls.fiches[0].lang}`);
     assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody), 'la conversation a changé de langue');
   }, { media: { text: 'Good morning', language: 'english', code: 'en', sure: false } });
-  await lancer('langue sans voix intégrée (japonais) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
+  await lancer('langue sans voix intégrée (yoruba) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches.length && calls.fiches[0].lang === undefined, `langue : ${calls.fiches[0]?.lang}`);
+  }, { media: { text: 'Bawo ni, se daadaa ni', language: 'yoruba', code: 'yo', sure: true } });
+  await lancer('langue sans voix naturelle (japonais) : Aura sait quelle langue répondre', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.fiches.length && calls.fiches[0].lang === "japonais", `langue : ${calls.fiches[0]?.lang}`);
   }, { media: { text: 'こんにちは、元気ですか', language: 'japanese', code: 'ja', sure: true } });
   await lancer('bruits sans voix (chocs, souffle) : rien n’est envoyé, Aura n’invente pas de phrase', 'oral-bruit.wav', async (calls) => {
     assert(calls.media === 0 && calls.fiches.length === 0, `${calls.media} bruit(s) envoyé(s)`);

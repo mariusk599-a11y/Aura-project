@@ -54,7 +54,7 @@ export function renderProduction(body, { backend, toast, prefill = '' }) {
         const { image } = await backend.production({ action: 'image', prompt: s.image_en, style: st.style });
         body.querySelector('#pdThumbs').insertAdjacentHTML('beforeend', `<img src="${image}" alt="Scène ${i + 1}">`);
         etat(`Scène ${i + 1}/${n} : enregistrement de la voix…`, (i / n) * 0.75 + 0.05);
-        const wav = await speak(s.narration, st.voice, (p) => { if (p.total) etat(`Téléchargement de la voix (une seule fois) : ${Math.round((p.loaded / p.total) * 100)} %`, (i / n) * 0.75 + 0.05); });
+        const wav = await speak(s.narration, st.voice, { progress: (p) => { if (p.total) etat(`Téléchargement de la voix (une seule fois) : ${Math.round((p.loaded / p.total) * 100)} %`, (i / n) * 0.75 + 0.05); } });
         const len = await audioLength(wav);
         clips.push({ kind: 'photo', url: image, audio: wav, text: s.narration, duration: Math.max(3.5, len + 0.8, st.duree / n) });   // la durée demandée est respectée
       }
