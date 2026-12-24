@@ -25,9 +25,9 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
-import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan } from "../_shared/images.ts";
+import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
-import { alleger, CAPACITES, combienImages, imageDepuisJointe, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { parseScenario, SCENARIO_SYSTEM } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -619,7 +619,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     else if (!(await store.dailyLimit?.("vision", user.id).catch(() => false) ?? true)) vueRatee = "Vous avez atteint la limite d'images à regarder pour aujourd'hui. Revenez demain !";
     else {
       // L'image confiée au générateur est toujours l'une de celles qui ont été regardées.
-      const aVoir = body.image_reference && (IMAGE_REQUEST.test(body.message) || imageDepuisJointe(body.message, false)) ? [body.image_reference, ...body.images.slice(0, 2)] : body.images;
+      const aVoir = body.image_reference && (IMAGE_REQUEST.test(body.message) || imageDepuisJointe(body.message, false)) ? [body.image_reference, ...body.images.slice(1)] : body.images;
       vue = await regarder(aVoir, body.message).catch(async (e) => { await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "vision").catch(() => {}); return null; });
       if (!vue) vueRatee = "Je n'ai pas réussi à regarder l'image cette fois-ci. Réessayez dans un instant.";
     }
@@ -635,7 +635,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const planImage = async (): Promise<ImagePlan> => {
     const suite = suiteImage(body.message, avant) ? echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 800) }) as ChatMessage) : [];
     const jointe = body.attachment_text ? `${body.attachment_text.slice(0, 4000)}\n${vue?.personne ? "(La photo montre une vraie personne : crée une personne imaginaire, sans copier son visage.)" : vue && body.image_reference ? "IMAGE DE RÉFÉRENCE FOURNIE" : ""}\n\nDemande : ` : "";
-    return parsePlan((await hostedChat([{ role: "system", content: IMAGE_SYSTEM }, ...suite, { role: "user", content: jointe + body.message }], () => {}, { timeoutMs: 40000, maxChars: 4000 })).text);
+    const preparer = async (rappel = "") => parsePlan((await hostedChat([{ role: "system", content: IMAGE_SYSTEM }, ...suite, { role: "user", content: jointe + body.message + rappel }], () => {}, { timeoutMs: 40000, maxChars: 4000 })).text);
+    const plan = await preparer();
+    return refusPourSoi(body.message, plan) ? await preparer(`\n\n(${RAPPEL_SOI})`) : plan;
   };
   let planSuite: ImagePlan | null = null;
   const detresse = DISTRESS.test(body.message) || DISTRESS.test(compris);
@@ -662,6 +664,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (SELF_QUESTION.test(body.message)) {
     answer = selfAnswer(body.message);
     used = "accueil";
+  } else if (!body.images?.length && demandeCapacite(body.message)) {
+    answer = { text: REPONSE_CAPACITE, sources: [] };
+    used = "capacites";
   } else if ((film || montage) && hostedAvailable()) {
     answer = { text: "", sources: [] };
     used = film ? "film" : "montage";
@@ -796,7 +801,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (forbiddenRequest(body.message)) throw new Refus("Je ne peux pas créer ce type d'image.");
         if (!(await store.imageQuota?.(user.id).catch(() => false) ?? true)) throw new Refus("Vous avez atteint la limite de créations d'images pour aujourd'hui. Revenez demain !");
         const plan = planSuite ?? await planImage();
-        if (!plan.ok) throw new Refus(plan.raison);
+        if (!plan.ok) throw new Refus(plan.raison || "Que voulez-vous voir sur l'image ? Décrivez-la en une phrase et je la crée.");
         sse.send({ event: "state", data: { state: "writing" } });
         const reference = vue && !vue.personne ? body.image_reference : undefined;
         const creer = async () => await store.saveImage!(user.id, await (reference ? imageDepuis(plan.prompt, reference) : generateImage(plan.prompt)));
@@ -818,7 +823,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
-  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "image", "film", "montage"].includes(used) &&
+  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage"].includes(used) &&
     generating < maxGenerations() && await quota();
   if (canConverse) {
     generating++;

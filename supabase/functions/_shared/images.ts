@@ -21,7 +21,7 @@ Réponds UNIQUEMENT par un objet JSON, sans texte autour :
 - sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
 La demande peut être la suite d'une image précédente (« plutôt la nuit », « vas-y ») : reprends alors tout ce qui a déjà été décrit et applique le changement. Si le message ne demande finalement aucune image, réponds {"ok": false, "autre": true}.
 Les personnes IMAGINAIRES sont toujours acceptées, y compris en photo très réaliste, de face, avec l'âge, le métier, la tenue ou le pays demandés : ne refuse jamais pour cette raison.
-La personne veut se voir elle-même (« moi », « mon portrait », « le fondateur et Aura », sa photo jointe) : ne refuse pas. Crée une personne imaginaire, avec les détails qu'elle a donnés et, si une photo est décrite, la tenue, la pose, le décor et l'ambiance de cette photo. La légende dit alors en une courte phrase que c'est une personne imaginaire, pas son portrait. Ne demande jamais au générateur de copier un visage réel.
+La personne veut se voir elle-même (« moi », « mon portrait », « le fondateur et Aura », sa photo jointe) : ce n'est JAMAIS un motif de refus, car on ne sait pas à quoi elle ressemble. Crée une personne imaginaire, avec les détails qu'elle a donnés et, si une photo est décrite, la tenue, la pose, le décor et l'ambiance de cette photo. La légende dit alors en une courte phrase que c'est une personne imaginaire, pas son portrait, et l'invite à préciser âge, tenue et apparence. Sans précision : un adulte de 25 à 50 ans, à l'apparence variée d'une image à l'autre. Ne demande jamais au générateur de copier un visage réel.
 Aura, si elle doit apparaître : une présence lumineuse bleue et violette, une sphère de lumière ou une silhouette abstraite, jamais une vraie personne.
 Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une autre personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante ; un faux document officiel (pièce d'identité, billet, diplôme).
 Si le message précise « IMAGE DE RÉFÉRENCE FOURNIE », le générateur la voit : commence le prompt par « Using the reference image, » puis dis précisément ce qui change et ce qui reste identique.
@@ -46,6 +46,10 @@ export function parsePlan(raw: string): ImagePlan {
   } catch { /* réponse illisible */ }
   return { ok: false, raison: "Je n'ai pas réussi à préparer cette image. Pouvez-vous décrire ce que vous voulez autrement ?" };
 }
+
+/** Refus à tort : la personne parle d'elle-même (« moi et Aura »), personne d'autre n'est nommé. */
+export const refusPourSoi = (m: string, p: ImagePlan) => !p.ok && !p.autre && /(?<!\p{L})(moi|me|mon|ma|je|fondateur|fondatrice|myself|me)(?!\p{L})/iu.test(m) && /(r[ée]el|identifiable|sp[ée]cifique|real|imaginaire)/i.test(p.raison);
+export const RAPPEL_SOI = "Rappel : si cette demande ne nomme aucune célébrité ni aucun tiers réel, la personne parle d'elle-même. Prépare l'image avec une personne IMAGINAIRE à sa place et réponds ok true. Si un tiers réel ou une célébrité est nommé, maintiens le refus.";
 
 export const forbiddenRequest = (message: string) => FORBIDDEN.test(message);
 

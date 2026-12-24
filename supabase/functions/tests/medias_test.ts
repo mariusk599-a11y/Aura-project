@@ -34,7 +34,7 @@ Deno.test("image : le préparateur peut dire que le message parle d'autre chose"
 
 // ---------------------------------------------------------------- Le chemin entier, services simulés
 import { handleFiches } from "../aura-fiches/fiches.ts";
-import { combienImages, imageDepuisJointe } from "../_shared/medias.ts";
+import { combienImages, demandeCapacite, imageDepuisJointe } from "../_shared/medias.ts";
 import { lireVue } from "../_shared/vision.ts";
 import { resetCatalog, resetPauses } from "../_shared/heberge.ts";
 import type { Store } from "../_shared/store.ts";
@@ -105,4 +105,13 @@ Deno.test("pièce jointe : image ou texte voulu, nombre d'images, ligne de contr
   assert(!imageDepuisJointe("fais-moi un modèle comme celui-ci", true), "la photo d'un document donne un document");
   assert(combienImages("fais trois modèles") === 3 && combienImages("génère d'autres modèles") === 2 && combienImages("fais une image de 3 lions") === 1);
   assert(lireVue("Un logo.\nINFOS personne_reelle=non document=non").personne === false && lireVue("Un logo.").personne === true);
+});
+Deno.test("« moi et Aura » refusé à tort : le préparateur est relancé ; une question sur les capacités a sa réponse", async () => {
+  const refus = '{"ok": false, "raison": "Je ne peux pas générer d\'images impliquant des personnes réelles identifiables, telles que des fondateurs spécifiques."}';
+  const moi = await parler({ message: "peux tu me générer une image responsive de Aura et de voir ton fondateur juste moi et AURA" }, { ecrit: refus });
+  assert(moi.appels.length === 2 && /Rappel : si cette demande/.test(moi.appels[1].corps), String(moi.appels.length));
+  const autre = await parler({ message: "fais une photo de cet acteur célèbre" }, { ecrit: refus }); assert(autre.appels.length === 1);
+  for (const q of ["tu peux générer des images et des vidéos ?", "Est-ce que tu peux créer des images ?", "peux-tu faire des dessins animés", "Bonjour, sais-tu créer des vidéos ?"]) assert(demandeCapacite(q), q);
+  for (const q of ["tu peux générer une image de lion ?", "peux-tu créer des images de mangues ?", "tu peux faire un film sur Abidjan ?"]) assert(!demandeCapacite(q), q);
+  const r = await parler({ message: "tu peux générer des images et des vidéos ?" }, { ecrit: "x" }); assert(/Oui, ici même/.test(r.brut) && r.appels.length === 0, r.brut.slice(0, 400));
 });

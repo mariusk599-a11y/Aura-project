@@ -54,6 +54,16 @@ export function texteFilm(sc: Scenario, r: { style: string; duree: number; forma
   const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => p.nom), scenes: sc.scenes }).replaceAll("`", "'");
   return `**${sc.titre.replace(/[*`\n]/g, " ").trim()}**\n\n${sc.resume.replace(/```/g, "")}\n\n\`\`\`film\n${propre}\n\`\`\``;
 }
+/** « Tu peux générer des images ? » : une question sur Aura, sans sujet à dessiner. */
+export const demandeCapacite = (m: string) => /^\s*(?:(?:salut|bonjour|bonsoir|aura|dis|dis-moi)[\s,!]+)*(?:est[- ]ce que )?(?:tu|vous|aura)?\s*(?:peux|peut|pouvez|sais|sait|savez|es capable de)[- ]*(?:tu|vous)?\s*(?:aussi |me |nous )?(?:g[ée]n[ée]rer|cr[ée]er|faire|dessiner|produire|generate|create|make)\s+(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*(?:(?:images?|photos?|vid[ée]os?|films?|dessins?(?: anim[ée]s?)?|logos?|affiches?|sc[ée]narios?|videos?|movies?)\s*(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*)+[?!.\s]*$/iu.test(m);
+export const REPONSE_CAPACITE = `Oui, ici même dans la conversation. Dites-moi simplement ce que vous voulez :
+
+- **Une image** : « Crée une photo d'une couturière dans son atelier »
+- **Une vidéo ou un dessin animé** : « Crée un dessin animé de 30 secondes sur un lion qui partage »
+- **À partir d'une photo jointe** : « Fais-moi deux autres modèles comme celui-ci »
+
+Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez-vous créer ?`;
+
 /** Ce que le modèle de conversation relit : ni le détail technique d'un film, ni l'adresse d'une image. */
 export const alleger = (t: string) => t.replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
 
