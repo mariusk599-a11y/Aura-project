@@ -1,4 +1,6 @@
 // Production audiovisuelle : styles visuels, consignes du scénario et lecture de la réponse du modèle.
+import { refusIncapable } from "./images.ts";
+
 export const STYLES: Record<string, string> = {
   realiste: "photorealistic cinematic film still, shot on a full-frame cinema camera, natural light, highly detailed, sharp focus",
   "dessin-anime-3d": "high quality 3D animated feature film style, soft global illumination, expressive characters, vibrant colors, Pixar-like quality",
@@ -9,6 +11,7 @@ export const STYLES: Record<string, string> = {
 };
 
 export const SCENARIO_SYSTEM = (style: string, langue: string, scenes: number) => `Tu es une scénariste et réalisatrice. On te donne une idée de vidéo (film, dessin animé, émission pour enfants, publicité…).
+Tu écris seulement le scénario : un autre outil crée ensuite les images, la voix et le montage. Ne réponds donc jamais que tu ne peux pas créer d'images ou de vidéos. Les personnages inventés, même réalistes, sont acceptés.
 Écris un scénario court, original et captivant, prêt à être produit en ${scenes} scènes, avec une narration en ${langue}.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
 {"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre"}],
@@ -19,6 +22,7 @@ Règles : ${scenes} scènes exactement ; une histoire avec un début, un rebondi
 export function parseScenario(raw: string) {
   const m = /\{[\s\S]*\}/.exec(raw.replace(/```(json)?/gi, ""));
   const j = JSON.parse(m?.[0] ?? "{}");
+  if (j?.ok === false && refusIncapable(String(j.raison ?? ""))) throw new Error("scénario refusé à tort");
   if (j?.ok === false) return { ok: false as const, raison: String(j.raison ?? "Je ne peux pas produire cette vidéo.").slice(0, 300) };
   const scenes = Array.isArray(j?.scenes) ? j.scenes.filter((s: Record<string, unknown>) => typeof s?.narration === "string" && typeof s?.image_en === "string").slice(0, 12) : [];
   if (!scenes.length) throw new Error("scénario illisible");

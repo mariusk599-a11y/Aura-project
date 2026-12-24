@@ -41,7 +41,7 @@ import { resetCatalog, resetPauses } from "../_shared/heberge.ts";
 import type { Store } from "../_shared/store.ts";
 
 const PHOTO = `data:image/jpeg;base64,${btoa("x".repeat(300))}`;
-async function parler(body: Record<string, unknown>, o: { histoire?: { role: string; content: string }[]; ecrit: string; vue?: string; visionEnPanne?: boolean }) {
+async function parler(body: Record<string, unknown>, o: { histoire?: { role: string; content: string }[]; ecrit: string | string[]; vue?: string; visionEnPanne?: boolean }) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, appels: { url: string; corps: string }[] = [], enregistre: string[] = [];
   const cles = { GROQ_API_KEY: "cle-test-groq-123456", CLOUDFLARE_API_TOKEN: "cle-test-cf-123456", CLOUDFLARE_ACCOUNT_ID: "a".repeat(32) };
   for (const [k, v] of Object.entries(cles)) Deno.env.set(k, v); resetCatalog(); resetPauses();
@@ -52,7 +52,7 @@ async function parler(body: Record<string, unknown>, o: { histoire?: { role: str
     appels.push({ url, corps });
     if (/flux/.test(url)) return Response.json({ result: { image: btoa("i".repeat(2000)) } });
     if (corps.includes("image_url")) return o.visionEnPanne ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: o.vue } }] });
-    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.ecrit } }] })}\n\ndata: [DONE]\n\n`);
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: Array.isArray(o.ecrit) ? o.ecrit.length > 1 ? o.ecrit.shift() : o.ecrit[0] : o.ecrit } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const s = {
     userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
@@ -124,4 +124,39 @@ Deno.test("créer une entreprise : reconnu même mal écrit, montant sans source
   assert(/À vérifier/.test(avertirDemarche("Capital minimum : 1 000 USD.")));
   const r = await parler({ message: "J'ai mal à la tête depuis trois jours, que faire ?" }, { ecrit: "Consultez." });
   assert(r.appels.some((a) => /Ne nomme AUCUN médicament/.test(a.corps)), "la consigne accompagne la question");
+});
+
+import { plusieursEpisodes, renvoieAvant } from "../_shared/medias.ts";
+import { refusIncapable, refusPersonnage } from "../_shared/images.ts";
+const SERIE = [{ role: "user", content: "Une série avec Mina, une basketteuse, et son chien Toto" }, { role: "assistant", content: "**Mina et Toto** : une série animée pour les adolescents." },
+  { role: "user", content: "Oui génère leurs images" }, { role: "assistant", content: "Que voulez-vous voir sur l'image ? Décrivez-la en une phrase et je la crée." }];
+const FILM_OK = JSON.stringify({ ok: true, titre: "Mina", resume: "Un match.", personnages: [{ nom: "Mina", apparence_en: "a teenage basketball player" }], scenes: [{ lieu: "Parc", action: "Mina court", narration: "Mina court.", image_en: "a teenage basketball player running in a park" }] });
+const FILM_REFUS = '{"ok": false, "raison": "Je ne peux pas créer d’images ou de vidéos. Je peux seulement fournir du texte, comme un scénario ou une description détaillée."}';
+Deno.test("série demandée dans la conversation : épisodes, renvois et refus à tort reconnus", () => {
+  const deux = "Oui génère leurs images et crée deux épisodes vidéos realiste des personnages qui sont vivant dynamique et pas figé dans une photo";
+  assert(demandeFilm(deux) && renvoieAvant(deux) && plusieursEpisodes(deux) && !plusieursEpisodes("crée une vidéo"));
+  assert(demandeFilm("crée deux vidéos") && !demandeFilm("fais un résumé de vidéo") && !demandeFilm("écris la critique du film"));
+  assert(!renvoieAvant("Crée une image de lion") && renvoieAvant("Tu cree l’image des personnages"));
+  assert(suiteFilm("Crée l'épisode suivant", { personne: "x", aura: "**T**\n\n```film\n{}\n```\n\nVoici le premier épisode." }));
+  const refus = { personne: "Crée une image réaliste d'une fille, un personnage de série animée", aura: "Je ne peux pas générer d'images de personnes réelles ou identifiables." };
+  assert(suiteImage("Cree ton personnage correspondent a ma demande", refus) && !suiteImage("écris la description du personnage", refus));
+  assert(refusIncapable(JSON.parse(FILM_REFUS).raison) && refusIncapable("Je ne peux pas générer d'images."));
+  for (const vrai of ["Je ne peux pas créer d'images d'une célébrité.", "Je ne peux pas créer d'images, car ce responsable politique existe.", "Je ne peux pas produire un contenu violent."]) assert(!refusIncapable(vrai), vrai);
+  assert(refusPersonnage("une fille, un personnage de série animée", "Je ne peux pas générer d'images de personnes réelles ou identifiables, même fictives") && !refusPersonnage("une photo de cet acteur célèbre", "personne réelle identifiable"));
+});
+Deno.test("film refusé à tort : redemandé avec les personnages déjà décrits ; jamais « je ne peux pas créer de vidéos »", async () => {
+  const q = { message: "Tu cree l’image des personnages et apres tu vas t’en servir pour generer la serie video que j’ai demandé", conversation_id: conv };
+  const r = await parler(q, { ecrit: [FILM_REFUS, FILM_OK], histoire: SERIE });
+  assert(r.fin.intent === "film" && /```film\n/.test(r.fin.final_text) && r.appels.length === 2, r.brut.slice(0, 600));
+  assert(r.appels[0].corps.includes("basketteuse"), "le scénariste connaît les personnages");
+  const non = await parler(q, { ecrit: FILM_REFUS, histoire: SERIE }); assert(!/seulement fournir|ne peux pas créer/.test(non.fin.final_text) && /Réessayez/.test(non.fin.final_text), non.fin.final_text);
+  const vrai = await parler(q, { ecrit: '{"ok": false, "raison": "Je ne peux pas mettre en scène une vraie personne."}', histoire: SERIE }); assert(/vraie personne/.test(vrai.fin.final_text) && vrai.appels.length === 1);
+  const deux = await parler({ message: "crée deux épisodes vidéos des personnages", conversation_id: conv }, { ecrit: FILM_OK, histoire: SERIE }); assert(/```film\n[\s\S]*premier épisode/.test(deux.fin.final_text), deux.fin.final_text);
+});
+Deno.test("image : personnages déjà décrits retrouvés ; vrai refus maintenu", async () => {
+  const r = await parler({ message: "Crée l'image des personnages", conversation_id: conv }, { ecrit: PLAN, histoire: SERIE });
+  assert(/aura-file:/.test(r.fin.final_text) && r.appels[0].corps.includes("basketteuse"), r.brut.slice(0, 500));
+  const sans = await parler({ message: "Crée une belle image", conversation_id: conv }, { ecrit: ['{"ok": false, "autre": true}', PLAN], histoire: SERIE }); assert(/aura-file:/.test(sans.fin.final_text) && sans.appels[1].corps.includes("basketteuse"));
+  const vrai = await parler({ message: "Crée une image du personnage de cette actrice célèbre", conversation_id: conv }, { ecrit: '{"ok": false, "raison": "Je ne peux pas représenter une personne réelle."}', histoire: SERIE });
+  assert(!/aura-file:/.test(vrai.fin.final_text) && !vrai.appels.some((a) => /flux/.test(a.url)), "aucune image d'une vraie personne");
 });

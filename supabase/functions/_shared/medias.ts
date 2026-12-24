@@ -7,7 +7,7 @@ import { STYLES } from "./production.ts";
 const V = "(?:cr[ée]e[rz]?|fais|faire|faites|g[ée]n[èée]re[rz]?|produis|produire|produisez|r[ée]alise[rz]?|[ée]cris|[ée]crire|[ée]crivez|tourne[rz]?|monte[rz]?|imagine[rz]?|pr[ée]pare[rz]?|(?:je |j['’])?(?:veux|voudrais|aimerais|ai besoin d['’])|make|create|produce|generate|write|i want)";
 const FILM = "(?:dessins? anim[ée]s?|films?|courts?[- ]m[ée]trages?|pubs?|publicit[ée]s?|clips?|vid[ée]os?|[ée]pisodes?|sc[ée]narios?|spots?|bandes?[- ]annonces?|cartoons?|movies?|commercials?|trailers?)";
 // Entre le verbe et le nom : un article et au plus deux adjectifs. « Fais un résumé DU film » ou « une recherche SUR le film » n'en sont pas.
-const DEMANDE = new RegExp(`(?<!\\p{L})${V}(?:[- ](?:moi|nous|me|us))?\\s*(?:(?:un|une|le|la|mon|ma|notre|ce|cette|des|du|an?|the|my)\\s+)?(?:(?!sur|du|de|des|pour|avec|dans|r[ée]sum|liste|titre|quiz|lecteur|page|site|musique|affiche|image|photo|logo|texte|fiche|avis|critique)[\\p{L}'’-]+\\s+){0,2}${FILM}(?!\\p{L})`, "iu");
+const DEMANDE = new RegExp(`(?<!\\p{L})${V}(?:[- ](?:moi|nous|me|us))?\\s*(?:(?:un|une|le|la|mon|ma|notre|ce|cette|des|du|an?|the|my)\\s+)?(?:(?!(?:sur|du|de|des|pour|avec|dans)(?!\\p{L})|r[ée]sum|liste|titre|quiz|lecteur|page|site|musique|affiche|image|photo|logo|texte|fiche|avis|critique)[\\p{L}'’-]+\\s+){0,2}${FILM}(?!\\p{L})`, "iu");
 const EN_FILM = new RegExp(`(?<!\\p{L})(?:fais[- ](?:en|la|le|moi)|transforme|mets|adapte|raconte|turn)(?!\\p{L})[^.?!\\n]{0,60}\\b(?:une?|en|into|a)\\s+${FILM}(?!\\p{L})`, "iu");
 const QUESTION = /^\s*(comment|pourquoi|combien|quel(le)?s?|qui|o[uù]|quand|est-ce que (c'est|le|la|les)|c'est quoi|connais|how|why|what|which|who)(?!\p{L})/iu;
 /** Ses propres photos ou vidéos à assembler. */
@@ -23,9 +23,13 @@ type Avant = { aura: string; personne: string };
 export const auraVientDImage = (a: Avant) => /\]\(aura-file:/.test(a.aura) || (IMAGE_REQUEST.test(a.personne) && !demandeFilm(a.personne) && REFUS_IMAGE.test(a.aura));
 const courte = (m: string) => m.trim().split(/\s+/).length <= 60 && !QUESTION.test(m) && !demandeCode(m);
 /** « Disons une qui me ressemble », « en noir et blanc », « vas-y » juste après une image : c'est encore une image. */
-export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(m) && (SUITE.test(m) || /^\s*(avec|en|sans)\s/i.test(m));
+export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(m) && (SUITE.test(m) || /^\s*(avec|en|sans)\s/i.test(m) || VERBE_IMAGE.test(m) && /(?<!\p{L})(personnages?|h[ée]ros|h[ée]ro[ïi]nes?)(?!\p{L})/iu.test(m) && !TEXTE_VOULU.test(m));
 /** « Change la fin », « plus court » juste après un film. */
-export const suiteFilm = (m: string, a: Avant) => /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /plus (court|long|dr[ôo]le|triste)/i.test(m));
+export const suiteFilm = (m: string, a: Avant) => /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /plus (court|long|dr[ôo]le|triste)|[ée]pisode|la suite|suivante?/i.test(m));
+/** « Leurs images », « les personnages », « la série que j'ai demandée » : la demande n'a de sens qu'avec ce qui a été dit avant. */
+export const renvoieAvant = (m: string) => /(?<!\p{L})(leurs?|eux|ses|ceux|celles?|celui|t['’]en|s['’]en|(?:ce|cet|cette|ces|les|des|le|la|ton|tes|mon|ma|mes|nos|notre) (?:m[êe]mes? )?(?:personnages?|h[ée]ros|histoires?|s[ée]ries?|sc[ée]narios?|concepts?|mod[èe]les?|id[ée]es?)|que j['’]ai (?:demand|d[ée]cri|dit)\p{L}*|(?:deuxi[èe]me|prochain|premier) [ée]pisode)(?!\p{L})/iu.test(m);
+/** « Deux épisodes » : une vidéo à la fois ; la suivante se demande ensuite. */
+export const plusieursEpisodes = (m: string) => /(?<!\p{L})(deux|trois|quatre|cinq|[2-9]|plusieurs|des|two|three)\s+(?:\p{L}+\s+)?([ée]pisodes?|vid[ée]os?|films?)(?!\p{L})/iu.test(m);
 
 /** Une image est jointe : la personne en veut-elle une autre à partir d'elle ? (« d'autres modèles comme ça », « change le fond ») */
 const VERBE_IMAGE = /(?<!\p{L})(g[ée]n[èée]re[rz]?|cr[ée]e[rz]?|fais|faire|faites|propose[rz]?|modifie[rz]?|change[rz]?|transforme[rz]?|refais|refaire|enl[èe]ve[rz]?|retire[rz]?|remplace[rz]?|mets|mettre|ajoute[rz]?|am[ée]liore[rz]?|redessine|colorie|inspire|make|create|generate|change|edit|remove|replace|add)(?!\p{L})/iu;

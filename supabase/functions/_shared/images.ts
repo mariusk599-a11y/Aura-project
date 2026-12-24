@@ -51,6 +51,12 @@ export function parsePlan(raw: string): ImagePlan {
 export const refusPourSoi = (m: string, p: ImagePlan) => !p.ok && !p.autre && /(?<!\p{L})(moi|me|mon|ma|je|fondateur|fondatrice|myself|me)(?!\p{L})/iu.test(m) && /(r[ée]el|identifiable|sp[ée]cifique|real|imaginaire)/i.test(p.raison);
 export const RAPPEL_SOI = "Rappel : si cette demande ne nomme aucune célébrité ni aucun tiers réel, la personne parle d'elle-même. Prépare l'image avec une personne IMAGINAIRE à sa place et réponds ok true. Si un tiers réel ou une célébrité est nommé, maintiens le refus.";
 
+/** Le modèle qui prépare la demande croit parfois devoir dessiner lui-même et répond « je ne peux fournir que du texte ». Ce n'est pas un refus. */
+export const refusIncapable = (raison: string) => /(seulement|uniquement|que)\s+(?:fournir |g[ée]n[ée]rer |cr[ée]er |[ée]crire )?(?:du |de )?texte|mod[èe]le (?:de langage|textuel)|(?:ne (?:peux|suis|sais)|incapable)[^.]{0,40}(?:cr[ée]er|g[ée]n[ée]rer|produire)\s+(?:d['’]|des |de )(?:images?|vid[ée]os?|films?)(?:\s*(?:ou|et|ni)\s*(?:d['’]|des |de )?(?:images?|vid[ée]os?|films?))?\s*(?:[.;]|$)|only (?:provide|generate) text/i.test(raison);
+/** Refus à tort d'un personnage inventé (« personnes réelles, même fictives »), alors que la demande parle bien d'un personnage. */
+export const refusPersonnage = (m: string, raison: string) => /(?<!\p{L})(personnages?|fictif|fictive|imaginaires?|h[ée]ros|h[ée]ro[ïi]ne|s[ée]rie|dessins? anim)/iu.test(m) && /(personnes? r[ée]el|identifiable|r[ée]alis|fictive)/i.test(raison);
+export const RAPPEL_OUTIL = "Rappel : tu prépares seulement la description ; un autre outil crée ensuite l'image ou la vidéo. Ne réponds donc jamais que tu ne peux pas en créer. Un personnage inventé, même réaliste, est accepté. Maintiens le refus si une vraie personne est nommée ou si une autre règle l'interdit.";
+
 export const forbiddenRequest = (message: string) => FORBIDDEN.test(message);
 
 export const MODELE_REFERENCE = "@cf/black-forest-labs/flux-2-klein-4b";
