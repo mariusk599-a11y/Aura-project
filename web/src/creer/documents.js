@@ -1,0 +1,116 @@
+// Lettre, rapport, tableau : une réponse devient un vrai fichier Word, PDF ou Excel, fabriqué sur l'appareil.
+import { zip } from '../../admin/zip.js';
+const x = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const enc = (s) => new TextEncoder().encode(s);
+
+/** Texte d'une ligne en morceaux : [{t, g: gras, i: italique, c: code}]. */
+export function morceaux(s) {
+  const out = []; let r = String(s).replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, a, u) => (a === u ? a : `${a} (${u})`)), m;
+  while ((m = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|(?<![\p{L}\p{N}*])\*([^*\n]+)\*(?![\p{L}\p{N}])/u.exec(r))) { if (m.index) out.push({ t: r.slice(0, m.index) }); out.push(m[1] ? { t: m[1], g: true } : m[2] ? { t: m[2], c: true } : { t: m[3], i: true }); r = r.slice(m.index + m[0].length); }
+  if (r) out.push({ t: r }); return out;
+}
+/** Le Markdown d'Aura en blocs simples, mêmes règles que l'affichage. */
+export function analyser(md) {
+  const l = String(md ?? '').replace(/\r\n?/g, '\n').split('\n'), out = []; const cases = (s) => s.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+  for (let i = 0; i < l.length; i++) {
+    const s = l[i]; let m;
+    if (/^```/.test(s)) { const c = []; i++; while (i < l.length && !/^```\s*$/.test(l[i])) c.push(l[i++]); out.push({ type: 'code', texte: c.join('\n') }); }
+    else if (/^\s*\|.*\|\s*$/.test(s) && /^\s*\|?\s*:?-{2,}/.test(l[i + 1] ?? '')) { const r = [cases(s)]; i += 2; while (i < l.length && /^\s*\|.*\|\s*$/.test(l[i])) r.push(cases(l[i++])); i--; const n = r[0].length; out.push({ type: 'table', lignes: r.map((c) => Array.from({ length: n }, (_, k) => c[k] ?? '')) }); }
+    else if ((m = /^(#{1,6})\s+(.+)$/.exec(s))) out.push({ type: 'titre', niveau: Math.min(3, m[1].length), texte: m[2] });
+    else if ((m = /^\s*[-*•]\s+(.+)$/.exec(s))) out.push({ type: 'liste', puce: '•', texte: m[1] });
+    else if ((m = /^\s*(\d+)[.)]\s+(.+)$/.exec(s))) out.push({ type: 'liste', puce: `${m[1]}.`, texte: m[2] });
+    else if (/^\s*(-{3,}|\*{3,})\s*$/.test(s)) out.push({ type: 'trait' });
+    else if (s.trim()) { const p = [s.replace(/^\s*>\s?/, '')]; while (i + 1 < l.length && l[i + 1].trim() && !/^(```|#{1,6}\s|\s*[-*•]\s|\s*\d+[.)]\s|\s*\||\s*(-{3,}|\*{3,})\s*$)/.test(l[i + 1])) p.push(l[++i].replace(/^\s*>\s?/, '')); out.push({ type: 'p', lignes: p }); }
+  }
+  return out;
+}
+const RACINE = (cible) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="${cible}"/></Relationships>`;
+const fichiers = (o) => zip(Object.entries(o).map(([nom, t]) => ({ nom, octets: enc(t) })));
+const TYPES = (l) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${l.map(([p, t]) => `<Override PartName="${p}" ContentType="application/vnd.openxmlformats-officedocument.${t}+xml"/>`).join('')}</Types>`;
+
+const RTL = /[\u0590-\u08ff]/;
+export function versDocx(md) {
+  const run = (m) => `<w:r><w:rPr>${m.c ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${m.g ? '<w:b/><w:bCs/>' : ''}${m.i ? '<w:i/><w:iCs/>' : ''}${m.taille ? `<w:sz w:val="${m.taille}"/>` : ''}${RTL.test(m.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(m.t)}</w:t></w:r>`;
+  const para = (ls, ppr = '', plus = {}) => `<w:p><w:pPr>${ppr}${RTL.test(ls.join('')) && !ppr.includes('w:spacing') ? '<w:bidi/>' : ''}</w:pPr>${ls.map((s) => (plus.c ? [{ t: s, ...plus }] : morceaux(s).map((m) => ({ ...m, ...plus }))).map(run).join('')).join('<w:r><w:br/></w:r>')}</w:p>`;
+  const corps = analyser(md).map((b) => {
+    if (b.type === 'titre') return para([b.texte], `<w:pStyle w:val="Heading${b.niveau}"/>`);
+    if (b.type === 'liste') return para([`${b.puce}\t${b.texte}`], '<w:tabs><w:tab w:val="left" w:pos="426"/></w:tabs><w:ind w:left="426" w:hanging="426"/>').replace(/\t/g, '</w:t><w:tab/><w:t xml:space="preserve">');
+    if (b.type === 'code') return para(b.texte.split('\n').map((s) => s.replace(/\t/g, '    ')), '<w:shd w:val="clear" w:color="auto" w:fill="F2F4F8"/>', { c: true, taille: 18 });
+    if (b.type === 'trait') return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="AAAAAA"/></w:pBdr></w:pPr></w:p>';
+    if (b.type === 'table') { const l = Math.floor(9000 / b.lignes[0].length); return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${b.lignes[0].map(() => `<w:gridCol w:w="${l}"/>`).join('')}</w:tblGrid>${b.lignes.map((r, i) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${l}" w:type="dxa"/>${i ? '' : '<w:shd w:val="clear" w:color="auto" w:fill="E8EDF7"/>'}</w:tcPr>${para([c], '', i ? {} : { g: true })}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl><w:p/>`; }
+    return para(b.lignes);
+  }).join('');
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', style = (n, t) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${t}"/></w:rPr></w:style>`;
+  return fichiers({
+    '[Content_Types].xml': TYPES([['/word/document.xml', 'wordprocessingml.document.main'], ['/word/styles.xml', 'wordprocessingml.styles']]), '_rels/.rels': RACINE('word/document.xml'),
+    'word/_rels/document.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style(1, 32)}${style(2, 27)}${style(3, 24)}</w:styles>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${corps}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+  });
+}
+
+/** Un nombre reste un nombre (« 1 250,50 »). Un zéro devant (téléphone, code postal) ou un texte reste un texte ; jamais de formule. */
+export function valeur(c) { const s = String(c).replace(/\*\*|`/g, '').trim(), n = s.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'); return /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(n) && !/^\d{1,3}(,\d{3})+$/.test(s) && !/^\d+ \d{1,2}$/.test(s) && !/^(\d{2} ){3,}\d{2}$/.test(s) ? Number(n) : s; }
+export function versXlsx(feuilles) {
+  const col = (i) => (i >= 26 ? col(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26)), noms = new Set();
+  const f = feuilles.map((s, i) => { let nom = (String(s.nom ?? '').replace(/[[\]:*?/\\']/g, ' ').trim() || `Feuille ${i + 1}`).slice(0, 28); while (noms.has(nom.toLowerCase())) nom = `${nom.slice(0, 25)} ${i + 1}`; noms.add(nom.toLowerCase()); return { ...s, nom }; });
+  const feuille = (l) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${l[0].map((_, k) => `<col min="${k + 1}" max="${k + 1}" width="${Math.min(60, Math.max(9, ...l.map((r) => String(r[k] ?? '').length + 2)))}" customWidth="1"/>`).join('')}</cols><sheetData>${l.map((r, i) => `<row r="${i + 1}">${r.map((c, k) => { const v = i ? valeur(c) : String(c).replace(/\*\*|`/g, ''), ref = `${col(k)}${i + 1}"${i ? '' : ' s="1"'}`; return typeof v === 'number' ? `<c r="${ref}><v>${v}</v></c>` : `<c r="${ref} t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`; }).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', o = {
+    '[Content_Types].xml': TYPES([['/xl/workbook.xml', 'spreadsheetml.sheet.main'], ['/xl/styles.xml', 'spreadsheetml.styles'], ...f.map((_, i) => [`/xl/worksheets/sheet${i + 1}.xml`, 'spreadsheetml.worksheet'])]), '_rels/.rels': RACINE('xl/workbook.xml'),
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${f.map((s, i) => `<sheet name="${x(s.nom)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${f.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${f.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`,
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>',
+  };
+  f.forEach((s, i) => { o[`xl/worksheets/sheet${i + 1}.xml`] = feuille(s.lignes); }); return fichiers(o);
+}
+
+// ---- PDF : polices standard Helvetica et Courier, alphabet latin d'Europe de l'Ouest.
+const L1 = '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584'.split(' ').map(Number);
+const L2 = '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584'.split(' ').map(Number);
+const HAUT = { '€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, 'Š': 0x8a, 'Œ': 0x8c, 'Ž': 0x8e, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99, 'š': 0x9a, 'œ': 0x9c, 'ž': 0x9e, 'Ÿ': 0x9f };
+const LARGE = { '€': 556, '…': 1000, 'Œ': 1000, 'œ': 944, '—': 1000, '–': 556, '•': 350, '™': 1000, '’': 222, '‘': 222, '“': 333, '”': 333, '«': 556, '»': 556, '°': 400, 'æ': 889, 'Æ': 1000, 'ß': 611, '·': 278, '©': 737, '®': 737, '×': 584, '÷': 584, '±': 584 };
+const adoucir = (s) => String(s).replace(/[\u202f\u2009\u00a0\t]/g, ' ').replace(/\u2212|\u2011/g, '-').replace(/→/g, '->').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/[\u200b-\u200d\ufe0f]|\p{Extended_Pictographic}/gu, '').normalize('NFC');
+const code = (c) => { const n = c.codePointAt(0); return n >= 32 && n < 127 || n > 160 && n < 256 ? n : HAUT[c] ?? null; };
+/** Vrai si le PDF peut écrire ce texte sans rien perdre (sinon : Word, qui accepte toutes les écritures). */
+export const pdfPossible = (md) => [...adoucir(md)].every((c) => c === '\n' || c === '\r' || code(c) !== null);
+const larg = (s, m, t) => { if (m.c) return s.length * 0.6 * t; const T = m.g ? L2 : L1; let w = 0; for (const c of s) { const b = c.normalize('NFD')[0], n = b.charCodeAt(0); w += LARGE[c] ?? T[n - 32] ?? 600; } return w * t / 1000; };
+export function versPdf(md, titre = 'Document') {
+  if (!pdfPossible(md)) throw new Error('Cette écriture n’est pas possible en PDF ici : choisissez Word.');
+  const L = 595, H = 842, M = 62, pages = [[]]; let y = H - M;
+  const chaine = (s) => [...s].map((c) => { const n = code(c) ?? 63; return n === 40 || n === 41 || n === 92 ? `\\${c}` : n > 126 ? `\\${n.toString(8).padStart(3, '0')}` : c; }).join('');
+  const op = (s) => pages.at(-1).push(s), page = () => { pages.push([]); y = H - M; }, place = (h) => { if (y - h < M) page(); };
+  const couper = (ms, t, l) => {   // mots gardés entiers ; un mot trop long est coupé
+    const lignes = [[]]; let w = 0;
+    for (const m of ms) for (let mot of adoucir(m.t).match(/\s+|\S+/g) ?? []) {
+      let k = larg(mot, m, t); if (/^\s/.test(mot) && !w && !m.c) continue;
+      if (w + k > l && w) { lignes.push([]); w = 0; if (/^\s/.test(mot)) continue; }
+      while (k > l) { let n = mot.length - 1; while (n > 1 && larg(mot.slice(0, n), m, t) > l) n--; lignes.at(-1).push({ ...m, t: mot.slice(0, n) }); lignes.push([]); mot = mot.slice(n); k = larg(mot, m, t); }
+      lignes.at(-1).push({ ...m, t: mot }); w += k;
+    }
+    return lignes;
+  };
+  const ecrire = (ligne, X, Y, t) => { let px = X; for (const m of ligne) { op(`BT /${m.c ? 'F4' : m.g ? 'F2' : m.i ? 'F3' : 'F1'} ${t} Tf ${px.toFixed(2)} ${Y.toFixed(2)} Td (${chaine(m.t)}) Tj ET`); px += larg(m.t, m, t); } };
+  const bloc = (ms, t, X = M, l = L - M - X, inter = 1.38) => { for (const li of couper(ms, t, l)) { place(t * inter); y -= t * inter; ecrire(li, X, y, t); } };
+  for (const b of analyser(md)) {
+    if (b.type === 'titre') { const t = [18, 15, 12.5][b.niveau - 1]; place(t * 4); y -= t * 0.5; bloc(morceaux(b.texte).map((m) => ({ ...m, g: true })), t); y -= 4; }
+    else if (b.type === 'liste') { place(16); const Y = y - 11 * 1.38; ecrire([{ t: b.puce }], M + 4, Y, 11); bloc(morceaux(b.texte), 11, M + 24); y -= 3; }
+    else if (b.type === 'code') { for (const s of b.texte.split('\n')) bloc([{ t: s.replace(/\t/g, '    ') || ' ', c: true }], 9, M + 6); y -= 8; }
+    else if (b.type === 'trait') { place(14); y -= 8; op(`0.7 G ${M} ${y} m ${L - M} ${y} l S 0 G`); y -= 6; }
+    else if (b.type === 'table') {
+      const n = b.lignes[0].length, l = (L - 2 * M) / n;
+      b.lignes.forEach((r, i) => {
+        const cel = r.map((c) => couper(morceaux(c).map((m) => ({ ...m, g: m.g || !i })), 9.5, l - 10)), max = Math.floor((H - 2 * M - 10) / 13);
+        for (let d = 0, nb = Math.max(...cel.map((c) => c.length)); d < nb; d += max) { const part = cel.map((c) => c.slice(d, d + max)), h = Math.max(...part.map((c) => c.length)) * 13 + 7; place(h); part.forEach((c, k) => { if (!i) op(`0.92 0.94 0.98 rg ${M + k * l} ${y - h} ${l} ${h} re f 0 g`); op(`0.6 G 0.5 w ${M + k * l} ${y - h} ${l} ${h} re S 0 G`); c.forEach((li, j) => ecrire(li, M + k * l + 5, y - 12 - j * 13, 9.5)); }); y -= h; }
+      }); y -= 10;
+    } else { for (const s of b.lignes) bloc(morceaux(s), 11); y -= 7; }
+  }
+  pages.forEach((p, i) => { if (pages.length > 1) { const s = `${i + 1} / ${pages.length}`; p.push(`BT /F1 9 Tf ${L / 2 - 10} 34 Td (${s}) Tj ET`); } });
+  const polices = ['Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique', 'Courier'], n = pages.length, objets = [
+    '<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Count ${n} /Kids [${pages.map((_, i) => `${8 + 2 * i} 0 R`).join(' ')}] >>`, `<< /Title (${chaine([...adoucir(titre)].filter((c) => code(c) !== null).join(''))}) /Producer (Aura) >>`,
+    ...polices.map((p) => `<< /Type /Font /Subtype /Type1 /BaseFont /${p} /Encoding /WinAnsiEncoding >>`),
+    ...pages.flatMap((p, i) => { const s = p.join('\n'); return [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${L} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R /F4 7 0 R >> >> /Contents ${9 + 2 * i} 0 R >>`, `<< /Length ${s.length} >>\nstream\n${s}\nendstream`]; }),
+  ];
+  let out = '%PDF-1.4\n'; const pos = objets.map((o, i) => { const p = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return p; }), xref = out.length;
+  out += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${pos.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objets.length + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return enc(out);   // tout est en ASCII : une position par caractère
+}

@@ -553,3 +553,9 @@ html, body { overflow-x: hidden; }
 .oral[data-phase="opening"] .oral-core { opacity: .75; }
 .oral-pause svg { width: 14px; height: 14px; vertical-align: -2px; fill: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rec-wave { animation: none !important; } }
+
+/* Créations : fichiers, objets 3D, musique */
+figure.code figcaption { flex-wrap: wrap; } .code-actions { flex-wrap: wrap; }
+.creation-zone { padding: 12px; display: grid; gap: 10px; } .creation-zone p { margin: 0; } .creation-zone canvas { display: block; width: 100%; height: 280px; border-radius: 10px; background: #111a28; touch-action: none; cursor: grab; } .creation-zone audio { width: 100%; }
+figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summary { cursor: pointer; padding: 10px 12px; font-size: 13px; color: #9fb0c8; }
+.table-actions { margin: -4px 0 12px; } .table-actions button { min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; } .table-actions button:hover { background: var(--surface-2); color: var(--text); }

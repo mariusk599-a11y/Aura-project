@@ -1,4 +1,8 @@
 // AURA — interface principale.
+import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
+import { versDocx, versPdf, versXlsx } from './creer/documents.js';
+import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
+import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
@@ -187,7 +191,7 @@ async function announceOffers() {
 }
 function renderExamples() { $('#examples').innerHTML = EXAMPLES.slice(0, 3).map((e) => `<button type="button" class="example">${esc(e)}</button>`).join(''); }
 // Accueil vivant : salutation selon l'heure et phrase qui présente, tour à tour, ce que fait Aura.
-const ROTATE = ['discuter avec vous', 'créer des images réalistes', 'produire votre dessin animé', 'vous guider dans vos démarches', 'vous écouter et vous répondre à voix haute', 'rédiger vos lettres et votre CV', 'vous expliquer le monde simplement'];
+const ROTATE = ['discuter avec vous', 'créer des images réalistes', 'produire votre dessin animé', 'vous guider dans vos démarches', 'vous écouter et vous répondre à voix haute', 'rédiger vos lettres et votre CV', 'écrire vos programmes', 'composer une musique', 'fabriquer un objet en 3D', 'vous expliquer le monde simplement'];
 function animateWelcome() {
   const h = new Date().getHours();
   $('#helloWord').textContent = h >= 18 || h < 4 ? 'Bonsoir' : 'Bonjour';
@@ -429,6 +433,51 @@ function hydrateImages(root) {
     try { img.src = await S.backend.imageUrl(img.dataset.auraFile); } catch { img.replaceWith(Object.assign(document.createElement('p'), { className: 'muted small', textContent: 'Image indisponible.' })); }
   });
 }
+/** Réponse finie : objets 3D affichés, musiques prêtes à jouer, formats de données contrôlés. */
+function hydraterCreations(li) {
+  li.querySelectorAll('[data-creation]').forEach((z) => {
+    const b = li._blocks[Number(z.closest('[data-block]').dataset.block)];
+    try {
+      if (z.dataset.creation === 'scene3d') {
+        const m = fabriquer(b.code), n = (v) => Number(v.toFixed(1)).toLocaleString('fr-FR'); b.objet = m;
+        z.innerHTML = `<canvas tabindex="0" role="img" aria-label="${esc(m.titre)}, vue en 3D. Flèches du clavier pour tourner."></canvas><p><strong>${esc(m.titre)}</strong><br>${m.taille.map(n).join(' × ')} ${m.unite}. Glissez pour tourner.</p><div class="row-gap"><button type="button" class="btn small" data-act="stl">STL (impression 3D)</button><button type="button" class="btn small" data-act="obj">OBJ (Blender)</button></div>`;
+        const c = z.querySelector('canvas'), k = Math.min(2, devicePixelRatio || 1); c.width = (c.clientWidth || 340) * k | 0; c.height = (c.clientHeight || 280) * k | 0; afficher(c, m);
+      } else {
+        const m = lire(b.code); b.musique = m;
+        z.innerHTML = `<p><strong>${esc(m.titre)}</strong><br>${Math.max(1, Math.round(m.duree))} secondes, ${m.pistes.length} piste${m.pistes.length > 1 ? 's' : ''}. Sons de synthèse.</p><div class="audio"></div><div class="row-gap"><button type="button" class="btn small primary" data-act="jouer">Écouter</button><button type="button" class="btn small" data-act="wav">Son (WAV)</button><button type="button" class="btn small" data-act="midi">Partition (MIDI)</button></div>`;
+      }
+    } catch (e) { z.innerHTML = `<p>Aura a mal écrit cette création : ${esc(e.message)}. Demandez-lui de la corriger.</p>`; }
+  });
+  li._blocks.forEach((b, i) => { const r = b.code.includes('\n') && !li._essais?.[i] ? controler(b.lang, b.code) : null; if (r) peindreEssai(li, i, r); });
+}
+const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
+const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
+/** Texte du document : la réponse, suivie de la liste de ses sources. */
+const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '')); return li._text + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
+function fabriquerDocument(format, texte, titre) {
+  try {
+    if (format === 'pdf') donner(versPdf(texte, titre), `${nomSur(titre.replace(/\//g, '-'))}.pdf`, 'application/pdf'); else donner(versDocx(texte), `${nomSur(titre.replace(/\//g, '-'))}.docx`);
+    toast('Fichier prêt dans vos téléchargements.');
+  } catch (e) { toast(e.message, true); }
+}
+async function donnerCreation(act, btn, li, block) {
+  try {
+    if (act === 'telecharger') donner(block.code, nomFichier(block));
+    if (act === 'png') donner(await svgEnPng(block.code), nomFichier(block).replace(/\.svg$/i, '') + '.png');
+    if (act === 'zip') donner(archive(li._blocks.filter((b) => !b.objet && !b.musique)), 'aura-projet.zip');
+    if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li));
+    if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
+    if (act === 'stl') donner(versStl(block.objet), `${nomSur(block.objet.titre)}.stl`, 'model/stl');
+    if (act === 'obj') donner(versObj(block.objet), `${nomSur(block.objet.titre)}.obj`);
+    if (act === 'midi') donner(versMidi(block.musique), `${nomSur(block.musique.titre)}.mid`, 'audio/midi');
+    if (act === 'wav' || act === 'jouer') {
+      btn.disabled = true; await new Promise((r) => setTimeout(r, 30));   // le bouton change avant le calcul
+      block.wav ??= new Blob([versWav(block.musique)], { type: 'audio/wav' }); btn.disabled = false;
+      if (act === 'wav') donner(block.wav, `${nomSur(block.musique.titre)}.wav`);
+      else { const z = btn.closest('.creation-zone').querySelector('.audio'); let a = z.querySelector('audio'); if (!a) { a = Object.assign(document.createElement('audio'), { controls: true, src: URL.createObjectURL(block.wav) }); z.append(a); } a.currentTime = 0; await a.play().catch(() => {}); }
+    }
+  } catch (e) { btn.disabled = false; toast(e.message, true); }
+}
 function fillAssistant(li, text, sources, final) {
   if (sources) renderSources(li, sources);
   const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
@@ -437,11 +486,12 @@ function fillAssistant(li, text, sources, final) {
   body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
   body.classList.toggle('caret', !final && Boolean(html));
   hydrateImages(body);
+  if (final) hydraterCreations(li);
   if (li._essais) for (const i of Object.keys(li._essais)) peindreEssai(li, i);
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
   }
 }
@@ -667,6 +717,7 @@ async function onMessageClick(e) {
   const fig = btn.closest('figure.code');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
   if (act === 'copy') { await copy(li._text); return; }
+  if (['telecharger', 'png', 'zip', 'word', 'pdf', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
@@ -700,9 +751,7 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie impossible sur ce navigateur.', true); }
 }
 function guessTitle(block) {
-  const t = /<title>([^<]{1,80})<\/title>/i.exec(block.code)?.[1];
-  const ext = { html: 'html', javascript: 'js', js: 'js', typescript: 'ts', python: 'py', css: 'css', sql: 'sql', json: 'json', php: 'php' }[block.lang] ?? 'txt';
-  return t ? `${t}.${ext}` : `fichier.${ext}`;
+  return nomFichier(block);
 }
 /** Une réponse courte n'a pas besoin d'être gardée comme document. */
 const aGarder = (t) => (t ?? '').length >= 400 || /^#{1,4}\s|^\|.+\||```/m.test(t ?? '');
@@ -749,7 +798,7 @@ async function openDocument(id) {
   const showEdit = () => {
     pane.innerHTML = `<div class="field"><label for="docTitle">Titre</label><input id="docTitle" class="input" value="${esc(d.title)}" maxlength="120"></div>
       <div class="field"><label for="docText">${d.kind === 'code' ? `Code (${esc(d.language ?? '')})` : 'Contenu (Markdown)'}</label><textarea id="docText" class="textarea ${d.kind === 'code' ? 'mono' : ''}" spellcheck="${d.kind !== 'code'}">${esc(draft)}</textarea></div>
-      <div class="row-gap"><button type="button" class="btn primary" data-d="save">Enregistrer la version ${d.current_version + 1}</button><button type="button" class="btn" data-d="ask">Demander à Aura de modifier</button><button type="button" class="btn" data-d="download">Télécharger</button><button type="button" class="btn danger" data-d="delete">Supprimer</button></div>`;
+      <div class="row-gap"><button type="button" class="btn primary" data-d="save">Enregistrer la version ${d.current_version + 1}</button><button type="button" class="btn" data-d="ask">Demander à Aura de modifier</button><button type="button" class="btn" data-d="download">Télécharger</button>${d.kind === 'document' ? '<button type="button" class="btn" data-d="word">Word</button><button type="button" class="btn" data-d="pdf">PDF</button>' : ''}<button type="button" class="btn danger" data-d="delete">Supprimer</button></div>`;
     $('#docText', pane).addEventListener('input', (e) => { draft = e.target.value; });
   };
   const tab = async (name) => {
@@ -783,6 +832,7 @@ async function openDocument(id) {
       S.documentId = id; S.documentTitle = d.title; renderContext(); closeSheet();
       $('#input').value = ''; $('#input').placeholder = `Que faut-il changer dans « ${d.title} » ?`; $('#input').focus();
     }
+    if (a.dataset.d === 'word' || a.dataset.d === 'pdf') return fabriquerDocument(a.dataset.d, draft, d.title.replace(/\.\w+$/, ''));
     if (a.dataset.d === 'download') {
       const blob = new Blob([draft], { type: 'text/plain;charset=utf-8' });
       const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: d.kind === 'document' && !/\.\w+$/.test(d.title) ? `${d.title}.md` : d.title });

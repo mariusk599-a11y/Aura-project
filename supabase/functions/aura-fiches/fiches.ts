@@ -1,7 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
-import { SUITE_CODE, blocs, CONSIGNE_CODE, demandeCode, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
+import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
 import { comprendre } from "../_shared/comprendre.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
@@ -547,7 +547,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (SELF_QUESTION.test(body.message)) {
     answer = selfAnswer(body.message);
     used = "accueil";
-  } else if (IMAGE_REQUEST.test(body.message)) {
+  } else if (IMAGE_REQUEST.test(body.message) && !(!body.voice && (DESSIN_VECTORIEL.test(body.message) || demandeCreation(body.message)))) {
     answer = { text: "La création d'images n'est pas disponible pour le moment. Réessayez un peu plus tard.", sources: [] };
     used = "image";
   } else if (GREETING.test(body.message) || politesse(body.message)) {
@@ -664,7 +664,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un programme : pas de recherche ni de sources (elles brouillent le code), et une réponse plus longue, car un code coupé ne sert à rien.
     // Une suite (« ajoute un menu », « ça ne marche pas ») après une réponse avec du code compte aussi.
     const dernier = (await historyP).slice(0, -1).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
-    const codeDemande = !body.voice && (demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
+    // Objet 3D ou musique : demandé maintenant, ou suite de celui qu'Aura vient de donner.
+    const creation = body.voice ? null : demandeCreation(body.message) ?? (SUITE_CODE.test(body.message) ? (/^```(scene3d|partition)\s*$/m.exec(dernier)?.[1] as "scene3d" | "partition" | undefined) ?? null : null);
+    const codeDemande = !body.voice && (creation !== null || DESSIN_VECTORIEL.test(body.message) && IMAGE_REQUEST.test(body.message) || demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
     const found = answer.sources.filter(() => asks && !codeDemande && !["aucune_source", "accueil", "traduction"].includes(used));
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
@@ -749,7 +751,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}` : "") + (oralStyle(body) ? `\n${oralStyle(body)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, codeDemande && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${CONSIGNE_CODE}]` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : [];

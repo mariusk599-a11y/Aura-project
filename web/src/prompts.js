@@ -14,6 +14,12 @@ export const MODELES = [
   { type: 'prompt', titre: 'Comparer avant de choisir', contenu: 'Compare [option A] et [option B] pour [usage], dans un tableau de trois critères. Donne une recommandation et ce qui la changerait.' },
   { type: 'prompt', titre: 'Vérifier une information', contenu: 'Vérifie cette information avec des sources datées. Dis si elle est vraie, fausse ou incertaine, et pourquoi :\n[information]' },
   { type: 'prompt', titre: 'Écrire un script', contenu: 'Écris un script en [langage] qui [tâche]. Gère les erreurs, explique comment le lancer et donne un exemple de test.' },
+  { type: 'prompt', titre: 'Projet de code complet', contenu: 'Crée un projet en [langage] qui [tâche]. Donne chaque fichier avec son nom, puis explique comment le lancer.' },
+  { type: 'prompt', titre: 'Fichier de données', contenu: 'Crée un fichier [JSON, CSV, XML ou YAML] avec [contenu]. Utilise des données d’exemple clairement fictives.' },
+  { type: 'prompt', titre: 'Objet en 3D', contenu: 'Crée un objet 3D à imprimer : [objet]. Dimensions : [dimensions] en millimètres.' },
+  { type: 'prompt', titre: 'Musique', contenu: 'Compose une musique [ambiance] de [durée] secondes avec [instruments].' },
+  { type: 'prompt', titre: 'Dessin vectoriel', contenu: 'Crée en SVG [dessin], avec les couleurs [couleurs].' },
+  { type: 'prompt', titre: 'Vérifier la sécurité d’un code', contenu: 'Relis ce code. Liste les failles par gravité, explique le risque, puis donne la version corrigée :\n[code]' },
   { type: 'prompt', titre: 'Créer un bon prompt', contenu: 'Écris un prompt réutilisable pour qu’une IA fasse ceci : [tâche]. Précise rôle, contexte, étapes, format attendu et limites.' },
 ];
 

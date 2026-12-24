@@ -37,11 +37,16 @@ export function renderMarkdown(md, sourceCount = 0) {
       while (i < lines.length && !/^```\s*$/.test(lines[i])) body.push(lines[i++]);
       i++;
       const code = body.join('\n');
-      blocks.push({ lang, code });
+      let a = i - body.length - 3; while (a >= 0 && !lines[a]?.trim()) a--;   // ligne juste avant le bloc : Aura y donne le nom du fichier
+      blocks.push({ lang, code, avant: a >= 0 && !/^```/.test(lines[a]) ? lines[a] : '' });
       const idx = blocks.length - 1;
+      if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie
+        out.push(`<figure class="code creation" data-block="${idx}"><figcaption><span>${lang === 'scene3d' ? 'Objet 3D' : 'Musique'}</span><span class="code-actions"><button type="button" data-act="to-workshop">Atelier</button></span></figcaption><div class="creation-zone" data-creation="${lang}"><p>Préparation…</p></div><details><summary>Voir la description</summary><pre><code>${esc(code)}</code></pre></details></figure>`);
+        continue;
+      }
       const testable = ['python', 'py', 'python3', 'javascript', 'js', 'node', 'html', 'htm', 'typescript', 'ts', 'sql', 'sqlite'].includes(lang) || /^\s*(<!doctype html|<html)/i.test(code);
       const canPreview = ['html', 'htm', 'svg'].includes(lang) || /^\s*<!doctype html|^\s*<html/i.test(code);
-      out.push(`<figure class="code" data-block="${idx}"><figcaption><span>${esc(lang || 'texte')}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button><button type="button" data-act="to-workshop">Atelier</button>${testable ? '<button type="button" data-act="essayer">Tester</button>' : ''}${canPreview ? '<button type="button" data-act="preview">Aperçu</button>' : ''}</span></figcaption><pre><code>${esc(code)}</code></pre><div class="essai" data-essai="${idx}" role="status" hidden></div></figure>`);
+      out.push(`<figure class="code" data-block="${idx}"><figcaption><span>${esc(lang || 'texte')}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button><button type="button" data-act="telecharger">Télécharger</button><button type="button" data-act="to-workshop">Atelier</button>${lang === 'svg' ? '<button type="button" data-act="png">PNG</button>' : ''}${testable ? '<button type="button" data-act="essayer">Tester</button>' : ''}${canPreview ? '<button type="button" data-act="preview">Aperçu</button>' : ''}</span></figcaption><pre><code>${esc(code)}</code></pre><div class="essai" data-essai="${idx}" role="status" hidden></div></figure>`);
       continue;
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
@@ -51,7 +56,7 @@ export function renderMarkdown(md, sourceCount = 0) {
       i += 2;
       const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(row(lines[i++]));
-      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${inline(h, sourceCount)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, sourceCount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${inline(h, sourceCount)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, sourceCount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="table-actions"><button type="button" data-act="excel">Télécharger en Excel</button></p>`);
       continue;
     }
     const h = /^(#{1,4})\s+(.+)$/.exec(line);

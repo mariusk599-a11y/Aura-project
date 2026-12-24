@@ -22,7 +22,7 @@ srv.listen(4197, async () => {
     await p.goto('http://localhost:4197/'); await p.waitForTimeout(1500);
     const ouvrir = async () => { await p.click('#tabbar [data-tab="tools"]'); await p.click('#drawer [data-panel="prompts"]'); await p.waitForSelector('#prListe'); };
     await ouvrir();
-    check((await p.locator('[data-copie]').count()) === 12, '12 modèles prêts à l’emploi');
+    check((await p.locator('[data-copie]').count()) === 18, '18 modèles prêts à l’emploi');
     await p.fill('#prQ', 'recruteur'); check((await p.locator('[data-copie]').count()) === 1, 'la recherche filtre les modèles');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/prompts.png` });
     await p.click('[data-use]'); await p.fill('#prZone textarea', 'vendeur'); await p.click('#prZone .primary');
