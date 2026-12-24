@@ -140,8 +140,8 @@ export function oralStyle(b: { voice?: boolean; mal_entendu?: boolean; tone?: st
 - Ajoute ensuite une à trois phrases qui apportent vraiment quelque chose : la raison, un exemple concret de la vie de tous les jours, une image parlante. Si on te demande d'expliquer ou de raconter, tu peux aller jusqu'à six phrases.
 - Parle comme une personne cultivée et vivante : phrases courtes, mots simples, précision. Pas de formule passe-partout, pas de conseil vague, pas de « n'hésitez pas ».
 - Ne termine pas par une question à chaque fois : seulement si elle fait vraiment avancer l'échange.
-- La phrase vient d'une transcription : corrige en silence les mots mal entendus d'après le sujet (« la thème dynamique » est la thermodynamique, « le premier président » devient alors le premier principe) et réponds au vrai sujet.
-- Aucune liste, aucun titre, aucun symbole, aucun lien, aucun numéro de source, aucun émoji. Écris les nombres comme on les dit.`);
+- La phrase vient d'une transcription : corrige en silence les mots mal entendus d'après le sujet (« la thème dynamique » est la thermodynamique, « le premier président » devient alors le premier principe) et réponds au vrai sujet. Ne parle jamais du mot mal entendu ni de ta correction.
+- Aucune liste, aucun titre, aucun symbole, aucun lien, aucun numéro de source, aucun émoji. Écris les nombres comme on les dit, et une formule en mots, jamais en symboles.`);
   if (b.voice && b.mal_entendu) out.push("La phrase a été mal entendue (bruit ou voix lointaine) : des mots peuvent être faux. Si un sujet se devine, réponds-y directement. Sinon seulement, ne devine pas : dis en une phrase ce que tu as cru comprendre et demande confirmation.");
   if (b.lang) out.push(`Langue de la personne : ${b.lang}. Réponds dans cette langue, sauf si elle demande une traduction ou une autre langue : donne alors directement le texte dans la langue demandée, puis continue dans sa langue.`);
   if (b.tone && TONES[b.tone]) out.push(`Ton demandé : ${TONES[b.tone]}`);
@@ -590,10 +590,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Temps total accordé aux recherches : au-delà, Aura répond avec ce qu'elle sait déjà. Une démarche officielle ou une
     // actualité, où la source compte plus que la vitesse, a droit à un peu plus.
     const important = newsFirst || ADMIN_QUESTION.test(searchText);
-    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : 700) : important ? 2500 : 1300) : 4500;
+    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : 350) : important ? 2500 : 1300) : 4500;
+    // À l'oral, une question de culture générale se contente de la recherche par mots (rapide) : le modèle connaît déjà le sujet.
+    const direct = Boolean(body.voice) && !important && hostedAvailable() && !body.model_id;
     const debut = performance.now(), reste = () => Math.max(50, budget - (performance.now() - debut));
     // Vecteur calculé par un service lent ce jour-là : la recherche part sans lui, avec les mots seulement.
-    const qvec = !smallTalk && embeddingsAvailable() ? await within(embed([searchText], { timeoutMs: budget, inputType: "query" }).then((v): string | null => toPgVector(v[0])), Math.round(budget * 0.45), null) : null;
+    const qvec = !smallTalk && !direct && embeddingsAvailable() ? await within(embed([searchText], { timeoutMs: budget, inputType: "query" }).then((v): string | null => toPgVector(v[0])), Math.round(budget * 0.45), null) : null;
     lap("vecteur");
     const [chunks, news, wiki] = await Promise.all([
       !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
@@ -611,7 +613,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         return picked.length > 1 && !body.voice ? await trier(searchText, picked, (c) => `${c.title} — ${c.heading ?? ""}\n${c.content}`, 3, { timeoutMs: Math.min(600, reste()) }) : picked.slice(0, 3);
       }).catch(() => []), reste(), [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
       !smallTalk && words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), reste(), []) : Promise.resolve([]),
-      smallTalk || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), reste(), null),
+      smallTalk || direct || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), reste(), null),
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;

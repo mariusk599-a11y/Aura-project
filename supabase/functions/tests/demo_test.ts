@@ -40,7 +40,7 @@ Deno.test("démo : base très lente → Aura répond quand même vite", async ()
   const oral = await demander({ message: "Explique la photosynthèse des plantes vertes", voice: true, lang: "français" }, { retard: 6000 });
   const ecrit = await demander({ message: "Explique la photosynthèse des plantes vertes" }, { retard: 6000 });
   console.log("temps total, base bloquée 6 s :", Math.round(oral.ms), "ms à l'oral,", Math.round(ecrit.ms), "ms à l'écrit");
-  assert(oral.ms < 1500, `oral ${oral.ms}`); assert(ecrit.ms < 2300, `écrit ${ecrit.ms}`);
+  assert(oral.ms < 1200, `oral ${oral.ms}`); assert(ecrit.ms < 2300, `écrit ${ecrit.ms}`);
   assert(oral.texte.includes("Voilà la réponse"));
   assert(oral.brut.indexOf("event: texte") < oral.brut.indexOf("event: done") && oral.brut.includes("event: texte"));
 });

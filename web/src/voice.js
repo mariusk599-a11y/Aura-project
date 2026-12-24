@@ -1,6 +1,6 @@
 // Voix d'Aura : dictée et lecture à voix haute.
 // Le son d'un message vocal part au serveur d'Aura pour être transcrit ; il n'est pas conservé.
-import { langueTexte, phrases, voixTelephone } from './langues.js';
+import { langueTexte, phrases, prononcer, voixTelephone } from './langues.js';
 import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
 
 export function voiceSupport() {
@@ -99,7 +99,7 @@ export class Speaker {
     // La voix suit la langue du texte, pas celle du site.
     const code = CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR', v = voixTelephone(code);
     parts.forEach((p, i) => {
-      const u = new SpeechSynthesisUtterance(p.slice(0, 280));
+      const u = new SpeechSynthesisUtterance((code.startsWith('fr') ? prononcer(p) : p).slice(0, 280));
       u.lang = v?.lang ?? code; if (v) u.voice = v; u.rate = 1.02;
       u.onboundary = () => this.onBeat();
       u.onstart = () => this.onBeat();

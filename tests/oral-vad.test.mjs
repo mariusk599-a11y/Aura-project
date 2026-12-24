@@ -1,7 +1,7 @@
 // Tests unitaires de la détection de la voix (niveaux sonores réalistes de micros de téléphone).
 // Lancer : node tests/oral-vad.test.mjs
 import { vadInit, vadStep, vadHeardSomething, recordingName, toSpeech, greeting } from '../web/src/oral.js';
-import { languesUsuelles, phrases } from '../web/src/langues.js';
+import { languesUsuelles, phrases, prononcer } from '../web/src/langues.js';
 import { filtreVoix, voixPresente } from '../web/src/vad.js';
 import { inachevee, recoller } from '../web/src/langues.js';
 
@@ -69,6 +69,10 @@ console.log('Formats et textes');
 t('nom de fichier selon le format (iPhone = MP4)', () => { assert(recordingName('audio/mp4') === 'oral.m4a' && recordingName('audio/webm;codecs=opus') === 'oral.webm' && recordingName('audio/ogg') === 'oral.ogg'); });
 t('texte lu sans avertissement ni lien', () => { assert(toSpeech('Bonjour **toi** [1].\n> ⚠️ À vérifier') === 'Bonjour toi.'); });
 t('lecture : « M. Koné », « ex. mardi » et « 1.5 » ne coupent pas la phrase', () => { const p = phrases('M. Koné paie 1.5 euro, ex. mardi. Le Dr. Traoré arrive ! Bien.'); assert(p.length === 3 && p[0] === 'M. Koné paie 1.5 euro, ex. mardi.' && p[1] === 'Le Dr. Traoré arrive !', JSON.stringify(p)); });
+t('lecture : FCFA, €, %, titres et milliers sont dits en toutes lettres', () => {
+  const v = { 'M. Koné paie 2 000 FCFA, soit 3,05 € et 10 %.': 'Monsieur Koné paie 2000 francs CFA, soit 3,05 euros et 10 pour cent.', 'Cela coûte 1.500.000 FCFA.': 'Cela coûte 1500000 francs CFA.', 'Le prix en FCFA, etc.': 'Le prix en francs CFA, et cetera', 'La C.I.M. est là, le plan M aussi.': 'La C.I.M. est là, le plan M aussi.', 'En 2026, 15 personnes et 3.14.': 'En 2026, 15 personnes et 3.14.', 'Mme Traoré et le Dr. Yao': 'Madame Traoré et le Docteur Yao' };
+  for (const [a, b] of Object.entries(v)) assert(prononcer(a) === b, `${a} → ${prononcer(a)}`);
+});
 t('téléphone en anglais : le français du site reste attendu', () => { assert(languesUsuelles('fr', { languages: ['en-US', 'en'] }).join() === 'fr,en'); assert(languesUsuelles('en', { languages: ['en-US'] }).join() === 'en,fr'); assert(languesUsuelles('', { languages: ['en', 'es', 'pt', 'de', 'it'] }).includes('fr')); });
 t('salut personnalisé avec le prénom seul', () => { assert(greeting('french', 'Marius Kouakou').startsWith('Salut Marius !') && greeting('english', '').startsWith('Hi!')); });
 

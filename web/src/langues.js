@@ -47,3 +47,12 @@ export const recoller = (a, b) => `${a.replace(/[\s.…,]+$/, '')} ${b.replace(/
 /** Phrases à lire une par une. Un point d'abréviation (« M. Koné », « ex. mardi ») ne coupe pas la phrase. */
 export const phrases = (t) => (String(t).match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)/g) ?? []).map((p) => p.trim()).filter(Boolean)
   .reduce((l, p) => { if (l.length && /(^|[\s(«])(M|MM|Mme|Mlle|Mr|Mrs|Dr|Pr|ex|env|cf|St|Ste|av|apr|n°)\.$/i.test(l.at(-1))) l[l.length - 1] += ` ${p}`; else l.push(p); return l; }, []);
+
+/** Texte prêt à être dit en français : « 2 000 FCFA » → « 2000 francs CFA », « M. Koné » → « Monsieur Koné ». L'affichage, lui, ne change pas. */
+export const prononcer = (t) => String(t)
+  .replace(/(^|[^\d.,])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?!\d)/g, (_, a, n) => a + n.replace(/\D/g, ''))
+  .replace(/(^|[^\d.,])(\d{1,3}(?:\.\d{3})+)(?=\s*(?:F\s?CFA|XOF|XAF|francs|€|euros))/gi, (_, a, n) => a + n.replace(/\D/g, ''))
+  .replace(/(\d)\s*(?:F\s?CFA|XOF|XAF)(?![a-z])/gi, '$1 francs CFA').replace(/(^|[^a-z])F\s?CFA(?![a-z])/gi, '$1francs CFA')
+  .replace(/(\d)\s*€/g, '$1 euros').replace(/(\d)\s*%/g, '$1 pour cent').replace(/(\d)\s*°C/g, '$1 degrés')
+  .replace(/(^|[\s(«])(MM|M|Mme|Mlle|Dr|Pr)\.?(?=\s+\p{Lu}\p{L})/gu, (_, a, x) => `${a}${{ MM: 'Messieurs', M: 'Monsieur', Mme: 'Madame', Mlle: 'Mademoiselle', Dr: 'Docteur', Pr: 'Professeur' }[x]}`)
+  .replace(/(^|[\s(«])etc\.?(?=$|[\s,;)])/gi, '$1et cetera').replace(/(^|[\s(«])(?:p\. ?)?ex\.(?=\s)/gi, '$1par exemple');

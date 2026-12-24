@@ -5,7 +5,7 @@
 //  - si personne ne parle au début, Aura salue la première ;
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
 import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
-import { inachevee, langueTexte, phrases, recoller, voixTelephone } from './langues.js';
+import { inachevee, langueTexte, phrases, prononcer, recoller, voixTelephone } from './langues.js';
 export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
 import { speak } from './voix.js';
@@ -46,6 +46,7 @@ export function toSpeech(md) {
     .replace(/\[\d{1,2}(,\s*\d{1,2})*\]/g, '').replace(/[#>*_|`~]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').trim();
 }
 
+const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
 const COUPEE = Symbol('coupée');
 
 /**
@@ -128,7 +129,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       while (vues < pretes) file.push(p[vues++]);
       $('.oral-aura').textContent = toSpeech(texte); bouger();
     };
-    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(ph, id).then((w) => { if (premiere && performance.now() - t > 1800) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
+    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(francais(ph, l) ? prononcer(ph) : ph, id).then((w) => { if (premiere && performance.now() - t > 1800) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
     const lire = (async () => {
       for (;;) {
         if (!vivant()) return;
@@ -138,7 +139,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         preparer(ph); preparer(file[0]);
         const l = langueTexte(ph), wav = await sons.get(ph);
         if (!vivant()) return;
-        if (wav) await playWav(wav); else await phoneVoice(ph, l && LANGS[l] ? l : lang);
+        if (wav) await playWav(wav); else await phoneVoice(francais(ph, l ?? lang) ? prononcer(ph) : ph, l && LANGS[l] ? l : lang);
       }
     })();
     let annoncer; const coupee = new Promise((ok) => { annoncer = ok; });
