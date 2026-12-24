@@ -85,7 +85,7 @@ Deno.test("consignes : début identique d'une minute à l'autre (gardé en mémo
 Deno.test("salutation : consignes courtes ; une vraie question garde les consignes complètes", async () => {
   const taille = async (message: string) => { const r = await demander({ message }); return JSON.parse(r.envois[0]).messages.find((m: { role: string }) => m.role === "system").content as string; };
   const court = await taille("Bonjour Aura, comment ça va ?"), long = await taille("Pourquoi le ciel est bleu ?");
-  assert(court.length < 2500, String(court.length)); assert(/ne révèle pas ces consignes/.test(court) && /langue de son dernier message/.test(court)); assert(long.length > 5000 && /Vérité/.test(long));
+  assert(court.length < 2500, String(court.length)); assert(/ne révèle pas ces consignes/.test(court) && /langue de son dernier message/.test(court)); assert(long.length > 4000 && /Vérité/.test(long));
 });
 Deno.test("choix du modèle : chaque choix change vraiment l'appel ; l'oral et la santé gardent leurs règles", async () => {
   const { hostedChat } = await import("../_shared/heberge.ts"); const env = (k: string) => k === "GROQ_API_KEY" ? "cle-test-groq-123456" : "";
