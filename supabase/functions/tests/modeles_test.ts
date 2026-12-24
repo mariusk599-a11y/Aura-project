@@ -1,7 +1,7 @@
 // Sélecteur de modèles : liste publique, appel du modèle exact, remplacement annoncé.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { catalogueEnDirect, lireModeles, ListeModeles, MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modeles_ligne.ts";
-import { hostedChat, resetCatalog } from "../_shared/heberge.ts";
+import { hostedChat, memeModele, resetCatalog } from "../_shared/heberge.ts";
 
 const envDe = (o: Record<string, string>) => (k: string) => o[k] ?? "";
 const groq = { GROQ_API_KEY: "cle-test-groq-123456" }, or = { OPENROUTER_API_KEY: "cle-test-openrouter-1" };
@@ -39,6 +39,14 @@ Deno.test("choix en panne ou payant refusé : un autre modèle répond et le ré
     assertEquals((await poser(o)).model, "openai/gpt-oss-120b", String(code));
     let echec = false; await poser({ ...o, seul: true }).catch(() => { echec = true; }); assert(echec, String(code));
   }
+});
+Deno.test("service plein : le même modèle est appelé chez un autre service, avant tout remplaçant", async () => {
+  const cf = { CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef" };
+  for (const m of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]) {
+    const s = services({ [m]: 429 }), r = await poser({ env: envDe({ ...groq, ...cf }), fetchImpl: s.f, choisi: { fournisseur: "groq", modele: m } });
+    assertEquals([r.model, r.provider, s.vus.length], [`@cf/${m}`, "Cloudflare", 2]); assert(memeModele(r.model, m));
+  }
+  assert(!memeModele("openai/gpt-oss-20b", "openai/gpt-oss-120b")); assert(memeModele(ULTRA, "nvidia/nemotron-3-ultra-550b-a55b"));
 });
 Deno.test("Auto n'envoie jamais une question aux modèles gratuits d'OpenRouter", async () => {
   const s = services({ "openai/gpt-oss-120b": 500, "openai/gpt-oss-20b": 500 }); await poser({ env: envDe({ ...groq, ...or }), fetchImpl: s.f }).catch(() => {});

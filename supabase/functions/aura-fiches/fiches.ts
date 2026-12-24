@@ -19,7 +19,7 @@ import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modeles_ligne.ts";
-import { hostedAvailable, hostedChat, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
+import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
@@ -847,7 +847,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const shown = i === -1 ? held : held.slice(0, i);
           if (shown) sse.send({ event: "delta", data: { text: shown } });
           held = i === -1 ? "" : held.slice(i);
-        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (Boolean(body.voice) || allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande || modele || allure === "approfondi" ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (Boolean(body.voice) || allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande || modele || allure === "approfondi" && !choix ? 4000 : choix?.reflexion ? 2800 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
           secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null });
         const memo = extractMemory(out.text, memories);
@@ -888,7 +888,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...(choix ? { choix: { nom: choix.nom, repondu: out.model === choix.modele } } : {}), intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).

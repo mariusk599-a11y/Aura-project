@@ -53,6 +53,8 @@ export type Provider = {
   freeOnly?: RegExp;
   /** Modèles proposés si la liste du service est illisible. */
   fallback: string[];
+  /** Modèles hébergés ici aussi, appelés seulement quand la personne les a choisis et que leur service habituel est plein. */
+  aussi?: string[];
   extraEnv?: string;
   /** Autres secrets nécessaires (le service n'est utilisé que s'ils sont tous présents). */
   needEnv?: string[];
@@ -102,7 +104,7 @@ export const PROVIDERS: Provider[] = [
   { id: "huggingface", label: "Hugging Face", keyEnv: "HF_API_KEY", host: "router.huggingface.co", chat: () => "https://router.huggingface.co/v1/chat/completions", models: () => "https://router.huggingface.co/v1/models", fallback: ["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct"] },
   { id: "cloudflare", label: "Cloudflare", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "CLOUDFLARE_ACCOUNT_ID", host: "api.cloudflare.com",
     chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/v1/chat/completions`, models: () => null,
-    fallback: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"] },
+    fallback: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"], aussi: ["@cf/openai/gpt-oss-20b", "@cf/qwen/qwen3.8-27b"] },
   { id: "mistral", label: "Mistral", keyEnv: "MISTRAL_API_KEY", host: "api.mistral.ai", chat: () => "https://api.mistral.ai/v1/chat/completions", models: () => "https://api.mistral.ai/v1/models", fallback: ["mistral-small-latest"] },
   { id: "gemini", label: "Gemini", keyEnv: "GEMINI_API_KEY", host: "generativelanguage.googleapis.com", chat: () => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models: () => "https://generativelanguage.googleapis.com/v1beta/openai/models", fallback: ["gemini-flash-latest"] },
 ];
@@ -190,11 +192,16 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
 export function modelOptions(p: Provider, model: string, effort: "low" | "medium" | "high" = "low"): Record<string, unknown> {
   if (p.id === "groq" && /gpt-oss/.test(model)) return { reasoning_effort: effort, include_reasoning: false };
   if (p.id === "groq" && /qwen3/.test(model)) return { reasoning_effort: "none", include_reasoning: false };
+  if (p.id === "gemini") return { reasoning_effort: effort };   // sans consigne, il réfléchit longtemps avant le premier mot
   if (p.id === "openrouter") return { reasoning: { effort, exclude: true } };
   if (p.id === "cloudflare" && /nemotron/.test(model)) return { chat_template_kwargs: { enable_thinking: effort === "high" } };
   if (/gpt-oss/.test(model) && ["cerebras", "nvidia", "huggingface", "sambanova"].includes(p.id)) return { reasoning_effort: effort };
   return {};
 }
+
+/** Le même modèle porte un préfixe différent selon le service : « openai/gpt-oss-120b », « @cf/openai/gpt-oss-120b ». */
+const nomModele = (m: string) => m.split("/").at(-1)!.replace(/:free$/, "").toLowerCase();
+export const memeModele = (a: string, b: string) => nomModele(a) === nomModele(b);
 
 /** Retire un éventuel raisonnement laissé entre balises <think> (certains modèles l'écrivent dans la réponse). */
 export function stripThinking(text: string): string {
@@ -278,8 +285,10 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
   const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
   const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
-  const etapes = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele] }] : []), ...(opts.seul ? [] : [...avis, ...suite])];
+  const ailleurs = pc && !opts.seul ? active.filter((p) => p !== pc).map((p) => ({ p, noms: [...new Set([...liste(p), ...(p.aussi ?? [])])].filter((m) => memeModele(m, opts.choisi!.modele)) })).filter((e) => e.noms.length) : [];
+  const etapes = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele] }] : []), ...ailleurs, ...(opts.seul ? [] : [...avis, ...suite])];
   for (const [rang, { p, noms }] of etapes.entries()) {
+    if (pc && rang === 1 + ailleurs.length) console.log("aura-choix-echec", opts.choisi!.modele, lastError || "en pause");
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
     for (const model of noms) {
