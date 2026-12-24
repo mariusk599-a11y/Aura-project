@@ -336,7 +336,7 @@ const SENSITIVE = /(sant[ée]|malad|diab[eè]t|vih|sida|cancer|d[ée]pression|en
 export function extractMemory(text: string, known: string[] = []): { text: string; memory: string | null } {
   // Forme attendue « <<souvenir: …>> » ; une ligne « souvenir: … » mal formée est aussi retirée (jamais montrée).
   const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?\s*souvenir\s*:\s*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
-  const clean = text.replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/^[ \t]*<?\s*souvenir\s*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>[ \t]*)+$/, "").replace(/\s+$/, "");
+  const clean = text.replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/^[ \t]*<?\s*souvenir\s*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>?[ \t]*)+$/, "").replace(/\s+$/, "");
   if (!m) return { text: clean, memory: null };
   const memory = m[1].replace(/\s+/g, " ").trim().slice(0, 280);
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "");
