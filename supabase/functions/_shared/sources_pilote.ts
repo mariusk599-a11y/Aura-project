@@ -1,6 +1,7 @@
 import { LOT2 } from "./sources_lot2.ts";
 import { LOT3 } from "./sources_lot3.ts";
 import { LOT4 } from "./sources_lot4.ts";
+import { LOT5 } from "./sources_lot5.ts";
 // Lot pilote : 50 briques à faible risque, chacune appuyée par un organisme reconnu. Règles : docs/SOURCES.md
 // `extrait` est recopié mot pour mot de la page ; `confirme` dit quelle partie de la fiche il appuie, pas plus. Contrôle : node scripts/verifier-sources.mjs
 export type Preuve = { id: string; organisme: string; titre: string; url: string; licence: string; extrait: string; confirme: string };
@@ -21,6 +22,18 @@ export const ORGANISMES: Record<string, string> = {
   "www.copyright.gov": "Bureau du droit d'auteur (États-Unis)", "www.cybermalveillance.gouv.fr": "Cybermalveillance.gouv.fr (État français)", "www.nccih.nih.gov": "Instituts américains de la santé (NIH)", "www.ahrq.gov": "AHRQ (qualité des soins, États-Unis)",
   "www.service-public.gouv.fr": "Service Public (site officiel de l'État français)", "entreprendre.service-public.gouv.fr": "Service Public Entreprendre (État français)",
   "www.opm.gov": "OPM (recrutement public, États-Unis)", "www.sba.gov": "SBA (petites entreprises, États-Unis)",
+  "www.cdc.gov": "CDC (santé publique, États-Unis)", "wwwnc.cdc.gov": "CDC (santé publique, États-Unis)", "www.nhs.uk": "NHS (service public de santé, Royaume-Uni)",
+  "www.nia.nih.gov": "Institut américain du vieillissement (NIH)", "www.nidcd.nih.gov": "Institut américain de la voix et de l'audition (NIH)", "www.niddk.nih.gov": "Institut américain du diabète et de la digestion (NIH)",
+  "www.aad.org": "Académie américaine de dermatologie", "www.poison.org": "Centre antipoison de Washington (États-Unis)", "www.hse.gov.uk": "HSE (sécurité au travail, Royaume-Uni)",
+  "www.ready.gov": "Ready.gov (sécurité civile, États-Unis)", "www.usfa.fema.gov": "Administration américaine des incendies (FEMA)", "www.cpsc.gov": "CPSC (sécurité des produits, États-Unis)",
+  "www.nhtsa.gov": "NHTSA (sécurité routière, États-Unis)", "www.nps.gov": "Service des parcs nationaux (États-Unis)", "consumer.ftc.gov": "FTC (protection des consommateurs, États-Unis)",
+  "www.ftc.gov": "FTC (protection des consommateurs, États-Unis)", "www.consumerfinance.gov": "CFPB (protection financière, États-Unis)", "www.investor.gov": "SEC (marchés financiers, États-Unis)",
+  "nationalcareers.service.gov.uk": "Service national des carrières (Royaume-Uni)", "www.archives.gov": "Archives nationales des États-Unis",
+  "ies.ed.gov": "Institut des sciences de l'éducation (États-Unis)", "datamanagement.hms.harvard.edu": "Université Harvard", "writingcenter.unc.edu": "Université de Caroline du Nord",
+  "www.law.cornell.edu": "Université Cornell (textes de loi américains)", "oralhistory.org": "Association américaine d'histoire orale", "education.nationalgeographic.org": "National Geographic Society",
+  "www.nspe.org": "NSPE (ordre professionnel des ingénieurs, États-Unis)", "www.rhs.org.uk": "Société royale d'horticulture (Royaume-Uni)", "www.tate.org.uk": "Tate (musées nationaux, Royaume-Uni)",
+  "www.bbc.co.uk": "BBC (règles éditoriales)", "www.npr.org": "NPR (radio publique, États-Unis)", "support.google.com": "Google (aide officielle)",
+  "docs.blender.org": "Blender (documentation officielle)", "docs.krita.org": "Krita (documentation officielle)", "bugzilla.mozilla.org": "Mozilla (documentation officielle)",
 };
 const US = "Domaine public (État américain)", CITE = "Droits de l'éditeur : court extrait cité", OS = "https://openstax.org/books/";
 
@@ -77,4 +90,4 @@ const LOT: [id: string, titre: string, url: string, licence: string, extrait: st
   ["creation-prompt", "Techniques d'ingénierie de prompt", "https://learn.microsoft.com/fr-fr/azure/ai-foundry/openai/concepts/prompt-engineering", CITE, "un ensemble d’exemples d’entraînement est fourni dans le cadre de l’invite pour donner davantage de contexte au modèle", "Donner du contexte et un exemple."],
 ];
 export const VERIFIE_LE = "2026-12-24";
-export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
+export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4, ...LOT5].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
