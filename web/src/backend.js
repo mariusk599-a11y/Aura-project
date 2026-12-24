@@ -248,6 +248,14 @@ export class RemoteBackend {
   }
 
   // Mémoire et rappels
+  async prompts() { return this.must(await this.db.from('prompts').select('id,titre,contenu,type').order('modifie_le', { ascending: false }).limit(200)); }
+  async savePrompt({ id, titre, contenu, type }) {
+    const l = { titre, contenu, type, modifie_le: new Date().toISOString() };
+    this.must(await (id ? this.db.from('prompts').update(l).eq('id', id) : this.db.from('prompts').insert({ ...l, user_id: this.user.id })));
+  }
+  async deletePrompt(id) { this.must(await this.db.from('prompts').delete().eq('id', id)); }
+  async conversationRole(id) { return this.must(await this.db.from('conversations').select('role_aura').eq('id', id).maybeSingle())?.role_aura ?? null; }
+  async clearRole(id) { if (id) this.must(await this.db.from('conversations').update({ role_aura: null }).eq('id', id)); }
   async memories() { return this.must(await this.db.from('memories').select('id,content,origin,created_at').order('created_at', { ascending: false })); }
   async addMemory(content, origin = 'user') { this.must(await this.db.from('memories').insert({ user_id: this.user.id, content, origin })); }
   async deleteMemory(id) { this.must(await this.db.from('memories').delete().eq('id', id)); }
@@ -348,6 +356,9 @@ export class LocalBackend {
   async files() { return []; }
   async uploadFile() { throw new Error('L’import de fichiers nécessite la connexion au serveur Aura.'); }
   async deleteFile() {}
+  async prompts() { return [...(this.s.prompts ?? [])]; }
+  async savePrompt({ id, ...p }) { const l = (this.s.prompts ??= []); const x = l.find((y) => y.id === id); if (x) Object.assign(x, p); else l.unshift({ id: uuid(), ...p }); this.save(); }
+  async deletePrompt(id) { this.s.prompts = (this.s.prompts ?? []).filter((x) => x.id !== id); this.save(); }
   async memories() { return [...this.s.memories]; }
   async addMemory(content, origin = 'user') { this.s.memories.unshift({ id: uuid(), content, origin, created_at: nowIso() }); this.save(); }
   async deleteMemory(id) { this.s.memories = this.s.memories.filter((m) => m.id !== id); this.save(); }

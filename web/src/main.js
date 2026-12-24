@@ -6,6 +6,7 @@ import { openOral } from './oral.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
 import { renderDemarches } from './demarches.js';
+import { renderPrompts } from './prompts.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker, voiceSupport } from './voice.js';
@@ -346,6 +347,13 @@ async function refreshBalance(b) {
 }
 
 // ------------------------------------------------------------------ Conversation
+/** Rôle en cours, rappelé au-dessus de la zone de saisie, avec un bouton pour en sortir. */
+function paintRole(role) {
+  S.role = role || null; const c = $('#roleChip'); if (!c) return;
+  c.hidden = !S.role;
+  c.innerHTML = S.role ? `<span>Rôle : <strong>${esc(S.role)}</strong></span><button type="button" aria-label="Quitter le rôle">✕</button>` : '';
+  if (S.role) c.querySelector('button').onclick = async () => { try { await S.backend.clearRole?.(S.conversationId); paintRole(null); toast('Aura est redevenue elle-même.'); } catch (e) { toast(e.message, true); } };
+}
 function newConversation() {
   stopStreaming(); speaker.stop();
   S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null;
@@ -353,13 +361,13 @@ function newConversation() {
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
   $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true;
-  renderContext(); setAura('idle'); $('#input').focus();
+  paintRole(null); renderContext(); setAura('idle'); $('#input').focus();
 }
 async function loadConversation(id) {
   stopStreaming(); speaker.stop();
   try {
     const msgs = await S.backend.messages(id);
-    S.conversationId = id; $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
+    S.conversationId = id; paintRole(null); S.backend.conversationRole?.(id).then((r) => { if (S.conversationId === id) paintRole(r); }).catch(() => {}); $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
     for (const m of msgs) {
       if (m.role === 'user') addUser(m.content);
       else { const li = addAssistant(m.id); fillAssistant(li, m.content, m.sources ?? [], true); if (m.failed) li.querySelector('.body').insertAdjacentHTML('beforeend', '<p class="notice error">Réponse interrompue.</p>'); }
@@ -460,6 +468,7 @@ async function finish(st, data) {
   fillAssistant(li, data.text ?? st.text, null, true);
   if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours${isAdmin() ? ` (${esc(data.model ?? '')})` : ''}.</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
+  if ('role' in data) paintRole(data.role);
   if (data.competence) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
   if (data.retry_after) {
     const t = data.retry_after, d = t >= 60 ? `${Math.round(t / 60)} min` : `${t} s`;
@@ -743,6 +752,7 @@ async function openPanel(name) {
     if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
+    if (name === 'prompts') return renderPrompts(openSheet('Prompts et rôles', ''), { backend: S.backend, toast, dernier: [...document.querySelectorAll('#messages .msg.user .bubble')].at(-1)?.textContent?.trim() ?? '', utiliser: (t) => { closeSheet(); $('#input').value = t; autosize(); $('#input').focus(); } });
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));
     if (name === 'credits') return renderCredits(openSheet('Aura Premium', '<p class="muted">Chargement…</p>'));
     if (name === 'settings') return renderSettings(openSheet('Réglages', ''));

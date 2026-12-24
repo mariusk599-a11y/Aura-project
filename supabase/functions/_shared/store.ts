@@ -53,6 +53,8 @@ export interface Store {
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   /** Compétence (fiche de méthode) adaptée à la demande, ou null. */
   competence?(message: string): Promise<{ id: string; titre: string; fiche: string } | null>;
+  /** Rôle gardé pendant la conversation (null : aucun). */
+  definirRole?(conversationId: string, role: string | null): Promise<void>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
   webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
@@ -102,12 +104,13 @@ export class SupabaseStore implements Store {
     return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());
   }
   async conversation(user: string, id: string) {
-    return must(await this.db.from("conversations").select("id,project_id").eq("id", id).eq("user_id", user).maybeSingle());
+    return must(await this.db.from("conversations").select("id,project_id,role_aura").eq("id", id).eq("user_id", user).maybeSingle());
   }
   async createConversation(user: string, title: string, projectId: string | null, mode: string | null) {
     const d = must(await this.db.from("conversations").insert({ user_id: user, title, project_id: projectId, mode }).select("id").single());
     return (d as { id: string }).id;
   }
+  async definirRole(conversationId: string, role: string | null) { must(await this.db.from("conversations").update({ role_aura: role }).eq("id", conversationId)); }
   async history(conversationId: string, limit: number) {
     const d = must(await this.db.from("messages").select("role,content,status").eq("conversation_id", conversationId).eq("status", "complete").order("created_at", { ascending: false }).limit(limit));
     return ((d ?? []) as { role: "user" | "assistant"; content: string }[]).reverse().map(({ role, content }) => ({ role, content }));
