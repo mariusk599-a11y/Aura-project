@@ -2,6 +2,7 @@
 // Le savoir est intégré au programme (competences_donnees.ts) : il est prêt dès le démarrage. La base ne contient que les
 // changements de l'administrateur (fiches modifiées, désactivées ou ajoutées).
 // Le domaine ET la méthode doivent être reconnus : un bavardage ou une question de culture n'ouvre aucune fiche.
+import { LOGICIEL } from "./code.ts";
 import { SAVOIR } from "./competences_donnees.ts";
 
 export type Domaine = [id: string, nom: string, mots: string[], regles: string, pieges: string, limite: string];
@@ -46,6 +47,8 @@ export function force(texte: string, mots: string[]): number {
 
 /** Demande d'aide claire mais sans méthode nommée (« comment avoir un prêt ? ») : on prend la méthode générale de la famille. */
 const DEMANDE = / (comment|aide|aidez|aider|fais|faites|donne|donnez|redige|redigez|ecris|ecrire|trouve|propose|prepare|cree|corrige|apprendre|programme|je veux|je voudrais|j aimerais|je cherche|je dois|peux tu|pouvez vous|explique|raconte|conseil|conseille|que faire|how to|help) /;
+/** Ordre de fabriquer, en tête de message (« Construis… », « Construit… », « Développe… ») : « le pont construit en 1990 » n'en est pas un. */
+const FABRIQUE = /^ (bonjour |salut |aura |stp |s il te plait |s il vous plait )*(tu peux |peux tu |pouvez vous |il faut )?(me |nous )?(construi(s|t|re|sez)|developpe[rsz]?|concevoir|concois|concoit|concevez|realise[rsz]?|fabrique[rsz]?|genere[rsz]?|code[rz]?( moi)?|build|create|make|develop) /;
 /** Problème raconté sans question (« mon patron ne me paie pas ») : c'est aussi une demande d'aide. */
 const PROBLEME = / (mon|ma|mes|notre|nos|on|il|elle) .*(ne|n) .*(pas|plus|jamais|rien) | (mon|ma|mes|notre|nos) .*(trop|sans arret|tout le temps) /;
 const GENERALE: Record<string, string> = { metiers: "realiser", etudes: "expliquer", administration: "etapes", creation: "ecrire", quotidien: "debuter" };
@@ -75,10 +78,11 @@ function forceMethode(famille: string, id: string, mots: string[], texte: string
 export function choisirCompetence(message: string, r?: Reglages): Fiche | null {
   const brut = plat(message.slice(0, 1500));
   if (CULTURE.test(brut)) return null;
-  const demande = DEMANDE.test(brut) || PROBLEME.test(brut), texte = singulier(brut);
+  const demande = DEMANDE.test(brut) || FABRIQUE.test(brut) || PROBLEME.test(brut), texte = singulier(brut);
+  const logiciel = LOGICIEL.test(message.slice(0, 1500)) ? 20 : 0;   // « une appli pour mon restaurant » : le métier est développeur
   let top = 0, choix: (() => Fiche) | null = null;
   for (const [famille, s] of Object.entries(SAVOIR)) {
-    const ds = s.d.map((d) => [d, forceDomaine(texte, d[2])] as const).filter((x) => x[1]);
+    const ds = s.d.map((d) => [d, forceDomaine(texte, d[2]) + (famille === "metiers" && d[0] === "developpeur" ? logiciel : 0)] as const).filter((x) => x[1]);
     if (!ds.length) continue;
     const ms = s.m.map((m) => [m, forceMethode(famille, m[0], m[2], texte, demande)] as const).filter((x) => x[1]);
     for (const [d, nd] of ds) for (const [m, nm] of ms) {

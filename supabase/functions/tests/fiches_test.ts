@@ -1101,6 +1101,8 @@ Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour
   const faux = attendu.map(([q, id]) => [q, id, choisirCompetence(q, index)]).filter(([, id, r]) => id !== r);
   assertEquals(faux, []);
   for (const q of ["Bonjour, comment vas-tu ?", "Qui a découvert la pénicilline ?", "Quelle est la capitale de l'Australie ?", "Je suis un peu triste aujourd'hui.", "Merci beaucoup !", "J'ai visité un château hier", "Combien font 17 × 23 ?", "Qui a vaincu Soumaoro Kanté à Kirina ?", "Qui a écrit le roman Les Soleils des indépendances ?", "Quelle est la population du Mali ?", "Le prix du cacao cette semaine", "J'ai mal au ventre depuis hier", "Traduis bonjour en anglais", "Le chat dort sur le canapé", "Quel âge a le président du Sénégal ?", "Raconte-moi une blague", "Tu es qui ?", "Je suis content aujourd'hui"]) assertEquals(choisirCompetence(q, index), null, q);
+  for (const q of ["Construit une application responsive", "Construis-moi une application responsive", "développe une appli pour mon restaurant", "Aura, code moi un logiciel de caisse"]) assertMatch(choisirCompetence(q, index) ?? "aucune", /^metiers-developpeur-/, q);
+  for (const q of ["Le logiciel construit par cette société", "L'application est belle"]) assertEquals(choisirCompetence(q, index), null, q);
   // Chacune des 16 813 fiches est atteignable avec ses propres mots les plus précis.
   const atteinte = (c: typeof cs[number]) => c.mots_domaine.some((d) => c.mots_methode.some((m) => choisirCompetence(`${d} , ${m}`, index) === c.id));
   const perdues = cs.filter((c) => !atteinte(c)).map((c) => c.id);
@@ -1171,8 +1173,8 @@ Deno.test("code testé : la correction doit être complète, différente et gard
   const code = blocs(t)[0].code;
   assertEquals(garder(code, "```python\nx = 2\nassert x == 2\n```"), "x = 2\nassert x == 2");
   for (const r of ["Désolé.", "```python\n" + code + "\n```", "```python\nx = 2  # vérification retirée\n```", "```python\nx = 2\nassert x == 2"]) assertEquals(garder(code, r), null, r);
-  for (const q of ["écris une fonction python qui trie une liste", "crée une page web pour mon salon", "corrige mon code", "implémente Dijkstra en Rust", "écris un tri fusion en C", "traduis ce programme en Go", "quicksort en Java", "écris une requête SQL qui compte les clients", "Fais-moi une classe C++ de pile"]) assert(demandeCode(q), q);
-  for (const q of ["bonjour", "que dit le code du travail ?", "écris une lettre à mon patron", "c'est quoi le code postal de Bouaké", "donne le code de la route", "écris un poème en C majeur", "raconte la vie de Fibonacci", "fais une liste de fruits", "que veut dire rust en anglais ?"]) assert(!demandeCode(q), q);
+  for (const q of ["Construit une application responsive", "construis-moi une appli de gestion de stock", "développe un site web pour mon école", "build an app for my shop", "écris une fonction python qui trie une liste", "crée une page web pour mon salon", "corrige mon code", "implémente Dijkstra en Rust", "écris un tri fusion en C", "traduis ce programme en Go", "quicksort en Java", "écris une requête SQL qui compte les clients", "Fais-moi une classe C++ de pile"]) assert(demandeCode(q), q);
+  for (const q of ["comment fonctionne une application mobile ?", "le pont construit en 1990", "écris le texte de mon site internet", "que dit le code du travail ?", "écris une lettre à mon patron", "c'est quoi le code postal de Bouaké", "donne le code de la route", "écris un poème en C majeur", "raconte la vie de Fibonacci", "fais une liste de fruits", "que veut dire rust en anglais ?"]) assert(!demandeCode(q), q);
 });
 
 Deno.test("code testé : correction réservée à sa propre réponse, deux fois au plus, quota respecté, réponse enregistrée", async () => {

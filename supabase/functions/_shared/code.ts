@@ -29,8 +29,10 @@ const AUTRE_CODE = /\bcodes? (du travail|de la route|de la famille|de proc[ée]d
 const LANGAGE = /(?<![\p{L}])(typescript|java|c\+\+|cpp|c#|csharp|f#|golang|rust|php|kotlin|sql|bash|powershell|matlab|fortran|cobol|haskell|erlang|elixir|clojure|ocaml|prolog|solidity|vba|vb\.net|assembleur|verilog|vhdl|react|node\.?js|flutter|django|laravel|(?:en|in|langage|language) (?:c|go|r|swift|dart|ruby|perl|lua|julia|scala|pascal|delphi|ada|zig|nim|lisp|scheme|basic|groovy|objective-c))(?![\p{L}+#]| (majeur|mineur|dur))/iu;
 const ALGORITHME = /\b(algorithmes?|algorithm|tri (rapide|fusion|par|[àa] bulles)|quick ?sort|merge ?sort|heap ?sort|recherche binaire|recherche dichotomique|binary search|dijkstra|bellman|floyd|kruskal|a\*|bfs|dfs|parcours en (largeur|profondeur)|sac [àa] dos|knapsack|programmation dynamique|backtracking|n[- ]?reines|sudoku|levenshtein|kmp|huffman|trie|union[- ]find|arbre (binaire|avl|rouge)|table de hachage|liste cha[iî]n[ée]e|fibonacci|crible)(?!\p{L})/iu;
 const ACTION = /(?<!\p{L})(impl[ée]mente[rz]?|implement|programme[rz]?|code[rz]|traduis|convertis|convert|translate|optimise[rz]?|d[ée]bogue[rz]?|debug)(?!\p{L})/iu;
+/** « Construit une application responsive » : fabriquer un logiciel, même sans nommer de langage. « Écris le texte de mon site » n'en est pas un. */
+export const LOGICIEL = /(?<!\p{L})(construi(?:s|t|re|sez)|cr[ée]e[rz]?|fais|faire|fabrique[rz]?|r[ée]alise[rz]?|d[ée]veloppe[rsz]?|programme[rz]?|code[rz]?|g[ée]n[èée]re[rz]?|build|create|make|develop)(?:[- ]moi)? (?:une?|mon|ma|le|la|l['’]|an?|my|the)? ?(?:petite? |simple |belle |nouvelle )?(?:application|appli|app|site (?:web|internet|vitrine|responsive)|page (?:web|html)|logiciel|web ?app|website|jeu (?:vid[ée]o|web|en ligne))(?!\p{L})(?! (?:de|d['’])? ?(?:cr[èe]me|sanction|la loi|loi))/iu;
 export const demandeCode = (m: string) => {
-  if (/```/.test(m)) return true;
+  if (/```/.test(m) || LOGICIEL.test(m)) return true;
   const t = m.replace(AUTRE_CODE, ""), agir = DEMANDE.test(t) || ACTION.test(t), langage = LANGAGE.test(t) || /\b(python|javascript)\b/i.test(t);
   return (agir && (OBJET.test(t) || langage)) || (ALGORITHME.test(t) && (langage || ACTION.test(t)));
 };
