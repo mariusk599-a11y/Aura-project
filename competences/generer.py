@@ -1,4 +1,4 @@
-"""generer.py — contrôle les 16 000 compétences d'Aura (400 domaines × 40 méthodes par famille) et écrit le savoir
+"""generer.py — contrôle les 16 813 compétences d'Aura (412 domaines croisés avec les méthodes de leur famille) et écrit le savoir
 intégré au serveur : supabase/functions/_shared/competences_donnees.ts.
 Lancer : python3 competences/generer.py            Vérifier sans écrire : python3 competences/generer.py --verifier"""
 from __future__ import annotations
@@ -12,11 +12,12 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 sys.path.insert(0, str(ICI))
 from donnees import FAMILLES  # noqa: E402
+import donnees_complement as y  # noqa: E402
 import donnees_expert as x  # noqa: E402
 from donnees_mots import MOTS  # noqa: E402
 from donnees_plus import CONTROLES, DOMAINES, METHODES  # noqa: E402
 
-TOTAL = 16000
+TOTAL = 16813
 
 SORTIE = ICI.parent / "supabase/functions/_shared/competences_donnees.ts"
 
@@ -32,13 +33,13 @@ def majuscule(t: str) -> str:
 
 def savoir() -> dict:
     """Le savoir compact : pour chaque famille, son contrôle final, ses domaines (d) et ses méthodes (m)."""
-    connus = {f"{fam}-{d[0]}" for fam, f in FAMILLES.items() for d in [*f["domaines"], *DOMAINES[fam], *x.DOMAINES[fam]]}
+    connus = {f"{fam}-{d[0]}" for fam, f in FAMILLES.items() for d in [*f["domaines"], *DOMAINES[fam], *x.DOMAINES[fam], *y.DOMAINES.get(fam, [])]}
     if inconnus := set(MOTS) - connus:
         raise SystemExit(f"Vocabulaire pour des domaines inconnus : {sorted(inconnus)}")
     out = {}
     for fam, f in FAMILLES.items():
-        d = [*f["domaines"], *DOMAINES[fam], *x.DOMAINES[fam]]
-        m = [*f["methodes"], *METHODES[fam], *x.METHODES[fam]]
+        d = [*f["domaines"], *DOMAINES[fam], *x.DOMAINES[fam], *y.DOMAINES.get(fam, [])]
+        m = [*f["methodes"], *METHODES[fam], *x.METHODES[fam], *y.METHODES.get(fam, [])]
         out[fam] = {"nom": f["nom"], "controle": CONTROLES[fam],
                     "d": [[a, b, list(dict.fromkeys([*c.split(";"), *MOTS.get(f"{fam}-{a}", [])])), r, p, l] for a, b, c, r, p, l in d], "m": [[a, b, c.split(";"), e] for a, b, c, e in m]}
     return out

@@ -959,7 +959,7 @@ Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour
   const { choisirCompetence: choisir, nombre, toutes } = await import("../_shared/competences.ts");
   const choisirCompetence = (q: string, _i?: unknown) => choisir(q)?.id ?? null;
   const cs = [...toutes()], index = null;
-  assertEquals([nombre(), cs.length, new Set(cs.map((c) => c.id)).size], [16000, 16000, 16000]);
+  assertEquals([nombre(), cs.length, new Set(cs.map((c) => c.id)).size], [16813, 16813, 16813]);
   const attendu: [string, string][] = [
     ["Je veux ouvrir un maquis à Bouaké, par quoi commencer ?", "metiers-restaurateur-lancer"],
     ["Fais-moi un devis pour construire un mur en parpaings de 10 mètres", "metiers-macon-devis"],
@@ -1025,7 +1025,7 @@ Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour
   const faux = attendu.map(([q, id]) => [q, id, choisirCompetence(q, index)]).filter(([, id, r]) => id !== r);
   assertEquals(faux, []);
   for (const q of ["Bonjour, comment vas-tu ?", "Qui a découvert la pénicilline ?", "Quelle est la capitale de l'Australie ?", "Je suis un peu triste aujourd'hui.", "Merci beaucoup !", "J'ai visité un château hier", "Combien font 17 × 23 ?", "Qui a vaincu Soumaoro Kanté à Kirina ?", "Qui a écrit le roman Les Soleils des indépendances ?", "Quelle est la population du Mali ?", "Le prix du cacao cette semaine", "J'ai mal au ventre depuis hier", "Traduis bonjour en anglais", "Le chat dort sur le canapé", "Quel âge a le président du Sénégal ?", "Raconte-moi une blague", "Tu es qui ?", "Je suis content aujourd'hui"]) assertEquals(choisirCompetence(q, index), null, q);
-  // Chacune des 16 000 fiches est atteignable avec ses propres mots les plus précis.
+  // Chacune des 16 813 fiches est atteignable avec ses propres mots les plus précis.
   const atteinte = (c: typeof cs[number]) => c.mots_domaine.some((d) => c.mots_methode.some((m) => choisirCompetence(`${d} , ${m}`, index) === c.id));
   const perdues = cs.filter((c) => !atteinte(c)).map((c) => c.id);
   assert(perdues.length === 0, `${perdues.length} fiches jamais choisies : ${perdues.slice(0, 12).join(", ")}`);
@@ -1064,10 +1064,11 @@ Deno.test("rôles : reconnus, gardés, quittés ; une demande ordinaire n'en cr�
 
 Deno.test("compétences : examen hors ligne (366 demandes, 60 silences), réglages de l'administrateur respectés, base en panne sans effet", async () => {
   const { choisirCompetence, reglages, trouver } = await import("../_shared/competences.ts");
-  const { DEMANDES, LOTS, SANS_FICHE } = await import("./demandes_competences.ts");
+  const { COMPLEMENT, DEMANDES, LOTS, SANS_FICHE } = await import("./demandes_competences.ts");
   const juste = ([q, a]: [string, string]) => { const id = choisirCompetence(q)?.id ?? "—"; return a.split("|").some((x) => id.startsWith(x)); };
   const rates = [...DEMANDES, ...LOTS].filter((x) => !juste(x));
   assert(rates.length <= (DEMANDES.length + LOTS.length) * 0.06, rates.map(([q, a]) => `${q} → ${choisirCompetence(q)?.id} (${a})`).join("\n"));
+  for (const x of COMPLEMENT) assert(juste(x), `${x[0]} → ${choisirCompetence(x[0])?.id}`);
   for (const q of SANS_FICHE) assertEquals(choisirCompetence(q), null, q);
   // Danger : la protection passe avant tout le reste.
   assertEquals(choisirCompetence("mon mari me frappe, je suis menacée, que faire")?.id.startsWith("administration-violence"), true);

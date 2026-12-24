@@ -272,3 +272,13 @@ export const LOTS: [string, string][] = [
   ["comment préparer un voyage au Ghana", "quotidien-voyage"],
   ["comment écrire un livre pour enfants", "creation-livreenfant"],
 ];
+
+/** Sujets et méthodes ajoutés en complément. */
+export const COMPLEMENT: [string, string][] = [
+  ["comment monter un dossier de surendettement", "administration-surendettement"], ["je suis surendetté, que faire", "administration-surendettement"], ["mon employeur a reçu une saisie sur salaire, quels sont mes droits", "administration-saisiesalaire"],
+  ["comment mettre mon père sous tutelle", "administration-tutelle"], ["comment demander une curatelle", "administration-tutelle"], ["l'État veut m'exproprier, que faire", "administration-expropriation"], ["comment contester une expropriation", "administration-expropriation-recours"],
+  ["écris une mise en demeure à mon propriétaire", "administration-bail-miseendemeure"], ["comment repérer un faux titre foncier", "administration-foncier-fauxdocument"], ["est-ce trop tard pour porter plainte", "administration-plainte-delaiagir"],
+  ["comment calculer la marge nette de mon restaurant", "metiers-restaurateur-margenette"], ["comment devenir ambulancier", "metiers-ambulancier"], ["comment débuter en calligraphie", "creation-calligraphie"], ["comment faire une sculpture en argile", "creation-sculpture|metiers-potier"],
+  ["crée un escape game pour des enfants", "creation-escapegame"], ["je suis aidant familial et je suis épuisé, que faire", "quotidien-aidant"], ["comment sécuriser la piscine pour les enfants", "quotidien-noyade"], ["comment prévenir la noyade", "quotidien-noyade"],
+  ["j'ai reçu un produit dans l'œil, que faire", "quotidien-yeux"], ["mon enfant se noie, que faire", "quotidien-secours"], ["j'ai mal aux dents, que faire", "quotidien-dents"], ["comment bien se brosser les dents", "quotidien-dents"], ["mes yeux sont rouges, que faire", "quotidien-yeux"], ["ma vue baisse, que faire", "quotidien-yeux"],
+];
