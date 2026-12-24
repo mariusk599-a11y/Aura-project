@@ -13,6 +13,9 @@ export async function ouvrirMicro(brut = false) {
   }
 }
 
+/** Niveau du son entre 0 et 1, à l'échelle de CE micro : une voix faible se voit autant qu'une voix forte. */
+export const niveauVisible = (s, seuil = 0.005) => Math.min(1, Math.max(0, (s - seuil * 0.4) / (seuil * 5)));
+
 /** Niveau réel du son enregistré, calculé sur le fichier lui-même : utile quand la mesure en direct est en panne. */
 async function contientVoix(ac, blob) {
   try {
@@ -26,15 +29,15 @@ async function contientVoix(ac, blob) {
 /**
  * Enregistre une prise de parole et rend le micro aussitôt après. Renvoie { fini, finir, annuler, diag }.
  *  - message vocal : ne s'arrête jamais sur un silence, la personne touche le micro quand elle a fini ;
- *  - conversation orale (`silenceMs`) : s'arrête seul après ce temps de silence.
+ *  - conversation orale (`silenceMs`) : s'arrête seul après ce temps de silence (`courtMs` si presque rien n'a encore été dit : la personne cherche ses mots).
  * S'arrête aussi après `maxMs`, si rien n'a été entendu pendant `attenteMs`, ou si le micro est totalement muet (`muetMs`).
  */
-export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, onParole = () => {}, attenteMs = 30000, maxMs = 180000, silenceMs = 0, muetMs = 0 } = {}) {
+export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, onParole = () => {}, attenteMs = 30000, maxMs = 180000, silenceMs = 0, courtMs = 0, muetMs = 0 } = {}) {
   // Moteur audio neuf à chaque prise : sur Android, celui qui existait avant l'ouverture du micro peut rester bloqué à zéro.
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
   const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
   const mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
-  if (silenceMs) v.finMs = silenceMs;
+  if (silenceMs) { v.finMs = silenceMs; v.courtMs = courtMs; }
   let demande = false, annule = false, entendu = false, secondes = -1; const diag = { muet: false, niveau: 0, moteur: '', octets: 0 };
   const arreter = () => { if (mr.state !== 'inactive') mr.stop(); };
   const fini = new Promise((ok) => {

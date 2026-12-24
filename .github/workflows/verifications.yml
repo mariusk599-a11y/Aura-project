@@ -41,7 +41,7 @@ jobs:
         run: deno test -A --no-check --node-modules-dir=none tests/
 
       - name: Détection de la voix (tests unitaires)
-        run: node tests/oral-vad.test.mjs
+        run: node tests/oral-vad.test.mjs && node tests/langues.test.mjs
 
       - name: Conversation orale mains libres (navigateur, faux micro)
         run: node tests/oral.test.cjs

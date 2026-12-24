@@ -262,7 +262,7 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .oral-close { margin-left: auto; }
 .oral-orb { --lvl: 0; position: relative; width: min(56vw, 240px); aspect-ratio: 1; margin: 6vh 0 2vh; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
 .oral-core { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c7d7ff, #4f7cff 45%, #3b2bd6 75%, #1e1b4b);
-  box-shadow: 0 0 calc(30px + var(--lvl) * 80px) color-mix(in srgb, #4f7cff 60%, transparent); transform: scale(calc(1 + var(--lvl) * .18)); transition: transform .08s linear; }
+  box-shadow: 0 0 calc(30px + var(--lvl) * 80px) color-mix(in srgb, #4f7cff 60%, transparent); transform: scale(calc(.9 + var(--lvl) * .32)); transition: transform .1s ease-out; }
 .oral-ring { position: absolute; inset: 4%; border-radius: 50%; border: 2px solid color-mix(in srgb, #4f7cff 50%, transparent); opacity: .0; }
 .oral[data-phase="listening"] .oral-ring { animation: oral-ring 1.6s ease-out infinite; }
 .oral[data-phase="listening"] .oral-ring.r2 { animation-delay: .8s; }
@@ -393,7 +393,6 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 html, body { overflow-x: hidden; }
 
 /* Conversation orale mains libres */
-.oral-lang { padding: 4px 10px; border-radius: 99px; background: var(--surface-2); color: var(--muted); }
 .oral[data-phase="hearing"] .oral-ring { animation: oral-ring .9s ease-out infinite; }
 .oral[data-phase="hearing"] .oral-ring.r2 { animation-delay: .45s; }
 .oral[data-phase="paused"] .oral-core { filter: grayscale(.6) brightness(.95); }
@@ -539,3 +538,18 @@ html, body { overflow-x: hidden; }
 .role-chip button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 .prompt-item { flex-wrap: wrap; }
 .card-form { display: grid; gap: 10px; padding: 14px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+/* Message vocal : barre d'enregistrement à la place du texte */
+.composer.rec > textarea, .composer.rec > #attachBtn, .composer.rec > #oralBtn { display: none; }
+.rec-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; }
+.rec-bar[hidden] { display: none; }
+.rec-wave { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; }
+.rec-wave i { flex: none; width: 3px; height: 10%; border-radius: 3px; background: var(--accent); }
+.rec-time { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); }
+.rec-bar[data-etat="opening"] .rec-wave, .rec-bar[data-etat="transcribing"] .rec-wave { animation: rec-attente 1s ease-in-out infinite; }
+@keyframes rec-attente { 50% { opacity: .35; } }
+#micBtn .stop, .composer.rec #micBtn svg:first-child { display: none; }
+.composer.rec #micBtn .stop { display: block; }
+.rec-bar[data-etat="transcribing"] ~ #micBtn { opacity: .5; pointer-events: none; }
+.oral[data-phase="opening"] .oral-core { opacity: .75; }
+.oral-pause svg { width: 14px; height: 14px; vertical-align: -2px; fill: currentColor; }
+@media (prefers-reduced-motion: reduce) { .rec-wave { animation: none !important; } }

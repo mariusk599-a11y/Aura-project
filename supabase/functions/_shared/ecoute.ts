@@ -1,0 +1,51 @@
+// Écoute d'une phrase courte : choisir la bonne langue et ne pas prendre un bruit pour des mots.
+// La transcription devine la langue d'après le son : sur un ou deux mots elle se trompe souvent (« oui » devient « Sí. »).
+// Règle : une phrase assez longue et nette fixe la langue ; dans le doute, on réécoute dans la langue habituelle de la personne.
+
+export type Ecoute = { text: string; code: string | null; language: string | null; confiance: number; silence: number; duree: number; repetition: number };
+
+const CODES: Record<string, string> = { french: "fr", english: "en", spanish: "es", portuguese: "pt", german: "de", italian: "it", arabic: "ar", swahili: "sw", russian: "ru", turkish: "tr", chinese: "zh", vietnamese: "vi", dutch: "nl", polish: "pl", japanese: "ja", korean: "ko", hindi: "hi", indonesian: "id", malay: "ms", romanian: "ro", greek: "el", ukrainian: "uk", hebrew: "he", persian: "fa", urdu: "ur", bengali: "bn", tamil: "ta", thai: "th", czech: "cs", swedish: "sv", danish: "da", norwegian: "no", finnish: "fi", hungarian: "hu", catalan: "ca", lingala: "ln", yoruba: "yo", hausa: "ha", amharic: "am", somali: "so", shona: "sn", malagasy: "mg", afrikaans: "af" };
+const NOMS = Object.fromEntries(Object.entries(CODES).map(([n, c]) => [c, n]));
+
+export const mots = (t: string) => {
+  const sansEspaces = (t.match(/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/g) ?? []).length;
+  return sansEspaces ? Math.ceil(sansEspaces / 2) : (t.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) ?? []).length;
+};
+
+/** Résumé d'une transcription détaillée (verbose_json). */
+// deno-lint-ignore no-explicit-any
+export function lireEcoute(out: any): Ecoute {
+  const seg: { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number; start?: number; end?: number }[] = Array.isArray(out?.segments) ? out.segments : [];
+  const moyenne = (f: (s: typeof seg[number]) => number) => { let p = 0, t = 0; for (const s of seg) { const d = Math.max(0.1, (s.end ?? 0) - (s.start ?? 0)); p += d; t += f(s) * d; } return p ? t / p : 0; };
+  const l = String(out?.language ?? "").toLowerCase().trim().slice(0, 30), code = CODES[l] ?? (NOMS[l] ? l : null);
+  return { text: String(out?.text ?? "").trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
+}
+
+const INVENTE = /^[\s"«(\[]*(sous-titr|merci d['’]avoir regard|thanks? (you )?for watching|gracias por ver|subt[ií]tulos|untertitel|amara\.org|♪|\.+$)/i;
+const DOUTEUX = /^(merci|thank you|thanks|you|so|bye|s[ií]|gracias|obrigado|ok|okay|hm+|mm+|uh|euh|ah|oh)(?![\p{L}\p{N}])[\s.!?…]*$/iu;
+/** Un silence ou un bruit est souvent « transcrit » en mots tout faits : ils sont écartés. */
+export function estBruit(e: Ecoute): boolean {
+  if (!mots(e.text) || INVENTE.test(e.text)) return true;
+  if (e.silence > 0.6 || e.confiance < -1.2 || e.repetition > 2.4) return true;
+  if (DOUTEUX.test(e.text)) return e.silence > 0.2 || e.confiance < -0.6;
+  return mots(e.text) <= 2 && e.silence > 0.35 && e.confiance < -0.5;
+}
+
+/** La phrase suffit-elle à elle seule pour affirmer que la langue a changé ? */
+export const langueClaire = (e: Ecoute, usuelles: string[]) => Boolean(e.language) && e.confiance > -0.55 && e.silence < 0.4 && mots(e.text) >= (e.code && usuelles.includes(e.code) ? 3 : 4);
+
+/**
+ * Transcrit une phrase. `usuelles` : langues de la personne, la principale en premier.
+ * `sure` dit si la langue peut être retenue pour la suite de la conversation.
+ */
+export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, usuelles: string[]): Promise<Ecoute & { sure: boolean }> {
+  const libre = await transcrire(), principale = usuelles[0];
+  if (!principale || libre.code === principale) return { ...libre, sure: libre.code === principale };
+  if (langueClaire(libre, usuelles)) return { ...libre, sure: true };
+  const dirigee = await transcrire(principale).catch(() => null);
+  if (dirigee && !estBruit(dirigee)) {
+    const marge = libre.code && usuelles.includes(libre.code) ? 0.2 : 0.45;   // la langue habituelle gagne, sauf si l'autre est nettement plus sûre
+    if (estBruit(libre) || dirigee.confiance >= libre.confiance - marge) return { ...dirigee, code: principale, language: NOMS[principale] ?? dirigee.language, sure: true };
+  }
+  return { ...libre, sure: false };
+}

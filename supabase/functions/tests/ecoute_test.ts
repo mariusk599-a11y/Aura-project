@@ -1,0 +1,27 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { type Ecoute, ecouter, estBruit, lireEcoute, mots } from "../_shared/ecoute.ts";
+
+const e = (text: string, language: string, avg = -0.3, nsp = 0.05, duree = 2) => lireEcoute({ text, language, duration: duree, segments: [{ start: 0, end: duree, avg_logprob: avg, no_speech_prob: nsp, compression_ratio: 1 }] });
+/** Fausse transcription : `libre` sans langue imposée, `fr` si le français est imposé. Compte les appels. */
+const faux = (libre: Ecoute, dirigee?: Ecoute) => { const appels: (string | undefined)[] = []; return { appels, f: (l?: string) => { appels.push(l); return Promise.resolve(l ? dirigee! : libre); } }; };
+
+Deno.test("langue parlée : un mot court mal deviné revient à la langue habituelle", async () => {
+  const a = faux(e("Sí.", "spanish", -0.45), e("Si.", "french", -0.6)), r = await ecouter(a.f, ["fr", "en"]);
+  assertEquals([r.text, r.language, r.code, a.appels.length], ["Si.", "french", "fr", 2]);
+  const b = faux(e("so", "english", -0.5), e("Sauf", "french", -0.6));
+  assertEquals((await ecouter(b.f, ["fr", "en"])).language, "french");
+});
+Deno.test("langue parlée : une vraie phrase change la langue tout de suite, sans deuxième écoute", async () => {
+  const a = faux(e("Hola, quiero aprender a cocinar", "Spanish", -0.2)), r = await ecouter(a.f, ["fr"]);
+  assertEquals([r.language, r.sure, a.appels.length], ["spanish", true, 1]);
+  const fr = faux(e("Oui.", "french")); assertEquals([(await ecouter(fr.f, ["fr"])).sure, fr.appels.length], [true, 1]);
+});
+Deno.test("langue parlée : autre langue nettement plus sûre gardée, mais pas retenue pour la suite", async () => {
+  const r = await ecouter(faux(e("Good morning", "english", -0.1), e("Goude mornine", "french", -1)).f, ["fr"]);
+  assertEquals([r.text, r.language, r.sure], ["Good morning", "english", false]);
+});
+Deno.test("bruit : silences et formules inventées écartés, vrais mots courts gardés", () => {
+  for (const x of [e("", "french"), e("Sous-titrage ST' 501", "french"), e("Thanks for watching!", "english"), e("so", "english", -0.8), e("Sí.", "spanish", -0.3, 0.5), e("...", "english"), e("Bonjour", "french", -0.2, 0.9)]) assert(estBruit(x), x.text);
+  for (const x of [e("Merci.", "french", -0.2, 0.01), e("Oui.", "french"), e("Bonjour Aura", "french"), e("你好吗", "chinese")]) assert(!estBruit(x), x.text);
+  assertEquals([mots("C'est-à-dire que oui"), mots("你好吗")], [3, 2]);
+});

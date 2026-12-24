@@ -4,6 +4,7 @@ import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
+import { languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
 import { renderDemarches } from './demarches.js';
@@ -71,11 +72,14 @@ async function boot() {
   });
   dictation = new Dictation({
     onText: (text, final) => { const el = $('#input'); el.value = text; autosize(); if (final && text && localStorage.getItem('aura-voice-send') !== 'non') send(); },
-    onLevel: (lvl) => engine.setMicLevel(lvl),
-    onState: (st, msg) => { $('#micBtn').setAttribute('aria-pressed', String(st === 'listening')); setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle'); if (msg) toast(msg, st === 'error'); },
-    onTemps: (s) => { $('#stateLabel').textContent = `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · touchez le micro pour finir`; },
+    onLevel: (lvl) => { engine.setMicLevel(lvl / 3); vagueMicro(lvl); },
+    onState: (st, msg) => {
+      setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle');
+      barreMicro(st); if (msg) toast(msg, st === 'error');
+    },
+    onTemps: (s) => { $('#recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
     peutTranscrire: () => S.backend?.kind === 'remote',
-    transcribe: (f) => S.backend.transcribe(f, '', 'oral'),
+    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles()),
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -147,6 +151,20 @@ function toast(text, error = false) {
 function setAura(state) {
   engine.setState(state);
   $('#stateLabel').textContent = STATE_LABEL[state] ?? '';
+}
+/** Barre d'enregistrement : remplace la zone de texte dès le toucher ; ses traits suivent la voix. */
+function barreMicro(etat) {
+  const on = ['opening', 'listening', 'transcribing'].includes(etat), b = $('#recBar'), w = $('#recWave');
+  $('#micBtn').setAttribute('aria-pressed', String(etat === 'opening' || etat === 'listening'));
+  $('#micBtn').setAttribute('aria-label', on ? 'Terminer le message vocal' : 'Dicter votre question');
+  $('#composer').classList.toggle('rec', on); b.hidden = !on; b.dataset.etat = etat;
+  if (etat === 'opening' || (on && !w.children.length)) { $('#recTime').textContent = '0:00'; w.innerHTML = '<i></i>'.repeat(32); }
+  if (on) $('#stateLabel').textContent = etat === 'transcribing' ? 'Je note…' : '';
+  $('#recState').textContent = etat === 'listening' ? 'Je vous écoute' : etat === 'transcribing' ? 'Transcription en cours' : '';
+}
+function vagueMicro(n) {
+  const w = $('#recWave'), i = w.firstElementChild;
+  if (i && $('#recBar').dataset.etat === 'listening') { i.style.height = `${Math.round(10 + n * 90)}%`; w.append(i); }
 }
 function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, innerHeight * 0.4)}px`; }
 
@@ -238,6 +256,7 @@ function bindUi() {
     speaker.stop();
     try { await dictation.start(); } catch (e) { toast(e.message, true); }
   });
+  $('#recCancel').addEventListener('click', () => dictation.cancel());
   $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); $('#fileInput').click(); });
   $('#fileInput').addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await uploadFile(f); });
   $('#newChatBtn').addEventListener('click', newConversation);
@@ -250,11 +269,11 @@ function bindUi() {
     openOral({
       toast,
       name: S.profile?.display_name ?? '',
-      transcribe: (f) => S.backend.transcribe(f, '', 'oral'),
+      transcribe: (f, langue) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langue)),
       // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
-      ask: (text, opts) => new Promise((resolve, reject) => {
+      ask: (text, opts, onPartiel) => new Promise((resolve, reject) => {
         if (S.streaming) stopStreaming();
-        S.oral = { opts, resolve, reject };
+        S.oral = { opts, resolve, reject, onPartiel };
         $('#input').value = text; send();
       }),
     });
@@ -455,7 +474,7 @@ async function send() {
     if (ev === 'state') setAura(data.state);
     else if (ev === 'sources') { st.sources = data; renderSources(li, data); }
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
-    else if (ev === 'delta') { st.text += data.text; engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'replace') { if (data && data.text) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'done') { if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
@@ -1038,7 +1057,7 @@ function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
   body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Désactivé par défaut : Aura s’affiche en thème nuit. Activez-le pour un fond clair, plus lisible en plein soleil.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
-    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix française de votre téléphone.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Voix de votre téléphone, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}

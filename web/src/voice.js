@@ -1,6 +1,7 @@
 // Voix d'Aura : dictée et lecture à voix haute.
 // Le son d'un message vocal part au serveur d'Aura pour être transcrit ; il n'est pas conservé.
-import { enregistrerPhrase, ouvrirMicro } from './micro.js';
+import { langueTexte, phrases, voixTelephone } from './langues.js';
+import { enregistrerPhrase, niveauVisible, ouvrirMicro } from './micro.js';
 
 export function voiceSupport() {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -24,12 +25,12 @@ export class Dictation {
     if (this.peutTranscrire() && typeof MediaRecorder !== 'undefined') return this.enregistrer();
     if (!Rec) throw new Error('Le message vocal n’est pas disponible sur ce navigateur. Essayez Chrome.');
     const rec = new Rec(); let texte = '', erreur = '', entendu = false;
-    rec.lang = 'fr-FR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.lang = navigator.language || 'fr-FR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     const garde = setTimeout(() => { if (!entendu) { erreur = 'muet'; try { rec.abort(); } catch { /* déjà arrêtée */ } } }, 12000);
-    rec.onsoundstart = rec.onspeechstart = () => this.onLevel(0.08);
+    rec.onsoundstart = rec.onspeechstart = () => this.onLevel(0.3);
     rec.onresult = (ev) => {
       entendu = true; texte = [...ev.results].map((r) => r[0].transcript).join('').trim();
-      this.onLevel(0.05 + Math.random() * 0.1); this.onText(texte, false);
+      this.onLevel(0.2 + Math.random() * 0.5); this.onText(texte, false);
     };
     rec.onerror = (ev) => { erreur ||= ev.error || 'inconnue'; };
     rec.onend = () => {
@@ -49,12 +50,12 @@ export class Dictation {
   }
 
   async enregistrer() {
-    const jeton = ++this.jeton; this.occupe = true;
+    const jeton = ++this.jeton; this.occupe = this.ouverture = true; this.onState('opening');
     try {
-      const stream = await ouvrirMicro();
+      const stream = await ouvrirMicro(); if (jeton === this.jeton) this.ouverture = false;
       if (jeton !== this.jeton) return stream.getTracks().forEach((t) => t.stop());
-      this.prise = enregistrerPhrase(stream, { onLevel: this.onLevel, onTemps: this.onTemps });
-      this.onState('listening', 'Prenez votre temps. Touchez de nouveau le micro quand vous avez fini.');
+      this.prise = enregistrerPhrase(stream, { onLevel: (n, seuil) => this.onLevel(niveauVisible(n, seuil)), onTemps: this.onTemps });
+      this.onState('listening');
       const son = await this.prise.fini; this.prise = null;
       if (jeton !== this.jeton) return;
       if (!son) return this.onState('error', 'Je n’ai rien entendu. Vérifiez qu’aucune autre application n’utilise le micro.');
@@ -65,42 +66,41 @@ export class Dictation {
       this.occupe = false;   // le micro est libre avant l'envoi
       this.onState('idle'); this.onText(texte, true);
     } catch (e) { if (jeton === this.jeton) { this.onState('idle'); throw e; } }
-    finally { if (jeton === this.jeton) { this.occupe = false; this.prise = null; } }
+    finally { if (jeton === this.jeton) { this.occupe = this.ouverture = false; this.prise = null; } }
   }
 
   /** La personne a fini de parler : ce qui a été dit est gardé. */
   stop() {
+    if (this.ouverture) return this.cancel();   // rien n'a encore été dit
     if (this.rec) { const r = this.rec; r.arretDemande = true; this.rec = null; this.onState('idle'); try { r.stop(); } catch { /* déjà arrêtée */ } }
     this.prise?.finir();
   }
   /** Abandon : rien n'est gardé et le micro est rendu tout de suite. */
   cancel() {
-    this.jeton++; this.occupe = false;
+    this.jeton++; this.occupe = this.ouverture = false;
     if (this.rec) { const r = this.rec; this.rec = null; try { r.abort(); } catch { /* déjà arrêtée */ } }
     this.prise?.annuler(); this.prise = null;
     this.onLevel(0); this.onState('idle');
   }
 }
 
+const CODES_VOIX = { french: 'fr-FR', english: 'en-US', spanish: 'es-ES', portuguese: 'pt-BR', german: 'de-DE', italian: 'it-IT', dutch: 'nl-NL', swahili: 'sw-KE', turkish: 'tr-TR', polish: 'pl-PL', arabic: 'ar-SA', russian: 'ru-RU', chinese: 'zh-CN' };
 export class Speaker {
   constructor({ onState, onBeat }) { this.onState = onState; this.onBeat = onBeat; this.current = null; }
   get speaking() { return Boolean(this.current); }
-  voice() {
-    const voices = speechSynthesis.getVoices();
-    return voices.find((v) => /^fr[-_](CI|FR)/i.test(v.lang) && /natural|neural|google|premium|enhanced/i.test(v.name))
-      || voices.find((v) => /^fr[-_]FR/i.test(v.lang)) || voices.find((v) => /^fr/i.test(v.lang)) || null;
-  }
   speak(text, id) {
     this.stop();
     if (!('speechSynthesis' in window) || !text) return;
     // Découpage en phrases : la lecture démarre vite et ne se bloque pas sur les longs textes (bug connu de Chrome).
-    const parts = text.match(/[^.!?…]+[.!?…]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [text];
+    const parts = phrases(text);
+    if (!parts.length) return;
     this.current = id;
     this.onState('speaking', id);
-    const v = this.voice();
+    // La voix suit la langue du texte, pas celle du site.
+    const code = CODES_VOIX[langueTexte(text)] ?? navigator.language ?? 'fr-FR', v = voixTelephone(code);
     parts.forEach((p, i) => {
       const u = new SpeechSynthesisUtterance(p.slice(0, 280));
-      u.lang = v?.lang ?? 'fr-FR'; if (v) u.voice = v; u.rate = 1.02;
+      u.lang = v?.lang ?? code; if (v) u.voice = v; u.rate = 1.02;
       u.onboundary = () => this.onBeat();
       u.onstart = () => this.onBeat();
       if (i === parts.length - 1) u.onend = () => { if (this.current === id) { this.current = null; this.onState('idle', id); } };

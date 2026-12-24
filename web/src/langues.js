@@ -1,0 +1,36 @@
+// Langues : celles de la personne, et langue probable d'un texte (pour le lire avec la bonne voix).
+
+/** Langues du téléphone (codes à 2 lettres), la principale en premier ; `actuelle` : langue de la conversation en cours. */
+export function languesUsuelles(actuelle = '', nav = typeof navigator !== 'undefined' ? navigator : {}) {
+  const l = [actuelle, ...(nav.languages?.length ? nav.languages : [nav.language || 'fr'])].map((x) => String(x || '').slice(0, 2).toLowerCase()).filter((x) => /^[a-z]{2}$/.test(x));
+  return [...new Set(l)].slice(0, 4);
+}
+
+const MOTS = {
+  french: 'le la les est je tu vous nous de des et un une pour que qui mon ma comment dans avec pas sur ça suis bonjour merci oui',
+  english: 'the you your is are what how can i my to and of for with please this that it do have good hello thank yes',
+  spanish: 'el los las es yo usted por para que como una mi qué cómo gracias hola está muy pero con buenos días',
+  portuguese: 'o os as é eu você para que como uma meu obrigado olá não está muito com bom dia',
+  german: 'der die das ist ich du sie und nicht wie was mein bitte danke ein eine mit guten tag',
+  italian: 'il lo gli è io tu che come una mio grazie ciao non sono di per con buongiorno questo',
+  dutch: 'de het een is ik jij je en niet hoe wat mijn dank met van voor goede dag',
+  swahili: 'na ya wa kwa ni habari asante mimi wewe sana jambo nini karibu hii',
+  turkish: 've bir bu ne ben sen için çok nasıl teşekkür merhaba var değil',
+  polish: 'i nie to jest się na co jak dziękuję proszę dzień dobry mam ty',
+};
+const LISTES = Object.entries(MOTS).map(([l, m]) => [l, new Set(m.split(' '))]);
+/** Langue d'un texte, ou null si ce n'est pas net. */
+export function langueTexte(texte) {
+  const t = String(texte ?? '');
+  for (const [l, r] of [['arabic', /[\u0600-\u06ff]/g], ['russian', /[\u0400-\u04ff]/g], ['chinese', /[\u4e00-\u9fff]/g]]) if ((t.match(r)?.length ?? 0) > t.length * 0.3) return l;
+  const mots = t.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const [a, b] = LISTES.map(([l, s]) => [l, mots.filter((m) => s.has(m)).length]).sort((x, y) => y[1] - x[1]);
+  return a[1] >= 2 && a[1] - b[1] >= 2 || (mots.length <= 4 && a[1] >= 2 && b[1] === 0) ? a[0] : null;
+}
+/** Voix du téléphone pour un code de langue (« fr-FR »), la plus naturelle d'abord. */
+export function voixTelephone(code) {
+  const v = speechSynthesis.getVoices(), c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
+  return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => c(x).slice(0, 2) === code.slice(0, 2)) || null;
+}
+/** Phrases d'un texte ; « 3.5 » et « 10.000 » ne sont pas coupés. */
+export const phrases = (t) => String(t).match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)/g)?.map((p) => p.trim()).filter(Boolean) ?? [];

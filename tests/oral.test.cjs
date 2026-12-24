@@ -25,7 +25,7 @@ function fakeServer() {
     const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
-    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
+    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
     if (url.pathname === '/functions/v1/aura-fiches') {
       const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
       const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
@@ -40,10 +40,10 @@ function fakeServer() {
 }
 
 /** Ouvre la conversation orale avec un faux micro qui joue `wav`, puis observe les étapes. */
-async function scenario(name, wav, check) {
+async function scenario(name, wav, check, prep) {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', wav)}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
-  const srv = fakeServer();
+  const srv = fakeServer(); if (prep) { await ctx.addInitScript(prep.page ?? (() => {})); if (prep.media) srv.calls.reponseMedia = prep.media; }
   await ctx.route('https://essai.supabase.co/**', srv.handle);
   await ctx.route('https://huggingface.co/**', (r) => r.abort());   // pas de téléchargement de voix pendant les tests
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -58,6 +58,7 @@ async function scenario(name, wav, check) {
       if (srv.calls.fiches.length && /Très bien, merci/.test(s) && /^(listening|hearing)/.test(s)) break;
       await page.waitForTimeout(150);
     }
+    if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-oral.png` });
     await check(srv.calls, steps, page);
     assert(!errors.length, `erreurs JavaScript : ${errors.join(' | ')}`);
     passed++; console.log('  ✓', name);
@@ -89,6 +90,18 @@ async function scenario(name, wav, check) {
     assert(/name="file"; filename="oral\.(webm|m4a|ogg)"/.test(calls.lastMediaBody ?? ''), 'nom de fichier absent ou incorrect');
     assert(/name="mode"\r\n\r\noral/.test(calls.lastMediaBody ?? ''), 'mode « oral » non transmis');
   });
+  await scenario('ancienne langue mémorisée (espagnol) ignorée ; langue du téléphone transmise ; aucun choix de langue affiché', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+    assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody ?? ''), 'le français n’est pas proposé en premier');
+    assert(calls.fiches[0].lang === 'français', `langue : ${calls.fiches[0].lang}`);
+    const vu = await page.evaluate(() => document.querySelector('.oral').innerText); assert(!/espagnol|français|🌐/.test(vu), 'langue encore affichée');
+  }, { page: () => localStorage.setItem('aura-oral', JSON.stringify({ lang: 'spanish', tone: 'amical' })) });
+  await scenario('phrase anglaise douteuse : réponse en anglais, mais la conversation reste en français', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.fiches[0].lang === 'anglais', `langue : ${calls.fiches[0].lang}`);
+    assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody), 'la conversation a changé de langue');
+  }, { media: { text: 'Good morning', language: 'english', code: 'en', sure: false } });
+  await scenario('langue sans voix intégrée (japonais) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.fiches.length && calls.fiches[0].lang === undefined, `langue : ${calls.fiches[0]?.lang}`);
+  }, { media: { text: 'こんにちは、元気ですか', language: 'japanese', code: 'ja', sure: true } });
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
 })();
