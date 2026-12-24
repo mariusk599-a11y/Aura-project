@@ -1,7 +1,7 @@
 // Réponses redonnées sans IA : seulement pour des questions générales, stables et sourcées.
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { capitale } from "../_shared/capitales.ts";
-import { definitionDirecte, presenterDefinition, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
+import { definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
 
 Deno.test("questions générales : gardées ; personnelles, changeantes, santé ou création : jamais", () => {
   for (const q of ["Quelle est la capitale du Ghana ?", "capitale du Ghana svp", "Bonjour, c'est quoi la photosynthèse ?", "Pourquoi le ciel est bleu ?", "Comment fonctionne un moteur ?", "Qui a écrit Les Misérables ?"]) assert(questionGenerale(q), q);
@@ -35,4 +35,9 @@ Deno.test("capitales : exactes et sourcées ; les cas à nuancer sont laissés �
   assertEquals(t("capitale Sénégal"), "Sénégal : la capitale est **Dakar** [1].");
   assertEquals(capitale("capitale du Ghana")!.url, "https://api.worldbank.org/v2/fr/country/GH");
   for (const q of ["capitale du Bénin", "capitale de l'Afrique du Sud", "capitale économique de la Côte d'Ivoire", "Quelle est la capitale du Ghana et sa monnaie ?", "capitale du monde", "Quelle est l'ancienne capitale du Nigeria ?"]) assertEquals(t(q), null, q);
+});
+
+Deno.test("petit modèle : sa réponse n'est pas gardée", () => {
+  for (const m of ["openai/gpt-oss-20b", "llama-3.1-8b-instant", "gemma-9b"]) assert(petitModele(m), m);
+  for (const m of ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "gemini-3.5-flash-lite"]) assert(!petitModele(m), m);
 });

@@ -16,7 +16,7 @@ import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
 import { capitale } from "../_shared/capitales.ts";
-import { CONSIGNE_EXPOSE, definitionDirecte, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
+import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
@@ -1046,7 +1046,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
         // Gardée avec ses sources, si elle montre la page officielle (ou, pour une question générale, cite une source stable)
         // et ne contient rien de la personne : ni fichier, ni souvenir, ni prénom.
-        if (cleReponse && !sse.signal.aborted && !memories.length && out.provider !== "Aura" && (officielles.length ? shown.some((x) => pagesLues.has(x.n)) : sourcesStables(citees(text), shown)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
+        if (cleReponse && !sse.signal.aborted && !memories.length && out.provider !== "Aura" && !(generale && petitModele(out.model)) && (officielles.length ? shown.some((x) => pagesLues.has(x.n)) : sourcesStables(citees(text), shown)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
           const url = shown[0].url ?? "";
           store.retenirWeb?.(cleReponse, [{ title: "reponse", url, content: text, date: null }, { title: "sources", url, content: JSON.stringify(shown), date: null }]).catch(() => {});
         }
