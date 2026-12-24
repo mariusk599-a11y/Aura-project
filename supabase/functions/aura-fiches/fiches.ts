@@ -464,6 +464,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   lap("message_enregistre");
   // Historique et profil chargés pendant les recherches (au lieu d'après) : la réponse commence plus tôt.
   const historyP = Promise.resolve().then(() => store.history(conversationId!, 20)).catch(() => [] as Awaited<ReturnType<typeof store.history>>);
+  // Cherchée dès maintenant, en parallèle : au démarrage du serveur, la liste des compétences met un instant à se charger.
+  const competenceP = (store.competence?.(body.message) ?? Promise.resolve(null)).catch(() => null);
   const profileP = Promise.resolve().then(() => store.profile(user.id)).catch(() => null);
 
   const t0 = Date.now();
@@ -607,7 +609,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const oeuvre = oeuvreCitee(body.message) !== null;
     const raisonne = RAISONNEMENT.test(body.message);
     // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
-    const competence = raisonne ? null : await within(store.competence?.(body.message) ?? Promise.resolve(null), 1200, null);
+    const competence = raisonne ? null : await within(competenceP, 3000, null);
     // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
     const demarche = competence?.id.startsWith("administration-") === true && !["detresse", "refus"].includes(used);
     const knowledgeQuestion = oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante");
