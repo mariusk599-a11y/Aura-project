@@ -1,0 +1,108 @@
+import { alleger, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { parsePlan } from "../_shared/images.ts";
+const assert = (c: unknown, m = "assertion") => { if (!c) throw new Error(m); };
+
+Deno.test("film : demandes reconnues, questions et autres travaux laissés de côté", () => {
+  for (const q of ["Crée un dessin animé sur un petit lion qui partage", "fais-moi une vidéo sur la mangue", "Écris un scénario de film policier", "je veux un film de 30 secondes", "génère une petite pub pour mon salon de coiffure",
+    "peux-tu me générer une vidéo ?", "Create a short movie about a robot", "transforme cette histoire en dessin animé", "fais-en une vidéo", "réalise un court-métrage", "genere un clip vertical pour tiktok"]) assert(demandeFilm(q), q);
+  for (const q of ["Comment faire une vidéo ?", "fais un résumé du film Titanic", "fais une recherche sur le film Avatar", "quel est le meilleur film ?", "crée une application de vidéo", "crée un site web avec une vidéo", "j'ai vu un film hier",
+    "écris une critique du film", "fais une affiche de film", "traduis cette vidéo", "Crée une image de lion", "donne-moi une liste de films", "je veux regarder la télé"]) assert(!demandeFilm(q), q);
+  for (const q of ["monte une vidéo avec mes photos", "fais un diaporama avec mes photos de mariage", "assemble ces vidéos"]) assert(demandeMontage(q), q);
+  for (const q of ["regarde mes photos", "résume mes vidéos", "comment monter mes vidéos ?"]) assert(!demandeMontage(q), q);
+});
+Deno.test("image : la suite d'une image est encore une image", () => {
+  const refus = { personne: "peux-tu me generer une image responsive de Aura et de ton fondateur ?", aura: "Je suis désolé, mais je ne peux pas créer d'image contenant des personnes réelles identifiables." };
+  const faite = { personne: "Crée une image de lion", aura: "Un lion au soleil\n\n![Un lion](aura-file:u/images/a.jpg)" };
+  assert(suiteImage("disons une qui reflète ma personne mais pas vraiment la création de personne réel je te donne le droit vas y", refus), "cas réel du 24/12/2026");
+  for (const q of ["plutôt la nuit", "en noir et blanc", "ajoute un arbre", "refais-la", "la même chose sans texte", "avec un chapeau"]) assert(suiteImage(q, faite), q);
+  for (const q of ["merci !", "Comment vas-tu ?", "quelle heure est-il ?", "super, j'adore", "crée une application avec un bouton"]) assert(!suiteImage(q, faite), q);
+  assert(!suiteImage("plutôt la nuit", { personne: "bonjour", aura: "Bonjour !" }), "sans image avant, ce n'est pas une suite");
+});
+Deno.test("film : réglages, scénario seul, suite, texte relu allégé", () => {
+  const r = reglagesFilm("un dessin animé de 1 minute pour tiktok"); assert(r.duree === 60 && r.format === "9:16" && r.style === "dessin-anime-3d", JSON.stringify(r));
+  assert(reglagesFilm("un film réaliste de 300 secondes").duree === 90 && reglagesFilm("une pub").style === "publicite" && reglagesFilm("un manga animé carré").format === "1:1");
+  assert(scenarioSeul("écris un scénario sur l'amitié") && !scenarioSeul("fais un film avec un scénario drôle"));
+  const t = texteFilm({ titre: "Léo `x`", resume: "Un lion.", personnages: [{ nom: "Léo" }], scenes: [{ lieu: "Savane", action: "marche", narration: "Il ```était``` une fois", image_en: "a lion" }] }, { ...r, langue: "français", auto: true });
+  const j = JSON.parse(/```film\n([\s\S]*?)\n```/.exec(t)![1]); assert(j.auto && j.scenes.length === 1 && j.langue === "français");
+  assert(suiteFilm("change la fin", { personne: "fais un film", aura: t }) && !suiteFilm("merci", { personne: "", aura: t }));
+  const a = alleger(`${t}\n![Un lion](aura-file:u/images/a.jpg)`); assert(!/image_en|aura-file/.test(a) && a.includes("[Image créée : Un lion]"), a);
+});
+Deno.test("image : le préparateur peut dire que le message parle d'autre chose", () => {
+  const p = parsePlan('{"ok": false, "autre": true}'); assert(!p.ok && p.autre);
+  const q = parsePlan('{"ok": false, "raison": "non"}'); assert(!q.ok && !q.autre && q.raison === "non");
+});
+
+// ---------------------------------------------------------------- Le chemin entier, services simulés
+import { handleFiches } from "../aura-fiches/fiches.ts";
+import { combienImages, imageDepuisJointe } from "../_shared/medias.ts";
+import { lireVue } from "../_shared/vision.ts";
+import { resetCatalog, resetPauses } from "../_shared/heberge.ts";
+import type { Store } from "../_shared/store.ts";
+
+const PHOTO = `data:image/jpeg;base64,${btoa("x".repeat(300))}`;
+async function parler(body: Record<string, unknown>, o: { histoire?: { role: string; content: string }[]; ecrit: string; vue?: string; visionEnPanne?: boolean }) {
+  const vrai = globalThis.fetch, dns = Deno.resolveDns, appels: { url: string; corps: string }[] = [], enregistre: string[] = [];
+  const cles = { GROQ_API_KEY: "cle-test-groq-123456", CLOUDFLARE_API_TOKEN: "cle-test-cf-123456", CLOUDFLARE_ACCOUNT_ID: "a".repeat(32) };
+  for (const [k, v] of Object.entries(cles)) Deno.env.set(k, v); resetCatalog(); resetPauses();
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    const url = String(u instanceof Request ? u.url : u), corps = init?.body instanceof FormData ? `[formulaire] ${[...init.body.keys()].join(",")} ${init.body.get("prompt")}` : String(init?.body);
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    appels.push({ url, corps });
+    if (/flux/.test(url)) return Response.json({ result: { image: btoa("i".repeat(2000)) } });
+    if (corps.includes("image_url")) return o.visionEnPanne ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: o.vue } }] });
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.ecrit } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  const s = {
+    userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
+    insertMessage: async (m: { role: string; content: string }) => { enregistre.push(`${m.role}: ${m.content}`); return "m1"; }, insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false,
+    imageQuota: async () => true, dailyLimit: async () => true, saveImage: async () => "u/images/a.jpg", history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: async () => null, memories: async () => [], safety: async () => {},
+  } as unknown as Store;
+  try {
+    const res = await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify(body) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch });
+    const brut = await res.text(), fin = JSON.parse(/event: done\ndata: (.+)/.exec(brut)?.[1] ?? "{}");
+    return { brut, fin, appels, enregistre };
+  } finally { globalThis.fetch = vrai; Deno.resolveDns = dns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); resetPauses(); }
+}
+const PLAN = '{"ok": true, "prompt": "Photorealistic portrait of an imaginary founder next to a blue light", "legende": "Une personne imaginaire et Aura"}';
+const conv = "22222222-2222-4222-8222-222222222222";
+
+Deno.test("cas réel du 24 décembre : la relance crée une image au lieu de « je n'ai pas d'outil »", async () => {
+  const r = await parler({ message: "disons une qui reflète ma personne mais pas vraiment la création de personne réel je te donne le droit vas y", conversation_id: conv }, { ecrit: PLAN, histoire: [
+    { role: "user", content: "peux tu me generer une image responsive de Aura et de voir ton fondateur juste moi et AURA" }, { role: "assistant", content: "Je suis désolé, mais je ne peux pas créer d'image contenant des personnes réelles identifiables." }] });
+  assert(r.fin.intent === "image" && /aura-file:/.test(r.fin.final_text), r.brut.slice(0, 600));
+  assert(r.appels[0].corps.includes("responsive"), "le préparateur connaît la première demande");
+});
+Deno.test("photo jointe : regardée, puis réponse ; la description revient à l'application", async () => {
+  const r = await parler({ message: "C'est quoi ce modèle de sac ?", images: [PHOTO], attachment_name: "sac.jpg", attachment_document: true }, { ecrit: "C'est un sac en pagne.", vue: "Un sac en pagne bleu posé sur une table.\nINFOS personne_reelle=non document=non" });
+  assert(r.fin.vue === "Un sac en pagne bleu posé sur une table." && /sac en pagne/.test(r.fin.final_text ?? r.brut), r.brut.slice(0, 600));
+  assert(r.appels.some((a) => /Un sac en pagne bleu/.test(a.corps) && !a.corps.includes("image_url")), "le modèle de conversation reçoit la description");
+  assert(r.enregistre.some((m) => m.endsWith("📎 sac.jpg")), "le nom du fichier suit le message");
+});
+Deno.test("« d'autres modèles comme celui-ci » : le générateur part de l'image, sauf si elle montre une vraie personne", async () => {
+  const demande = { message: "génère d'autres modèles comme celui-ci", images: [PHOTO], image_reference: PHOTO, attachment_name: "sac.jpg" };
+  const objet = await parler(demande, { ecrit: PLAN, vue: "Un sac en pagne bleu.\nINFOS personne_reelle=non document=non" });
+  const g = objet.appels.filter((a) => /flux/.test(a.url)); assert(objet.fin.intent === "image" && g.length === 2 && g.every((a) => /klein/.test(a.url) && /input_image_0/.test(a.corps)), JSON.stringify(g));
+  for (const vue of ["Une femme en robe rouge.\nINFOS personne_reelle=oui document=non", "Une femme en robe rouge, sans ligne finale."]) {
+    const p = await parler(demande, { ecrit: PLAN, vue });
+    assert(p.fin.intent === "image" && p.appels.filter((a) => /flux/.test(a.url)).every((a) => /schnell/.test(a.url)), "aucun visage réel n'est confié au générateur");
+    assert(p.appels.some((a) => /vraie personne/.test(a.corps)));
+  }
+});
+Deno.test("vision en panne : dit simplement, sans rien inventer", async () => {
+  const r = await parler({ message: "que vois-tu ?", images: [PHOTO], attachment_name: "a.jpg" }, { ecrit: "INVENTION", visionEnPanne: true });
+  assert(/pas réussi à regarder/.test(r.brut) && !/INVENTION/.test(r.brut), r.brut.slice(0, 500));
+});
+Deno.test("film demandé en une phrase : scénario et vidéo dans la réponse", async () => {
+  const sc = JSON.stringify({ ok: true, titre: "Léo", resume: "Un lion partage.", personnages: [{ nom: "Léo", apparence_en: "a lion cub" }], scenes: [{ lieu: "Savane", action: "Léo marche", narration: "Léo marche.", image_en: "a lion cub walking" }] });
+  const r = await parler({ message: "Crée un dessin animé sur un lion qui partage" }, { ecrit: sc });
+  assert(r.fin.intent === "film" && /```film\n/.test(r.fin.final_text), r.brut.slice(0, 600));
+  const m = await parler({ message: "monte une vidéo avec mes photos" }, { ecrit: "x" }); assert(/```montage/.test(m.fin.final_text) && m.appels.length === 0);
+});
+Deno.test("pièce jointe : image ou texte voulu, nombre d'images, ligne de contrôle", () => {
+  for (const q of ["génère d'autres modèles comme ça", "change le fond en blanc", "propose 3 versions de ce logo", "refais cette affiche en bleu"]) assert(imageDepuisJointe(q, false), q);
+  for (const q of ["résume ce document", "écris une lettre comme ça", "c'est quoi ce modèle ?", "traduis le texte de cette image", "fais-moi un tableau Excel de cette photo"]) assert(!imageDepuisJointe(q, false), q);
+  assert(!imageDepuisJointe("fais-moi un modèle comme celui-ci", true), "la photo d'un document donne un document");
+  assert(combienImages("fais trois modèles") === 3 && combienImages("génère d'autres modèles") === 2 && combienImages("fais une image de 3 lions") === 1);
+  assert(lireVue("Un logo.\nINFOS personne_reelle=non document=non").personne === false && lireVue("Un logo.").personne === true);
+});

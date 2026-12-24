@@ -7,6 +7,7 @@ import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from '
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
+import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
 import { oublierFacture, renderFacture, texteSimple } from './facture.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
@@ -17,7 +18,7 @@ import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
 import { renderDemarches } from './demarches.js';
 import { renderPrompts } from './prompts.js';
-import { renderProduction, PRODUCTION_REQUEST } from './production.js';
+import { renderFilm } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
 import { Dictation, Speaker } from './voice.js';
 import { LocalBackend, RemoteBackend } from './backend.js';
@@ -210,7 +211,7 @@ function animateWelcome() {
     setTimeout(() => { i = (i + 1) % ROTATE.length; r.textContent = ROTATE[i]; r.classList.remove('out'); }, 320);
   }, 2600);
 }
-const CAP_PROMPTS = { image: 'Crée une image réaliste de ', ecrit: 'Rédige ' };
+const CAP_PROMPTS = { image: 'Crée une image réaliste de ', film: 'Crée un dessin animé de 30 secondes sur ', ecrit: 'Rédige ' };
 function setMode(id) {
   S.mode = S.mode === id ? null : id;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
@@ -225,6 +226,7 @@ function renderContext() {
   const m = MODES.find((x) => x.id === S.mode);
   if (m) parts.push(`<span class="ctx">Mode : ${esc(m.label)}<button type="button" data-clear="mode" aria-label="Retirer le mode ${esc(m.label)}">×</button></span>`);
   if (S.attachment) parts.push(`<span class="ctx">${S.attachment.document ? '📄' : '🎧'} ${esc(S.attachment.name)}<button type="button" data-clear="attachment" aria-label="Retirer ${esc(S.attachment.name)}">×</button></span>`);
+  for (const [i, p] of (S.pieces ?? []).entries()) parts.push(`<span class="ctx piece"${p.pret ? '' : ' aria-busy="true"'}>${p.vignette ? `<img src="${p.vignette}" alt="">` : p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span>${p.pret ? '' : '<span class="piece-attente" role="status" aria-label="Préparation du fichier"></span>'}<button type="button" data-clear="piece" data-i="${i}" aria-label="Retirer ${esc(p.nom)}">×</button></span>`);
   if (S.documentId) parts.push(`<span class="ctx">Modifier : ${esc(S.documentTitle)}<button type="button" data-clear="doc" aria-label="Ne plus modifier ce document">×</button></span>`);
   row.innerHTML = parts.join(''); row.hidden = !parts.length;
 }
@@ -242,8 +244,6 @@ function bindUi() {
     const c = e.target.closest('[data-cap]'); if (!c) return;
     const k = c.dataset.cap, input = $('#input');
     if (k === 'parler') return $('#oralBtn').click();
-    if (k === 'film') return openPanel('production');
-    if (k === 'studio') return openPanel('studio');
     if (k === 'document') return openPanel('document');
     if (k === 'apprendre') return openPanel('apprendre');
     if (k === 'demarche') return openPanel('demarches');
@@ -259,6 +259,7 @@ function bindUi() {
   });
   $('#contextRow').addEventListener('click', (e) => {
     const b = e.target.closest('[data-clear]'); if (!b) return;
+    if (b.dataset.clear === 'piece') { S.pieces.splice(Number(b.dataset.i), 1); renderContext(); return; }
     if (b.dataset.clear === 'attachment') { S.attachment = null; renderContext(); return; }
     if (b.dataset.clear === 'mode') setMode(S.mode); else { S.documentId = null; S.documentTitle = null; renderContext(); }
   });
@@ -268,8 +269,12 @@ function bindUi() {
     try { await dictation.start(); } catch (e) { toast(e.message, true); }
   });
   $('#recCancel').addEventListener('click', () => dictation.cancel());
-  $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); $('#fileInput').click(); });
-  $('#fileInput').addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await uploadFile(f); });
+  $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); S.versFichiers = false; $('#fileInput').click(); });
+  $('#fileInput').addEventListener('change', async (e) => { const l = [...e.target.files]; e.target.value = ''; const garder = S.versFichiers; S.versFichiers = false; if (garder) { for (const f of l) await uploadFile(f); } else joindre(l); });
+  // Une image copiée ou un fichier déposé sur la discussion se joint de la même façon.
+  input.addEventListener('paste', (e) => { const l = [...(e.clipboardData?.files ?? [])]; if (l.length) { e.preventDefault(); joindre(l); } });
+  addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && !e.target.closest?.('dialog,.sheet,#sheet')) e.preventDefault(); });
+  addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length && !e.target.closest?.('dialog,.sheet,#sheet')) { e.preventDefault(); joindre([...e.dataTransfer.files]); } });
   $('#modelBtn').onclick = ouvrirModeles;
   $('#voixBtn').onclick = () => { const d = feuille('Voix d’Aura', (zone) => renderVoix(zone, optionsVoix())); d.addEventListener('close', () => speaker.stop()); };
   if ('speechSynthesis' in window) speechSynthesis.getVoices();   // Android ne prépare la liste qu'après une première demande
@@ -397,7 +402,7 @@ function paintRole(role) {
 }
 function newConversation() {
   stopStreaming(); speaker.stop();
-  S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null; S.attachment = null;
+  S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null; S.attachment = null; S.pieces = []; S.contexte = null; S.medias = [];
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
@@ -408,6 +413,7 @@ async function loadConversation(id) {
   stopStreaming(); speaker.stop();
   try {
     const msgs = await S.backend.messages(id);
+    S.pieces = []; S.contexte = null; S.medias = []; renderContext();
     S.conversationId = id; paintRole(null); S.backend.conversationRole?.(id).then((r) => { if (S.conversationId === id) paintRole(r); }).catch(() => {}); $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
     for (const m of msgs) {
       if (m.role === 'user') addUser(m.content);
@@ -416,9 +422,11 @@ async function loadConversation(id) {
     $('#thread').scrollTop = $('#thread').scrollHeight;
   } catch (e) { toast(`Conversation introuvable : ${e.message}`, true); }
 }
-function addUser(text) {
+function addUser(text, pieces = null) {
   const li = document.createElement('li'); li.className = 'msg user';
-  li.innerHTML = `<div class="bubble">${esc(text)}</div>`;
+  // Conversation rouverte : le nom des fichiers envoyés suit le message.
+  const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
+  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div>`;
   $('#messages').append(li); return li;
 }
 function addAssistant(id = '') {
@@ -453,7 +461,9 @@ function hydraterCreations(li) {
   li.querySelectorAll('[data-creation]').forEach((z) => {
     const b = li._blocks[Number(z.closest('[data-block]').dataset.block)];
     try {
-      if (z.dataset.creation === 'scene3d') {
+      if (z.dataset.creation === 'film') renderFilm(z, JSON.parse(b.code), { backend: S.backend, toast, auto: Boolean(li._neuf) && pythonAuto() });
+      else if (z.dataset.creation === 'montage') renderStudio(z, toast, S.medias);
+      else if (z.dataset.creation === 'scene3d') {
         const m = fabriquer(b.code), n = (v) => Number(v.toFixed(1)).toLocaleString('fr-FR'); b.objet = m;
         z.innerHTML = `<canvas tabindex="0" role="img" aria-label="${esc(m.titre)}, vue en 3D. Flèches du clavier pour tourner."></canvas><p><strong>${esc(m.titre)}</strong><br>${m.taille.map(n).join(' × ')} ${m.unite}. Glissez pour tourner.</p><div class="row-gap"><button type="button" class="btn small" data-act="stl">STL (impression 3D)</button><button type="button" class="btn small" data-act="obj">OBJ (Blender)</button></div>`;
         const c = z.querySelector('canvas'), k = Math.min(2, devicePixelRatio || 1); c.width = (c.clientWidth || 340) * k | 0; c.height = (c.clientHeight || 280) * k | 0; afficher(c, m);
@@ -465,6 +475,8 @@ function hydraterCreations(li) {
   });
   li._blocks.forEach((b, i) => { const r = b.code.includes('\n') && !li._essais?.[i] ? controler(b.lang, b.code) : null; if (r) peindreEssai(li, i, r); });
 }
+/** Texte à copier, partager ou garder : sans la description technique d'une vidéo. */
+const sansFilm = (t) => (t ?? '').replace(/\n*```(?:film|montage)\n[\s\S]*?```/g, '');
 const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
 const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
@@ -515,20 +527,23 @@ function fillAssistant(li, text, sources, final) {
 
 async function send() {
   if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et envoie
-  S.pendingProduction = PRODUCTION_REQUEST.test($('#input').value) && S.backend.kind !== 'local' ? $('#input').value.trim().slice(0, 1500) : null;
   const input = $('#input');
-  const text = input.value.trim();
-  if (!text || S.streaming) return;
+  const pieces = S.oral ? [] : S.pieces ?? [];
+  if (S.streaming) return;
+  if (pieces.some((p) => !p.pret)) return toast('Un instant : votre fichier se prépare encore.');
+  const text = input.value.trim() || (pieces.length ? (pieces.every((p) => p.images) ? 'Regarde et dis-moi ce que tu vois.' : pieces.every((p) => p.son) ? 'Résume ce que dit cet enregistrement.' : 'Lis ce document et dis-moi l’essentiel.') : '');
+  if (!text) return;
   if (dictation.active) dictation.stop();
   speaker.stop();
   input.value = ''; autosize();
   $('#welcome').hidden = true; $('#suggestion').hidden = true;
-  addUser(text);
+  addUser(text, pieces); if (pieces.length) S.pieces = [];
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
   peindreVoix();
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
+  joindreAuMessage(payload, pieces, text);
   if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
   renderContext();
   S.lastFailed = null;
@@ -538,6 +553,13 @@ async function send() {
   $('#sendBtn').innerHTML = ICON.stop;
   const nearBottom = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight < 160; };
   const paint = () => { st.pending = false; if (S.streaming !== st) return; const stick = nearBottom(); fillAssistant(li, st.text, null, false); if (stick) $('#thread').scrollTop = $('#thread').scrollHeight; };
+  // Long document : préparé avant l'envoi ; « Arrêter » reste possible.
+  if (payload.attachment_text?.length > 8600) {
+    const arret = new AbortController(); st.abort = () => arret.abort(); setAura('searching');
+    const etat = li.querySelector('.notices');
+    payload.attachment_text = await texteUtile(payload.attachment_text, text, { faire: (c, sig) => S.backend.document(c, sig), signal: arret.signal, progres: (n, t) => { etat.innerHTML = `<p class="notice" role="status">Lecture de tout le document : ${Math.round((n / t) * 100)} %</p>`; } }).catch(() => null);
+    etat.innerHTML = ''; if (S.streaming !== st) return;
+  }
   st.abort = S.backend.ask(payload, (ev, data) => {
     if (S.streaming !== st) return;
     if (ev === 'state') setAura(data.state);
@@ -546,7 +568,7 @@ async function send() {
     else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'texte') { st.text = data.text; S.oral?.onPartiel?.(st.text, true); }
     else if (ev === 'replace') { if (data && data.text) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
-    else if (ev === 'done') { if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
+    else if (ev === 'done') { if (data.vue && S.contexte) S.contexte.vue = data.vue; if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
   });
 }
@@ -608,7 +630,7 @@ async function finish(st, data) {
   const li = st.li;
   li.dataset.id = data.message_id ?? '';
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
-  fillAssistant(li, data.text ?? st.text, null, true);
+  li._neuf = true; fillAssistant(li, data.text ?? st.text, null, true); li._neuf = false;
   if (data.fallback && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
   if (data.choix) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.choix.repondu ? `Réponse de ${esc(data.choix.nom)}` : `${esc(data.choix.nom)} n’était pas disponible : un autre modèle a répondu.`}</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
@@ -700,14 +722,6 @@ function stopStreaming() {
 
 function showSuggestions(sg) {
   const box = $('#suggestion');
-  // Demande de film, dessin animé ou publicité : proposer de la produire pour de vrai.
-  if (S.pendingProduction && !sg.reminder && !sg.memory) {
-    const idea = S.pendingProduction; S.pendingProduction = null;
-    box.innerHTML = `<div>Voulez-vous qu’Aura <strong>produise cette vidéo</strong> (images, voix off, montage) ?</div><div class="row"><button type="button" class="btn small primary" data-sg="produce">🎬 Produire cette vidéo</button><button type="button" class="btn small" data-sg="ignore">Non merci</button></div>`;
-    box.hidden = false;
-    box.onclick = (e) => { const b = e.target.closest('[data-sg]'); if (!b) return; box.hidden = true; if (b.dataset.sg === 'produce') { S.productionPrefill = idea; openPanel('production'); } };
-    return;
-  }
   if (sg.reminder) {
     box.innerHTML = `<div>Aura propose un rappel : <strong>${esc(sg.reminder.title)}</strong> — ${esc(dateFmt(sg.reminder.due_iso))}</div><div class="row"><button type="button" class="btn small primary" data-sg="reminder">Créer le rappel</button><button type="button" class="btn small" data-sg="ignore">Ignorer</button></div>`;
   } else if (sg.memory) {
@@ -736,8 +750,8 @@ async function onMessageClick(e) {
   const act = btn.dataset.act;
   const fig = btn.closest('figure.code');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
-  if (act === 'copy') { await copy(li._text); return; }
-  if (act === 'partager') { await partager(texteSimple(li._text)); return; }
+  if (act === 'copy') { await copy(sansFilm(li._text)); return; }
+  if (act === 'partager') { await partager(texteSimple(sansFilm(li._text))); return; }
   if (['telecharger', 'png', 'zip', 'word', 'pdf', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
@@ -783,7 +797,7 @@ function guessTitle(block) {
   return nomFichier(block);
 }
 /** Une réponse courte n'a pas besoin d'être gardée comme document. */
-const aGarder = (t) => (t ?? '').length >= 400 || /^#{1,4}\s|^\|.+\||```/m.test(t ?? '');
+const aGarder = (brut) => { const t = sansFilm(brut); return t.length >= 400 || /^#{1,4}\s|^\|.+\||```/m.test(t); };
 async function saveAsDocument(doc) {
   try {
     const id = await S.backend.createDocument({ ...doc, projectId: S.projectId, conversationId: S.conversationId, author: 'assistant', note: 'Créé depuis la conversation' });
@@ -908,8 +922,6 @@ async function openPanel(name, fichiers = null) {
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
     if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
-    if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
-    if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
     if (name === 'prompts') return renderPrompts(openSheet('Prompts et rôles', ''), { backend: S.backend, toast, dernier: [...document.querySelectorAll('#messages .msg.user .bubble')].at(-1)?.textContent?.trim() ?? '', utiliser: (t) => { closeSheet(); $('#input').value = t; autosize(); $('#input').focus(); } });
@@ -956,11 +968,40 @@ async function renderFiles(body) {
     <button type="button" class="btn primary" data-up ${S.backend.kind === 'local' ? 'disabled' : ''}>Importer un fichier</button>
     <ul class="list" style="margin-top:12px">${files.map((f) => `<li class="item"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${st[f.status] ?? f.status} · ${Math.max(1, Math.round(f.size_bytes / 1024))} Ko${f.status === 'ready' ? ` · ${f.chunk_count} passages` : ''}${f.error ? ` · ${esc(f.error)}` : ''}</div></div><button type="button" class="btn small danger" data-del="${f.id}" aria-label="Supprimer ${esc(f.name)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucun fichier.</li>'}</ul>`;
   body.onclick = async (e) => {
-    if (e.target.closest('[data-up]')) $('#fileInput').click();
+    if (e.target.closest('[data-up]')) { S.versFichiers = true; $('#fileInput').click(); }
     const d = e.target.closest('[data-del]');
     if (d && confirm('Supprimer définitivement ce fichier ?')) { await S.backend.deleteFile(files.find((f) => f.id === d.dataset.del)); renderFiles(body); }
   };
 }
+/** Fichiers choisis, collés ou déposés : préparés sur l'appareil, ils attendent au-dessus de la zone d'écriture. On ne quitte jamais la discussion. */
+async function joindre(liste) {
+  if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true);
+  S.pieces ??= [];
+  for (const f of liste) {
+    if (S.pieces.length >= MAX_PIECES) { toast(`${MAX_PIECES} fichiers au maximum par message.`, true); break; }
+    if (estImage(f) && S.pieces.filter((p) => p.image).length >= MAX_IMAGES) { toast(`${MAX_IMAGES} images au maximum par message.`, true); continue; }
+    if (/^(image|video)\//.test(f.type)) S.medias = [...(S.medias ?? []), f].slice(-20);   // repris si la personne demande un montage
+    const p = { nom: f.name || 'image.png', image: estImage(f), son: /^(audio|video)\//.test(f.type), pret: false };
+    S.pieces.push(p); renderContext();
+    preparer(f, { transcrire: (x) => S.backend.transcribe(x) }).then((r) => { Object.assign(p, r, { vignette: r.reference, pret: true }); if (r.note) toast(r.note); })
+      .catch((e) => { S.pieces = S.pieces.filter((x) => x !== p); toast(`« ${p.nom} » : ${e.message}`, true); }).finally(renderContext);
+  }
+  $('#input').focus();
+}
+/** Ajoute au message ses pièces jointes, ou ce qui a été envoyé plus tôt dans la discussion. */
+function joindreAuMessage(payload, pieces, text) {
+  if (pieces.length) {
+    const textes = pieces.filter((p) => p.texte), images = pieces.flatMap((p) => p.images ?? []).slice(0, MAX_IMAGES), reference = pieces.find((p) => p.reference)?.reference;
+    const nom = pieces.map((p) => p.nom).join(', ').slice(0, 200), texte = textes.length === 1 ? textes[0].texte : textes.map((p) => `# ${p.nom}\n${p.texte}`).join('\n\n');
+    S.contexte = { nom, texte, images, reference, vue: '' }; S.attachment = null;
+    Object.assign(payload, { attachment_name: nom, attachment_text: texte || null, attachment_document: !pieces.every((p) => p.son), ...(images.length ? { images, ...(reference ? { image_reference: reference } : {}) } : {}) });
+  } else if (S.contexte && !S.attachment && !payload.voice) {
+    const c = S.contexte, encore = c.reference && reparleImage(text);
+    const texte = [c.vue && !encore ? `Ce que montre l'image jointe :\n${c.vue}` : '', c.texte].filter(Boolean).join('\n\n');
+    if (texte || encore) Object.assign(payload, { attachment_name: c.nom, attachment_text: texte || null, attachment_document: true, attachment_suite: true, ...(encore ? { images: c.images, image_reference: c.reference } : {}) });
+  }
+}
+/** Panneau « Mes fichiers » : import dans la bibliothèque personnelle. */
 async function uploadFile(file) {
   // Audio ou vidéo : transcription, puis le texte accompagne la prochaine question.
   if (/^(audio|video)\//.test(file.type) || /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac|mp4|webm|mov|mpeg)$/i.test(file.name)) {

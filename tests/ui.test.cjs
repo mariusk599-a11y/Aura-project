@@ -348,9 +348,10 @@ function fakeSupabase() {
     });
     await t('import de fichier privé : envoi, analyse, liste', async () => {
       await page.keyboard.press('Escape');
-      await page.setInputFiles('#fileInput', { name: 'contrat.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 test') });
+      await page.click('#menuBtn'); await page.click('#drawer [data-panel="files"]'); await page.waitForSelector('[data-up]');
+      const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-up]')]);
+      await choix.setFiles({ name: 'contrat.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 test') });
       await page.waitForFunction(() => /prêt/.test(document.querySelector('#toast').textContent));
-      await page.click('#menuBtn'); await page.click('#drawer [data-panel="files"]');
       await page.waitForSelector('.item:has-text("contrat.pdf")');
       assert(/3 passages/.test(await page.textContent('#sheetBody')));
       await page.keyboard.press('Escape');

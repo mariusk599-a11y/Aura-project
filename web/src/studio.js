@@ -103,7 +103,7 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
 }
 
 /** Panneau du studio dans l'application. */
-export function renderStudio(body, toast) {
+export function renderStudio(body, toast, fichiers = []) {
   const st = { clips: [], music: null, result: null };
   const fmt = (s) => (Math.round(s * 10) / 10).toString().replace('.', ',');
   const draw = () => {
@@ -172,5 +172,5 @@ export function renderStudio(body, toast) {
     if (f === 'end' && n > c.start) c.duration = Math.min(n, c.length) - c.start;
     draw();
   };
-  draw();
+  draw(); if (fichiers?.length) addFiles(fichiers);
 }

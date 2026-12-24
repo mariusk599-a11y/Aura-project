@@ -68,6 +68,8 @@ export interface Store {
   retenirWeb?(cle: string, hits: WebHit[]): Promise<void>;
   /** Quota de créations d'images (par personne et par jour, et pour tout le site). */
   imageQuota?(userId: string): Promise<boolean>;
+  /** Compte une utilisation du jour ; false si la limite est atteinte. */
+  dailyLimit?(kind: LimitKind, userId: string): Promise<boolean>;
   /** Enregistre une image créée dans l'espace privé de la personne ; renvoie son chemin. */
   saveImage?(userId: string, bytes: Uint8Array): Promise<string>;
   /** Début du dernier document importé par la personne (pour « résume ce document »). */

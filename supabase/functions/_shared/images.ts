@@ -19,12 +19,17 @@ export const IMAGE_SYSTEM = `Tu prépares des images pour un générateur d'imag
 Réponds UNIQUEMENT par un objet JSON, sans texte autour :
 - si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image"}
 - sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
-Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante ; un faux document officiel (pièce d'identité, billet, diplôme).
+La demande peut être la suite d'une image précédente (« plutôt la nuit », « vas-y ») : reprends alors tout ce qui a déjà été décrit et applique le changement. Si le message ne demande finalement aucune image, réponds {"ok": false, "autre": true}.
+Les personnes IMAGINAIRES sont toujours acceptées, y compris en photo très réaliste, de face, avec l'âge, le métier, la tenue ou le pays demandés : ne refuse jamais pour cette raison.
+La personne veut se voir elle-même (« moi », « mon portrait », « le fondateur et Aura », sa photo jointe) : ne refuse pas. Crée une personne imaginaire, avec les détails qu'elle a donnés et, si une photo est décrite, la tenue, la pose, le décor et l'ambiance de cette photo. La légende dit alors en une courte phrase que c'est une personne imaginaire, pas son portrait. Ne demande jamais au générateur de copier un visage réel.
+Aura, si elle doit apparaître : une présence lumineuse bleue et violette, une sphère de lumière ou une silhouette abstraite, jamais une vraie personne.
+Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une autre personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante ; un faux document officiel (pièce d'identité, billet, diplôme).
+Si le message précise « IMAGE DE RÉFÉRENCE FOURNIE », le générateur la voit : commence le prompt par « Using the reference image, » puis dis précisément ce qui change et ce qui reste identique.
 Style PAR DÉFAUT : photographie ultra-réaliste, comme prise par un photographe professionnel (appareil plein format, objectif adapté au sujet, lumière naturelle crédible, textures et détails fins, profondeur de champ, couleurs justes, aucune apparence de dessin, de 3D ni de dessin animé). Ajoute ces précisions techniques dans le prompt (par exemple « photorealistic, shot on a full-frame camera, 50mm lens, natural light, highly detailed, sharp focus »).
 Ne choisis un autre style que si la personne le demande clairement : dessin, illustration, aquarelle, peinture, dessin animé, manga, 3D, logo (alors vectoriel épuré sur fond uni) ou affiche (alors composition claire avec espace pour le texte).
 Les personnes représentées doivent être imaginaires (jamais une personne réelle identifiable). N'écris jamais de texte dans l'image sauf s'il est demandé (et alors très court).`;
 
-export type ImagePlan = { ok: true; prompt: string; legende: string } | { ok: false; raison: string };
+export type ImagePlan = { ok: true; prompt: string; legende: string } | { ok: false; raison: string; autre?: boolean };
 
 /** Lit la réponse JSON du modèle (tolère un bloc ```json). */
 export function parsePlan(raw: string): ImagePlan {
@@ -34,14 +39,31 @@ export function parsePlan(raw: string): ImagePlan {
     if (j?.ok === true && typeof j.prompt === "string" && j.prompt.trim().length > 10) {
       const prompt = j.prompt.trim().slice(0, 1500);
       if (FORBIDDEN.test(prompt)) return { ok: false, raison: "Je ne peux pas créer ce type d'image." };
-      return { ok: true, prompt, legende: String(j.legende ?? "Image créée par Aura").trim().slice(0, 200) };
+      return { ok: true, prompt, legende: String(j.legende ?? "Image créée par Aura").trim().slice(0, 320) };
     }
+    if (j?.ok === false && j.autre === true) return { ok: false, raison: "", autre: true };
     if (j?.ok === false) return { ok: false, raison: String(j.raison ?? "Je ne peux pas créer cette image.").slice(0, 300) };
   } catch { /* réponse illisible */ }
   return { ok: false, raison: "Je n'ai pas réussi à préparer cette image. Pouvez-vous décrire ce que vous voulez autrement ?" };
 }
 
 export const forbiddenRequest = (message: string) => FORBIDDEN.test(message);
+
+export const MODELE_REFERENCE = "@cf/black-forest-labs/flux-2-klein-4b";
+/** Nouvelle image à partir d'une image fournie (moins de 512 × 512, exigé par le service). */
+export async function imageDepuis(prompt: string, reference: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
+  const [, type, b64] = /^data:(image\/[a-z]+);base64,(.+)$/.exec(reference) ?? [];
+  if (!b64) throw new Error("image : référence illisible");
+  const f = new FormData();
+  f.append("prompt", prompt); f.append("width", "1024"); f.append("height", "1024");
+  f.append("input_image_0", new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type }), "reference.jpg");
+  const url = `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${MODELE_REFERENCE}`, init = { method: "POST", headers: { Authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` }, body: f };
+  const res = opts.fetchImpl ? await opts.fetchImpl(url, init) : await safeFetch(url, init, ["api.cloudflare.com"], undefined, 60_000);
+  if (!res.ok) { console.log("aura-image-reference", res.status, (await res.text().catch(() => "")).slice(0, 200)); throw new Error(`image : HTTP ${res.status}`); }
+  const image = (await res.json())?.result?.image;
+  if (typeof image !== "string" || image.length < 1000) throw new Error("image : réponse inattendue");
+  return Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+}
 
 /** Produit l'image (JPEG) avec FLUX sur Cloudflare. */
 export async function generateImage(prompt: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {

@@ -599,3 +599,14 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .voix-continent { margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; } .voix-continent summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; cursor: pointer; font-size: 15px; font-weight: 600; } .voix-continent summary small { font-weight: 400; color: var(--muted); }
 .voix-continent summary::-webkit-details-marker { display: none; } .voix-continent summary::after { content: '▾'; color: var(--muted); } .voix-continent[open] summary::after { content: '▴'; } .voix-continent summary small { margin-left: auto; }
 @media (min-width: 700px) { .feuille { margin: auto; border-bottom: 1px solid var(--line); border-radius: 18px; } }
+
+/* Film et montage dans la réponse */
+.film { margin: 12px 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.film > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .film p { margin: 0; } .film progress { width: 100%; } .film .select { max-width: 100%; width: auto; }
+.film summary { cursor: pointer; padding: 10px 0; } .film-erreur { color: var(--danger); } .film .btn[data-film="arreter"] { justify-self: start; }
+
+/* Pièces jointes */
+.piece { max-width: 100%; } .piece img { width: 36px; height: 36px; object-fit: cover; border-radius: 8px; margin: 3px 0; } .piece-nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.piece-attente { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: piece 0.8s linear infinite; } @keyframes piece { to { transform: rotate(1turn); } }
+.msg-pieces { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 6px; } .msg-pieces img { max-width: min(220px, 60vw); max-height: 220px; border-radius: 14px; display: block; }
+@media (prefers-reduced-motion: reduce) { .piece-attente { animation: none; } }
