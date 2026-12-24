@@ -1,6 +1,6 @@
 # Sources qui valident une compétence
 
-**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lots 2 à 5 : `sources_lot2.ts` à `sources_lot5.ts`) ; un test refuse tout autre site.
+**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lots 2 à 6 : `sources_lot2.ts` à `sources_lot6.ts`) ; un test refuse tout autre site.
 
 1. Trouver la page, recopier **mot pour mot** la phrase qui appuie la fiche, écrire quelle règle elle confirme (et rien de plus).
 2. `node scripts/verifier-sources.mjs` relit chaque page et cherche la phrase.
@@ -12,6 +12,8 @@ Une source appuie une partie de la fiche, pas toujours toute la fiche. Si le tex
 Le lot 4 (démarches surtout) cite Service Public, le site officiel de l'État français, en Licence Ouverte 2.0. Ces phrases décrivent la règle **en France** : elles appuient la méthode de la fiche, pas la règle d'un autre pays. Les fiches à risque modéré peuvent être validées par l'administrateur ; celles à risque élevé, jamais.
 
 Le lot 5 (vie quotidienne, métiers, création, études) cite surtout des organismes publics américains et britanniques. Même limite : une règle de l'OSHA, de la FDA ou du HSE appuie le geste de prudence, elle ne dit pas la loi du pays de la personne.
+
+Le lot 6 termine les fiches à risque faible ou modéré : 95 sourcées, 6 laissées sans source faute de page d'un organisme reconnu qui confirme leur règle (`creation-enigme`, `creation-improvisation`, `creation-message`, méthodes `creation-nomspersos`, `quotidien-astuces`, `quotidien-routine`). Trois organismes sont des associations de métier (carrelage, mousse, fil à tricoter) : autorité dans leur domaine, mais pas neutres sur le choix d'un produit.
 
 ## Validation en groupe
 

@@ -2,6 +2,7 @@ import { LOT2 } from "./sources_lot2.ts";
 import { LOT3 } from "./sources_lot3.ts";
 import { LOT4 } from "./sources_lot4.ts";
 import { LOT5 } from "./sources_lot5.ts";
+import { LOT6 } from "./sources_lot6.ts";
 // Lot pilote : 50 briques à faible risque, chacune appuyée par un organisme reconnu. Règles : docs/SOURCES.md
 // `extrait` est recopié mot pour mot de la page ; `confirme` dit quelle partie de la fiche il appuie, pas plus. Contrôle : node scripts/verifier-sources.mjs
 export type Preuve = { id: string; organisme: string; titre: string; url: string; licence: string; extrait: string; confirme: string };
@@ -34,6 +35,18 @@ export const ORGANISMES: Record<string, string> = {
   "www.nspe.org": "NSPE (ordre professionnel des ingénieurs, États-Unis)", "www.rhs.org.uk": "Société royale d'horticulture (Royaume-Uni)", "www.tate.org.uk": "Tate (musées nationaux, Royaume-Uni)",
   "www.bbc.co.uk": "BBC (règles éditoriales)", "www.npr.org": "NPR (radio publique, États-Unis)", "support.google.com": "Google (aide officielle)",
   "docs.blender.org": "Blender (documentation officielle)", "docs.krita.org": "Krita (documentation officielle)", "bugzilla.mozilla.org": "Mozilla (documentation officielle)",
+  "coerll.utexas.edu": "Université du Texas à Austin (COERLL)", "www.ctcfl.ox.ac.uk": "Université d’Oxford (centre de chinois)", "teachers.yale.edu": "Université Yale (Yale National Initiative)", "ocw.mit.edu": "MIT OpenCourseWare",
+  "orsl.stanford.edu": "Université Stanford", "education.byu.edu": "Université Brigham Young", "epublications.marquette.edu": "Université Marquette", "www.ohio.edu": "Université de l’Ohio",
+  "openlab.bmcc.cuny.edu": "Université de la Ville de New York (BMCC)", "extension.colostate.edu": "Université d’État du Colorado (Extension)", "fieldreport.caes.uga.edu": "Université de Géorgie (Extension)", "pubs.nmsu.edu": "Université d’État du Nouveau-Mexique (Extension)",
+  "www.urmc.rochester.edu": "Centre médical de l’université de Rochester", "pressbooks.library.vcu.edu": "Virginia Commonwealth University (manuel libre)", "uark.pressbooks.pub": "Université de l’Arkansas (manuel libre)", "louis.pressbooks.pub": "Bibliothèques universitaires de Louisiane, LOUIS (manuel libre)",
+  "human.libretexts.org": "LibreTexts (manuels universitaires libres)", "www.un.org": "Nations unies", "www.fao.org": "FAO (Nations unies)", "www.canada.ca": "Gouvernement du Canada",
+  "www.stylemanual.gov.au": "Gouvernement australien (Style Manual)", "www.yourhome.gov.au": "Gouvernement australien (YourHome)", "www.business.qld.gov.au": "Gouvernement du Queensland", "des.wa.gov": "État de Washington (Enterprise Services)",
+  "digital.gov": "Digital.gov (État américain)", "www.digital.gov": "Digital.gov (État américain)", "www.access-board.gov": "US Access Board", "www.cisa.gov": "CISA (cybersécurité, États-Unis)",
+  "www.usa.gov": "USA.gov", "www.weather.gov": "National Weather Service", "www.womenshealth.gov": "Office on Women’s Health (États-Unis)", "www.ombudsman.org.uk": "Médiateur parlementaire et de la santé (Royaume-Uni)",
+  "learnenglish.britishcouncil.org": "British Council", "www.britishcouncil.org.ua": "British Council", "www.getty.edu": "Musée Getty", "www.museumofplay.org": "The Strong, musée national du jeu (États-Unis)",
+  "mgnsw.org.au": "Museums & Galleries of NSW (Australie)", "www.bpl.org": "Bibliothèque publique de Boston", "www.healthychildren.org": "Académie américaine de pédiatrie", "kidshealth.org": "Nemours KidsHealth",
+  "mediasmarts.ca": "HabiloMédias (Canada)", "www.ceramictilefoundation.org": "Ceramic Tile Education Foundation", "pfa.org": "Polyurethane Foam Association", "www.craftyarncouncil.com": "Craft Yarn Council",
+  "helpx.adobe.com": "Adobe (documentation officielle)", "docs.cloud.google.com": "Google Cloud (documentation officielle)",
 };
 const US = "Domaine public (État américain)", CITE = "Droits de l'éditeur : court extrait cité", OS = "https://openstax.org/books/";
 
@@ -90,4 +103,4 @@ const LOT: [id: string, titre: string, url: string, licence: string, extrait: st
   ["creation-prompt", "Techniques d'ingénierie de prompt", "https://learn.microsoft.com/fr-fr/azure/ai-foundry/openai/concepts/prompt-engineering", CITE, "un ensemble d’exemples d’entraînement est fourni dans le cadre de l’invite pour donner davantage de contexte au modèle", "Donner du contexte et un exemple."],
 ];
 export const VERIFIE_LE = "2026-12-24";
-export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4, ...LOT5].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
+export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4, ...LOT5, ...LOT6].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
