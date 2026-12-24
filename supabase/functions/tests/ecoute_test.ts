@@ -38,3 +38,16 @@ Deno.test("contexte d'écoute : court et sans balises ; recopié sur un bruit, i
   assert(repeteContexte(e("trouver un emploi à Cocody", "french", -0.5, 0.3), c) && !repeteContexte(e("trouver un emploi à Cocody", "french", -0.1, 0.01), c) && !repeteContexte(e("Oui.", "french", -0.5, 0.3), "Oui. Non."));
   assert(incertaine(e("Le lé dans la rue", "french", -0.7)) && !incertaine(e("Quel temps fait-il ?", "french", -0.2)));
 });
+Deno.test("démo ratée : du français court sur un téléphone en anglais reste du français", async () => {
+  for (const t of ["Bonjour.", "Salut, comment tu vas?"]) {
+    const a = faux(e(t, "french", -0.3), e(t, "english", -0.35)), r = await ecouter(a.f, ["en", "fr"]);
+    assertEquals([r.language, r.code, r.sure, a.appels.length], ["french", "fr", true, 1], t);
+    assertEquals((await ecouter(faux(e(t, "french", -0.3), e(t, "english", -0.35)).f, ["en"])).language, "french", t);
+  }
+});
+Deno.test("langue inattendue et peu sûre : réécoutée dans la langue de la conversation", async () => {
+  const r = await ecouter(faux(e("Eu diria que o primeiro princípio", "portuguese", -0.45), e("Que dit le premier principe ?", "french", -0.5)).f, ["fr", "en"]);
+  assertEquals([r.text, r.language], ["Que dit le premier principe ?", "french"]);
+  const vrai = await ecouter(faux(e("Eu gostaria de aprender a cozinhar", "portuguese", -0.2), e("x", "french", -1)).f, ["fr", "en"]);
+  assertEquals([vrai.language, vrai.sure], ["portuguese", true]);
+});

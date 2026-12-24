@@ -833,7 +833,7 @@ Deno.test("modèle Aura : dans une vraie conversation, il dépanne une question 
       return JSON.stringify(ev);
     };
     const courante = await demander("Bonjour, donne-moi trois idées de prénoms pour mon chat");
-    assertEquals(aura, 1); assert(courante.includes("voici trois idées")); assert(courante.includes("Réponse de secours"));
+    assertEquals(aura, 1); assert(courante.includes("voici trois idées")); assert(courante.includes("À vérifier"));
     for (const q of ["J'ai une douleur à la poitrine depuis ce matin, que faire ?", "Mon fils a bu de l'eau de Javel"]) assert(!(await demander(q)).includes("voici trois idées"), q);
     assertEquals(aura, 1);
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); }

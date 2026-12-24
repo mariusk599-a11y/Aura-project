@@ -47,19 +47,22 @@ async function scenario(name, wav, check, prep) {
   await ctx.route('https://essai.supabase.co/**', srv.handle);
   await ctx.route('https://huggingface.co/**', (r) => r.abort());   // pas de téléchargement de voix pendant les tests
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  const steps = [];
+  const steps = [], ecran = new Set();
   try {
     await page.goto('file://' + FILE); await page.waitForSelector('#oralBtn'); await page.waitForTimeout(800);
     await page.click('#oralBtn'); await page.waitForSelector('.oral');
     const t0 = Date.now(); let last = '';
     while (Date.now() - t0 < 30000) {
       const s = await page.evaluate(() => { const o = document.querySelector('.oral'); return o ? `${o.dataset.phase}|${o.querySelector('.oral-aura').textContent}` : 'fermé'; });
+      ecran.add(await page.evaluate(() => `${document.querySelector('.oral-state')?.textContent}|${document.querySelector('.oral-hint')?.textContent}|${document.querySelector('#stateLabel')?.textContent}`));
       if (s !== last) { steps.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s.slice(0, 70)}`); last = s; }
       if (srv.calls.fiches.length && /Très bien, merci/.test(s) && /^(listening|hearing)/.test(s)) break;
       await page.waitForTimeout(150);
     }
     if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-oral.png` });
     await check(srv.calls, steps, page);
+    const interne = [...ecran].filter((t) => /réfléchi|recherche|analyse|charge|préparation|transcription|écrit|note…|\d %|\d o\)/i.test(t));
+    assert(!interne.length, `information interne affichée : ${interne.join(' / ')}`);
     assert(!errors.length, `erreurs JavaScript : ${errors.join(' | ')}`);
     passed++; console.log('  ✓', name);
   } catch (e) {

@@ -1,6 +1,9 @@
 // Écoute d'une phrase courte : choisir la bonne langue et ne pas prendre un bruit pour des mots.
 // La transcription devine la langue d'après le son : sur un ou deux mots elle se trompe souvent (« oui » devient « Sí. »).
+// Les mots écrits passent avant la langue devinée : « Bonjour » reste du français, même sur un téléphone en anglais.
 // Règle : une phrase assez longue et nette fixe la langue ; dans le doute, on réécoute dans la langue habituelle de la personne.
+
+import { langueMessage } from "./langue.ts";
 
 export type Ecoute = { text: string; code: string | null; language: string | null; confiance: number; silence: number; duree: number; repetition: number };
 
@@ -15,10 +18,12 @@ export const mots = (t: string) => {
 /** Résumé d'une transcription détaillée (verbose_json). */
 // deno-lint-ignore no-explicit-any
 export function lireEcoute(out: any): Ecoute {
+  // Cloudflare range la langue et la durée dans « transcription_info ».
+  const info = out?.transcription_info ?? {};
   const seg: { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number; start?: number; end?: number }[] = Array.isArray(out?.segments) ? out.segments : [];
   const moyenne = (f: (s: typeof seg[number]) => number) => { let p = 0, t = 0; for (const s of seg) { const d = Math.max(0.1, (s.end ?? 0) - (s.start ?? 0)); p += d; t += f(s) * d; } return p ? t / p : 0; };
-  const l = String(out?.language ?? "").toLowerCase().trim().slice(0, 30), code = CODES[l] ?? (NOMS[l] ? l : null);
-  return { text: String(out?.text ?? "").trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
+  const l = String(out?.language ?? info.language ?? "").toLowerCase().trim().slice(0, 30), code = CODES[l] ?? (NOMS[l] ? l : null);
+  return { text: String(out?.text ?? "").trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration ?? info.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
 }
 
 const INVENTE = /^[\s"«(\[]*(sous-titr|merci d['’]avoir regard|thanks? (you )?for watching|gracias por ver|subt[ií]tulos|untertitel|ご視聴ありがとう|amara\.org|♪|\.+$)/i;
@@ -42,18 +47,27 @@ export const incertaine = (e: Ecoute) => e.confiance < -0.55;
 /** La phrase suffit-elle à elle seule pour affirmer que la langue a changé ? */
 export const langueClaire = (e: Ecoute, usuelles: string[]) => Boolean(e.language) && e.confiance > -0.55 && e.silence < 0.4 && mots(e.text) >= (e.code && usuelles.includes(e.code) ? 3 : 4);
 
+const NOMS_FR: Record<string, string> = { français: "french", anglais: "english", espagnol: "spanish", portugais: "portuguese", allemand: "german", italien: "italian", néerlandais: "dutch", swahili: "swahili", arabe: "arabic", russe: "russian", chinois: "chinese", japonais: "japanese", coréen: "korean" };
+const SALUTATION = /^[\s¡]*(bonjour|bonsoir|salut|coucou|hello|good (morning|evening|afternoon)|buenos d[ií]as|buenas tardes|bom dia|boa (tarde|noite)|guten (tag|morgen|abend)|buongiorno|buonasera)(?![\p{L}])/iu;
+/** Langue des mots eux-mêmes (nom anglais), quand elle ne fait aucun doute. */
+export const langueMots = (t: string) => mots(t) >= 2 || SALUTATION.test(t) ? NOMS_FR[langueMessage(t) ?? ""] ?? null : null;
+/** Étiquette corrigée d'après les mots. */
+const etiqueter = <T extends Ecoute>(e: T): T => { const l = langueMots(e.text); return l && l !== e.language ? { ...e, language: l, code: CODES[l] } : e; };
+
 /**
  * Transcrit une phrase. `usuelles` : langues de la personne, la principale en premier.
  * `sure` dit si la langue peut être retenue pour la suite de la conversation.
  */
 export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, usuelles: string[]): Promise<Ecoute & { sure: boolean }> {
-  const libre = await transcrire(), principale = usuelles[0];
+  const libre = etiqueter(await transcrire()), principale = usuelles[0];
   if (!principale || libre.code === principale) return { ...libre, sure: libre.code === principale };
-  if (langueClaire(libre, usuelles)) return { ...libre, sure: true };
+  const usuelle = libre.code !== null && usuelles.includes(libre.code);
+  // Une autre de ses langues, reconnue au son et aux mots : pas de seconde écoute (réponse plus rapide).
+  if (langueClaire(libre, usuelles) && (usuelle || libre.confiance > -0.4) || usuelle && langueMots(libre.text) === libre.language && libre.confiance > -0.5 && libre.silence < 0.4) return { ...libre, sure: true };
   const dirigee = await transcrire(principale).catch(() => null);
   if (dirigee && !estBruit(dirigee)) {
     const marge = libre.code && usuelles.includes(libre.code) ? 0.2 : 0.45;   // la langue habituelle gagne, sauf si l'autre est nettement plus sûre
-    if (estBruit(libre) || dirigee.confiance >= libre.confiance - marge) return { ...dirigee, code: principale, language: NOMS[principale] ?? dirigee.language, sure: true };
+    if (estBruit(libre) || dirigee.confiance >= libre.confiance - marge) return { ...etiqueter({ ...dirigee, code: principale, language: NOMS[principale] ?? dirigee.language }), sure: true };
   }
   // Ni sa langue habituelle, ni une autre langue entendue nettement : mieux vaut faire répéter que répondre à une phrase inventée.
   return libre.confiance < (libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };

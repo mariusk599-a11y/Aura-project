@@ -2,8 +2,10 @@
 
 /** Langues du téléphone (codes à 2 lettres), la principale en premier ; `actuelle` : langue de la conversation en cours. */
 export function languesUsuelles(actuelle = '', nav = typeof navigator !== 'undefined' ? navigator : {}) {
-  const l = [actuelle, ...(nav.languages?.length ? nav.languages : [nav.language || 'fr'])].map((x) => String(x || '').slice(0, 2).toLowerCase()).filter((x) => /^[a-z]{2}$/.test(x));
-  return [...new Set(l)].slice(0, 4);
+  const l = [actuelle, ...(nav.languages?.length ? [...nav.languages].slice(0, 6) : [nav.language || 'fr'])].map((x) => String(x || '').slice(0, 2).toLowerCase()).filter((x) => /^[a-z]{2}$/.test(x));
+  // Le site est en français : cette langue est toujours attendue, même sur un téléphone réglé en anglais.
+  const u = [...new Set(l)].slice(0, 4); if (!u.includes('fr')) u.splice(Math.min(u.length, 3), 1, 'fr');
+  return u;
 }
 
 const MOTS = {

@@ -9,7 +9,7 @@ import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
-import { languesUsuelles } from './langues.js';
+import { langueTexte, languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
 import { renderDemarches } from './demarches.js';
@@ -52,7 +52,8 @@ const EXAMPLES = [
   'Aide-moi à préparer un entretien d’embauche',
   'Raconte-moi l’histoire de la Rose-Croix',
 ];
-const STATE_LABEL = { routing: 'Aura analyse votre demande…', searching: 'Recherche dans les sources…', thinking: 'Aura réfléchit…', writing: 'Aura écrit…', listening: 'Je vous écoute…', speaking: 'Lecture à voix haute', idle: '', error: '' };
+// Le travail interne (analyse, recherche, rédaction) n'est jamais affiché : seule l'animation montre qu'une réponse arrive.
+const STATE_LABEL = { routing: '', searching: '', thinking: '', writing: '', listening: 'Je vous écoute…', speaking: 'Lecture à voix haute', idle: '', error: '' };
 
 const S = {
   backend: null, user: null, profile: {}, balance: null, projects: [], projectId: null,
@@ -84,7 +85,7 @@ async function boot() {
     },
     onTemps: (s) => { $('#recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
     peutTranscrire: () => S.backend?.kind === 'remote',
-    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles()),
+    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion())),
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -147,6 +148,11 @@ function setTheme(t) {
   $('meta[name="theme-color"]').content = t === 'light' ? '#f5f7fb' : '#0b0f14';
   engine?.setLight(t === 'light');
 }
+/** Langue de la discussion en cours (code à 2 lettres) d'après le dernier message de la personne ; sinon celle du site. */
+function langueDiscussion() {
+  const m = [...document.querySelectorAll('#messages .msg.user')].reverse().map((x) => langueTexte(x.textContent)).find(Boolean);
+  return { english: 'en', spanish: 'es', portuguese: 'pt', german: 'de', italian: 'it', arabic: 'ar', russian: 'ru', chinese: 'zh', dutch: 'nl', turkish: 'tr', swahili: 'sw', polish: 'pl' }[m] ?? 'fr';
+}
 function banner(text) { const b = $('#banner'); b.textContent = text; b.hidden = !text; }
 let toastTimer;
 function toast(text, error = false) {
@@ -164,8 +170,8 @@ function barreMicro(etat) {
   $('#micBtn').setAttribute('aria-label', on ? 'Terminer le message vocal' : 'Dicter votre question');
   $('#composer').classList.toggle('rec', on); b.hidden = !on; b.dataset.etat = etat;
   if (etat === 'opening' || (on && !w.children.length)) { $('#recTime').textContent = '0:00'; w.innerHTML = '<i></i>'.repeat(32); }
-  if (on) $('#stateLabel').textContent = etat === 'transcribing' ? 'Je note…' : '';
-  $('#recState').textContent = etat === 'listening' ? 'Je vous écoute' : etat === 'transcribing' ? 'Transcription en cours' : '';
+  if (on) $('#stateLabel').textContent = '';
+  $('#recState').textContent = etat === 'listening' ? 'Je vous écoute' : '';
 }
 function vagueMicro(n) {
   const w = $('#recWave'), i = w.firstElementChild;
@@ -528,6 +534,7 @@ async function send() {
     else if (ev === 'sources') { st.sources = data; renderSources(li, data); }
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
     else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'texte') { st.text = data.text; S.oral?.onPartiel?.(st.text, true); }
     else if (ev === 'replace') { if (data && data.text) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'done') { if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
@@ -592,11 +599,11 @@ async function finish(st, data) {
   li.dataset.id = data.message_id ?? '';
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
   fillAssistant(li, data.text ?? st.text, null, true);
-  if (data.fallback) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours${isAdmin() ? ` (${esc(data.model ?? '')})` : ''}.</p>`);
+  if (data.fallback && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
   if ('role' in data) paintRole(data.role);
-  if (data.competence) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
-  if (data.retry_after) {
+  if (data.competence && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
+  if (data.retry_after && isAdmin()) {
     const t = data.retry_after, d = t >= 60 ? `${Math.round(t / 60)} min` : `${t} s`;
     li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Les services de rédaction sont très demandés en ce moment : voici la réponse tirée des sources vérifiées. Réessayez dans ${d} pour une réponse rédigée.</p>`);
   }
@@ -617,7 +624,6 @@ async function localRewrite(st, data) {
   if (!req) return;
   const original = li._text;
   setAura('thinking');
-  $('#stateLabel').textContent = req.grounded ? 'L’IA de votre appareil reformule et vérifie…' : 'L’IA de votre appareil rédige…';
   let out = '', first = true;
   try {
     const text = await localAI.generate(req.messages, { maxTokens: req.maxTokens, onToken: (t) => {

@@ -25,6 +25,10 @@ Deno.serve(async (req) => {
   const { data: pause } = await db.from("app_settings").select("value").eq("key", "vecteurs_pause_until").maybeSingle();
   if (pause?.value && Date.parse(String(pause.value)) > Date.now()) return json({ en_pause_jusqua: pause.value });
 
+  // Quelqu'un discute avec Aura : ce travail de fond ralentirait sa réponse. Il reprend quand la discussion se calme.
+  const { data: recent } = await db.from("messages").select("created_at").gte("created_at", new Date(Date.now() - 120_000).toISOString()).limit(1);
+  if (recent?.length) return json({ attente: "conversation en cours" });
+
   // Passages sans vecteur, ou calculés par un autre modèle (passage de Cloudflare à Voyage) : recalculés par lots.
   const model = embedModel()!;
   // Vitesse adaptative pour Voyage : sans moyen de paiement, Voyage limite à environ 10 000 jetons et 3 requêtes par minute.
@@ -63,6 +67,5 @@ Deno.serve(async (req) => {
     return json({ calcules: done, error: e instanceof Error ? e.message.slice(0, 200) : "erreur" }, 500);
   }
   if (voyage && done >= lot) await saveLot(Math.min(600, lot * 2));
-  const { count } = await db.from("knowledge_chunks").select("id", { count: "exact", head: true }).or(stale);
-  return json({ modele: model, lot, calcules: done, restants: count ?? null });
+  return json({ modele: model, lot, calcules: done });   // pas de comptage du reste : il relisait toute la table chaque minute (4 s)
 });

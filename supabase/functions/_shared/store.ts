@@ -200,6 +200,10 @@ export class SupabaseStore implements Store {
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
     const lim = limitFor(kind), keys = limitKeys(kind, userId, premium);
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
+    if (kind === "conversation") {   // chaque dixième de seconde compte : les deux comptages partent ensemble
+      const [a, b] = await Promise.all([hit(keys.user, premium ? lim.premium : lim.free), hit(keys.site, premium ? lim.sitePremium : lim.site)]);
+      return a && b;
+    }
     return (await hit(keys.user, premium ? lim.premium : lim.free)) && (await hit(keys.site, premium ? lim.sitePremium : lim.site));
   }
   async imageQuota(userId: string) { return this.dailyLimit("image", userId); }
@@ -246,8 +250,12 @@ export class SupabaseStore implements Store {
   async hostedQuota(userId: string) {
     if (await this.isAdmin(userId)) return this.dailyLimit("conversation", userId);
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
-    const minute = (await this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? (premium ? 15 : 8)), p_window_seconds: 60 })).data === true;
-    return minute && this.dailyLimit("conversation", userId);
+    // Une discussion à voix haute enchaîne vite les phrases : 8 par minute la coupait.
+    const [minute, jour] = await Promise.all([
+      this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? (premium ? 25 : 15)), p_window_seconds: 60 }).then((r) => r.data === true),
+      this.dailyLimit("conversation", userId),
+    ]);
+    return minute && jour;
   }
   async modelQuota(userId: string) {
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 60 })).data === true;

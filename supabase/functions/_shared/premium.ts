@@ -5,7 +5,7 @@ export type LimitKind = "image" | "media" | "scenario" | "prodimage" | "web" | "
 export interface Limit { free: number; premium: number; site: number; sitePremium: number }
 
 export const LIMITS: Record<LimitKind, Limit> = {
-  conversation: { free: 60, premium: 600, site: 280, sitePremium: 5000 },   // réponses du modèle par jour
+  conversation: { free: 100, premium: 600, site: 3000, sitePremium: 5000 },   // réponses par jour ; chaque service gratuit a sa propre limite et le suivant prend le relais
   image: { free: 10, premium: 60, site: 200, sitePremium: 1000 },           // images dans la conversation
   media: { free: 15, premium: 60, site: 150, sitePremium: 600 },            // transcriptions audio / vidéo
   scenario: { free: 10, premium: 40, site: 300, sitePremium: 2000 },        // scénarios de la productrice

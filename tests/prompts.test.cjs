@@ -29,7 +29,7 @@ srv.listen(4197, async () => {
     check(/poste de vendeur/.test(await p.inputValue('#input')) && await p.isHidden('#sheet'), 'le champ rempli arrive dans la zone de saisie');
     await p.click('#sendBtn'); await p.waitForTimeout(900);
     check(/un recruteur/.test(await p.textContent('#roleChip')) && await p.isVisible('#roleChip'), 'le rôle en cours est affiché');
-    check(/Commercial : préparer un entretien/.test(await p.textContent('#messages')), 'la compétence utilisée est affichée');
+    check(!/Compétence utilisée|Commercial : préparer un entretien/.test(await p.textContent('#messages')), 'la méthode interne n’est pas montrée au public');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/role.png` });
     await p.click('#roleChip button'); await p.waitForTimeout(300);
     check(roleEfface && await p.isHidden('#roleChip'), 'le rôle se quitte en un geste');

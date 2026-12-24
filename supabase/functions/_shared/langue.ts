@@ -1,0 +1,81 @@
+// Langue de la réponse : celle des mots de la personne, jamais celle de son téléphone.
+// Le nom renvoyé est en français, tel qu'il est donné au modèle (« Réponds en français »).
+
+const MOTS: Record<string, string> = {
+  français: "le la les est sont je tu vous nous il elle on de du des et un une pour que qui mon ma mes ton ta comment quel quelle quoi où pas sur dans avec ça suis vais vas va bien ai as cest jai pourquoi combien bonjour bonsoir salut coucou merci oui non moi toi j l d c qu n peux veux donne explique parle dis",
+  anglais: "the you your is are am what how can i my to and of for with please this that it do does have good hello hi hey thanks thank yes no why when who where me we they give tell explain speak don t s m",
+  espagnol: "el los las es yo usted por para que como una mi qué cómo gracias hola está estoy muy pero con buenos días sí tú dónde cuál puedes quiero",
+  portugais: "o os as é eu você para que como uma meu obrigado obrigada olá não está estou muito com bom dia sim onde qual pode quero",
+  allemand: "der die das ist ich du sie und nicht wie was mein bitte danke ein eine mit guten tag hallo ja nein warum kannst geht es dir mir wir kann",
+  italien: "il lo gli è io che come una mio grazie ciao non sono di per con buongiorno questo sì dove quale puoi voglio",
+  néerlandais: "de het een is ik jij je en niet hoe wat mijn dank met van voor goede dag waar waarom",
+  swahili: "na ya wa kwa ni habari asante mimi wewe sana jambo nini karibu hii",
+};
+const LISTES = Object.entries(MOTS).map(([l, m]) => [l, new Set(m.split(" "))] as const);
+const ECRITURES: [string, RegExp][] = [["japonais", /[\u3040-\u30ff]/g], ["chinois", /[\u4e00-\u9fff]/g], ["coréen", /[\uac00-\ud7af]/g], ["arabe", /[\u0600-\u06ff]/g], ["russe", /[\u0400-\u04ff]/g], ["hindi", /[\u0900-\u097f]/g], ["grec", /[\u0370-\u03ff]/g], ["hébreu", /[\u0590-\u05ff]/g], ["thaï", /[\u0e00-\u0e7f]/g]];
+
+/** Langue d'un message d'après ses mots ; null si ce n'est pas net (« Ok », un nom propre). */
+export function langueMessage(message: string): string | null {
+  const t = String(message ?? ""), lettres = (t.match(/\p{L}/gu) ?? []).length;
+  if (!lettres) return null;
+  for (const [l, r] of ECRITURES) if ((t.match(r)?.length ?? 0) > lettres * 0.3) return l;
+  const mots = t.toLowerCase().match(/\p{L}+/gu) ?? [], uniques = [...new Set(mots)];
+  const [a, b] = LISTES.map(([l, s]) => [l, uniques.filter((m) => s.has(m)).length] as const).sort((x, y) => y[1] - x[1]);
+  return a[1] > b[1] && (a[1] >= 2 || mots.length <= 4 && b[1] === 0 && uniques.some((m) => m.length >= 3 && LISTES.find(([l]) => l === a[0])![1].has(m))) ? a[0] : null;
+}
+
+const NOMMEES: [string, string][] = [["français", "fran[çc]ais|french"], ["anglais", "anglais|english"], ["espagnol", "espagnol|spanish|espa[ñn]ol"], ["portugais", "portugais|portuguese|portugu[êe]s"], ["allemand", "allemand|german|deutsch"], ["italien", "italien|italian|italiano"], ["arabe", "arabe|arabic"], ["swahili", "swahili|kiswahili"], ["chinois", "chinois|chinese"], ["russe", "russe|russian"], ["turc", "turc|turkish"], ["néerlandais", "n[ée]erlandais|dutch"]];
+const VERBE = "(?:parle|parlez|parler|parles|r[ée]pond[sz]?|r[ée]pondez|r[ée]pondre|continue[zr]?|speak|talk|answer|reply|respond|habla|h[áa]blame|responde|fala|fale)";
+/** « Parle-moi en français », « please speak in french » : langue demandée pour la suite. Une traduction n'en est pas une. */
+export function langueDemandee(message: string): string | null {
+  const t = String(message ?? "").toLowerCase();
+  if (t.length > 200) return null;
+  for (const [l, noms] of NOMMEES) {
+    // « Parle-moi du français » (le sujet) ou « réponds en anglais à ce mail » (une rédaction) ne changent pas la conversation.
+    if (new RegExp(`(?<!\\p{L})${VERBE}(?:[- ](?:moi|nous|me|to me|us))?(?: (?:juste|seulement|plut[ôo]t|toujours|only|just))?(?: (?:en|in|em))? (?:${noms})(?!\\p{L})(?! (?:[àa]|au|aux|to|de|du) (?:ce|cet|cette|mon|ma|mes|un|une|this|my|a|client|mail|message))`, "u").test(t)) {
+      if (!/(ne|n')\s*(me )?(parle|r[ée]pond)|(don'?t|do not|not) (speak|talk|answer|reply)|(tu|vous|you) (sais|savez|peux|pouvez) parler|can you speak|do you speak/.test(t)) return l;
+    }
+  }
+  return null;
+}
+
+/**
+ * Langue de la réponse : celle demandée (récemment), sinon celle des mots du message, sinon celle des derniers messages
+ * de la personne, et seulement en dernier celle annoncée par l'appareil.
+ */
+export function langueReponse(message: string, precedents: string[] = [], appareil?: string | null): string | null {
+  const avant = [...precedents].reverse().slice(0, 6);
+  for (const m of [message, ...avant]) { const d = langueDemandee(m); if (d) return d; }
+  const ici = langueMessage(message);
+  if (ici) return ici;
+  // Une langue entendue que cette liste ne connaît pas (« yoruba ») reste celle annoncée par l'écoute.
+  if (appareil && !(appareil in MOTS) && !ECRITURES.some(([l]) => l === appareil)) return appareil;
+  for (const m of avant) { const l = langueMessage(m); if (l) return l; }
+  return appareil ?? null;
+}
+
+const ATTENTE: Record<string, string> = {
+  français: "Beaucoup de personnes me parlent en ce moment. Laissez-moi un petit instant et reposez votre question : elle est gardée ici.",
+  anglais: "A lot of people are talking to me right now. Give me a moment and ask again: your question is saved here.",
+  espagnol: "Mucha gente me está hablando ahora mismo. Deme un momento y vuelva a preguntar: su pregunta queda guardada aquí.",
+  portugais: "Muita gente está falando comigo agora. Espere um momento e pergunte de novo: sua pergunta ficou guardada aqui.",
+  allemand: "Gerade sprechen viele Menschen mit mir. Bitte fragen Sie gleich noch einmal: Ihre Frage ist hier gespeichert.",
+  italien: "Molte persone mi stanno parlando in questo momento. Riprovi tra poco: la sua domanda è salvata qui.",
+  arabe: "يتحدث معي عدد كبير من الأشخاص الآن. أعد طرح سؤالك بعد لحظة، فهو محفوظ هنا.",
+};
+const SALUT: Record<string, [string, string]> = {
+  français: ["Bonjour ! Comment allez-vous ?", "Je vais bien, merci ! De quoi avez-vous envie de parler ?"],
+  anglais: ["Hello! How are you?", "I'm doing well, thank you! What would you like to talk about?"],
+  espagnol: ["¡Hola! ¿Cómo está?", "¡Estoy bien, gracias! ¿De qué le gustaría hablar?"],
+  portugais: ["Olá! Como vai?", "Estou bem, obrigada! Sobre o que gostaria de conversar?"],
+  allemand: ["Hallo! Wie geht es Ihnen?", "Mir geht es gut, danke! Worüber möchten Sie sprechen?"],
+  italien: ["Ciao! Come sta?", "Sto bene, grazie! Di cosa vuole parlare?"],
+  arabe: ["مرحبا! كيف حالك؟", "أنا بخير، شكرا! عمّ تود أن نتحدث؟"],
+};
+/** Aucun modèle disponible : la vraie raison, dans la langue de la personne, au lieu d'un faux « je n'ai rien trouvé ». */
+export const messageAttente = (langue: string | null) => ATTENTE[langue ?? "français"] ?? ATTENTE.anglais;
+/** Politesse sans modèle : une réponse qui tient compte de ce qui a été dit. */
+export function politesseSimple(message: string, langue: string | null): string {
+  const s = SALUT[langue ?? "français"] ?? SALUT.anglais;
+  return s[/(vas|allez|va\b|vais|et (toi|vous)|how are you|fine|qué tal|c[óo]mo est|tudo bem|wie geht|come sta|كيف)/i.test(message) ? 1 : 0];
+}

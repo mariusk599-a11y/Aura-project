@@ -1,0 +1,53 @@
+// La démonstration ratée du 24 décembre, rejouée : langue, lenteur de la base et limite du jour (aucun réseau).
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { handleFiches } from "../aura-fiches/fiches.ts";
+import type { Store } from "../_shared/store.ts";
+import { resetCatalog } from "../_shared/heberge.ts";
+
+const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[] } = {}) {
+  const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
+  Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (o.panne) return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  const r = o.retard ?? 0, s = {
+    userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
+    insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => lent([], r), matchNews: () => lent([], r), competence: () => lent(null, r), hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
+    history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: () => lent(null, r), memories: async () => [], safety: async () => {},
+  } as unknown as Store;
+  const t = performance.now();
+  try {
+    const res = await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify(body) }), { store: s, allowedOrigin: "*", fetchImpl: (() => lent(Response.json({ query: { search: [] } }), r)) as unknown as typeof fetch });
+    const brut = await res.text();
+    return { brut, envois, ms: performance.now() - t, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
+  } finally { globalThis.fetch = vrai; Deno.resolveDns = dns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+}
+
+Deno.test("démo : téléphone en anglais, question en français → réponse demandée en français", async () => {
+  for (const message of ["Bonjour.", "Salut, comment tu vas?", "C'est quoi le premier principe de la thermodynamique ?"]) {
+    const r = await demander({ message, voice: true, lang: "anglais" });
+    assert(r.envois[0].includes("Réponds en français") && !r.envois[0].includes("Réponds en anglais"), message);
+  }
+  assert((await demander({ message: "please speak in french i don't understand english", voice: true, lang: "anglais" })).envois[0].includes("Réponds en français"));
+  assert((await demander({ message: "How does photosynthesis work?", voice: true, lang: "français" })).envois[0].includes("Réponds en anglais"));
+});
+Deno.test("démo : base très lente → Aura répond quand même vite", async () => {
+  const oral = await demander({ message: "Explique la photosynthèse des plantes vertes", voice: true, lang: "français" }, { retard: 6000 });
+  const ecrit = await demander({ message: "Explique la photosynthèse des plantes vertes" }, { retard: 6000 });
+  console.log("temps total, base bloquée 6 s :", Math.round(oral.ms), "ms à l'oral,", Math.round(ecrit.ms), "ms à l'écrit");
+  assert(oral.ms < 1500, `oral ${oral.ms}`); assert(ecrit.ms < 2300, `écrit ${ecrit.ms}`);
+  assert(oral.texte.includes("Voilà la réponse"));
+  assert(oral.brut.indexOf("event: texte") < oral.brut.indexOf("event: done") && oral.brut.includes("event: texte"));
+});
+Deno.test("démo : limite atteinte ou services en panne → vraie raison, dans la bonne langue, jamais « rien trouvé »", async () => {
+  for (const o of [{ quota: false }, { panne: true }]) {
+    const a = await demander({ message: "Quelle est la capitale du Bélouchistan imaginaire ?", voice: true, lang: "anglais" }, o);
+    assert(a.texte.includes("Beaucoup de personnes me parlent"), a.texte); assert(!/information fiable/.test(a.texte));
+    assertEquals((await demander({ message: "Je vais bien et toi", voice: true, lang: "anglais" }, o)).texte, "Je vais bien, merci ! De quoi avez-vous envie de parler ?");
+  }
+});

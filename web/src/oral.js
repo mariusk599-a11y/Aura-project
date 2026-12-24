@@ -27,11 +27,6 @@ export const LANGS = {
   dutch: { name: 'néerlandais', code: 'nl-NL', voices: ['nl_NL-mls-medium'] },
   polish: { name: 'polonais', code: 'pl-PL', voices: ['pl_PL-gosia-medium'] },
 };
-/** Langue de départ : celle du téléphone (avant la première phrase). */
-export function deviceLang(nav = typeof navigator !== 'undefined' ? navigator.language : 'fr') {
-  const two = String(nav || 'fr').slice(0, 2).toLowerCase();
-  return Object.entries(LANGS).find(([, l]) => l.code.startsWith(two))?.[0] ?? 'french';
-}
 const GREET = {
   french: (n) => `Salut${n ? ` ${n}` : ''} ! Ça va ? Je t'écoute, dis-moi tout.`,
   english: (n) => `Hi${n ? ` ${n}` : ''}! How are you? I'm listening.`,
@@ -59,8 +54,8 @@ const COUPEE = Symbol('coupée');
  */
 export function openOral({ ask, transcribe, toast, name = '' }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
-  // La langue n'est pas gardée d'une conversation à l'autre : on repart toujours de celle du téléphone.
-  const st = { lang: deviceLang(), tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), prise: null, brut: false, voice: null, stopVoice: null };
+  // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
+  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), prise: null, brut: false, voice: null, stopVoice: null };
   const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
@@ -85,18 +80,17 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
     <p class="oral-hint small"></p>`;
   document.body.appendChild(el);
   const $ = (s) => el.querySelector(s);
-  const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Touchez pour m’interrompre', paused: 'En pause', error: '' };
+  const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: '', speaking: 'Touchez pour m’interrompre', paused: 'En pause', error: '' };
   const PAUSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg> Pause', REPRENDRE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg> Reprendre';
-  const phase = (p, msg) => { $('.oral-pause').innerHTML = p === 'paused' || p === 'error' ? REPRENDRE : PAUSE; st.phase = p; el.dataset.phase = p; $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').setAttribute('aria-label', p === 'speaking' ? 'Couper la parole à Aura' : p === 'paused' ? 'Reprendre la conversation' : 'Mettre en pause'); };
+  const phase = (p, msg) => { $('.oral-pause').innerHTML = p === 'paused' || p === 'error' ? REPRENDRE : PAUSE; st.phase = p; el.dataset.phase = p; $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').setAttribute('aria-label', p === 'speaking' ? 'Couper la parole à Aura' : p === 'paused' ? 'Reprendre la conversation' : p === 'thinking' ? 'Aura prépare sa réponse' : 'Mettre en pause'); };
   const level = (v) => el.style.setProperty('--lvl', String(Math.min(1, v * 6).toFixed(3)));
   const meter = (x) => { const b = el.querySelector('.oral-meter span'); if (b) b.style.width = `${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`; };
 
   // ---------------------------------------------------------------- voix
   const warm = (id) => {
     if (!id || saved.lent || st.natural.has(id)) return;
-    speak('.', id, (p) => { if (p.total && !st.closed) $('.oral-hint').textContent = `Préparation de la voix naturelle : ${Math.round((p.loaded / p.total) * 100)} % (une seule fois)`; })
-      .then(() => { st.natural.add(id); if (!st.closed) $('.oral-hint').textContent = ''; })
-      .catch(() => { if (!st.closed) $('.oral-hint').textContent = ''; });
+    speak('.', id)   // téléchargée en silence : la voix du téléphone sert en attendant
+      .then(() => { st.natural.add(id); }).catch(() => {});
   };
   const voiceId = (l = st.lang) => LANGS[l].voices[0];
   if (!saved.lent) warm(voiceId());
@@ -134,7 +128,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       while (vues < pretes) file.push(p[vues++]);
       $('.oral-aura').textContent = toSpeech(texte); bouger();
     };
-    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(ph, id).then((w) => { if (premiere && performance.now() - t > 3500) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
+    const preparer = (ph) => { if (!ph || sons.has(ph)) return; const l = langueTexte(ph) ?? lang, id = voiceId(l in LANGS ? l : lang); if (naturelle && st.natural.has(id)) { const t = performance.now(), premiere = !sons.size, s = speak(ph, id).then((w) => { if (premiere && performance.now() - t > 1800) { saved.lent = true; save(); } return w; }).catch(() => null); sons.set(ph, s); } };
     const lire = (async () => {
       for (;;) {
         if (!vivant()) return;
@@ -162,7 +156,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       const stream = await ouvrirMicro(st.brut);
       if (gen !== st.gen || st.closed) { stream.getTracks().forEach((t) => t.stop()); return null; }
       const prise = st.prise = enregistrerPhrase(stream, {
-        silenceMs: 1000, courtMs: 1500, attenteMs: waitMs, maxMs: 60000, muetMs: essai ? 0 : 2000,
+        silenceMs: 800, courtMs: 1200, attenteMs: waitMs, maxMs: 60000, muetMs: essai ? 0 : 2000,
         onLevel: (v, thr) => { const n = niveauVisible(v, thr || 0.005); level(n / 6); meter(n); },
         onParole: () => { if (gen === st.gen && st.phase === 'listening') phase('hearing'); },
       });
@@ -171,7 +165,8 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       if (gen !== st.gen || st.closed) return null;
       const d = prise.diag;
       if (d.niveau < 0.0008) st.brut = !st.brut;   // micro muet : l'autre réglage du micro sera essayé
-      $('.oral-hint').textContent = son || d.niveau >= 0.0008 ? '' : `Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent. (micro ${d.niveau.toFixed(4)} · ${d.moteur} · ${d.octets} o)`;
+      $('.oral-hint').textContent = son || d.niveau >= 0.0008 ? '' : `Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent.`;
+      if (!son && d.niveau < 0.0008) console.info('aura-micro', d.niveau.toFixed(4), d.moteur, d.octets);
       if (d.muet && !son && !essai) continue;
       return son;
     }
@@ -214,7 +209,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         $('.oral-you').textContent = heard; $('.oral-aura').textContent = ''; phase('thinking');
         const voix = lecteur(gen, lang);
         try {
-          const demande = ask(heard, { voice: true, ...(incertaine ? { mal_entendu: true } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) }, (t) => { if (alive()) voix.ajouter(t); });
+          const demande = ask(heard, { voice: true, ...(incertaine ? { mal_entendu: true } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) }, (t, fin) => { if (alive()) voix.ajouter(t, fin); });
           demande.catch(() => {});
           const reponse = await Promise.race([demande, voix.coupee]);   // interrompue : on écoute sans attendre la fin de la réponse
           if (!alive()) return;

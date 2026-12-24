@@ -2,12 +2,16 @@
 // Le texte obtenu est renvoyé au navigateur, qui le joint à la question suivante. Le fichier n'est pas conservé.
 // Sécurité : session obligatoire, 25 Mo au plus, formats audio et vidéo seulement, quota par personne et pour le site.
 import { contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, repeteContexte } from "../_shared/ecoute.ts";
+import { parseWaitMs } from "../_shared/heberge.ts";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { safeFetch } from "../_shared/ssrf.ts";
 
 const store = new SupabaseStore(adminClient());
 const cors = corsHeaders(Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
+/** Modèles de transcription saturés → heure de reprise : la phrase suivante passe directement au service libre. */
+const enPause = new Map<string, number>();
+const base64 = (o: Uint8Array) => { let s = ""; for (let i = 0; i < o.length; i += 0x8000) s += String.fromCharCode(...o.subarray(i, i + 0x8000)); return btoa(s); };
 const MAX = 25 * 1024 * 1024;
 const OK_EXT = /\.(mp3|mp4|mpeg|mpga|m4a|wav|webm|ogg|oga|opus|flac|aac|mov)$/i;
 
@@ -44,15 +48,27 @@ Deno.serve(async (req) => {
   let statut = 0;
   const transcrire = async (langue?: string) => {
     for (const modele of modeles) {
+      if ((enPause.get(modele) ?? 0) > Date.now()) { statut = 429; continue; }
       const form = new FormData();
       form.append("file", son, nom); form.append("model", modele); form.append("temperature", "0");
       form.append("response_format", "verbose_json");   // donne aussi la langue détectée et la fiabilité
       if (langue) form.append("language", langue);
       if (oral && contexte) form.append("prompt", contexte);
-      const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, 120_000);
+      const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, oral ? 12_000 : 120_000).catch(() => null);
+      if (!res) { statut = 504; continue; }
       if (res.ok) return await res.json();
+      if (res.status === 429) enPause.set(modele, Date.now() + Math.min(3_600_000, Math.max(5_000, parseWaitMs(res.headers) ?? 60_000)));
       statut = res.status; await res.body?.cancel().catch(() => {});
       if (statut !== 429 && statut < 500) break;
+    }
+    // Service principal saturé ou en panne : même modèle d'écoute chez Cloudflare (déjà utilisé par Aura), pour les sons courts.
+    const compte = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "").trim(), jeton = (Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "").trim();
+    if (statut !== 400 && /^[a-f0-9]{32}$/i.test(compte) && jeton.length > 10 && son.size <= 3 * 1024 * 1024) {
+      const res = await safeFetch(`https://api.cloudflare.com/client/v4/accounts/${compte}/ai/run/@cf/openai/whisper-large-v3-turbo`, { method: "POST", headers: { Authorization: `Bearer ${jeton}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ audio: base64(new Uint8Array(await son.arrayBuffer())), ...(langue ? { language: langue } : {}), ...(oral && contexte ? { initial_prompt: contexte } : {}) }) }, ["api.cloudflare.com"], undefined, 20_000).catch(() => null);
+      console.log("aura-media-secours", res?.status ?? "injoignable");
+      if (res?.ok) { const r = (await res.json())?.result; if (typeof r?.text === "string") return { ...r, language: r.transcription_info?.language }; }
+      else await res?.body?.cancel().catch(() => {});
     }
     throw new Error(`transcription ${statut}`);
   };
