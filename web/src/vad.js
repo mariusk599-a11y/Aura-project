@@ -21,7 +21,7 @@ export function vadStep(v, r, dt = 60) {
   }
   if (v.speaking) {
     if (v.s > thr * 0.8) { v.voiceMs += dt; v.silenceMs = 0; } else v.silenceMs += dt;
-    if (v.silenceMs >= 1000 && v.voiceMs >= 200) v.done = true;
+    if (v.silenceMs >= (v.finMs ?? 1000) && v.voiceMs >= 200) v.done = true;
   }
   v.thr = thr;
   return v;

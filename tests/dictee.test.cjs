@@ -97,7 +97,7 @@ const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').ge
       await page.click('#micBtn'); await attendre(() => page.evaluate(() => /Micro refusé/.test(document.body.innerText)), 'aucun message'); assert(await repos(page), 'le micro reste allumé');
     }),
     scenario('conversation orale : un micro muet est rouvert et la phrase part', 'muet', async (page, calls, attendre) => {
-      await page.click('#oralBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(await micro(page) === 2, 'micro non rouvert');
+      await page.click('#oralBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(await micro(page) >= 2, 'micro non rouvert');
     }),
   ]);
   console.log(`\n${passed} réussis, ${failed} en échec.`); process.exit(failed ? 1 : 0);

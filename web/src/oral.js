@@ -3,9 +3,8 @@
 //  - la langue est reconnue automatiquement à chaque phrase, et Aura répond dans cette langue, avec la voix de cette langue ;
 //  - si personne ne parle au début, Aura salue la première ;
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
-import { ouvrirMicro } from './micro.js';
-import { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
-export { recordingName, vadHeardSomething, vadInit, vadStep };
+import { enregistrerPhrase, ouvrirMicro } from './micro.js';
+export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
 import { speak } from './voix.js';
 
@@ -57,7 +56,7 @@ const sentences = (t) => t.match(/[^.!?…。！？]+[.!?…。！？]*\s*/g)?.m
  */
 export function openOral({ ask, transcribe, toast, name = '' }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
-  const st = { lang: saved.lang && LANGS[saved.lang] ? saved.lang : deviceLang(), tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), stream: null, src: null, an: null, rec: null, voice: null, stopVoice: null };
+  const st = { lang: saved.lang && LANGS[saved.lang] ? saved.lang : deviceLang(), tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), prise: null, brut: false, voice: null, stopVoice: null };
   const save = () => localStorage.setItem('aura-oral', JSON.stringify({ lang: st.lang, tone: st.tone }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
@@ -143,58 +142,36 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   const stopSpeaking = () => { st.stopVoice?.(); st.stopVoice = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); };
 
   // ---------------------------------------------------------------- écoute mains libres
-  const openMic = async (brut = false) => {
-    if (st.stream) return;
-    const stream = await ouvrirMicro(brut);
-    if (st.closed) return stream.getTracks().forEach((t) => t.stop());
-    st.stream = stream;
-    ac.resume().catch(() => {});   // certains téléphones remettent le moteur audio en veille à l'ouverture du micro
-    st.src = ac.createMediaStreamSource(st.stream); st.an = ac.createAnalyser(); st.an.fftSize = 1024; st.src.connect(st.an);
+  /** Écoute une phrase avec un micro neuf, rendu dès qu'elle est finie : Android ne garde pas bien un micro ouvert pendant qu'Aura parle. */
+  const listenOnce = async (waitMs, gen) => {
+    if (typeof MediaRecorder === 'undefined') throw new Error('La conversation orale n’est pas disponible sur ce navigateur. Essayez Chrome.');
+    for (let essai = 0; ; essai++) {
+      const stream = await ouvrirMicro(st.brut);
+      if (gen !== st.gen || st.closed) { stream.getTracks().forEach((t) => t.stop()); return null; }
+      const prise = st.prise = enregistrerPhrase(stream, {
+        silenceMs: 1500, attenteMs: waitMs, maxMs: 60000, muetMs: essai ? 0 : 2000,
+        onLevel: (v, thr) => { level(v); meter(v / ((thr || 0.005) * 3)); },
+        onParole: () => { if (gen === st.gen && st.phase === 'listening') phase('hearing'); },
+      });
+      const son = await prise.fini; if (st.prise === prise) st.prise = null;
+      if (gen !== st.gen || st.closed) return null;
+      const d = prise.diag;
+      if (d.niveau < 0.0008) st.brut = !st.brut;   // micro muet : l'autre réglage du micro sera essayé
+      $('.oral-hint').textContent = son || d.niveau >= 0.0008 ? '' : `Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent. (micro ${d.niveau.toFixed(4)} · ${d.moteur} · ${d.octets} o)`;
+      if (d.muet && !son && !essai) continue;
+      return son;
+    }
   };
-  /** Micro ouvert mais totalement muet (fréquent sur Android quand la dictée vient de s'en servir) : on le rouvre, une seule fois. */
-  const reopenMic = async () => {
-    st.reopened = true; st.src?.disconnect(); st.stream?.getTracks().forEach((t) => t.stop()); st.stream = null;
-    await new Promise((ok) => setTimeout(ok, 400));
-    if (!st.closed) await openMic(true);
-  };
-  const rms = () => { const b = new Float32Array(st.an.fftSize); st.an.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.sqrt(s / b.length); };
-  /** Enregistre une phrase : démarre seul quand la voix monte, s'arrête après ~1 s de silence (ou quand on touche le cercle). */
-  const listenOnce = (waitMs, gen) => new Promise((resolve, reject) => {
-    if (typeof MediaRecorder === 'undefined') return reject(new Error('La conversation orale n’est pas disponible sur ce navigateur.'));
-    const mr = new MediaRecorder(st.stream); const chunks = []; st.rec = mr; st.sendNow = false;
-    const v = vadInit(); const t0 = performance.now(); let warned = false, muet = false;
-    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-    mr.onstop = () => {
-      clearInterval(iv); st.rec = null; level(0); meter(0);
-      if (muet) return resolve('muet');
-      const send = (v.speaking && v.voiceMs >= 200) || st.sendNow || vadHeardSomething(v) || ac.state !== 'running';   // compteur en veille : on envoie quand même
-      resolve(send && chunks.length ? new Blob(chunks, { type: mr.mimeType || 'audio/webm' }) : null);
-    };
-    const iv = setInterval(() => {
-      if (gen !== st.gen || st.closed) { try { mr.stop(); } catch { /* déjà arrêté */ } return; }
-      const now = performance.now();
-      vadStep(v, rms()); level(v.s); meter(v.s / (v.thr * 3));
-      if (v.speaking && st.phase === 'listening') phase('hearing');
-      if (!st.reopened && now - t0 > 2000 && ac.state === 'running' && v.peak < 0.0002) { muet = true; return mr.stop(); }
-      if (!warned && now - t0 > 4000 && v.peak < 0.0008) { warned = true; $('.oral-hint').textContent = 'Je n’entends pas votre micro : vérifiez qu’il est autorisé pour ce site et qu’aucune autre application ne l’utilise.'; }
-      if (v.done || st.sendNow) return mr.stop();
-      if (!v.speaking && now - t0 > waitMs) return mr.stop();
-      if (now - t0 > 30000) return mr.stop();
-    }, 60);
-    mr.start(250);
-  });
 
   // ---------------------------------------------------------------- boucle de conversation
   const loop = async () => {
     const gen = ++st.gen; const alive = () => !st.closed && gen === st.gen;
     let greeted = st.greeted, quiet = 0;
     try {
-      await openMic();
       while (alive()) {
         phase('listening'); $('.oral-you').textContent = '';
         const blob = await listenOnce(greeted ? 9000 : 3500, gen);
         if (!alive()) return;
-        if (blob === 'muet') { await reopenMic(); continue; }
         if (!blob) {
           if (!greeted) { greeted = st.greeted = true; await say(greeting(st.lang, name), gen); continue; }
           if (++quiet >= 4) { phase('paused', 'Je suis là quand vous voulez. Touchez le cercle pour reprendre.'); return; }
@@ -202,7 +179,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         }
         greeted = st.greeted = true; quiet = 0;
         phase('thinking', 'Je vous ai entendu…');
-        const r = await transcribe(new File([blob], recordingName(blob.type), { type: blob.type }));
+        const r = await transcribe(blob);
         if (!alive()) return;
         const heard = (r?.text ?? '').trim();
         if (!heard) continue;
@@ -217,8 +194,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
 
   const close = () => {
     st.closed = true; st.gen++; stopSpeaking();
-    try { st.rec?.stop(); } catch { /* déjà arrêté */ }
-    st.stream?.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {});
+    st.prise?.annuler(); ac.close().catch(() => {});
     el.remove(); document.removeEventListener('keydown', onKey);
   };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -226,12 +202,12 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-o]'); if (!b) return;
     if (b.dataset.o === 'close') return close();
-    if (b.dataset.o === 'pause') { if (st.phase === 'paused') return loop(); st.gen++; stopSpeaking(); try { st.rec?.stop(); } catch { /* déjà arrêté */ } return phase('paused'); }
+    if (b.dataset.o === 'pause') { if (st.phase === 'paused') return loop(); st.gen++; stopSpeaking(); st.prise?.annuler(); return phase('paused'); }
     if (b.dataset.o !== 'orb') return;
     ac.resume().catch(() => {});
     if (st.phase === 'speaking') { st.phase = 'interrupted'; stopSpeaking(); return; }                       // on coupe la parole : Aura écoute aussitôt
     if (st.phase === 'paused' || st.phase === 'error' || st.phase === 'idle') return loop();
-    if (st.phase === 'listening' || st.phase === 'hearing') { st.sendNow = true; return; }   // « j'ai fini » : envoi immédiat
+    if (st.phase === 'listening' || st.phase === 'hearing') { st.prise?.finir(); return; }   // « j'ai fini » : envoi immédiat
   });
   el.addEventListener('change', (e) => { if (e.target.dataset.o === 'tone') { st.tone = e.target.value; save(); } });
   loop();

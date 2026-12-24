@@ -13,32 +13,52 @@ export async function ouvrirMicro(brut = false) {
   }
 }
 
+/** Niveau réel du son enregistré, calculé sur le fichier lui-même : utile quand la mesure en direct est en panne. */
+async function contientVoix(ac, blob) {
+  try {
+    const d = (await ac.decodeAudioData(await blob.arrayBuffer())).getChannelData(0), pas = 2400, niveaux = [];
+    for (let i = 0; i + pas <= d.length; i += pas) { let s = 0; for (let k = i; k < i + pas; k++) s += d[k] * d[k]; niveaux.push(Math.sqrt(s / pas)); }
+    niveaux.sort((a, b) => a - b);
+    return niveaux.length > 0 && niveaux.at(-1) > Math.max(0.006, niveaux[niveaux.length >> 1] * 1.8);
+  } catch { return false; }
+}
+
 /**
- * Enregistre un message vocal, sans jamais s'arrêter sur un silence : la personne prend son temps et touche le micro quand elle a fini.
- * S'arrête seul seulement après `maxMs`, ou si rien n'a été entendu pendant `attenteMs`. Renvoie { fini, finir, annuler }.
+ * Enregistre une prise de parole et rend le micro aussitôt après. Renvoie { fini, finir, annuler, diag }.
+ *  - message vocal : ne s'arrête jamais sur un silence, la personne touche le micro quand elle a fini ;
+ *  - conversation orale (`silenceMs`) : s'arrête seul après ce temps de silence.
+ * S'arrête aussi après `maxMs`, si rien n'a été entendu pendant `attenteMs`, ou si le micro est totalement muet (`muetMs`).
  */
-export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, attenteMs = 30000, maxMs = 180000 } = {}) {
+export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, onParole = () => {}, attenteMs = 30000, maxMs = 180000, silenceMs = 0, muetMs = 0 } = {}) {
+  // Moteur audio neuf à chaque prise : sur Android, celui qui existait avant l'ouverture du micro peut rester bloqué à zéro.
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
   const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
   const mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
-  let demande = false, annule = false, entendu = false, secondes = -1;
+  if (silenceMs) v.finMs = silenceMs;
+  let demande = false, annule = false, entendu = false, secondes = -1; const diag = { muet: false, niveau: 0, moteur: '', octets: 0 };
   const arreter = () => { if (mr.state !== 'inactive') mr.stop(); };
   const fini = new Promise((ok) => {
     mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const iv = setInterval(() => {
       an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x;
-      vadStep(v, Math.sqrt(s / buf.length)); onLevel(v.s); entendu ||= v.speaking;
+      vadStep(v, Math.sqrt(s / buf.length)); onLevel(v.s, v.thr);
+      if (v.speaking && !entendu) { entendu = true; onParole(); }
       const t = performance.now() - t0;
       if (Math.floor(t / 1000) !== secondes) onTemps(secondes = Math.floor(t / 1000));
-      if (t > maxMs || (!entendu && ac.state === 'running' && t > attenteMs)) arreter();
+      if (muetMs && t > muetMs && v.peak < 0.0002) { diag.muet = true; return arreter(); }
+      if (t > maxMs || (silenceMs && v.done) || (!entendu && ac.state === 'running' && t > attenteMs)) arreter();
+      else if (silenceMs && !v.speaking && t > attenteMs) arreter();
     }, 60);
-    mr.onstop = () => {
-      clearInterval(iv); onLevel(0);
-      const garder = !annule && chunks.length && (demande || entendu || vadHeardSomething(v) || ac.state !== 'running');   // compteur en veille : on envoie quand même
-      stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {});
-      ok(garder ? new File(chunks, recordingName(mr.mimeType), { type: mr.mimeType || 'audio/webm' }) : null);
+    mr.onstop = async () => {
+      clearInterval(iv); onLevel(0, 1);
+      const type = mr.mimeType || 'audio/webm', son = new Blob(chunks, { type });
+      Object.assign(diag, { niveau: v.peak, moteur: ac.state, octets: son.size });
+      stream.getTracks().forEach((t) => t.stop());
+      const garder = !annule && son.size > 0 && (demande || entendu || vadHeardSomething(v) || await contientVoix(ac, son));
+      ac.close().catch(() => {});
+      ok(garder && !annule ? new File([son], recordingName(type), { type }) : null);
     };
   });
   mr.start(250);
-  return { fini, finir: () => { demande = true; arreter(); }, annuler: () => { annule = true; arreter(); } };
+  return { fini, diag, finir: () => { demande = true; arreter(); }, annuler: () => { annule = true; arreter(); } };
 }
