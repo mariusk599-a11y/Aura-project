@@ -1265,11 +1265,11 @@ Deno.test("Démarche : la même question est redonnée sans IA ; sans IA du tout
   const { resetCatalog } = await import("../_shared/heberge.ts"); const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns;
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
-  let appels = 0, panne = false;
+  let appels = 0, panne = false, cite = " [1]";
   globalThis.fetch = (async (u: string | URL | Request) => {
     const url = String(u instanceof Request ? u.url : u);
     if (url.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }));
-    if (url.includes("groq.com")) { appels++; return panne ? new Response("{}", { status: 500 }) : new Response('data: {"choices":[{"delta":{"content":"La demande se fait en ligne sur e-justice.ci [1]."}}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } }); }
+    if (url.includes("groq.com")) { appels++; return panne ? new Response("{}", { status: 500 }) : new Response(`data: {"choices":[{"delta":{"content":"La demande se fait en ligne sur e-justice.ci${cite}."}}]}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }); }
     return new Response(JSON.stringify({ query: { search: [] } }));
   }) as typeof fetch;
   try {
@@ -1280,6 +1280,8 @@ Deno.test("Démarche : la même question est redonnée sans IA ; sans IA du tout
     await poser("Comment demander un casier judiciaire en Côte d'Ivoire ?"); const avant = appels; assert(avant > 0);
     const b = await poser("Bonjour, comment demander un casier judiciaire en cote d'ivoire");
     assertEquals(appels, avant, "aucun appel d'IA la deuxième fois"); assert(b.texte.includes("e-justice.ci") && b.sources.includes("e-justice.ci/requests/cj"), JSON.stringify(b));
+    cite = ""; await poser("certificat de nationalité en Côte d'Ivoire"); const n = appels; const d = await poser("certificat de nationalité en Côte d'Ivoire ?");
+    assertEquals(appels, n, "gardée aussi quand le lien officiel est ajouté sans citation"); assert(d.sources.includes("requests/cni") && d.texte.includes("Source officielle"), JSON.stringify(d));
     const taille = gardees.size; await poser("J'ai besoin d'un casier judiciaire en Côte d'Ivoire"); assertEquals(gardees.size, taille, "une question personnelle n'est pas gardée");
     panne = true; resetCatalog(); const c = await poser("prix du permis de conduire en Côte d'Ivoire");
     assert(c.texte.includes("16 000") && c.sources.includes("transports.gouv.ci"), JSON.stringify(c));
