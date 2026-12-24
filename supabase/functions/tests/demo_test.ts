@@ -71,6 +71,14 @@ Deno.test("modèles : un petit modèle ne passe qu'après les grands modèles de
     if (String(u).endsWith("/models")) return Response.json({ data: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"].map((id) => ({ id })) });
     appels.push(JSON.parse(String(init?.body)).model); return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
   }) as typeof fetch;
+  await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl, leger: true }).catch(() => {}); resetCatalog();
+  assert(appels.indexOf("openai/gpt-oss-20b") < appels.findIndex((m) => m.startsWith("@cf/")), appels.join()); appels.length = 0;
   await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl }).catch(() => {}); resetCatalog();
   assertEquals(appels.at(-1), "openai/gpt-oss-20b"); assertEquals(appels.indexOf("openai/gpt-oss-120b"), 0); assert(appels.some((m) => m.startsWith("@cf/")), appels.join());
+});
+Deno.test("consignes : début identique d'une minute à l'autre (gardé en mémoire par le service), heure à la fin", async () => {
+  const { systemConversation, extractMemory, montrable } = await import("../aura-fiches/fiches.ts");
+  const a = systemConversation(new Date("2026-12-24T10:00:00Z")), b = systemConversation(new Date("2026-12-25T11:07:00Z")); let i = 0; while (a[i] === b[i]) i++;
+  assert(i > a.length - 90, `${i} / ${a.length}`); assert(a.includes("24 décembre 2026"));
+  assertEquals(extractMemory("Kourouma. <</souvenir>>").text.trim(), "Kourouma."); assertEquals(montrable("Oui. <</souv"), 5);
 });
