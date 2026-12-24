@@ -136,7 +136,7 @@ export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => co
 
 type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
-  choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
+  choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
@@ -359,9 +359,15 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
         continue;                                               // modèle indisponible ou quota : modèle suivant
       }
-      let text = "";
-      try { text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).trim(); }
-      catch (e) { if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`; throw e; }
+      let text = "", commence = false;
+      // Connexion ouverte mais rien d'écrit (modèle gratuit en file d'attente) : on passe au suivant au lieu d'attendre 40 s.
+      const muet = setTimeout(() => start.abort(new Error("aucun mot à temps")), Math.min(opts.premierMotMs ?? (opts.oral ? 4_000 : lastResort || opts.effort === "high" ? 25_000 : choisi ? 15_000 : 10_000), Math.max(1, deadline - Date.now())));
+      try { text = stripThinking(await readStream(res, (t) => { if (!commence) { commence = true; clearTimeout(muet); } onDelta(t); }, opts.maxChars ?? 20_000)).trim(); }
+      catch (e) {
+        lastError = `${p.id}/${model} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`;
+        if (opts.signal?.aborted || commence) throw e;   // déjà commencée : un autre modèle ne peut pas reprendre la phrase
+        noterLent(`${p.id}/${model}`); continue;
+      } finally { clearTimeout(muet); }
       if (!text) { lastError = `${p.id}/${model} : réponse vide`; continue; }
       return { text, model, provider: p.label };
     }

@@ -448,6 +448,18 @@ Deno.test("Services hébergés : découverte des modèles, relais d'un service �
   assertEquals((await hostedChat([{ role: "user", content: "x" }], () => {}, { fetchImpl: hang, env, firstByteMs: 300 })).text, "Me voici.");
   assert(Date.now() - t1 < 200, `service muet réessayé : ${Date.now() - t1} ms`);
   resetCatalog();
+  // Connexion acceptée mais aucun mot écrit, ou erreur avant le premier mot : le suivant répond aussi.
+  for (const panne of ["muet", "erreur"]) {
+    const muet = (async (u: string, init?: RequestInit) => {
+      if (u.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }), { status: 200 });
+      if (!u.includes("groq")) return sse(["Me ", "voici."]);
+      return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(": PROCESSING\n\n")); if (panne === "erreur") c.error(new Error("coupé")); else init?.signal?.addEventListener("abort", () => c.error(new Error("abandonné"))); } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const t = Date.now(), recu: string[] = [];
+    assertEquals((await hostedChat([{ role: "user", content: "x" }], (x) => recu.push(x), { fetchImpl: muet, env, premierMotMs: 200 })).text, "Me voici.");
+    assertEquals(recu.join(""), "Me voici."); assert(Date.now() - t < 2000, panne);
+    resetCatalog();
+  }
 });
 
 Deno.test("Vecteurs de sens : format pgvector et contrôle de la réponse Cloudflare", async () => {

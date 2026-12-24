@@ -41,7 +41,7 @@ class NonSourcee extends Error { constructor() { super("réponse du modèle sans
 
 /** Générations simultanées par instance de la fonction (le reste reçoit la réponse sourcée). */
 let generating = 0;
-const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 4);
+const maxGenerations = () => Number(Deno.env.get("AURA_MAX_GENERATIONS") ?? 12);   // surtout de l’attente réseau : à 4, la cinquième personne était refusée
 
 /** Débuts de mots (6 lettres, sans accents) trop génériques pour désigner un sujet à eux seuls. */
 const GENERIC_STEMS = new Set(["etapes", "etape", "obteni", "demand", "docume", "pieces", "piece", "prix", "coute", "cout", "couter", "tarif", "tarifs", "verifi", "proced", "demarc", "condit", "delai", "delais", "inform", "faire", "renouv", "papier", "papier", "dossie", "frais"]);
