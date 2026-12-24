@@ -1,7 +1,9 @@
 // Examen d'Aura : 100 questions en 10 matières, posées au serveur réel et corrigées par des règles fixes.
-// Lancer : node eval/examen.mjs --par=3          (3 questions par matière, bon compromis avec le quota gratuit)
+// Lancer : node eval/examen.mjs --par=3          (3 questions par matière)
 //          node eval/examen.mjs --par=10         (les 100 questions)
 //          node eval/examen.mjs --matiere=code   (une seule matière)   --verifier (contrôle le fichier, sans rien demander)
+// Attention : l'examen consomme les quotas des visiteurs (30 recherches web et 280 réponses par jour pour tout le site).
+// Par défaut, une seule question par matière ; un examen complet se fait en plusieurs jours avec --debut.
 // Une réponse sans IA et non conforme (quota épuisé, service en panne) n’est pas notée : ce n’est pas une faute de raisonnement.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -166,7 +168,7 @@ async function main() {
   const H = { apikey: cfg.supabaseKey, 'Content-Type': 'application/json' };
   const s = await (await fetch(`${cfg.supabaseUrl}/auth/v1/signup`, { method: 'POST', headers: H, body: '{"data":{}}' })).json();
   const auth = { ...H, Authorization: `Bearer ${s.access_token}` };
-  const par = Number(arg('par', 3)), debut = Number(arg('debut', 0)), lignes = [];
+  const par = Number(arg('par', 1)), debut = Number(arg('debut', 0)), lignes = [];
   for (let i = debut; i < Math.min(10, debut + par); i++) for (const [matiere, q] of matieres) {
     const [question, regle] = q[i]; const t0 = Date.now(); let text = '', done = {};
     try {
