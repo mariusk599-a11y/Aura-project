@@ -40,6 +40,8 @@ body.admin { overflow: auto; }
 .comp-form label { display: grid; gap: 4px; font-size: 14px; }
 /* Validation des fiches */
 .val { padding: 14px 0; border-top: 1px solid var(--line); } .val p { margin: 6px 0; } .val q { font-style: italic; overflow-wrap: anywhere; } .val .row-gap { margin-top: 10px; }
+.ligne-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; max-width: 460px; } .ligne-actions .btn { min-height: 44px; padding: 0 6px; }
+#ligneListe summary { min-height: 44px; display: list-item; line-height: 44px; color: var(--muted); cursor: pointer; } #ligneListe .pill { color: var(--text); }
 .val-lu { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 14px 0 8px; } .val-lu input { width: 22px; height: 22px; flex: none; }
 #valListe details { margin-top: 16px; } .val h3 .val-lu { margin: 0; }
 .val-outils { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; } .val-outils .val-lu { margin: 0; }

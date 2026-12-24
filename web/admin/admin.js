@@ -112,6 +112,7 @@ async function showMfa() {
 async function go(tab) {
   history.replaceState(null, '', `#${tab}`);
   document.querySelectorAll('#nav [data-tab]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === tab)));
+  document.querySelector('#nav [aria-current="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });   // sur téléphone, l’onglet ouvert reste visible
   $('#main').innerHTML = '<p class="muted">Chargement…</p>';
   try { await VIEWS[tab]($('#main')); } catch (e) { $('#main').innerHTML = `<p class="notice error">${esc(e.message)}</p>`; }
 }
@@ -513,13 +514,16 @@ const VIEWS = {
     };
     const modifie = () => { $('#ligneEtat').textContent = 'Modifications non enregistrées.'; };
     const peindre = () => {
-      $('#ligneListe').innerHTML = modeles.map((m, i) => `<div class="val" data-i="${i}"><div class="row-between"><strong>${esc(m.nom)}</strong><label><input type="checkbox" data-f="actif" ${m.actif ? 'checked' : ''}> Proposer</label></div>
+      const ouverts = new Set([...document.querySelectorAll('#ligneListe details[open]')].map((d) => d.dataset.id));
+      $('#ligneListe').innerHTML = modeles.map((m, i) => `<div class="val" data-i="${i}"><strong>${esc(m.nom)}</strong>
         <p class="small">${etat(m)}</p><p class="small muted">${esc(service(m.fournisseur).nom)} · ${esc(m.modele)}</p>
+        <p class="small" aria-live="polite">${m.essai ? `${m.essai.ok ? `<span class="pill ok">Répond</span> en ${(m.essai.ms / 1000).toFixed(1).replace('.', ',')} s` : '<span class="pill bad">Ne répond pas</span>'} · ${dt(m.essai.le)}<br><span class="muted">${esc(m.essai.detail ?? '')}</span>` : '<span class="muted">Pas encore testé.</span>'}</p>
+        <div class="ligne-actions"><button type="button" class="btn small" data-a="actif" aria-label="${m.actif ? 'Désactiver' : 'Activer'} ${esc(m.nom)}">${m.actif ? 'Désactiver' : 'Activer'}</button><button type="button" class="btn small" data-a="essai" ${pret(m) ? '' : 'disabled'}>Tester</button><button type="button" class="btn small" data-a="retirer" aria-label="Retirer ${esc(m.nom)}">Retirer</button></div>
+        <details data-id="${esc(m.id)}" ${ouverts.has(m.id) ? 'open' : ''}><summary>Nom, description et ordre</summary>
         <div class="grid2"><div class="field"><label for="ln${i}">Nom affiché</label><input id="ln${i}" class="input" data-f="nom" maxlength="60" value="${esc(m.nom)}"></div>
         <div class="field"><label for="ld${i}">Description courte</label><input id="ld${i}" class="input" data-f="description" maxlength="120" value="${esc(m.description)}"></div></div>
-        <label class="small"><input type="checkbox" data-f="reflexion" ${m.reflexion ? 'checked' : ''}> Réflexion longue (plus lent, plus travaillé)</label>
-        <p class="small" aria-live="polite">${m.essai ? `${m.essai.ok ? `<span class="pill ok">Répond</span> en ${(m.essai.ms / 1000).toFixed(1).replace('.', ',')} s` : '<span class="pill bad">Ne répond pas</span>'} · ${dt(m.essai.le)}<br><span class="muted">${esc(m.essai.detail ?? '')}</span>` : '<span class="muted">Pas encore testé.</span>'}</p>
-        <div class="row-gap"><button type="button" class="btn small" data-a="essai" ${pret(m) ? '' : 'disabled'}>Tester</button><button type="button" class="btn small" data-a="monter" ${i ? '' : 'disabled'}>Monter</button><button type="button" class="btn small" data-a="descendre" ${i < modeles.length - 1 ? '' : 'disabled'}>Descendre</button><button type="button" class="btn small" data-a="retirer">Retirer</button></div></div>`).join('');
+        <label class="val-lu small"><input type="checkbox" data-f="reflexion" ${m.reflexion ? 'checked' : ''}> Réflexion longue (plus lent, plus travaillé)</label>
+        <div class="row-gap"><button type="button" class="btn small" data-a="monter" ${i ? '' : 'disabled'}>Monter</button><button type="button" class="btn small" data-a="descendre" ${i < modeles.length - 1 ? '' : 'disabled'}>Descendre</button></div></details></div>`).join('');
     };
     const chercher = () => {
       const q = $('#ligneQ').value.trim().toLowerCase(), libres = $('#ligneGratuits').checked;
@@ -527,7 +531,7 @@ const VIEWS = {
       $('#ligneCat').innerHTML = `<p class="small muted">${l.length} modèle(s)${l.length > 30 ? ', les 30 premiers sont affichés' : ''}.</p>${l.slice(0, 30).map((c) => `<div class="val row-between"><span><strong>${esc(c.nom)}</strong><br><span class="small muted">${esc(service(c.fournisseur).nom)} · ${esc(c.modele)} · ${c.gratuit === null ? 'selon votre offre' : c.gratuit ? 'gratuit' : 'payant'}</span></span><button type="button" class="btn small" data-ajout="${c.i}">Ajouter</button></div>`).join('')}`;
     };
     el.innerHTML = `<section class="card"><div class="row-between"><h2>Modèles proposés sur le site</h2><button type="button" class="btn" id="ligneActu">Actualiser</button></div>
-      <p class="muted small">Cette liste remplit le bouton « Modèle » du site, sous « Auto ». Seuls les modèles cochés dont la clé est en place sont visibles. « Tester » pose une vraie question au modèle. « Actualiser » relit les catalogues des services.</p>
+      <p class="muted small">Cette liste remplit le bouton « Modèle » du site, sous « Auto ». Seuls les modèles activés dont la clé est en place sont visibles. Terminez toujours par « Enregistrer la liste ». « Tester » pose une vraie question au modèle. « Actualiser » relit les catalogues des services.</p>
       <div id="ligneListe"></div>
       <div class="val-barre"><p id="ligneEtat" class="small" aria-live="polite">${date ? `Enregistré le ${dt(date)}.` : 'Liste de départ, jamais modifiée.'}</p><button type="button" class="btn primary" id="ligneOk">Enregistrer la liste</button></div></section>
       <section class="card"><h2>Ajouter un modèle</h2><div class="field"><label for="ligneQ">Chercher dans les catalogues</label><input id="ligneQ" class="input" type="search" placeholder="Nemotron, Gemma, GLM…"></div>
@@ -561,7 +565,8 @@ const VIEWS = {
       if (a === 'essai') {
         b.disabled = true; b.textContent = 'Essai en cours…';
         try { m.essai = (await api('modele_ligne_essai', { fournisseur: m.fournisseur, modele: m.modele })).essai; } catch (err) { toast(err.message, true); }
-      } else if (a === 'retirer') modeles.splice(i, 1);
+      } else if (a === 'actif') m.actif = !m.actif;
+      else if (a === 'retirer') modeles.splice(i, 1);
       else { modeles.splice(i, 1); modeles.splice(a === 'monter' ? i - 1 : i + 1, 0, m); }
       modifie(); peindre(); chercher();
     };
@@ -571,7 +576,7 @@ const VIEWS = {
       const c = catalogue[b.dataset.ajout], base = c.modele.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^[-.]+/, '').slice(0, 54);
       let id = base; for (let n = 2; modeles.some((m) => m.id === id); n++) id = `${base}-${n}`;
       modeles.push({ id, nom: c.nom.replace(/^.*?: /, '').replace(/ *\(free\)/, '').slice(0, 60), description: 'Usage général', fournisseur: c.fournisseur, modele: c.modele, note: c.fournisseur === 'openrouter' && c.gratuit ? 'N’écrivez rien de personnel : ce modèle gratuit peut enregistrer les questions.' : '', reflexion: false, payant: c.gratuit === false, actif: false });
-      modifie(); peindre(); chercher(); toast('Ajouté en bas de la liste. Testez-le, puis cochez « Proposer ».');
+      modifie(); peindre(); chercher(); toast('Ajouté en bas de la liste. Testez-le, puis appuyez sur « Activer ».');
     };
   },
   async serveur(el) {
