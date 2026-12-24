@@ -96,3 +96,8 @@ Deno.test("choix du modèle : chaque choix change vraiment l'appel ; l'oral et l
   assertEquals((await corps({ message: "Pourquoi le ciel est bleu ?", allure: "approfondi" })).reasoning_effort, "high");
   assertEquals((await corps({ message: "Pourquoi le ciel est bleu ?", allure: "approfondi", voice: true })).reasoning_effort, "low");
 });
+Deno.test("question générale : un article sur un cas particulier est écarté, un nom demandé est gardé", async () => {
+  const { casParticulier } = await import("../_shared/savoir.ts");
+  for (const [t, q] of [["Mer Morte", "Pourquoi la mer est salée ?"], ["Mer Noire", "Et pourquoi la mer est salée ?"], ["Guerre de Corée", "C'est quoi une guerre civile ?"]]) assert(casParticulier(t, q), t);
+  for (const [t, q] of [["Eau de mer", "Pourquoi la mer est salée ?"], ["Mer Morte", "Pourquoi la mer Morte est salée ?"], ["mer morte", "pourquoi la mer morte est salée"], ["Napoléon Bonaparte", "Pourquoi Napoléon a perdu à Waterloo ?"], ["Tour Eiffel", "Comment la tour Eiffel a été construite ?"], ["Photosynthèse", "Comment fonctionne la photosynthèse ?"], ["Félix Houphouët-Boigny", "Qui est le premier président ?"], ["Moteur à explosion", "Comment fonctionne un moteur ?"], ["Mer Morte", "pourquoi la mer morte est salée"]]) assert(!casParticulier(t, q), `${t} / ${q}`);
+});

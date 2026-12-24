@@ -12,18 +12,18 @@ export const voixAura = (code) => { const v = voixChoisie(code); return v.starts
 /** Voix du téléphone choisie, si elle est toujours installée. */
 export const voixTelChoisie = (code, voix) => { const v = voixChoisie(code); return v.startsWith('tel:') ? voix.find((x) => x.name === v.slice(4) && court(x.lang) === court(code)) ?? null : null; };
 
-export function renderVoix(zone, { ecouter }) {
-  let langue = 'fr';
+/** `langue` : celle de la conversation, reconnue toute seule. La personne ne choisit que la voix. */
+export function renderVoix(zone, { ecouter, langue: parlee }) {
+  const langue = LANGUES_VOIX.some(([c]) => c === parlee) ? parlee : 'fr';
   const peindre = () => {
     const tel = ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter((v) => court(v.lang) === langue), aura = VOICES.filter((v) => court(v.id) === langue), choix = voixChoisie(langue);
     const opt = (val, t) => `<option value="${esc(val)}" ${val === choix ? 'selected' : ''}>${esc(t)}</option>`;
-    zone.innerHTML = `<div class="field"><label for="voixLangue">Langue de la voix</label><select id="voixLangue" class="select">${LANGUES_VOIX.map(([c, n]) => `<option value="${c}" ${c === langue ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="field"><label for="voixNom">Voix d’Aura</label><select id="voixNom" class="select">${opt('', 'Automatique')}${aura.length ? `<optgroup label="Voix naturelles">${aura.map((v) => opt(`aura:${v.id}`, v.label)).join('')}</optgroup>` : ''}${tel.length ? `<optgroup label="Voix de votre téléphone">${tel.map((v) => opt(`tel:${v.name}`, `${v.name} (${v.lang})${v.localService ? ' · sans Internet' : ''}`)).join('')}</optgroup>` : ''}</select>
-      <span class="help">Une voix naturelle se télécharge une seule fois (environ 60 Mo) : préférez le Wi-Fi.${tel.length ? '' : ' Aucune voix de votre téléphone trouvée pour cette langue : vous pouvez en ajouter dans les réglages du téléphone, rubrique « Synthèse vocale ».'}</span></div>
+    zone.innerHTML = `<div class="field"><label for="voixNom">Voix d’Aura</label><select id="voixNom" class="select">${opt('', 'Automatique')}${aura.length ? `<optgroup label="Voix naturelles">${aura.map((v) => opt(`aura:${v.id}`, v.label)).join('')}</optgroup>` : ''}${tel.length ? `<optgroup label="Voix de votre téléphone">${tel.map((v) => opt(`tel:${v.name}`, `${v.name} (${v.lang})${v.localService ? ' · sans Internet' : ''}`)).join('')}</optgroup>` : ''}</select>
+      <span class="help">La langue est automatique : Aura parle dans la langue de votre conversation. Une voix naturelle se télécharge une seule fois (environ 60 Mo) : préférez le Wi-Fi.${tel.length ? '' : ' Aucune voix de votre téléphone trouvée pour cette langue : vous pouvez en ajouter dans les réglages du téléphone, rubrique « Synthèse vocale ».'}</span></div>
       <button type="button" class="btn" data-voix-test>Écouter cette voix</button>`;
   };
   const phrase = () => ecouter(LANGUES_VOIX.find(([c]) => c === langue)[2], langue);
-  zone.onchange = (e) => { if (e.target.id === 'voixLangue') { langue = e.target.value; peindre(); zone.querySelector('#voixLangue').focus(); } else if (e.target.id === 'voixNom') { choisirVoix(langue, e.target.value); if (!e.target.value.startsWith('aura:')) phrase(); } };
+  zone.onchange = (e) => { if (e.target.id === 'voixNom') { choisirVoix(langue, e.target.value); if (!e.target.value.startsWith('aura:')) phrase(); } };
   zone.onclick = (e) => { if (e.target.closest('[data-voix-test]')) phrase(); };
   // Sur Android, la liste des voix arrive après l'ouverture de la page.
   if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', function maj() { if (!zone.isConnected) return speechSynthesis.removeEventListener('voiceschanged', maj); if (!zone.contains(document.activeElement)) peindre(); });

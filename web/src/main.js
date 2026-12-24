@@ -1161,7 +1161,7 @@ function renderSettings(body) {
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
-  renderVoix($('#zoneVoix', body), { ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
+  renderVoix($('#zoneVoix', body), { langue: langueDiscussion(), ecouter: (t, l) => speaker.speak(t, 'essai-voix', l) });
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');

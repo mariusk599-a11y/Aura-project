@@ -8,7 +8,7 @@ import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
 import { type ChatMessage, ollamaChat } from "../_shared/ollama.ts";
-import { GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
+import { casParticulier, GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
@@ -614,16 +614,17 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Vecteur calculé par un service lent ce jour-là : la recherche part sans lui, avec les mots seulement.
     const qvec = !smallTalk && !direct && embeddingsAvailable() ? await within(embed([searchText], { timeoutMs: budget, inputType: "query" }).then((v): string | null => toPgVector(v[0])), Math.round(budget * 0.45), null) : null;
     lap("vecteur");
+    const horsCas = (c: LocalChunk) => LIBRARY.test(c.publisher) && casParticulier(c.title, body.message);
     const [chunks, news, wiki] = await Promise.all([
       !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
-        const picked = pickChunks(all.filter((c) => closeEnough(c) && officialOnTopic(c, words)), words, 8, searchText);
+        const picked = pickChunks(all.filter((c) => closeEnough(c) && officialOnTopic(c, words) && !horsCas(c)), words, 8, searchText);
         // Avec le modèle de conversation : si les mots ne trouvent rien, les passages les plus proches PAR LE SENS seulement
         // (recherche sans mots-clés, pour qu'un mot isolé comme « courant » n'impose pas « Électricité ») sont proposés ;
         // le modèle juge lui-même s'ils sont utiles (il ne cite que ce qui s'y trouve).
         if (!picked.length && qvec && hostedAvailable() && !body.model_id) {
-          const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN);
+          const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN && !horsCas(x));
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
         // La meilleure source d'abord : parmi huit passages plausibles, les trois qui répondent vraiment à la question.

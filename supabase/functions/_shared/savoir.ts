@@ -15,6 +15,17 @@ export function guessLang(text: string): "fr" | "en" {
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
+/**
+ * Question générale (« Pourquoi la mer est salée ? ») et article sur un cas particulier (« Mer Morte », « Mer Noire ») : hors sujet.
+ * Ne s'applique que si la question ne contient elle-même aucun nom propre.
+ */
+export function casParticulier(titre: string, question: string): boolean {
+  const q = question.trim();
+  if (!/^(et |mais |alors )?(pourquoi|comment|c['’]est quoi|qu['’]est[- ]ce|explique|why|how|what is)/i.test(q) || /[^\s.?!:«"(]\s+[«"(]?(?:[dlDL]['’])?\p{Lu}/u.test(q)) return false;
+  const dit = norm(q);
+  return titre.trim().split(/[\s'’-]+/).slice(1).some((m) => /^\p{Lu}\p{Ll}{2,}/u.test(m) && !dit.includes(norm(m).slice(0, 6)));
+}
+
 /** Cherche l'article Wikipédia le plus pertinent et renvoie son résumé officiel (premiers paragraphes). */
 const GENERIC_WIKI = /^(empire|royaum|roi|reine|premie|dernie|presid|ville|pays|capita|histoi|guerre|peuple|langue|region|etat|nation|dynast|fondat|fonde|celebr|grand|ancien|etait)/;
 
@@ -48,6 +59,7 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
     return stems.reduce((n, st) => n + (text.includes(st) ? w(st) : 0) + (title.includes(st) ? w(st) : 0), 0);
   };
   const eligible = hits.filter((h) => {
+    if (casParticulier(h.title, question)) return false;
     if (!stems.length) return true;
     const title = norm(h.title), text = textOf(h);
     // …et l'un de ces mots doit figurer dans le titre : sinon l'article parle d'autre chose
