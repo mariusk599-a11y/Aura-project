@@ -866,9 +866,11 @@ Deno.test("prudence : œuvre introuvable et information changeante reçoivent un
   assertEquals(oeuvreCitee("Traduis en anglais : « Je voudrais un rendez-vous. »"), null);
   assertEquals(oeuvreCitee("Corrige la phrase : « Les enfant joue dehors »"), null);
   const version = "Quelle est la dernière version majeure stable de Node.js ?";
-  assertMatch(noteDePrudence(version, "", false), /peut être dépassée/);
+  assertMatch(noteDePrudence(version, "", false), /tu ne peux pas le confirmer/);
   assertEquals(noteDePrudence(version, "Node.js 26", true), "");
   assertEquals(noteDePrudence("Explique la photosynthèse", "", false), "");
+  assertMatch(noteDePrudence("Quel est le taux de change euro FCFA (XOF) ?", "", false), /655,957/);
+  assertEquals(noteDePrudence("Un sac coûte 5 000 FCFA, est-ce cher ?", "", false), "");
 });
 
 Deno.test("œuvre inventée : la demande de résumé déclenche une recherche et la consigne arrive jusqu'au modèle", async () => {
