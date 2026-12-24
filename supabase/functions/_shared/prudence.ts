@@ -40,6 +40,9 @@ export function noteDePrudence(message: string, extraits: string, webTrouve: boo
   return "";
 }
 
+/** Démarche sans aucune source : un organisme ou un site inventé enverrait la personne au mauvais endroit. */
+export const SANS_SOURCE_OFFICIELLE = "[Vérification : aucune source officielle n'a été trouvée. Explique les étapes générales, mais n'écris AUCUNE adresse de site, aucun nom ou sigle d'organisme dont tu n'es pas certain pour CE pays, aucun montant ni délai, et n'emploie pas les termes d'un autre pays (Kbis, SIRET…). Dis simplement de confirmer auprès du guichet officiel des entreprises ou de l'administration du pays.]";
+
 /** Réponse de démarche qui annonce un délai ou un montant sans citer de source : la personne est prévenue clairement. */
 export function avertirDemarche(texte: string): string {
   if (/\[\d{1,2}\]/.test(texte) || !/\b\d+([.,]\d+)?\s*(à|ou|-|et)?\s*\d*\s*(jours?|semaines?|mois|ans|euros?|€|fcfa|f cfa|usd|dollars?|\$)(?![\p{L}])/iu.test(texte)) return texte;

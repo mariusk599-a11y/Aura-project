@@ -79,3 +79,10 @@ Deno.test("images : réserve du jour vide reconnue, simple saturation non", asyn
   assertEquals(await essai('{"errors":[{"message":"you have used up your daily free allocation of 10,000 neurons"}]}'), true);
   assertEquals(await essai('{"errors":[{"message":"rate limited"}]}'), false);
 });
+
+Deno.test("créer une entreprise en Côte d'Ivoire mène à la page officielle, jamais pour un autre pays", async () => {
+  const { pagesDemarche, reconnu } = await import("../_shared/modeles.ts");
+  const p = pagesDemarche("comment créer une entreprise en Côte d'Ivoire");
+  if (p.length !== 1 || !reconnu(p[0])) throw new Error("page officielle attendue");
+  for (const t of ["comment créer une entreprise au Sénégal", "histoire de la Côte d'Ivoire"]) if (pagesDemarche(t).length) throw new Error(t);
+});

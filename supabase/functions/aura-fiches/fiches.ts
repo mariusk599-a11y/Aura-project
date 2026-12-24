@@ -14,7 +14,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
-import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, secoursPermis } from "../_shared/prudence.ts";
+import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
@@ -23,7 +23,7 @@ import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modele
 import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, pagesDemarche, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
@@ -701,10 +701,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Recherche par le sens (Cloudflare) en plus des mots : trouve la fiche même quand la question n'emploie pas les mêmes mots.
     // Temps total accordé aux recherches : au-delà, Aura répond avec ce qu'elle sait déjà. Une démarche officielle ou une
     // actualité, où la source compte plus que la vitesse, a droit à un peu plus.
-    const important = newsFirst || ADMIN_QUESTION.test(searchText);
+    const important = newsFirst || ADMIN_QUESTION.test(searchText) || CREER_ENTREPRISE.test(searchText);
     // Un nom, une œuvre, une date ou un chiffre se vérifie toujours : l'encyclopédie est lue aussi, avec un peu plus de temps.
     const fait = faitPrecis(body.message);
-    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : fait ? 900 : 350) : important ? 2500 : 1300) : 4500;
+    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : fait ? 900 : 350) : important ? 3200 : 2200) : 4500;   // 1,3 s coupait la bibliothèque juste avant sa réponse : Aura répondait sans source
     // À l'oral, une question de culture générale se contente de la recherche par mots (rapide) : le modèle connaît déjà le sujet.
     const direct = Boolean(body.voice) && !important && hostedAvailable() && !body.model_id;
     const debut = performance.now(), reste = () => Math.max(50, budget - (performance.now() - debut));
@@ -712,7 +712,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const qvec = !smallTalk && !direct && embeddingsAvailable() ? await within(embed([searchText], { timeoutMs: budget, inputType: "query" }).then((v): string | null => toPgVector(v[0])), Math.round(budget * 0.45), null) : null;
     lap("vecteur");
     const horsCas = (c: LocalChunk) => LIBRARY.test(c.publisher) && casParticulier(c.title, body.message);
-    const [chunks, news, wiki] = await Promise.all([
+    // Passages déjà choisis quand le délai tombe pendant leur classement fin : ils servent tels quels.
+    let dejaChoisis: LocalChunk[] = [];
+    const [classes, news, wiki] = await Promise.all([
       !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
@@ -724,12 +726,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN && !horsCas(x));
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
+        dejaChoisis = picked.slice(0, 3);
         // La meilleure source d'abord : parmi huit passages plausibles, les trois qui répondent vraiment à la question.
         return picked.length > 1 && !body.voice ? await trier(searchText, picked, (c) => `${c.title} — ${c.heading ?? ""}\n${c.content}`, 3, { timeoutMs: Math.min(600, reste()) }) : picked.slice(0, 3);
       }).catch(() => []), reste(), [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
       !smallTalk && words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3).then((l) => newsFirst ? l : l.filter((a) => actualiteUtile(searchText, a.title))), reste(), []) : Promise.resolve([]),
       smallTalk || (direct && !fait) || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), reste(), null),
     ]);
+    const chunks = classes.length ? classes : dejaChoisis;
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;
     const top = chunks.find((c) => !LIBRARY.test(c.publisher));
@@ -899,6 +903,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}]${weak ? " (SOURCE NON VÉRIFIÉE : réseau social ou forum)" : ""} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
+    // Recherche web indisponible (quota du jour) : la page officielle connue est lue directement.
+    if (demarche && !webText) for (const u of pagesDemarche(`${prevQuery ?? ""} ${lisible}`)) {
+      const page = await within(readLink(u, { maxChars: 6000 }).catch(() => null), 5000, null);
+      if (!page || !memePage(u, page.url)) continue;
+      const n = found.length + 1;
+      found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 3 });
+      webText += `\n[${n}] Site officiel : ${page.title} (${page.url}) : ${page.text.slice(0, 3500)}`;
+    }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
     const provided = new Set<number>(modeles);
@@ -929,7 +941,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     const extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
-    const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) : "";
+    const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "";
     const history = (await historyP).map((m) => ({ ...m, content: alleger(m.content) }));
     lap("historique");
     // Les mots de la personne décident de la langue ; celle de son téléphone ne sert que si rien d'autre ne l'indique.

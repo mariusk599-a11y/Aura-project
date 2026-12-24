@@ -1,5 +1,6 @@
 // Lettre, rapport, contrat, CV, facture… : Aura regarde d'abord un modèle actuel publié par un organisme reconnu.
 // La recherche ne contient que le type de document, le pays et l'année : jamais ce que la personne a écrit.
+import { CREER_ENTREPRISE } from "./prudence.ts";
 const TYPES: [RegExp, string][] = [
   [/lettre de motivation|cover letter/i, "lettre de motivation"], [/\bcv\b|curriculum|\br[ée]sum[ée] professionnel/i, "CV"], [/d[ée]mission/i, "lettre de démission"], [/mise en demeure/i, "lettre de mise en demeure"], [/r[ée]clamation/i, "lettre de réclamation"],
   [/contrat de travail/i, "contrat de travail"], [/contrat de (?:bail|location)|\bbail\b/i, "contrat de bail d'habitation"], [/contrat de (?:vente|prestation)/i, "contrat de prestation ou de vente"], [/facture/i, "facture mentions obligatoires"], [/\bdevis\b/i, "devis mentions obligatoires"],
@@ -39,10 +40,12 @@ export const PAGES: Record<string, string[]> = {
 };
 /** Une page déplacée renvoie souvent vers un accueil général : elle n'est alors plus le modèle annoncé. */
 export const memePage = (demandee: string, lue: string) => { const f = (u: string) => new URL(u).pathname.replace(/\/+$/, "").split("/").pop(); return reconnu(lue) && f(demandee) === f(lue); };
+/** Page officielle à lire pour une démarche précise, ouverte et vérifiée le 24 décembre 2026. */
+export const pagesDemarche = (t: string): string[] => CREER_ENTREPRISE.test(t) && /ivoir|abidjan/i.test(t) ? ["https://cepici.ci/creation-entreprise"] : [];
 /** Texte utile d'une page : à partir de son premier titre, sans le fil d'Ariane ni les puces vides. */
 export const corpsModele = (t: string, max = 3000) => { const i = t.search(/(^|\n)## /); return (i >= 0 && i < 2500 ? t.slice(i) : t).replace(/^\s*-\s*$/gm, "").replace(/\n{2,}/g, "\n").trim().slice(0, max); };
 /** Organismes reconnus : États, organisations internationales, services publics de l'emploi, universités. */
-export const RECONNUS = "service-public.fr service-public.gouv.fr entreprendre.service-public.gouv.fr economie.gouv.fr travail-emploi.gouv.fr legifrance.gouv.fr justice.fr education.gouv.fr culture.gouv.fr francetravail.fr apec.fr bpifrance-creation.fr cnil.fr inrs.fr urssaf.fr onisep.fr servicepublic.gouv.ci cepici.gouv.ci dgi.gouv.ci servicepublic.gouv.sn canada.ca quebec.ca guichetemplois.gc.ca educaloi.qc.ca belgium.be ch.ch admin.ch europa.eu ilo.org who.int un.org unesco.org ohada.org gov.uk sba.gov usa.gov careeronestop.org owl.purdue.edu w3.org gouv.qc.ca bdc.ca uqam.ca".split(" ");
+export const RECONNUS = "service-public.fr service-public.gouv.fr entreprendre.service-public.gouv.fr economie.gouv.fr travail-emploi.gouv.fr legifrance.gouv.fr justice.fr education.gouv.fr culture.gouv.fr francetravail.fr apec.fr bpifrance-creation.fr cnil.fr inrs.fr urssaf.fr onisep.fr servicepublic.gouv.ci cepici.gouv.ci cepici.ci dgi.gouv.ci servicepublic.gouv.sn canada.ca quebec.ca guichetemplois.gc.ca educaloi.qc.ca belgium.be ch.ch admin.ch europa.eu ilo.org who.int un.org unesco.org ohada.org gov.uk sba.gov usa.gov careeronestop.org owl.purdue.edu w3.org gouv.qc.ca bdc.ca uqam.ca".split(" ");
 export const reconnu = (url: string) => { try { const h = new URL(url).hostname.toLowerCase(); return RECONNUS.some((d) => h === d || h.endsWith(`.${d}`)) || /(^|\.)gou?v\.[a-z]{2}$|\.gov$|\.edu$|\.ac\.[a-z]{2}$|\.int$/.test(h); } catch { return false; } };
 export const PUBLIEUR_MODELE = "Modèle consulté : ";
 export const CONSIGNE_MODELE = (trouve: boolean) => trouve
