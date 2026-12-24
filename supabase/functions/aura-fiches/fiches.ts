@@ -598,8 +598,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const found = answer.sources.filter(() => asks && used !== "aucune_source" && used !== "accueil");
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
-    const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvreCitee(body.message) !== null || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens)) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+    // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
+    const oeuvre = oeuvreCitee(body.message) !== null;
+    const knowledgeQuestion = oeuvre || used !== "outil" && used !== "accueil" && !used.startsWith("sante");
+    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens)) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
@@ -645,7 +647,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
-    const prudence = knowledgeQuestion && !ownText && !WRITING_KINDS.has(kind) ? noteDePrudence(body.message, extracts, Boolean(webText)) : "";
+    const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) : "";
     const history = await historyP;
     lap("historique");
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
@@ -698,7 +700,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture, ou signalés.
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
         let relu = false;
-        if (shown.length && !WRITING_KINDS.has(kind) && !COMPUTATION.test(body.message)) {
+        if (shown.length && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
           let douteux = elementsDouteux(text, extracts, body.message);
           if (douteux.length && !body.voice && !sse.signal.aborted) {
             const r = await relire({ texte: text, extraits: extracts, question: body.message, nbSources: found.length, douteux },

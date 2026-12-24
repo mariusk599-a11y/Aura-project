@@ -867,3 +867,24 @@ Deno.test("prudence : œuvre introuvable et information changeante reçoivent un
   assertEquals(noteDePrudence(version, "Node.js 26", true), "");
   assertEquals(noteDePrudence("Explique la photosynthèse", "", false), "");
 });
+
+Deno.test("œuvre inventée : la demande de résumé déclenche une recherche et la consigne arrive jusqu'au modèle", async () => {
+  const { resetCatalog } = await import("../_shared/heberge.ts");
+  const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns, vus: string[] = [];
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;   // aucun accès réseau
+  Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-factice"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.includes("tavily")) { vus.push("web"); return Response.json({ results: [{ title: "La mangue", url: "https://exemple.org/mangue", content: "La mangue est un fruit." }] }); }
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (url.includes("groq")) { vus.push(JSON.parse(String(init!.body)).messages.at(-1).content); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Je n'en trouve aucune trace." } }] })}\n\ndata: [DONE]\n\n`); }
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const { s } = store([]);
+    Object.assign(s, { hostedQuota: async () => true, webQuota: async () => true, history: async () => [], profile: async () => null, memories: async () => [], safety: async () => {} });
+    await events(await handleFiches(req({ message: "Résume le roman « Les Mangues de Zoulabra » de l’écrivain Tibor Kassandé." }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+    assert(vus.includes("web"), "une recherche web est faite");
+    assert(vus.some((v) => v.includes("aucune source ne mentionne l'œuvre")), "la consigne de prudence est transmise");
+  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
+});

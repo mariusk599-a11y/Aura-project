@@ -87,5 +87,6 @@ export function unfaithfulParts(answer, extracts, question) {
 
 /** Retire les numéros de source qui n'existent pas (le petit modèle peut en inventer). */
 export function keepValidCitations(text, count) {
-  return text.replace(/\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= count ? m : '')).replace(/ +([.,])/g, '$1');
+  // Certains modèles écrivent 【5】 ou 【5†source】 au lieu de [5].
+  return text.replace(/【(\d{1,2})[^】]{0,40}】/g, '[$1]').replace(/\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= count ? m : '')).replace(/ +([.,])/g, '$1');
 }
