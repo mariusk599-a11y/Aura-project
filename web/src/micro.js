@@ -1,11 +1,14 @@
 // Micro partagé par la dictée et la conversation orale : ouverture, messages d'erreur clairs, enregistrement d'une phrase.
 import { recordingName, vadHeardSomething, vadInit, vadStep, voixPresente } from './vad.js';
 
-/** Ouvre le micro. `brut` : sans réduction de bruit, car certains téléphones rendent alors un micro muet. */
-export async function ouvrirMicro(brut = false) {
+/**
+ * Ouvre le micro. Le son part à la transcription tel quel : la réduction de bruit du téléphone abîme les mots (elle est faite pour l'oreille).
+ * `echo` : retire la voix d'Aura du micro, utile seulement quand elle peut parler en même temps. « all » (Chrome 141 et plus) retire
+ * aussi la voix du téléphone ; un navigateur plus ancien le lit comme « oui ».
+ */
+export async function ouvrirMicro({ echo = false } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Cette fenêtre ne donne pas accès au micro. Ouvrez Aura dans Chrome (menu ⋮, puis « Ouvrir dans Chrome »).');
-  const on = !brut;
-  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: on, noiseSuppression: on, autoGainControl: true } }); }
+  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: echo ? 'all' : false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } }); }
   catch (e) {
     if (e?.name === 'NotFoundError') throw new Error('Aucun micro trouvé sur cet appareil.');
     if (e?.name === 'NotReadableError' || e?.name === 'AbortError') throw new Error('Le micro est déjà utilisé par une autre application (appel, enregistreur…). Fermez-la, puis réessayez.');
@@ -17,7 +20,7 @@ export async function ouvrirMicro(brut = false) {
 export const niveauVisible = (s, seuil = 0.005) => Math.min(1, Math.max(0, (s - seuil * 0.4) / (seuil * 5)));
 
 /** Le fichier enregistré contient-il une voix ? null si ce téléphone ne sait pas le relire. */
-async function contientVoix(ac, blob) {
+export async function contientVoix(ac, blob) {
   try { const d = await ac.decodeAudioData(await blob.arrayBuffer()); return voixPresente(d.getChannelData(0), d.sampleRate); }
   catch { return null; }
 }
@@ -36,7 +39,7 @@ export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => 
   let fil = ac.createMediaStreamSource(stream);
   for (const [type, f] of [['highpass', 120], ['highpass', 120], ['lowpass', 3400]]) { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; fil = fil.connect(b); }
   fil.connect(an);
-  const mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
+  const mr = new MediaRecorder(stream, { audioBitsPerSecond: 64000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
   if (silenceMs) { v.finMs = silenceMs; v.courtMs = courtMs; }
   let demande = false, annule = false, entendu = false, secondes = -1; const diag = { muet: false, niveau: 0, moteur: '', octets: 0 };
   const arreter = () => { if (mr.state !== 'inactive') mr.stop(); };
@@ -66,5 +69,5 @@ export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => 
     };
   });
   mr.start(250);
-  return { fini, diag, finir: () => { demande = true; arreter(); }, annuler: () => { annule = true; arreter(); } };
+  return { fini, diag, finir: () => { demande = true; setTimeout(arreter, 200); }, annuler: () => { annule = true; arreter(); } };
 }

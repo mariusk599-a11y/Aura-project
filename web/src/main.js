@@ -89,7 +89,7 @@ async function boot() {
     },
     onTemps: (s) => { $('#recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
     peutTranscrire: () => S.backend?.kind === 'remote',
-    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion())),
+    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion()), contexteDiscussion()),
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -146,6 +146,8 @@ function setTheme(t) {
   engine?.setLight(t === 'light');
 }
 /** Langue de la discussion en cours (code à 2 lettres) d'après le dernier message de la personne ; sinon celle du site. */
+/** Derniers mots de la discussion : la transcription écrit mieux les noms et le sujet dont on parle. */
+const contexteDiscussion = () => [...document.querySelectorAll('#messages .msg .body')].slice(-2).map((b) => b.textContent.trim().slice(0, 200)).join(' ');
 function langueDiscussion() {
   const m = [...document.querySelectorAll('#messages .msg.user')].reverse().map((x) => langueTexte(x.textContent)).find(Boolean);
   return { english: 'en', spanish: 'es', portuguese: 'pt', german: 'de', italian: 'it', arabic: 'ar', russian: 'ru', chinese: 'zh', dutch: 'nl', turkish: 'tr', swahili: 'sw', polish: 'pl' }[m] ?? 'fr';
@@ -287,7 +289,9 @@ function bindUi() {
       transcribe: (f, langue, contexte) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langue), contexte),
       // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
       ask: (text, opts, onPartiel) => new Promise((resolve, reject) => {
-        if (S.streaming) stopStreaming();
+        const avant = S.streaming; if (avant) stopStreaming();
+        // La personne a complété sa phrase pendant qu'Aura réfléchissait : la première moitié disparaît du fil, la phrase entière la remplace.
+        if (avant && opts.remplace) { avant.li.previousElementSibling?.classList.contains('user') && avant.li.previousElementSibling.remove(); avant.li.remove(); }
         S.oral = { opts, resolve, reject, onPartiel };
         $('#input').value = text; send();
       }),

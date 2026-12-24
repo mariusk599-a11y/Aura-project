@@ -1,0 +1,118 @@
+// Écoute continue de la conversation orale : UN micro ouvert du début à la fin, y compris pendant qu'Aura réfléchit ou parle.
+//  - le son passe par un retard de 0,7 s avant l'enregistreur : quand une voix est détectée, son tout début est encore à venir, donc jamais coupé ;
+//  - pendant qu'Aura parle (« garde »), seule une voix nettement plus forte que l'écho d'Aura compte : la personne lui coupe la parole en parlant.
+import { contientVoix, ouvrirMicro } from './micro.js';
+import { filtreVoix, mesurerVoix, recordingName, vadInit, vadStep } from './vad.js';
+
+export const RETARD_MS = 700;
+const TIC = 60, APPRENDRE_MS = 2500;
+
+/**
+ * Détection d'une voix par-dessus celle d'Aura. `echo` : niveau habituel d'Aura dans CE micro, appris pendant qu'elle parle.
+ * Rend true quand le son dépasse nettement cet écho assez longtemps (un choc ou une syllabe d'Aura ne suffit pas).
+ */
+export function gardeInit(echo = 0) { return { echo, connu: echo > 0, passe: [], dessus: 0, ms: 0 }; }
+export function gardeStep(g, s, seuil, dt = TIC) {
+  g.ms += dt; g.passe.push(s); if (g.passe.length > Math.round(4000 / dt)) g.passe.shift();
+  const anciens = g.passe.slice(0, -Math.round(360 / dt)).sort((a, b) => a - b), p90 = g.connu && g.ms < 1500 ? 0 : anciens[Math.floor(anciens.length * 0.9)] ?? 0;   // au tout début, ce serait déjà la voix de la personne
+  if (!g.dessus || !g.connu && g.ms <= APPRENDRE_MS) g.echo = Math.max(p90, g.echo * 0.997);
+  const limite = Math.max(seuil * 1.4, Math.max(g.echo, p90) * 1.7);
+  g.dessus = s > limite ? g.dessus + dt : Math.max(0, g.dessus - dt / 2);
+  // La toute première fois, Aura apprend d'abord son propre écho : la voix du téléphone met parfois plus d'une seconde à sortir.
+  if (!g.connu && g.ms <= APPRENDRE_MS) { g.dessus = 0; return false; }
+  return g.dessus >= 240;
+}
+
+/**
+ * Ouvre le micro. Événements : onNiveau(s, seuil), onDebut() (un son commence), onParole() (c'est une voix), onPhrase(fichier | null) (null : bruit),
+ * onMuet() (le micro ne transmet rien, ou a été repris par le téléphone).
+ */
+export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut = () => {}, onParole = () => {}, onPhrase = () => {}, onMuet = () => {}, silenceMs = 800, courtMs = 1200, maxMs = 60000, muetMs = 2000, echo = 0 } = {}) {
+  const stream = await ouvrirMicro({ echo: !brut });
+  // Moteur audio créé APRÈS l'ouverture du micro : sur Android, un moteur plus ancien peut rester bloqué à zéro.
+  const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
+  const source = ac.createMediaStreamSource(stream), an = ac.createAnalyser(), long = ac.createAnalyser(), retard = ac.createDelay(1), sortie = ac.createMediaStreamDestination();
+  an.fftSize = 1024; long.fftSize = 32768; retard.delayTime.value = RETARD_MS / 1000; sortie.channelCount = 1;
+  let fil = source;
+  for (const [type, f] of [['highpass', 120], ['highpass', 120], ['lowpass', 3400]]) { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; fil = fil.connect(b); }
+  fil.connect(an); source.connect(long); source.connect(retard); retard.connect(sortie);
+
+  const buf = new Float32Array(an.fftSize), grand = new Float32Array(long.fftSize);
+  const neuf = (floor) => { const v = vadInit(); if (floor) v.floor = floor; v.finMs = silenceMs; v.courtMs = courtMs; return v; };
+  let v = neuf(), g = null, prise = null, enCours = 0, confirme = false, ferme = false, tic = 0, pic = 0, depuis = performance.now(), signale = false, dernierEcho = echo, dernierHaut = 0;
+
+  const commencer = (force = false) => {
+    const mr = new MediaRecorder(sortie.stream, { audioBitsPerSecond: 64000 }), morceaux = [], p = prise = { mr, t0: performance.now(), force, annulee: false, demande: false, voiceMs: 0 };
+    enCours++; confirme = false;
+    mr.ondataavailable = (e) => { if (e.data.size) morceaux.push(e.data); };
+    mr.onstop = async () => {
+      const type = mr.mimeType || 'audio/webm', son = new Blob(morceaux, { type });
+      // Un bruit envoyé à la transcription devient « Merci. » : on exige une voix (ou un chuchotement assez long si la personne a touché « fini »).
+      const voix = !p.annulee && son.size ? await contientVoix(ac, son) : false;
+      enCours--; if (ferme) return;
+      const garder = (voix ?? true) || p.demande && p.voiceMs >= 600;
+      onPhrase(!p.annulee && garder ? new File([son], recordingName(type), { type }) : null);
+    };
+    mr.start(250); onDebut();
+  };
+  /** `reste` : temps à enregistrer encore, le son arrivant à l'enregistreur avec 0,7 s de retard. */
+  const terminer = (annulee = false, reste = 0) => {
+    const p = prise; if (!p) return; prise = null; p.annulee = annulee; p.voiceMs = v.voiceMs; dernierHaut = v.haut; confirme = false; v = neuf(v.floor); depuis = performance.now(); pic = 0;
+    setTimeout(() => { if (p.mr.state !== 'inactive') p.mr.stop(); }, reste);
+  };
+  const estVoix = () => { long.getFloatTimeDomainData(grand); return mesurerVoix(filtreVoix(grand, ac.sampleRate), ac.sampleRate).voix >= 160; };
+
+  const iv = setInterval(() => {
+    tic++; an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
+    if (g && !prise) {   // Aura parle
+      v.s = v.s * 0.5 + r * 0.5; const seuil = Math.max(0.003, v.floor * 2.2); onNiveau(0, 1);
+      if (gardeStep(g, v.s, seuil) && estVoix()) { const s = v.s; dernierEcho = g.echo; v = neuf(v.floor); Object.assign(v, { s, haut: s, speaking: true, voiceMs: 240 }); commencer(); confirme = true; onParole(); }
+      return;
+    }
+    vadStep(v, r); pic = Math.max(pic, v.s); onNiveau(v.s, v.thr);
+    const t = performance.now();
+    if (!prise) {
+      if (v.speaking) commencer();
+      else if (!signale && muetMs && t - depuis > muetMs && pic < 0.0002) { signale = true; onMuet(); }
+      return;
+    }
+    if (!confirme && tic % 2 === 0 && estVoix()) { confirme = true; onParole(); }
+    if (v.done) terminer();
+    else if (!v.speaking && !prise.force) terminer(true);   // bruit constant (moteur, ventilateur) : on se recale dessus
+    else if (t - prise.t0 > (prise.force && v.voiceMs < 200 ? 10000 : maxMs)) terminer();
+  }, TIC);
+  stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!ferme) onMuet(); });
+
+  return {
+    /** Une prise de parole est en cours (ou en train d'être vérifiée). */
+    get parle() { return enCours > 0; },
+    /** … et c'est bien une voix. */
+    get confirme() { return confirme; },
+    get niveau() { return pic; }, get moteur() { return ac.state; }, get echo() { return dernierEcho; },
+    /** `aura` : Aura est en train de parler, son écho ne doit pas compter. */
+    garde(aura) {
+      if (aura && !g) g = gardeInit(dernierEcho);
+      else if (!aura && g) { dernierEcho = g.echo; g = null; if (!prise) { v = neuf(v.floor); depuis = performance.now(); pic = 0; } }
+    },
+    /** Ce qui vient d'être entendu était la voix d'Aura : il faudra désormais parler plus fort que cela. */
+    apprendre() { dernierEcho = Math.max(dernierEcho, dernierHaut * 0.8); if (g) { g.echo = dernierEcho; g.connu = true; } },
+    /** Toucher du bouton : « j'ai fini », ou « je parle tout bas » si rien n'était détecté. */
+    toucher() { if (prise) { prise.demande = true; terminer(false, RETARD_MS); } else if (!g) commencer(true); },
+    fermer() { if (ferme) return; ferme = true; clearInterval(iv); onNiveau(0, 1); terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
+  };
+}
+
+// ------------------------------------------------------------------ que veut dire ce qui a été entendu pendant qu'Aura répond ?
+const plat = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+const ACQUIESCE = /^(h+u*m+|mm+|mh+|ah+|oh+|euh|ok|okay|oui|ouais|d accord|c est ca|je vois|tres bien|voila|yes|yeah|right|si|vale|sim)( (h+u*m+|mm+|ok|oui|ouais|d accord|je vois|voila|yes|yeah))*$/;
+const STOP = /^(non |ok |aura |s il te plait )*(stop|arrete( toi| de parler)?|attends?|attendez|une (seconde|minute)|tais toi|taisez vous|silence|chut|ca suffit|wait|shut up|espera|para)( (stop|aura|un peu|une (seconde|minute)|s il te plait|merci|attends?))*$/;
+/** « Hm », « d'accord » : la personne suit, elle ne demande pas la parole. */
+export const acquiesce = (t) => ACQUIESCE.test(plat(t).join(' '));
+/** « Stop », « attends » : Aura se tait et écoute, sans rien répondre. */
+export const demandeSilence = (t) => STOP.test(plat(t).join(' '));
+/** Aura s'est-elle entendue elle-même ? Il faut au moins trois mots qui se suivent comme dans ce qu'elle vient de dire. */
+export function estEcho(entendu, dit) {
+  const a = plat(entendu), b = plat(dit); if (a.length < 3) return false;
+  const paires = new Set(b.slice(1).map((m, i) => `${b[i]} ${m}`));
+  return a.slice(1).filter((m, i) => paires.has(`${a[i]} ${m}`)).length / (a.length - 1) >= 0.6;
+}

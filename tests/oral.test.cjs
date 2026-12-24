@@ -26,10 +26,12 @@ function fakeServer() {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
     if (req.method() === 'GET' && url.pathname.startsWith('/functions/v1/')) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });   // réveil
-    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); (calls.corps ??= []).push(calls.lastMediaBody); return json(200, Array.isArray(calls.reponseMedia) ? calls.reponseMedia[Math.min(calls.media, calls.reponseMedia.length) - 1] : calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
+    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); (calls.corps ??= []).push(calls.lastMediaBody); if (process.env.SONS) { const i = buf.indexOf(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])); require('node:fs').writeFileSync(`${process.env.SONS}/${Date.now()}.webm`, buf.subarray(i)); } return json(200, Array.isArray(calls.reponseMedia) ? calls.reponseMedia[Math.min(calls.media, calls.reponseMedia.length) - 1] : calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
     if (url.pathname === '/functions/v1/aura-fiches') {
       const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
-      const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
+      const n = calls.fiches.length, delai = calls.delais?.[n - 1] ?? 0; if (delai) await new Promise((ok) => setTimeout(ok, delai));
+      const dit = calls.reponses?.[Math.min(n, calls.reponses.length) - 1] ?? 'Très bien, merci ! Et toi, ta journée ?';
+      const ev = [['state', { state: 'writing' }], ['delta', { text: dit }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: dit }]];
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: ev.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
     }
     if (url.pathname.startsWith('/rest/v1/profiles')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(200, { display_name: 'Awa', is_anonymous: true }) : json(200, [{ display_name: 'Awa' }]);
@@ -44,7 +46,7 @@ function fakeServer() {
 async function scenario(name, wav, check, prep) {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', wav)}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
-  const srv = fakeServer(); if (prep) { await ctx.addInitScript(prep.page ?? (() => {})); if (prep.media) srv.calls.reponseMedia = prep.media; }
+  const srv = fakeServer(); if (prep) { await ctx.addInitScript(typeof prep.page === 'string' ? { content: prep.page } : prep.page ?? (() => {})); if (prep.media) srv.calls.reponseMedia = prep.media; srv.calls.reponses = prep.reponses; srv.calls.delais = prep.delais; }
   await ctx.route('https://essai.supabase.co/**', srv.handle);
   await ctx.route('https://huggingface.co/**', (r) => r.abort());   // pas de téléchargement de voix pendant les tests
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -53,11 +55,12 @@ async function scenario(name, wav, check, prep) {
     await page.goto('file://' + FILE); await page.waitForSelector('#oralBtn'); await page.waitForTimeout(800);
     await page.click('#oralBtn'); await page.waitForSelector('.oral');
     const t0 = Date.now(); let last = '';
-    while (Date.now() - t0 < 30000) {
+    if (prep?.pendant) prep.pendant(page).catch((e) => errors.push(e.message));
+    while (Date.now() - t0 < (prep?.dureeMs ?? 30000)) {
       const s = await page.evaluate(() => { const o = document.querySelector('.oral'); return o ? `${o.dataset.phase}|${o.querySelector('.oral-aura').textContent}` : 'fermé'; });
       ecran.add(await page.evaluate(() => `${document.querySelector('.oral-state')?.textContent}|${document.querySelector('.oral-hint')?.textContent}|${document.querySelector('#stateLabel')?.textContent}`));
       if (s !== last) { steps.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${s.slice(0, 70)}`); last = s; }
-      if (srv.calls.fiches.length && /Très bien, merci/.test(s) && /^(listening|hearing)/.test(s)) break;
+      if (!prep?.dureeMs && srv.calls.fiches.length && /Très bien, merci/.test(s) && /^(listening|hearing)/.test(s)) break;
       await page.waitForTimeout(150);
     }
     if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-oral.png` });
@@ -125,6 +128,48 @@ async function scenario(name, wav, check, prep) {
   await lancer('phrase mal entendue : Aura est prévenue pour faire confirmer', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches[0].mal_entendu === true, 'doute non transmis');
   }, { media: { text: 'Le lé dans la rue', language: 'french', code: 'fr', sure: true, incertaine: true } });
+  // ---------------------------------------------------------------- tour de parole : qui parle, qui écoute
+  // Voix du téléphone simulée : chaque phrase dure 2,5 s, comme sur un vrai appareil ; tout ce qui est lu ou coupé est noté.
+  const telephone = () => {
+    window.lus = []; let cours = null;
+    const s = { getVoices: () => [], addEventListener() {}, speaking: false,
+      speak(u) { if (!u.text.trim()) return; window.lus.push({ t: performance.now(), dit: u.text }); cours = { u, h: setTimeout(() => { cours = null; u.onend?.(); }, 2500) }; },
+      cancel() { if (cours) { window.lus.push({ t: performance.now(), coupe: true }); clearTimeout(cours.h); cours = null; } }, pause() {}, resume() {} };
+    Object.defineProperty(window, 'speechSynthesis', { value: s, configurable: true });
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  };
+  const LONGUE = 'Choisissez un quartier passant. Demandez ensuite l’accord de la mairie. Comparez les prix des fournisseurs. Tenez un cahier de comptes.';
+  const Q = { text: 'Explique-moi comment ouvrir une boutique à Bouaké.', language: 'french', code: 'fr', sure: true }, M = (text) => ({ ...Q, text });
+  const lus = (page) => page.evaluate(() => window.lus);
+  await lancer('on lui coupe la parole : Aura se tait tout de suite et répond à la nouvelle phrase, en sachant où elle en était', 'oral-coupe.wav', async (calls, steps, page) => {
+    const l = await lus(page), coupe = l.findIndex((x) => x.coupe);
+    assert(coupe > 0, 'Aura a continué à parler'); assert(calls.fiches.length === 2, `${calls.fiches.length} question(s)`);
+    assert(calls.fiches[1].message === 'Pourquoi pas plutôt vendre du riz au marché ?', calls.fiches[1].message);
+    assert(/^Choisissez un quartier passant/.test(calls.fiches[1].interrompu) && !/cahier/.test(calls.fiches[1].interrompu), `interrompu : ${calls.fiches[1].interrompu}`);
+    assert(/Très bien/.test(l.at(-1).dit) || l.some((x) => /Très bien/.test(x.dit)), 'pas de réponse à la nouvelle phrase');
+  }, { page: telephone, dureeMs: 17000, reponses: [LONGUE, 'Très bien, parlons du riz.'], media: [Q, M('Pourquoi pas plutôt vendre du riz au marché ?')] });
+  await lancer('« hm » pendant qu’elle parle : Aura redit sa phrase et continue jusqu’au bout', 'oral-coupe.wav', async (calls, steps, page) => {
+    const d = (await lus(page)).filter((x) => x.dit).map((x) => x.dit); assert(calls.fiches.length === 1, 'nouvelle question envoyée');
+    assert(/cahier/.test(d.at(-1)) && d.length === 5, `lu : ${d.join(' / ')}`);
+  }, { page: telephone, dureeMs: 21000, reponses: [LONGUE], media: [Q, M('Hm hm.')] });
+  await lancer('« attends » : Aura se tait et écoute, sans répondre', 'oral-coupe.wav', async (calls, steps, page) => {
+    const l = await lus(page); assert(calls.fiches.length === 1, 'elle a répondu à « attends »'); assert(l.at(-1).coupe, 'elle a repris la parole'); assert(/listening|hearing/.test(steps.at(-1)), steps.at(-1));
+  }, { page: telephone, dureeMs: 15000, reponses: [LONGUE], media: [Q, M('Attends, attends.')] });
+  await lancer('la personne continue pendant qu’Aura réfléchit : une seule réponse, à la phrase entière', 'oral-suite.wav', async (calls, steps, page) => {
+    const f = calls.fiches.at(-1); assert(calls.fiches.length === 2 && f.message === 'Je voudrais ouvrir une boutique à Bouaké pour vendre du riz.' && f.remplace === true, JSON.stringify(calls.fiches.map((x) => x.message)));
+    const d = (await lus(page)).filter((x) => x.dit).map((x) => x.dit); assert(d.length && !d.some((x) => /moitié/.test(x)), `lu : ${d.join(' / ')}`);
+    assert(await page.locator('#messages .msg.user').count() === 1, 'la demi-phrase est restée dans la discussion');
+  }, { page: telephone, dureeMs: 14000, delais: [6000], reponses: ['Réponse à la moitié.', 'Très bien, merci !'], media: [M('Je voudrais ouvrir une boutique.'), M('à Bouaké pour vendre du riz.')] });
+  await lancer('la voix d’Aura revient dans le micro : elle ne se coupe pas elle-même', 'oral-echo.wav', async (calls, steps, page) => {
+    const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
+  }, { page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
+  await lancer('micro coupé : rien n’est écouté, on écrit et Aura répond à voix haute', 'oral-coupe.wav', async (calls, steps, page) => {
+    assert(calls.media === 0, 'un son est parti'); assert(calls.fiches.length === 1 && calls.fiches[0].message === 'Quel temps fait-il ?' && calls.fiches[0].voice === true, JSON.stringify(calls.fiches));
+    assert((await lus(page)).some((x) => /Très bien/.test(x.dit)), 'réponse non lue'); assert(await page.evaluate(() => window.pistes.every((p) => p.readyState === 'ended')), 'micro encore ouvert');
+    assert(/muet/.test(steps.at(-1)), steps.at(-1));
+  }, { dureeMs: 9000, page: `(${telephone})(); window.pistes = []; const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (c) => { const s = await g(c); window.pistes.push(...s.getTracks()); return s; };`,
+    pendant: async (page) => { await page.click('.oral-mic'); await page.fill('.oral-ecrire input', 'Quel temps fait-il ?'); await page.press('.oral-ecrire input', 'Enter'); } });
+  const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);

@@ -1,7 +1,7 @@
 // « aura-media » : transcription d'un audio ou d'une vidéo envoyé(e) par la personne (Whisper, via Groq, offre gratuite).
 // Le texte obtenu est renvoyé au navigateur, qui le joint à la question suivante. Le fichier n'est pas conservé.
 // Sécurité : session obligatoire, 25 Mo au plus, formats audio et vidéo seulement, quota par personne et pour le site.
-import { contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, malEntendus, repeteContexte } from "../_shared/ecoute.ts";
+import { amorceEcoute, contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, malEntendus, repeteContexte } from "../_shared/ecoute.ts";
 import { parseWaitMs } from "../_shared/heberge.ts";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
@@ -32,6 +32,7 @@ Deno.serve(async (req) => {
     const l = String(form.get("language") ?? ""); if (/^[a-z]{2}$/.test(l)) language = l;
     usuelles = String(form.get("usuelles") ?? "").split(",").filter((x) => /^[a-z]{2}$/.test(x)).slice(0, 4);   // langues de la personne, la principale en premier
     contexte = contexteEcoute(String(form.get("contexte") ?? ""));   // dernière réponse d'Aura : aide à écrire les noms propres
+    contexte = amorceEcoute(contexte, usuelles[0]);
     oral = form.get("mode") === "oral";   // conversation orale : phrases courtes, quota dédié, langue détectée
   } catch { /* corps illisible */ }
   if (!file) return json({ error: "Aucun fichier reçu." }, 400, cors);
@@ -78,6 +79,7 @@ Deno.serve(async (req) => {
       const e = await ecouter(async (l) => lireEcoute(await transcrire(l)), usuelles);
       // Fiabilité mesurée, sans le texte écarté : sert à régler les seuils et à comprendre une phrase mal entendue.
       const mesure = { confiance: +e.confiance.toFixed(2), silence: +e.silence.toFixed(3), duree: +e.duree.toFixed(1) };
+      console.log("aura-ecoute", JSON.stringify({ ...mesure, octets: file.size, code: e.code }));   // jamais le texte
       if (estBruit(e) || contexte && repeteContexte(e, contexte)) return json({ text: "", language: null, mesure }, 200, cors);
       return json({ text: malEntendus(e.text).slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), mesure }, 200, cors);
     }

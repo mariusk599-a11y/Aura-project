@@ -39,6 +39,12 @@ export function estBruit(e: Ecoute): boolean {
 const plat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Derniers mots de la conversation, donnés à la transcription pour bien écrire les noms : texte simple et court. */
 export const contexteEcoute = (t: string) => t.replace(/[\p{Cc}<>{}\[\]|`*_#]+/gu, " ").replace(/\s+/g, " ").trim().slice(-400);
+/**
+ * Noms que la transcription ne connaît pas bien : donnés en exemple quand la personne parle français.
+ * Mesure du 24/12/2026 : « Bouaké » écrit « Boisquet », « boicier », « Boiquet » sans cette liste ; juste 3 fois sur 3 avec elle.
+ */
+export const NOMS_LOCAUX = "Abidjan, Yopougon, Cocody, Bouaké, Yamoussoukro, Daloa, Korhogo, San-Pédro, attiéké, francs CFA.";
+export const amorceEcoute = (contexte: string, principale?: string) => `${principale === "fr" ? `${NOMS_LOCAUX} ` : ""}${contexte}`.trim();
 /** Sur un bruit, la transcription peut recopier ce contexte au lieu d'écouter. */
 export const repeteContexte = (e: Ecoute, contexte: string) => mots(e.text) >= 3 && ` ${plat(contexte)} `.includes(` ${plat(e.text)} `) && (e.silence > 0.1 || e.confiance < -0.35);
 /** Phrase gardée, mais mal entendue : Aura doit faire confirmer au lieu de deviner. */
