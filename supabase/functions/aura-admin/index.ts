@@ -121,8 +121,10 @@ Deno.serve(async (req) => {
           db.from("payments").select("amount_xof").eq("status", "paid").gte("paid_at", month.toISOString()),
           db.from("knowledge_sources").select("status"),
         ]);
+        const { data: reserve } = await db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle();
         return json({
           keys: {
+            modele_secours: (reserve?.value as { nom?: string } | null)?.nom ?? null,
             conversation: hostedAvailable(), fournisseurs: hostedProviderNames(),
             carte: Boolean(Deno.env.get("LEMONSQUEEZY_WEBHOOK_SECRET") && Deno.env.get("LEMONSQUEEZY_CHECKOUT_URL")),
             recherche_web: Boolean(Deno.env.get("BRAVE_API_KEY") || Deno.env.get("TAVILY_API_KEY")),
@@ -287,7 +289,7 @@ Deno.serve(async (req) => {
           const r = await publierLora({ accountId, token, nom: String(body.nom ?? "aura-v1").trim().toLowerCase(), config: String(body.config ?? ""), poids });
           await effacer(rangement, empreinte).catch(() => {});
           await db.from("app_settings").upsert({ key: "modele_aura", value: { ...r, publie_le: new Date().toISOString() }, updated_at: new Date().toISOString() });
-          return json({ ...r, actif: Boolean(Deno.env.get("AURA_LORA")) }, 200, cors);
+          return json({ ...r, actif: false }, 200, cors);
         } catch (e) {
           if (e instanceof LoraErreur) return json({ error: e.message }, 400, cors);
           throw e;

@@ -50,6 +50,8 @@ export interface Store {
   modelQuota?(userId: string): Promise<boolean>;
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
   hostedQuota?(userId: string): Promise<boolean>;
+  /** Identifiant du modèle Aura chez Cloudflare (roue de secours), ou null. */
+  modeleSecours?(): Promise<string | null>;
   /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
@@ -237,6 +239,10 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 7 * 86_400_000).toISOString());
   }
   async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
+  async modeleSecours() {
+    const r = must(await this.db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;
+    return r?.value?.id || null;
+  }
   async hostedQuota(userId: string) {
     if (await this.isAdmin(userId)) return this.dailyLimit("conversation", userId);
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));

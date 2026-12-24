@@ -282,8 +282,8 @@ const VIEWS = {
         `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
-      <section class="card"><h2>Modèle Aura ${yes((k.fournisseurs ?? []).includes('Aura'))}</h2>
-        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il devient actif quand le secret <code>AURA_LORA</code> est ajouté dans Supabase.</p>
+      <section class="card"><h2>Modèle Aura ${k.modele_secours ? '<span class="tag local">En secours</span>' : '<span class="tag warn">Pas encore envoyé</span>'}</h2>
+        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
         <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
         <h3>Envoyer le modèle entraîné à Cloudflare</h3>
         <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>.</p>
@@ -340,7 +340,7 @@ const VIEWS = {
         }
         etat.textContent = 'Fichier reçu. Aura l’envoie à Cloudflare et le teste… (une minute environ)';
         const r = await api('lora_publier', { empreinte, total, config, nom: f.nom.value });
-        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>${r.actif ? 'Le modèle Aura est actif.' : 'Le modèle est gardé en réserve : il ne répond pas aux visiteurs. Il ne doit être activé que s’il fait mieux que l’Aura actuelle à la comparaison.'}`;
+        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>Il sert maintenant de roue de secours.`;
       } catch (err) { etat.textContent = `❌ ${err.message}`; }
       btn.disabled = false;
     };

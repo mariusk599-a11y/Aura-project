@@ -775,35 +775,68 @@ Deno.test("saturation : délais lus dans les en-têtes, service saturé mis en p
   resetCatalog();
 });
 
-Deno.test("modèle Aura : requête au format de l'entraînement, réponse de Cloudflare lue, ordre selon la difficulté", async () => {
+Deno.test("modèle Aura : roue de secours seulement, au format de l'entraînement", async () => {
   const { hostedChat, resetCatalog, AURA_SYSTEME, hostedProviderNames } = await import("../_shared/heberge.ts");
-  const keys: Record<string, string> = { CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", AURA_LORA: "aura-v1", GROQ_API_KEY: "cle-test-groq-123456" };
+  const keys: Record<string, string> = { CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", GROQ_API_KEY: "cle-test-groq-123456" };
   const env = (k: string) => keys[k] ?? "";
-  assert(hostedProviderNames(env).includes("Aura"));
-  assert(!hostedProviderNames((k) => (k === "AURA_LORA" ? "" : env(k))).includes("Aura"));   // sans couche : inactif
-  const asked: { url: string; body: Record<string, unknown> }[] = [];
+  assert(!hostedProviderNames(env).includes("Aura"));
+  const asked: { url: string; body: Record<string, unknown> }[] = []; let panne = false, auraPanne = false, lu = 0;
   const fake = (async (u: string, init?: RequestInit) => {
-    if (u.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }), { status: 200 });
+    if (u.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     asked.push({ url: u, body: JSON.parse(String(init!.body)) });
-    const sse = u.includes("mistral") ? ["Bonjour", " !"].map((r) => `data: ${JSON.stringify({ response: r })}\n\n`).join("")
-      : `data: ${JSON.stringify({ choices: [{ delta: { content: "Réponse du grand modèle." } }] })}\n\n`;
-    return new Response(sse + "data: [DONE]\n\n", { status: 200 });
+    const aura = u.endsWith("-lora");
+    if (aura ? auraPanne : panne) return new Response("{}", { status: aura ? 500 : 429, headers: { "retry-after": "600" } });
+    const sse = aura ? ["Bonjour", " !"].map((r) => `data: ${JSON.stringify({ response: r })}\n\n`).join("") : `data: ${JSON.stringify({ choices: [{ delta: { content: "Grand modèle." } }] })}\n\n`;
+    return new Response(sse + "data: [DONE]\n\n");
   }) as unknown as typeof fetch;
+  const secours = async () => { lu++; return "aura-v1"; }, m = [{ role: "system" as const, content: "consignes longues du serveur" }, { role: "user" as const, content: "Salut" }];
   resetCatalog();
-  const r = await hostedChat([{ role: "system", content: "consignes longues du serveur" }, { role: "user", content: "Salut" }], () => {}, { fetchImpl: fake, env });
-  assertEquals(r.text, "Bonjour !");
-  assertEquals(r.provider, "Aura");
-  assertMatch(asked[0].url, /\/accounts\/0123456789abcdef0123456789abcdef\/ai\/run\/@cf\/mistral\/mistral-7b-instruct-v0\.2-lora$/);
-  assertEquals(asked[0].body.lora, "aura-v1");
-  assertEquals(asked[0].body.raw, true);
-  assertEquals(asked[0].body.prompt, `<s>[INST] ${AURA_SYSTEME}\n\nSalut [/INST]`);
-  assert(!String(asked[0].body.prompt).includes("consignes longues"));
-  // Raisonnement difficile : les grands modèles d'abord.
-  asked.length = 0; resetCatalog();
-  const hard = await hostedChat([{ role: "user", content: "Démontre que racine de 2 est irrationnelle" }], () => {}, { fetchImpl: fake, env, effort: "high" });
-  assertEquals(hard.provider, "Groq");
-  assert(asked[0].url.includes("groq"));
+  assertEquals((await hostedChat(m, () => {}, { fetchImpl: fake, env, secours })).provider, "Groq");   // tout va bien : jamais appelé
+  assertEquals(lu, 0); assert(!asked.some((a) => a.url.endsWith("-lora")));
+  panne = true; asked.length = 0; resetCatalog(); let vu = "";
+  const r = await hostedChat(m, (t) => { vu += t; }, { fetchImpl: fake, env, secours });
+  assertEquals([r.text, r.provider, vu], ["Bonjour !", "Aura", "Bonjour !"]);
+  assert(asked[0].url.includes("groq")); const a = asked.at(-1)!;
+  assertMatch(a.url, /\/accounts\/0123456789abcdef0123456789abcdef\/ai\/run\/@cf\/mistral\/mistral-7b-instruct-v0\.2-lora$/);
+  assertEquals([a.body.lora, a.body.raw, a.body.prompt], ["aura-v1", true, `<s>[INST] ${AURA_SYSTEME}\n\nSalut [/INST]`]);
+  const echoue = async (o: Record<string, unknown>) => { resetCatalog(); asked.length = 0; try { await hostedChat(m, () => {}, { fetchImpl: fake, env, ...o }); return "réponse"; } catch (e) { return (e as Error).constructor.name; } };
+  assertEquals(await echoue({}), "QuotaEpuise"); assert(!asked.some((x) => x.url.endsWith("-lora")));   // les autres fonctions n'y ont pas droit
+  assertEquals(await echoue({ secours: async () => null }), "QuotaEpuise");
+  auraPanne = true; assertEquals(await echoue({ secours }), "QuotaEpuise");
   resetCatalog();
+});
+
+Deno.test("modèle Aura : jamais sur la santé, un danger, le droit, l'argent ou une autre langue", async () => {
+  const { secoursPermis } = await import("../_shared/prudence.ts");
+  for (const q of ["J'ai une douleur à la poitrine", "mon fils a bu de l'eau de Javel", "My chest hurts, pain in my arm", "je suis enceinte, puis-je courir ?", "il ne respire plus", "Puis-je porter plainte ?", "comment investir 100 euros", "j'ai mal au ventre", "mon bébé a de la fièvre", "she swallowed bleach", "ça sent le gaz chez moi"]) assert(!secoursPermis([q], null), q);
+  assert(!secoursPermis(["mon père a mal à la poitrine", "que faire ?"], "français"));   // le fil compte aussi
+  assert(!secoursPermis(["me duele el pecho"], "espagnol")); assert(!secoursPermis(["عندي ألم في الصدر"], null));
+  for (const q of ["Raconte-moi l'histoire du karité", "Bonjour, comment vas-tu ?", "Donne-moi des idées de prénoms", "What is the capital of Ghana?", "Comment planter un manguier ?"]) assert(secoursPermis([q], null), q);
+});
+
+Deno.test("modèle Aura : dans une vraie conversation, il dépanne une question courante et se tait sur une urgence", async () => {
+  const { resetCatalog } = await import("../_shared/heberge.ts");
+  const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns, cles = { GROQ_API_KEY: "cle-test-groq-123456", CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" };
+  let aura = 0; for (const [k, v] of Object.entries(cles)) Deno.env.set(k, v);
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (url.endsWith("-lora")) { aura++; return new Response(`data: ${JSON.stringify({ response: "Avec plaisir, voici trois idées." })}\n\ndata: [DONE]\n\n`); }
+    return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+  }) as typeof fetch;
+  try {
+    const demander = async (message: string) => {
+      resetCatalog(); const { s } = store([]);
+      Object.assign(s, { hostedQuota: async () => true, webQuota: async () => false, history: async () => [], profile: async () => null, memories: async () => [], safety: async () => {}, modeleSecours: async () => "aura-v1" });
+      const ev = await events(await handleFiches(req({ message }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+      return JSON.stringify(ev);
+    };
+    const courante = await demander("Bonjour, donne-moi trois idées de prénoms pour mon chat");
+    assertEquals(aura, 1); assert(courante.includes("voici trois idées")); assert(courante.includes("Réponse de secours"));
+    for (const q of ["J'ai une douleur à la poitrine depuis ce matin, que faire ?", "Mon fils a bu de l'eau de Javel"]) assert(!(await demander(q)).includes("voici trois idées"), q);
+    assertEquals(aura, 1);
+  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); }
 });
 
 Deno.test("modèle Aura : comparaison avec les mêmes questions, sans exécuter de code", async () => {

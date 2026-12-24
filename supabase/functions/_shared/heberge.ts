@@ -68,27 +68,30 @@ Honnêteté : si les sources ne contiennent pas la réponse, dis-le simplement e
 Genre : ne suppose jamais le genre de la personne.
 Longueur : une ou deux phrases pour une question simple ; quelques paragraphes courts pour une explication.`;
 
+/** La question est à la fin, après les sources : en coupant un message trop long, on garde le début et la fin. */
+const raccourcir = (t: string) => t.length <= 9000 ? t : `${t.slice(0, 6000)}\n[…]\n${t.slice(-2900)}`;
+
 /** Format de conversation de Mistral 7B Instruct (celui de l'entraînement) : pas de rôle « system »,
  *  les consignes ouvrent le premier message de la personne. */
 export function mistralPrompt(messages: ChatMessage[]): string {
   const turns = messages.filter((m) => m.role !== "system");
   let out = "<s>", first = true;
   for (const m of turns) {
-    if (m.role === "user") { out += `[INST] ${first ? `${AURA_SYSTEME}\n\n` : ""}${m.content.slice(0, 9000)} [/INST]`; first = false; }
+    if (m.role === "user") { out += `[INST] ${first ? `${AURA_SYSTEME}\n\n` : ""}${raccourcir(m.content)} [/INST]`; first = false; }
     else out += ` ${m.content}</s>`;
   }
   return out;
 }
 
+/** Le modèle propre d'Aura : Mistral 7B + couche LoRA entraînée sur la bibliothèque (dossier modele/), servi par Cloudflare.
+ *  Roue de secours seulement : il a obtenu 32/45 à l'examen contre 44/46 pour les grands modèles (eval/comparaison-aura-v1.md). */
+const AURA: Provider = { id: "aura", label: "Aura", keyEnv: "CLOUDFLARE_API_TOKEN", needEnv: ["CLOUDFLARE_ACCOUNT_ID"], host: "api.cloudflare.com",
+  chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/run/@cf/mistral/mistral-7b-instruct-v0.2-lora`,
+  models: () => null, fallback: [] };
+
 // Ordre : modèles ouverts sans réutilisation des conversations d'abord ; Mistral et Gemini (offres gratuites qui peuvent
 // réutiliser les conversations) en dernier recours.
 export const PROVIDERS: Provider[] = [
-  // Le modèle propre d'Aura : Mistral 7B + couche LoRA entraînée sur la bibliothèque (dossier modele/), servi par Cloudflare.
-  // Actif seulement quand le secret AURA_LORA (identifiant de la couche chez Cloudflare) est défini.
-  { id: "aura", label: "Aura", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "AURA_LORA", needEnv: ["CLOUDFLARE_ACCOUNT_ID"], host: "api.cloudflare.com",
-    chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/run/@cf/mistral/mistral-7b-instruct-v0.2-lora`,
-    models: () => null, fallback: ["@cf/mistral/mistral-7b-instruct-v0.2-lora"],
-    body: (env, _model, messages, o) => ({ prompt: mistralPrompt(messages), raw: true, lora: env("AURA_LORA"), stream: true, temperature: Math.min(o.temperature, 0.5), max_tokens: Math.min(o.maxTokens, 1000) }) },
   { id: "groq", label: "Groq", keyEnv: "GROQ_API_KEY", host: "api.groq.com", chat: () => "https://api.groq.com/openai/v1/chat/completions", models: () => "https://api.groq.com/openai/v1/models", fallback: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"] },
   { id: "cerebras", label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", host: "api.cerebras.ai", chat: () => "https://api.cerebras.ai/v1/chat/completions", models: () => "https://api.cerebras.ai/v1/models", fallback: ["gpt-oss-120b", "llama-3.3-70b"] },
   { id: "sambanova", label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", host: "api.sambanova.ai", chat: () => "https://api.sambanova.ai/v1/chat/completions", models: () => "https://api.sambanova.ai/v1/models", fallback: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct"] },
@@ -120,7 +123,9 @@ export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configur
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number };
+type Opts = { signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
+  /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
+  secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [p.host], undefined, timeoutMs));
 
@@ -212,16 +217,31 @@ function bodyFor(p: Provider, env: (k: string) => string, model: string, message
     : { model, messages, stream: true, temperature, max_tokens: maxTokens, ...modelOptions(p, model, opts.effort) };
 }
 
-/** Ordre des services pour une question : le modèle Aura d'abord pour les questions courantes ; pour un raisonnement
- *  difficile (effort « high »), les grands modèles d'abord et le modèle Aura en dernier relais. */
-export function orderFor(active: Provider[], effort?: Opts["effort"]): Provider[] {
-  const own = active.filter((p) => p.id === "aura"), others = active.filter((p) => p.id !== "aura");
-  return effort === "high" ? [...others, ...own] : [...own, ...others];
+/** Dernier recours : le modèle Aura, quand tous les grands modèles ont échoué. Rend null s'il ne peut pas répondre non plus. */
+async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts, env: (k: string) => string) {
+  if (!opts.secours || opts.signal?.aborted || !configured(AURA, env)) return null;
+  try {
+    const lora = await opts.secours();
+    if (!lora) return null;
+    const limite = 30_000;
+    const res = await fetcherFor(AURA, opts, limite + 2_000)(AURA.chat(env), {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(AURA.keyEnv)}` },
+      signal: AbortSignal.any([AbortSignal.timeout(limite), ...(opts.signal ? [opts.signal] : [])]),
+      body: JSON.stringify({ prompt: mistralPrompt(messages), raw: true, lora, stream: true, temperature: Math.min(opts.temperature ?? 0.5, 0.5), max_tokens: Math.min(opts.maxTokens ?? 1000, 1000) }),
+    });
+    if (!res.ok) { await res.body?.cancel().catch(() => {}); console.log("aura-secours-echec", `HTTP ${res.status}`); return null; }
+    const text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).trim();
+    return text ? { text, model: "mistral-7b-instruct-v0.2-lora", provider: AURA.label } : null;
+  } catch (e) {
+    if (opts.signal?.aborted) throw e;
+    console.log("aura-secours-echec", e instanceof Error ? e.message.slice(0, 80) : "erreur");
+    return null;
+  }
 }
 
 export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string }> {
   const env = opts.env ?? realEnv;
-  const active = orderFor(PROVIDERS.filter((p) => configured(p, env)), opts.effort);
+  const active = PROVIDERS.filter((p) => configured(p, env));
   if (!active.length) throw new Error("aucun service hébergé configuré");
   catalog ??= discover(opts);
   const models = await catalog;
@@ -293,5 +313,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
     }
   }
   console.log("aura-fournisseurs-echec", lastError);
+  const aide = await secoursAura(messages, onDelta, opts, env);
+  if (aide) return aide;
   throw quota ? new QuotaEpuise(waits.length ? Math.min(...waits) : undefined) : new Error(`aucun service hébergé disponible (${lastError})`);
 }

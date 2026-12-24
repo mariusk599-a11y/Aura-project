@@ -12,7 +12,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
-import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
+import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee, secoursPermis } from "../_shared/prudence.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
@@ -753,7 +753,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const shown = i === -1 ? held : held.slice(0, i);
           if (shown) sse.send({ event: "delta", data: { text: shown } });
           held = i === -1 ? "" : held.slice(i);
-        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, effort: codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000 });
+        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, effort: codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+          // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
+          secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], body.lang ?? messageLanguage(body.message)) ? undefined : async () => await store.modeleSecours?.() ?? null });
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;
@@ -787,6 +789,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           if (douteux.length) text += `\n\n> ⚠️ **À vérifier :** cette réponse mentionne des éléments absents des sources (${douteux.slice(0, 5).join(", ")}).`;
         }
         if (demarche) text = avertirDemarche(text);
+        if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **Réponse de secours :** Aura est très demandée en ce moment et a répondu avec son modèle de réserve. Vérifiez les points importants ou reposez la question plus tard.`;
         if (shown.length) sse.send({ event: "sources", data: shown });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });

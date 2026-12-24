@@ -41,3 +41,15 @@ export function avertirDemarche(texte: string): string {
   if (/\[\d{1,2}\]/.test(texte) || !/\b\d+([.,]\d+)?\s*(à|ou|-|et)?\s*\d*\s*(jours?|semaines?|mois|ans|euros?|€|fcfa|f cfa|dollars?|\$)(?![\p{L}])/iu.test(texte)) return texte;
   return `${texte}\n\n> ⚠️ **À vérifier :** les délais et montants cités ne viennent pas d'une source officielle et changent selon le pays. Fiez-vous au document reçu et au site officiel de l'administration.`;
 }
+
+// Le modèle de réserve d'Aura a mal traité deux urgences médicales, le calcul et la logique à l'examen (eval/comparaison-aura-v1.md) :
+// il ne répond jamais sur la santé, un danger, le droit ou l'argent. Dans le doute, il se tait et la réponse habituelle « sans IA » est donnée.
+const SENSIBLE = /medic|medec|docteur|doctor|sante|health|malad|disease|\bmal (a|au|aux|de)\b|douleur|\bpain|souffr|suffer|poitrine|chest|coeur|heart|respir|breath|etouff|chok|sang\b|saign|blood|bleed|fievre|fever|toux|cough|vomi|diarr|nause|vertige|dizz|evanoui|faint|inconscien|unconscious|convuls|seizure|malaise|enceinte|grossesse|pregnan|accouch|bebe|nourrisson|\bbaby|infant|symptom|traitement|treatment|soigner|guerir|remede|\bcure\b|comprime|cachet|pilule|\bpill|dose|dosage|antibio|paracetamol|ibuprof|aspirin|insulin|vaccin|allerg|infect|plaie|blessure|bless[ei]|wound|injur|brul|burn|fractur|cancer|diabet|tension|avc\b|stroke|paludisme|malaria|vih\b|sida\b|\bhiv\b|sexuel|contracept|avorte|abort|regime|maigrir|jeun(e|er)\b|depress|depri|anxi|angoiss|suicid|mourir|\bmort|\bdie\b|\bdying|death|\btuer|\bkill|overdose|drogue|drug|alcool|alcohol|javel|bleach|ammoni|acide|\bacid|poison|toxi|empoison|aval[ei]|swallow|ingere|champignon|mushroom|morsure|mordu|serpent|snake|piqure|electri|\bgaz\b|\bgas\b|monoxyde|explos|incendie|\bfeu\b|\bfire|noyad|noye|drown|danger|urgence|urgent|emergenc|secours|arme|weapon|\bgun|bombe|\bbomb|violen|agress|attack|abus|menace|threat|harcel|harass|viol\b|viole[er]?\b|\brape|pirat|hack|avocat|lawyer|\bloi\b|\blois\b|\blaw|juridi|legal|tribunal|court\b|justice|police|prison|plainte|contrat|contract|licenci|divorc|impot|\btax|heritage|succession|visa|credit|pret bancaire|\bloan|invest|bourse|crypto|bitcoin|trading|arnaque|scam|escroq/;
+
+/** Vrai seulement pour une question courante, en français ou en anglais, sans sujet sensible dans les derniers messages. */
+export function secoursPermis(messages: string[], langue: string | null): boolean {
+  if (langue && !/^(fr|en|français|anglais|french|english)/i.test(langue)) return false;
+  const t = messages.join("\n");
+  if (/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(t)) return false;
+  return !SENSIBLE.test(t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase());
+}

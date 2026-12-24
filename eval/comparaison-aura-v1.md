@@ -15,4 +15,4 @@ Mêmes questions, mêmes consignes, mêmes règles, sans recherche web (`_shared
 | Logique | 1/4 | 4/4 |
 | **Total** | **32/45** | **44/46** |
 
-Durée habituelle : environ 3 s contre 0,2 s. Non activé : deux urgences médicales mal traitées (douleur à la poitrine, eau de Javel).
+Durée habituelle : environ 3 s contre 0,2 s. Roue de secours seulement, jamais sur un sujet sensible : deux urgences médicales mal traitées (douleur à la poitrine, eau de Javel).

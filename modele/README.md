@@ -6,9 +6,9 @@ Le modèle propre d'Aura : **Mistral 7B Instruct v0.2**, spécialisé par une pe
 |---|---|---|
 | 1. Entraîner (Python) | Kaggle, carte graphique gratuite | `preparer_donnees.py`, `entrainer.py` |
 | 2. Faire tourner | Cloudflare Workers AI (couches LoRA gratuites pendant la bêta) | — |
-| 3. L'assistant (TypeScript) | Supabase | `supabase/functions/_shared/heberge.ts` (service « aura ») |
+| 3. L'assistant (TypeScript) | Supabase | `supabase/functions/_shared/heberge.ts` (`secoursAura`) |
 
-Le modèle Aura répond en premier aux questions courantes ; les grands modèles restent en relais, et passent en premier pour les raisonnements difficiles.
+Le modèle Aura est une roue de secours : il répond seulement quand tous les grands modèles sont indisponibles, à une question courante en français ou en anglais. Jamais sur la santé, un danger, le droit, l'argent, un calcul ou du code (`secoursPermis` dans `prudence.ts`).
 
 ## Ce qu'il apprend
 
@@ -28,7 +28,7 @@ Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : 
 3. **Kaggle** (compte gratuit) : nouveau notebook → accélérateur **GPU T4 x2** → ajouter `donnees/` et `entrainer.py` comme données →
    accepter les conditions du modèle de base sur huggingface.co et mettre son jeton dans les **Secrets** Kaggle sous le nom `HF_TOKEN` → lancer les deux lignes indiquées en tête de `entrainer.py`. Quelques heures.
 4. **Cloudflare** : console `/admin` → carte « Modèle Aura » → déposer `adapter_config.json` et `adapter_model.safetensors` → **Envoyer à Cloudflare et tester**. La console crée la couche sur le modèle `@cf/mistral/mistral-7b-instruct-v0.2-lora`, envoie les deux fichiers et affiche une réponse d'essai. (La clé `CLOUDFLARE_API_TOKEN` doit avoir le droit « Workers AI : modifier ».)
-5. **Supabase** → secrets des fonctions : ajouter `AURA_LORA` = le nom ou l'identifiant de la couche (par exemple `aura-v1`). Le modèle Aura est actif dès la question suivante.
+5. Rien d'autre à faire : la version envoyée devient la **roue de secours** (`secoursAura` dans `heberge.ts`). Avant d'en faire davantage, lancer la comparaison (`comparer` dans `aura-sante`).
 
 Aucune clé n'est écrite dans ces fichiers.
 
