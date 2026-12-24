@@ -21,7 +21,7 @@ export function lireEcoute(out: any): Ecoute {
   return { text: String(out?.text ?? "").trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
 }
 
-const INVENTE = /^[\s"«(\[]*(sous-titr|merci d['’]avoir regard|thanks? (you )?for watching|gracias por ver|subt[ií]tulos|untertitel|amara\.org|♪|\.+$)/i;
+const INVENTE = /^[\s"«(\[]*(sous-titr|merci d['’]avoir regard|thanks? (you )?for watching|gracias por ver|subt[ií]tulos|untertitel|ご視聴ありがとう|amara\.org|♪|\.+$)/i;
 const DOUTEUX = /^(merci|thank you|thanks|you|so|bye|s[ií]|gracias|obrigado|ok|okay|hm+|mm+|uh|euh|ah|oh)(?![\p{L}\p{N}])[\s.!?…]*$/iu;
 /** Un silence ou un bruit est souvent « transcrit » en mots tout faits : ils sont écartés. */
 export function estBruit(e: Ecoute): boolean {
@@ -47,5 +47,6 @@ export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, 
     const marge = libre.code && usuelles.includes(libre.code) ? 0.2 : 0.45;   // la langue habituelle gagne, sauf si l'autre est nettement plus sûre
     if (estBruit(libre) || dirigee.confiance >= libre.confiance - marge) return { ...dirigee, code: principale, language: NOMS[principale] ?? dirigee.language, sure: true };
   }
-  return { ...libre, sure: false };
+  // Ni sa langue habituelle, ni une autre langue entendue nettement : mieux vaut faire répéter que répondre à une phrase inventée.
+  return libre.confiance < (libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };
 }

@@ -69,39 +69,45 @@ async function scenario(name, wav, check, prep) {
 
 (async () => {
   console.log('Conversation orale mains libres');
-  await scenario('réponse immédiate et à voix basse : Aura entend, envoie la phrase, répond et réécoute', 'oral-immediat-faible.wav', async (calls) => {
+  // Quatre navigateurs à la fois : mêmes contrôles, beaucoup moins d'attente.
+  const file = []; const lancer = async (...a) => { file.push(a); };
+  await lancer('réponse immédiate et à voix basse : Aura entend, envoie la phrase, répond et réécoute', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.media >= 1, 'la phrase n’a jamais été envoyée à la transcription (voix non détectée)');
     assert(calls.mediaSizes[0] > 2000, 'enregistrement vide');
     assert(calls.fiches.length >= 1, 'aucune question envoyée à Aura');
     const q = calls.fiches[0];
     assert(q.message === 'Ça va bien, et toi ?' && q.voice === true && q.lang === 'français', `requête inattendue : ${JSON.stringify(q).slice(0, 160)}`);
   });
-  await scenario('silence au début : Aura salue la première, puis entend la réponse et répond', 'oral-apres-salut.wav', async (calls, steps) => {
+  await lancer('silence au début : Aura salue la première, puis entend la réponse et répond', 'oral-apres-salut.wav', async (calls, steps) => {
     assert(steps.some((s) => /Salut/.test(s)), 'Aura n’a pas salué la première');
     assert(calls.media >= 1 && calls.fiches.length >= 1, 'la réponse après le salut n’a pas été traitée');
     assert(steps.some((s) => /Très bien, merci/.test(s)), 'la réponse d’Aura n’a pas été affichée / lue');
   });
-  await scenario('voix très faible (téléphone posé loin) : la phrase part quand même', 'oral-tres-faible.wav', async (calls) => {
+  await lancer('voix très faible (téléphone posé loin) : la phrase part quand même', 'oral-tres-faible.wav', async (calls) => {
     assert(calls.media >= 1, 'voix très faible jamais envoyée');
     assert(calls.fiches.length >= 1, 'aucune réponse demandée');
   });
-  await scenario('le fichier envoyé porte le bon nom et le mode « oral »', 'oral-apres-salut.wav', async (calls) => {
+  await lancer('le fichier envoyé porte le bon nom et le mode « oral »', 'oral-apres-salut.wav', async (calls) => {
     assert(calls.media >= 1, 'rien envoyé');
     assert(/name="file"; filename="oral\.(webm|m4a|ogg)"/.test(calls.lastMediaBody ?? ''), 'nom de fichier absent ou incorrect');
     assert(/name="mode"\r\n\r\noral/.test(calls.lastMediaBody ?? ''), 'mode « oral » non transmis');
   });
-  await scenario('ancienne langue mémorisée (espagnol) ignorée ; langue du téléphone transmise ; aucun choix de langue affiché', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+  await lancer('ancienne langue mémorisée (espagnol) ignorée ; langue du téléphone transmise ; aucun choix de langue affiché', 'oral-immediat-faible.wav', async (calls, steps, page) => {
     assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody ?? ''), 'le français n’est pas proposé en premier');
     assert(calls.fiches[0].lang === 'français', `langue : ${calls.fiches[0].lang}`);
     const vu = await page.evaluate(() => document.querySelector('.oral').innerText); assert(!/espagnol|français|🌐/.test(vu), 'langue encore affichée');
   }, { page: () => localStorage.setItem('aura-oral', JSON.stringify({ lang: 'spanish', tone: 'amical' })) });
-  await scenario('phrase anglaise douteuse : réponse en anglais, mais la conversation reste en français', 'oral-immediat-faible.wav', async (calls) => {
+  await lancer('phrase anglaise douteuse : réponse en anglais, mais la conversation reste en français', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches[0].lang === 'anglais', `langue : ${calls.fiches[0].lang}`);
     assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody), 'la conversation a changé de langue');
   }, { media: { text: 'Good morning', language: 'english', code: 'en', sure: false } });
-  await scenario('langue sans voix intégrée (japonais) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
+  await lancer('langue sans voix intégrée (japonais) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches.length && calls.fiches[0].lang === undefined, `langue : ${calls.fiches[0]?.lang}`);
   }, { media: { text: 'こんにちは、元気ですか', language: 'japanese', code: 'ja', sure: true } });
+  await lancer('bruits sans voix (chocs, souffle) : rien n’est envoyé, Aura n’invente pas de phrase', 'oral-bruit.wav', async (calls) => {
+    assert(calls.media === 0 && calls.fiches.length === 0, `${calls.media} bruit(s) envoyé(s)`);
+  });
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
 })();

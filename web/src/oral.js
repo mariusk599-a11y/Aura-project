@@ -193,10 +193,11 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         }
         greeted = st.greeted = true; quiet = 0;
         phase('thinking');
-        const r = await transcribe(blob, LANGS[st.lang].code.slice(0, 2));
+        const code = LANGS[st.lang].code.slice(0, 2);
+        const r = await transcribe(blob, code).catch(async () => { await new Promise((ok) => setTimeout(ok, 2500)); return alive() ? transcribe(blob, code) : null; });   // coupure passagère : un second essai
         if (!alive()) return;
         const heard = (r?.text ?? '').trim();
-        if (!heard) continue;
+        if (!heard) { $('.oral-hint').textContent = 'Je n’ai pas bien compris. Vous pouvez répéter ?'; continue; }
         let lang = st.lang;
         if (r.language && (LANGS[r.language] || r.code)) { LANGS[r.language] ??= { code: r.code, voices: [] }; lang = r.language; }
         if (r.sure !== false && lang !== st.lang) { st.lang = lang; warm(voiceId()); }

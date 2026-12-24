@@ -1,6 +1,7 @@
 // Tests unitaires de la détection de la voix (niveaux sonores réalistes de micros de téléphone).
 // Lancer : node tests/oral-vad.test.mjs
 import { vadInit, vadStep, vadHeardSomething, recordingName, toSpeech, deviceLang, greeting } from '../web/src/oral.js';
+import { voixPresente } from '../web/src/vad.js';
 
 let passed = 0, failed = 0;
 const t = (name, fn) => { try { fn(); passed++; console.log('  ✓', name); } catch (e) { failed++; console.log('  ✗', name, '—', e.message); } };
@@ -34,6 +35,13 @@ t('bruit de fond régulier seul : aucune fausse détection', () => { const { v }
 t('pause courte au milieu d’une phrase : la phrase n’est pas coupée', () => { const { doneAt } = play([[0.03, 1000, true], [0.002, 600], [0.03, 1000, true], [0.002, 1500]]); assert(doneAt > 2500, `phrase coupée trop tôt (${doneAt} ms)`); });
 t('silence total : rien à envoyer', () => { const { v } = play([[0.0005, 9000]]); assert(!v.speaking && !vadHeardSomething(v), 'envoi inutile'); });
 t('son audible mais jamais net : envoi de secours', () => { const v = vadInit(); for (let i = 0; i < 20; i++) vadStep(v, 0.0015); for (let i = 0; i < 2; i++) vadStep(v, 0.02); for (let i = 0; i < 100; i++) vadStep(v, 0.0015); assert(vadHeardSomething(v), 'son bref perdu'); });
+
+console.log('Voix ou bruit');
+const FR = 16000, alea = (() => { let g = 7; return () => ((g = (g * 16807) % 2147483647) / 2147483647) * 2 - 1; })();
+const son = (ms, f) => Float32Array.from({ length: FR * ms / 1000 }, (_, i) => f(i / FR));
+const voix = (hz, force) => (x) => force * [1, 2, 3, 4, 5, 6].reduce((s, h) => s + Math.sin(2 * Math.PI * hz * h * x) / h, 0) + 0.002 * alea();
+t('voix grave, aiguë ou faible : reconnue', () => { for (const [hz, f] of [[95, 0.05], [210, 0.05], [300, 0.03], [120, 0.01]]) assert(voixPresente(son(400, voix(hz, f)), FR), `${hz} Hz`); });
+t('silence, souffle faible ou fort, chocs : refusés', () => { for (const f of [() => 0, () => 0.003 * alea(), () => 0.08 * alea(), (x) => Math.exp(-60 * (x % 0.5)) * 0.3 * alea()]) assert(!voixPresente(son(3000, f), FR), 'bruit pris pour une voix'); });
 
 console.log('Formats et textes');
 t('nom de fichier selon le format (iPhone = MP4)', () => { assert(recordingName('audio/mp4') === 'oral.m4a' && recordingName('audio/webm;codecs=opus') === 'oral.webm' && recordingName('audio/ogg') === 'oral.ogg'); });

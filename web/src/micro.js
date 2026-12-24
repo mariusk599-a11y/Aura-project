@@ -1,5 +1,5 @@
 // Micro partagé par la dictée et la conversation orale : ouverture, messages d'erreur clairs, enregistrement d'une phrase.
-import { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
+import { recordingName, vadHeardSomething, vadInit, vadStep, voixPresente } from './vad.js';
 
 /** Ouvre le micro. `brut` : sans réduction de bruit, car certains téléphones rendent alors un micro muet. */
 export async function ouvrirMicro(brut = false) {
@@ -16,14 +16,10 @@ export async function ouvrirMicro(brut = false) {
 /** Niveau du son entre 0 et 1, à l'échelle de CE micro : une voix faible se voit autant qu'une voix forte. */
 export const niveauVisible = (s, seuil = 0.005) => Math.min(1, Math.max(0, (s - seuil * 0.4) / (seuil * 5)));
 
-/** Niveau réel du son enregistré, calculé sur le fichier lui-même : utile quand la mesure en direct est en panne. */
+/** Le fichier enregistré contient-il une voix ? null si ce téléphone ne sait pas le relire. */
 async function contientVoix(ac, blob) {
-  try {
-    const d = (await ac.decodeAudioData(await blob.arrayBuffer())).getChannelData(0), pas = 2400, niveaux = [];
-    for (let i = 0; i + pas <= d.length; i += pas) { let s = 0; for (let k = i; k < i + pas; k++) s += d[k] * d[k]; niveaux.push(Math.sqrt(s / pas)); }
-    niveaux.sort((a, b) => a - b);
-    return niveaux.length > 0 && niveaux.at(-1) > Math.max(0.006, niveaux[niveaux.length >> 1] * 1.8);
-  } catch { return false; }
+  try { const d = await ac.decodeAudioData(await blob.arrayBuffer()); return voixPresente(d.getChannelData(0), d.sampleRate); }
+  catch { return null; }
 }
 
 /**
@@ -57,9 +53,12 @@ export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => 
       const type = mr.mimeType || 'audio/webm', son = new Blob(chunks, { type });
       Object.assign(diag, { niveau: v.peak, moteur: ac.state, octets: son.size });
       stream.getTracks().forEach((t) => t.stop());
-      const garder = !annule && son.size > 0 && (demande || entendu || vadHeardSomething(v) || await contientVoix(ac, son));
+      // Un bruit envoyé à la transcription devient « Merci. » : on exige une voix (ou, si la personne a touché « fini », un chuchotement assez long).
+      const voix = !annule && son.size > 0 ? await contientVoix(ac, son) : false;
+      const garder = voix ?? (demande || entendu || vadHeardSomething(v));
+      const chuchote = !annule && demande && entendu && v.voiceMs >= 600;
       ac.close().catch(() => {});
-      ok(garder && !annule ? new File([son], recordingName(type), { type }) : null);
+      ok((garder || chuchote) && !annule ? new File([son], recordingName(type), { type }) : null);
     };
   });
   mr.start(250);
