@@ -51,9 +51,11 @@ jobs:
         run: node tests/navigation.test.cjs
       - name: Examen d'Aura (structure des 100 questions, sans appel au serveur)
         run: node eval/examen.mjs --verifier
+      - name: Console, compétences
+        run: node tests/admin-competences.test.cjs
       - name: Prompts et rôles
         run: node tests/prompts.test.cjs
-      - name: Compétences (6 000 fiches)
+      - name: Compétences (16 000 fiches)
         run: python3 -m pip install -q pytest && python3 competences/generer.py --verifier && python3 -m pytest -q competences/tests
       - name: Modèle Aura (préparation des exemples, sans carte graphique)
         run: python3 -m pip install -q pytest && python3 -m pytest -q modele/tests

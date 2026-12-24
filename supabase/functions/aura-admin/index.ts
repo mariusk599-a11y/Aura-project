@@ -1,7 +1,7 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
-import { plat } from "../_shared/competences.ts";
+import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { LoraErreur, publierLora } from "../_shared/lora.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json } from "../_shared/sse.ts";
@@ -154,25 +154,65 @@ Deno.serve(async (req) => {
       }
 
       case "competences_liste": {
-        const q = String(body.q ?? "").replace(/[%_,()\\*"]/g, " ").trim().slice(0, 80), famille = String(body.famille ?? "");
-        let r = db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif,origine", { count: "exact" }).order("origine").order("titre").limit(60);
-        if (q) r = r.ilike("titre", `%${q}%`);
-        if (famille) r = r.eq("famille", famille);
-        const { data, count, error } = await r;
-        if (error) throw new Error(error.message);
-        return json({ competences: data, total: count }, 200, cors);
+        // Savoir intégré + changements de l'administrateur + usage des 30 derniers jours (sans aucun texte de conversation).
+        const q = plat(String(body.q ?? "").slice(0, 80)).trim().split(" ").filter(Boolean), famille = String(body.famille ?? ""), vue = String(body.vue ?? "toutes"), page = Math.max(0, Math.min(400, Number(body.page) || 0));
+        const [admin, stats] = await Promise.all([
+          db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000).then(must) as Promise<Fiche[]>,
+          db.rpc("aura_competences_stats", { p_jours: 30 }).then(must) as Promise<{ id: string; n: number; plus: number; moins: number }[]>,
+        ]);
+        const modifs = new Map(admin.map((f) => [f.id, f])), usage = new Map((stats ?? []).map((x) => [x.id, x]));
+        const tout: (Fiche & { modifiee: boolean })[] = admin.map((f) => ({ ...f, modifiee: true }));
+        for (const f of toutes()) if (!modifs.has(f.id)) tout.push({ ...f, modifiee: false });
+        const garde = tout.filter((f) => {
+          const u = usage.get(f.id);
+          if (famille && f.famille !== famille) return false;
+          if (vue === "utilisees" && !u || vue === "ameliorer" && !(u && u.moins > 0 && u.moins >= u.plus) || vue === "modifiees" && !f.modifiee) return false;
+          return !q.length || q.every((w) => plat(`${f.titre} ${f.mots_domaine.join(" ")}`).includes(` ${w}`));
+        });
+        const n = (f: Fiche) => usage.get(f.id)?.n ?? 0;
+        if (vue !== "toutes" || !q.length) garde.sort((x, y) => (vue === "ameliorer" ? (usage.get(y.id)?.moins ?? 0) - (usage.get(x.id)?.moins ?? 0) : 0) || n(y) - n(x));
+        const somme = (k: "n" | "plus" | "moins") => (stats ?? []).reduce((t, x) => t + Number(x[k]), 0);
+        return json({
+          total: garde.length, page, pages: Math.ceil(garde.length / 40),
+          competences: garde.slice(page * 40, page * 40 + 40).map((f) => ({ ...f, usage: usage.get(f.id) ?? null })),
+          resume: { integrees: nombre(), modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins") },
+        }, 200, cors);
+      }
+      case "competence_essayer": {
+        // Simulateur : quelle fiche s'ouvrirait pour cette phrase ? Aucun appel à l'IA, aucun quota consommé.
+        const admin = must(await db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000)) as Fiche[];
+        const phrases = String(body.phrases ?? "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 50), r = reglages(admin);
+        return json({ resultats: phrases.map((x) => { const f = choisirCompetence(x, r); return { phrase: x.slice(0, 200), id: f?.id ?? null, titre: f?.titre ?? null }; }) }, 200, cors);
       }
       case "competence_enregistrer": {
         const mots = (v: unknown) => [...new Set(String(v ?? "").split(/[,;\n]/).map((m) => plat(m).trim()).filter((m) => m.length >= 2 && m.length <= 60))].slice(0, 30);
-        const titre = String(body.titre ?? "").trim().slice(0, 140), fiche = String(body.fiche ?? "").trim().slice(0, 4000), md = mots(body.mots_domaine);
-        if (titre.length < 3 || fiche.length < 40 || !md.length) return json({ error: "Il faut un titre, une fiche d'au moins 40 caractères et au moins un mot déclencheur." }, 400, cors);
-        const id = String(body.id ?? "") || `perso-${plat(titre).trim().replace(/ /g, "-").slice(0, 50)}-${crypto.randomUUID().slice(0, 4)}`;
+        const titre = String(body.titre ?? "").replace(/\s+/g, " ").trim().slice(0, 140), fiche = String(body.fiche ?? "").replace(/[<>]/g, "").trim().slice(0, 4000), md = mots(body.mots_domaine);
+        if (titre.length < 3 || fiche.length < 40 || !md.length) return json({ error: "Il faut un titre, une méthode d'au moins 40 caractères et au moins un mot déclencheur." }, 400, cors);
+        const { count } = await db.from("competences").select("id", { count: "exact", head: true });
+        const connue = String(body.id ?? "");
+        if (connue && !/^[a-z0-9-]{3,80}$/.test(connue)) return json({ error: "Identifiant invalide." }, 400, cors);
+        if (!["metiers", "etudes", "administration", "creation", "quotidien"].includes(String(body.famille ?? "metiers"))) return json({ error: "Famille inconnue." }, 400, cors);
+        if (!connue && (count ?? 0) >= 1000) return json({ error: "Limite de 1 000 fiches personnalisées atteinte." }, 400, cors);
+        const id = connue || `perso-${plat(titre).trim().replace(/ /g, "-").slice(0, 50)}-${crypto.randomUUID().slice(0, 4)}`;
         must(await db.from("competences").upsert({ id, famille: String(body.famille ?? "metiers"), domaine: String(body.domaine ?? titre).slice(0, 80), titre, fiche, mots_domaine: md, mots_methode: mots(body.mots_methode), actif: body.actif !== false, origine: "admin", modifie_le: new Date().toISOString() }));
+        await log(user.id, "competence_enregistrer", { id, titre });
         return json({ id }, 200, cors);
       }
-      case "competence_activer":
-        must(await db.from("competences").update({ actif: body.actif === true, origine: "admin", modifie_le: new Date().toISOString() }).eq("id", String(body.id ?? "")));
+      case "competence_activer": {
+        const id = String(body.id ?? ""), actif = body.actif === true;
+        const existante = must(await db.from("competences").select("*").eq("id", id).maybeSingle()) as Record<string, unknown> | null;
+        const base = existante ?? trouver(id);
+        if (!base) return json({ error: "Compétence introuvable." }, 404, cors);
+        must(await db.from("competences").upsert({ ...base, actif, origine: "admin", modifie_le: new Date().toISOString() }));
+        await log(user.id, actif ? "competence_activer" : "competence_desactiver", { id });
         return json({ ok: true }, 200, cors);
+      }
+      case "competence_retablir": {
+        // Supprime le changement : la fiche d'origine redevient active ; une fiche ajoutée à la main est supprimée.
+        must(await db.from("competences").delete().eq("id", String(body.id ?? "")));
+        await log(user.id, "competence_retablir", { id: String(body.id ?? "") });
+        return json({ ok: true }, 200, cors);
+      }
 
       case "lora_publier": {
         const config = form?.get("config"), poids = form?.get("poids");

@@ -1,5 +1,5 @@
 import type { WebHit } from "./web.ts";
-import { choisirCompetence, type IndexCompetences } from "./competences.ts";
+import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
@@ -70,7 +70,8 @@ export interface Store {
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
 }
 
-let indexCompetences: { expire: number; index: IndexCompetences } = { expire: 0, index: { d: [], m: [], c: [] } };
+/** Réglages de l'administrateur, relus toutes les cinq minutes en arrière-plan. Le savoir d'origine, lui, est toujours présent. */
+let reglagesCompetences: { expire: number; r: Reglages | undefined; lecture: Promise<void> | null } = { expire: 0, r: undefined, lecture: null };
 
 export function adminClient(): SupabaseClient {
   const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -203,15 +204,17 @@ export class SupabaseStore implements Store {
     return { name: f.name, text };
   }
   async competence(message: string) {
-    if (Date.now() > indexCompetences.expire) {
-      const { data, error } = await this.db.rpc("aura_competences_index");
-      if (error || !Array.isArray(data?.c)) return null;
-      indexCompetences = { expire: Date.now() + 600_000, index: data as IndexCompetences };   // relu toutes les 10 minutes
+    const c = reglagesCompetences;
+    if (Date.now() > c.expire && !c.lecture) {
+      c.lecture = (async () => {
+        const { data, error } = await this.db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000);
+        if (!error) c.r = reglages((data ?? []) as Fiche[]);
+        c.expire = Date.now() + (error ? 30_000 : 300_000);
+      })().catch(() => { c.expire = Date.now() + 30_000; }).finally(() => { c.lecture = null; });
     }
-    const id = choisirCompetence(message, indexCompetences.index);
-    if (!id) return null;
-    const { data } = await this.db.from("competences").select("id,titre,fiche").eq("id", id).eq("actif", true).maybeSingle();
-    return data as { id: string; titre: string; fiche: string } | null;
+    // Premier appel : on laisse une seconde à la base ; si elle tarde, Aura travaille avec son savoir intégré.
+    if (!c.r && c.lecture) await Promise.race([c.lecture, new Promise((ok) => setTimeout(ok, 1000))]);
+    return choisirCompetence(message, c.r);
   }
   async webMemoire(cle: string, dureeMs: number) {
     const { data } = await this.db.from("web_memoire").select("resultats").eq("cle", cle).gte("cree_le", new Date(Date.now() - dureeMs).toISOString()).maybeSingle();

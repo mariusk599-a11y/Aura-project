@@ -9,18 +9,18 @@ import generer as g  # noqa: E402
 CS = g.assembler()
 
 
-def test_six_mille_competences_valides():
+def test_seize_mille_competences_valides():
     assert g.verifier(CS) == []
 
 
-def test_mille_deux_cents_par_famille():
-    assert set(Counter(c["famille"] for c in CS).values()) == {1200} and len({c["famille"] for c in CS}) == 5
+def test_trois_mille_deux_cents_par_famille():
+    assert set(Counter(c["famille"] for c in CS).values()) == {3200} and len({c["famille"] for c in CS}) == 5
 
 
 def test_domaines_sensibles_ont_une_limite():
-    for d in ("soignant", "electricien", "maçon", "comptable", "droit", "études de santé", "divorce et séparation", "parentalité", "sport et remise en forme", "alimentation équilibrée", "chimie", "premiers secours", "grossesse au quotidien", "soins du bébé", "stress et émotions", "psychologie", "cybersécurité", "soudeur et ferronnier", "installateur solaire", "terrain et foncier"):
+    for d in ("soignant", "electricien", "maçon", "comptable", "droit", "études de santé", "divorce et séparation", "parentalité", "sport et remise en forme", "alimentation équilibrée", "chimie", "premiers secours", "grossesse au quotidien", "soins du bébé", "stress et émotions", "psychologie", "cybersécurité", "soudeur et ferronnier", "installateur solaire", "terrain et foncier", "violences et protection", "deuil", "convocation au tribunal", "préparateur en pharmacie", "cuisine et allergies", "fraude bancaire"):
         fiches = [c["fiche"] for c in CS if c["domaine"] in (d, "électricien" if d == "electricien" else d)]
-        assert len(fiches) == 30 and all("Limite :" in f for f in fiches), d
+        assert len(fiches) == 40 and all("Limite :" in f for f in fiches), d
 
 
 def test_deux_domaines_ne_partagent_pas_tous_leurs_mots():
@@ -40,8 +40,16 @@ def test_verifier_detecte_les_fautes():
 
 
 def test_fichier_a_jour():
-    import json
-    assert json.loads(g.SORTIE.read_text(encoding="utf-8")) == CS
+    import subprocess
+    r = subprocess.run([sys.executable, str(g.ICI / "generer.py"), "--verifier"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
+def test_pas_de_promesse_ni_de_dose():
+    """Aucune fiche ne promet un résultat certain et aucune ne donne une dose de médicament."""
+    import re
+    for c in CS:
+        assert not re.search(r"\b\d+\s*(mg|ml|comprimés)\b|100 % (sûr|garanti)|toujours gagnant", c["fiche"], re.I), c["id"]
 
 
 def test_chaque_fiche_finit_par_un_controle():
@@ -52,4 +60,4 @@ def test_methodes_et_domaines_differents():
     """Deux méthodes d'une même famille n'ont ni les mêmes étapes, ni les mêmes mots."""
     for fam in {c["famille"] for c in CS}:
         m = {c["id"].rsplit("-", 1)[1]: (tuple(c["mots_methode"]), c["fiche"].split("\n")[1]) for c in CS if c["famille"] == fam}
-        assert len(m) == 30 and len({x[0] for x in m.values()}) == 30 and len({x[1] for x in m.values()}) == 30
+        assert len(m) == 40 and len({x[0] for x in m.values()}) == 40 and len({x[1] for x in m.values()}) == 40

@@ -151,39 +151,53 @@ const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Admi
 const VIEWS = {
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
-    el.innerHTML = `<section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Des fiches de méthode qu’Aura ouvre toute seule selon la demande. Vos changements s’appliquent en dix minutes environ.</p>
-      <form id="compCherche" class="comp-form"><label>Rechercher <input name="q" type="search" placeholder="devis, passeport, poème…"></label><label>Famille <select name="famille"><option value="">Toutes</option>${familles('')}</select></label>
-      <div><button class="btn primary">Rechercher</button> <button type="button" class="btn" id="compNew">+ Nouvelle compétence</button></div></form>
-      <p class="muted small" id="compEtat" role="status"></p><div id="compForm"></div><div id="compListe"></div></section>`;
-    let liste = [];
+    el.innerHTML = `<div class="kpis" id="compKpi"></div>
+      <section class="card"><h2>Essayer sans utiliser l’IA</h2><p class="muted small">Écrivez une demande par ligne : la console indique la compétence qu’Aura ouvrirait. Aucun quota n’est consommé.</p>
+        <form id="compEssai" class="comp-form"><textarea name="phrases" rows="3" required placeholder="Fais un devis pour un mur en parpaings&#10;Mon bébé a de la fièvre"></textarea><div><button class="btn">Essayer</button></div></form><div id="compEssaiRes"></div></section>
+      <section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Vos changements s’appliquent en cinq minutes environ. « À améliorer » : fiches dont les réponses ont reçu surtout des avis négatifs.</p>
+        <form id="compCherche" class="comp-form"><label>Rechercher <input name="q" type="search" placeholder="devis, passeport, poème…"></label><label>Famille <select name="famille"><option value="">Toutes</option>${familles('')}</select></label>
+        <label>Afficher <select name="vue"><option value="toutes">Toutes</option><option value="utilisees">Les plus utilisées</option><option value="ameliorer">À améliorer</option><option value="modifiees">Modifiées ou ajoutées</option></select></label>
+        <div><button class="btn primary">Rechercher</button> <button type="button" class="btn" id="compNew">+ Nouvelle compétence</button></div></form>
+        <p class="muted small" id="compEtat" role="status"></p><div id="compForm"></div><div id="compListe"></div><p id="compPages"></p></section>`;
+    let liste = [], page = 0;
     const etat = $('#compEtat', el), zone = $('#compForm', el);
     const charger = async () => {
-      const f = new FormData($('#compCherche', el)); etat.textContent = 'Chargement…';
+      const f = Object.fromEntries(new FormData($('#compCherche', el))); etat.textContent = 'Chargement…';
       try {
-        const r = await api('competences_liste', { q: f.get('q'), famille: f.get('famille') }); liste = r.competences;
-        etat.textContent = `${fmt(r.total)} compétence(s)${r.total > liste.length ? ` ; ${liste.length} affichées, précisez la recherche` : ''}.`;
-        $('#compListe', el).innerHTML = table(['Compétence', 'Famille', 'État', ''], liste.map((c) => `<tr><td>${esc(c.titre)}${c.origine === 'admin' ? ' <span class="tag">Modifiée</span>' : ''}</td><td>${esc(FAMILLES[c.famille] ?? '')}</td><td>${yes(c.actif)}</td><td><button type="button" class="btn small" data-voir="${esc(c.id)}">Ouvrir</button> <button type="button" class="btn small" data-actif="${esc(c.id)}">${c.actif ? 'Désactiver' : 'Activer'}</button></td></tr>`));
+        const r = await api('competences_liste', { ...f, page }), s = r.resume; liste = r.competences;
+        $('#compKpi', el).innerHTML = [['Compétences intégrées', s.integrees], ['Modifiées ou ajoutées', s.modifiees], ['Ouvertures (30 jours)', s.ouvertures], ['Avis positifs / négatifs', `${fmt(s.plus)} / ${fmt(s.moins)}`]].map(([n, v]) => `<div class="kpi"><span>${n}</span><strong>${typeof v === 'number' ? fmt(v) : v}</strong></div>`).join('');
+        etat.textContent = `${fmt(r.total)} compétence(s)${r.pages > 1 ? `, page ${r.page + 1} sur ${fmt(r.pages)}` : ''}.`;
+        $('#compListe', el).innerHTML = table(['Compétence', 'Famille', 'Active', 'Usage', ''], liste.map((c) => `<tr><td>${esc(c.titre)}${c.modifiee ? ' <span class="tag">Modifiée</span>' : ''}</td><td>${esc(FAMILLES[c.famille] ?? '')}</td><td>${yes(c.actif)}</td><td>${c.usage ? `${fmt(c.usage.n)} (👍 ${fmt(c.usage.plus)} · 👎 ${fmt(c.usage.moins)})` : '—'}</td><td><button type="button" class="btn small" data-voir="${esc(c.id)}">Ouvrir</button> <button type="button" class="btn small" data-actif="${esc(c.id)}">${c.actif ? 'Désactiver' : 'Activer'}</button>${c.modifiee ? ` <button type="button" class="btn small" data-retablir="${esc(c.id)}">${c.id.startsWith('perso-') ? 'Supprimer' : 'Rétablir'}</button>` : ''}</td></tr>`));
+        $('#compPages', el).innerHTML = r.pages > 1 ? `<button type="button" class="btn small" data-page="-1" ${page ? '' : 'disabled'}>← Précédente</button> <button type="button" class="btn small" data-page="1" ${page + 1 < r.pages ? '' : 'disabled'}>Suivante →</button>` : '';
       } catch (e) { etat.textContent = e.message; }
     };
     const ouvrir = (c) => {
-      zone.innerHTML = `<form class="comp-form"><h3>${c.id ? 'Modifier' : 'Nouvelle compétence'}</h3><label>Titre <input name="titre" required value="${esc(c.titre ?? '')}"></label><label>Famille <select name="famille">${familles(c.famille ?? 'metiers')}</select></label>
+      zone.innerHTML = `<form class="comp-form"><h3>${c.id ? 'Modifier' : 'Nouvelle compétence'}</h3><label>Titre <input name="titre" required maxlength="140" value="${esc(c.titre ?? '')}"></label><label>Famille <select name="famille">${familles(c.famille ?? 'metiers')}</select></label>
         <label>Mots qui la déclenchent (séparés par des virgules) <input name="mots_domaine" required value="${esc((c.mots_domaine ?? []).join(', '))}"></label>
         <label>Mots de la tâche (facultatif : devis, lettre…) <input name="mots_methode" value="${esc((c.mots_methode ?? []).join(', '))}"></label>
-        <label>Méthode à suivre <textarea name="fiche" rows="9" required minlength="40">${esc(c.fiche ?? '')}</textarea></label>
+        <label>Méthode à suivre <textarea name="fiche" rows="10" required minlength="40" maxlength="4000">${esc(c.fiche ?? '')}</textarea></label>
         <div><button class="btn primary">Enregistrer</button> <button type="button" class="btn" data-fermer>Annuler</button></div></form>`;
       zone.scrollIntoView({ block: 'start' });
       $('[data-fermer]', zone).onclick = () => { zone.innerHTML = ''; };
       $('form', zone).onsubmit = async (e) => {
         e.preventDefault();
-        try { await api('competence_enregistrer', { ...Object.fromEntries(new FormData(e.target)), id: c.id, domaine: c.domaine, actif: c.actif }); zone.innerHTML = ''; await charger(); etat.textContent = 'Compétence enregistrée. ' + etat.textContent; } catch (err) { etat.textContent = err.message; }
+        try { await api('competence_enregistrer', { ...Object.fromEntries(new FormData(e.target)), id: c.id, domaine: c.domaine, actif: c.actif }); zone.innerHTML = ''; await charger(); etat.textContent = `Compétence enregistrée. ${etat.textContent}`; } catch (err) { etat.textContent = err.message; }
       };
     };
-    $('#compCherche', el).onsubmit = (e) => { e.preventDefault(); charger(); };
+    $('#compCherche', el).onsubmit = (e) => { e.preventDefault(); page = 0; charger(); };
     $('#compNew', el).onclick = () => ouvrir({});
+    $('#compPages', el).onclick = (e) => { const d = e.target.closest('[data-page]')?.dataset.page; if (d) { page += Number(d); charger(); } };
+    $('#compEssai', el).onsubmit = async (e) => {
+      e.preventDefault(); const z = $('#compEssaiRes', el);
+      try { const r = await api('competence_essayer', { phrases: new FormData(e.target).get('phrases') }); z.innerHTML = table(['Demande', 'Compétence ouverte'], r.resultats.map((x) => `<tr><td>${esc(x.phrase)}</td><td>${x.titre ? esc(x.titre) : '<span class="muted">Aucune : réponse directe</span>'}</td></tr>`)); } catch (err) { z.textContent = err.message; }
+    };
     $('#compListe', el).onclick = async (e) => {
-      const v = e.target.closest('[data-voir]')?.dataset.voir, a = e.target.closest('[data-actif]')?.dataset.actif;
-      if (v) ouvrir(liste.find((c) => c.id === v));
-      if (a) { try { await api('competence_activer', { id: a, actif: !liste.find((c) => c.id === a).actif }); await charger(); } catch (err) { etat.textContent = err.message; } }
+      const d = e.target.closest('button')?.dataset ?? {};
+      try {
+        if (d.voir) ouvrir(liste.find((c) => c.id === d.voir));
+        if (d.actif) { await api('competence_activer', { id: d.actif, actif: !liste.find((c) => c.id === d.actif).actif }); await charger(); }
+        if (d.retablir && confirm('Annuler vos changements sur cette compétence ?')) { await api('competence_retablir', { id: d.retablir }); await charger(); }
+      } catch (err) { etat.textContent = err.message; }
     };
     await charger();
   },

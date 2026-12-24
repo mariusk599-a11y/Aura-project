@@ -1,53 +1,97 @@
-// Choix de la compétence adaptée à une demande : le domaine ET la méthode doivent être reconnus. Une simple question de
-// culture ou un bavardage n'ouvre aucune fiche. Les mots se comparent au début des mots de la demande, sans accents.
-/** Index compact : listes de mots de domaine (d) et de méthode (m), puis fiches [identifiant, n° de d, n° de m]. */
-export type IndexCompetences = { d: string[][]; m: string[][]; c: [id: string, d: number, m: number][] };
+// Compétences d'Aura : 16 000 méthodes de travail (400 domaines × 40 méthodes par famille), composées à la demande.
+// Le savoir est intégré au programme (competences_donnees.ts) : il est prêt dès le démarrage. La base ne contient que les
+// changements de l'administrateur (fiches modifiées, désactivées ou ajoutées).
+// Le domaine ET la méthode doivent être reconnus : un bavardage ou une question de culture n'ouvre aucune fiche.
+import { SAVOIR } from "./competences_donnees.ts";
 
-export function compacter(fiches: { id: string; mots_domaine: string[]; mots_methode: string[] }[]): IndexCompetences {
-  const d = new Map<string, number>(), m = new Map<string, number>(), out: IndexCompetences = { d: [], m: [], c: [] };
-  const rang = (vus: Map<string, number>, listes: string[][], mots: string[]) => {
-    const k = mots.join(";"); let n = vus.get(k);
-    if (n === undefined) { n = listes.push(mots) - 1; vus.set(k, n); }
-    return n;
-  };
-  for (const f of fiches) out.c.push([f.id, rang(d, out.d, f.mots_domaine), rang(m, out.m, f.mots_methode)]);
-  return out;
-}
+export type Domaine = [id: string, nom: string, mots: string[], regles: string, pieges: string, limite: string];
+export type Methode = [id: string, titre: string, mots: string[], etapes: string];
+export type Savoir = Record<string, { nom: string; controle: string; d: Domaine[]; m: Methode[] }>;
+export type Fiche = { id: string; famille: string; domaine: string; titre: string; mots_domaine: string[]; mots_methode: string[]; fiche: string; actif: boolean };
 
 export const plat = (t: string) => ` ${t.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+const maj = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+export function composer(famille: string, d: Domaine, m: Methode): Fiche {
+  return {
+    id: `${famille}-${d[0]}-${m[0]}`, famille, domaine: d[1], titre: `${maj(d[1])} : ${m[1]}`, mots_domaine: d[2], mots_methode: m[2], actif: true,
+    fiche: [`Méthode — ${m[1]} (${d[1]}) :`, m[3], `Règles du domaine : ${d[3]}.`, `À éviter : ${d[4]}.`, d[5] ? `Limite : ${d[5]}` : "", `Contrôle avant de répondre : ${SAVOIR[famille].controle}.`].filter(Boolean).join("\n"),
+  };
+}
+export function* toutes(): Generator<Fiche> {
+  for (const [f, s] of Object.entries(SAVOIR)) for (const d of s.d) for (const m of s.m) yield composer(f, d, m);
+}
+export function trouver(id: string): Fiche | null {
+  const [f, di, mi] = id.split("-"), s = Object.hasOwn(SAVOIR, f) ? SAVOIR[f] : undefined;
+  const d = s?.d.find((x) => x[0] === di), m = s?.m.find((x) => x[0] === mi);
+  return d && m && id === `${f}-${di}-${mi}` ? composer(f, d, m) : null;
+}
+export const nombre = () => Object.values(SAVOIR).reduce((n, s) => n + s.d.length * s.m.length, 0);
+
+/** Singulier approché, appliqué des deux côtés : « les tables » et « la table » se reconnaissent. */
+const singulier = (t: string) => t.replace(/([a-z0-9]{3,})[sx](?= |$)/g, "$1");
+const memo = new WeakMap<string[], string[]>();
+const formes = (mots: string[]) => { let f = memo.get(mots); if (!f) memo.set(mots, f = mots.map(singulier)); return f; };
 
 /** Longueur du meilleur mot trouvé (plus il est long, plus il est précis) et petit bonus par mot supplémentaire ; 0 si aucun. */
 export function force(texte: string, mots: string[]): number {
   let max = 0, n = 0;
-  for (const m of mots) {
-    // Un mot court (« bd », « chat ») doit être entier, au pluriel près : « chat » ne reconnaît pas « château ».
-    const trouve = m.length <= 4 ? texte.includes(` ${m} `) || texte.includes(` ${m}s `) : texte.includes(` ${m}`);
+  for (const m of formes(mots)) {
+    // Un mot court (« bd », « chat ») doit être entier : « chat » ne reconnaît pas « château ».
+    const trouve = m.length <= 4 ? texte.includes(` ${m} `) : texte.includes(` ${m}`);
     if (trouve) { n++; max = Math.max(max, m.length); }
   }
   return n ? max + 2 * (n - 1) : 0;
 }
 
 /** Demande d'aide claire mais sans méthode nommée (« comment avoir un prêt ? ») : on prend la méthode générale de la famille. */
-const DEMANDE = / (comment|aide|aidez|aider|fais|faites|donne|donnez|je veux|je voudrais|j aimerais|je cherche|je dois|peux tu|pouvez vous|explique|raconte|conseil|conseille|how to|help) /;
-const GENERALE = /^(metiers-.*-realiser|etudes-.*-expliquer|administration-.*-etapes|creation-.*-ecrire|quotidien-.*-debuter)$/;
+const DEMANDE = / (comment|aide|aidez|aider|fais|faites|donne|donnez|redige|redigez|ecris|ecrire|trouve|propose|prepare|cree|corrige|apprendre|programme|je veux|je voudrais|j aimerais|je cherche|je dois|peux tu|pouvez vous|explique|raconte|conseil|conseille|que faire|how to|help) /;
+/** Problème raconté sans question (« mon patron ne me paie pas ») : c'est aussi une demande d'aide. */
+const PROBLEME = / (mon|ma|mes|notre|nos|on|il|elle) .*(ne|n) .*(pas|plus|jamais|rien) | (mon|ma|mes|notre|nos) .*(trop|sans arret|tout le temps) /;
+const GENERALE: Record<string, string> = { metiers: "realiser", etudes: "expliquer", administration: "etapes", creation: "ecrire", quotidien: "debuter" };
 /** Question de culture générale : une réponse courte suffit, aucune méthode n'est nécessaire. */
 const CULTURE = /^ (qui (a|est|etait|sont|fut)|quand|en quelle annee|quel(le)? est (la|le) (capitale|population|superficie|date|prix|cours|taux)|le prix|le cours) /;
 
-export function choisirCompetence(message: string, index: IndexCompetences): string | null {
-  const texte = plat(message.slice(0, 1500));
-  if (CULTURE.test(texte)) return null;
-  const demande = DEMANDE.test(texte);
-  const domaines = index.d.map((x) => force(texte, x)), methodes = index.m.map((x) => x.length ? force(texte, x) : 6);
-  let meilleur: string | null = null, top = 0;
-  for (const [id, d, m] of index.c) {
-    const nd = domaines[d]; if (!nd) continue;
-    let nm = methodes[m];
-    // La méthode générale ne l'emporte que si aucune méthode précise (devis, recours, quiz…) n'est reconnue.
-    if (index.m[m].length && GENERALE.test(id)) nm = nm ? 2 : demande ? 1 : 0;
-    if (nm && id.endsWith("-danger")) nm += 6;   // un signe de danger passe avant la méthode ordinaire
-    if (!nm) continue;   // fiche sans mots de méthode (ajoutée à la main) : le domaine suffit
-    const total = nd * 2 + nm;
-    if (total > top) { top = total; meilleur = id; }
+/** Mots trop généraux pour désigner seuls le sujet : ils comptent, mais un mot précis (« baptême », « assurance ») passe devant. */
+const GENERAUX = new Set(["entretien d embauche", "mon enfant", "mes enfants", "mon fils", "ma fille", "parent", "famille", "ami", "mon ami", "mon mari", "ma femme", "couple", "acheter", "achat", "choisir un", "voyage", "sejour a", "sejour en", "aller a", "visiter", "population", "carte", "telephone", "plat", "gestion", "equipe rh", "projet", "declaration", "message pour ma", "message pour mon", "entrepr", "mon entreprise", "business", "independant", "decoration", "photo", "plante", "planter", "nettoyer", "eleves", "classe", "maquette", "tenue", "article", "film", "serie", "video"].map(singulier));
+const precisDe = new WeakMap<string[], string[]>();
+function forceDomaine(texte: string, mots: string[]): number {
+  let precis = precisDe.get(mots);
+  if (!precis) precisDe.set(mots, precis = mots.filter((m) => !GENERAUX.has(singulier(m))));
+  return Math.max(force(texte, precis), Math.min(3, force(texte, mots)));
+}
+
+/** Changements de l'administrateur, par identifiant : une fiche modifiée prend la place de l'originale, une fiche désactivée disparaît. */
+export type Reglages = Map<string, Fiche>;
+export const reglages = (lignes: Fiche[]): Reglages => new Map(lignes.map((l) => [l.id, l]));
+
+function forceMethode(famille: string, id: string, mots: string[], texte: string, demande: boolean): number {
+  let n = force(texte, mots);
+  // La méthode générale ne l'emporte que si aucune méthode précise (devis, recours, quiz…) n'est reconnue.
+  if (id === GENERALE[famille]) n = n ? Math.min(n, 4) : demande ? 1 : 0;
+  return n && id === "danger" ? n + 6 : n;   // un signe de danger passe avant la méthode ordinaire
+}
+
+export function choisirCompetence(message: string, r?: Reglages): Fiche | null {
+  const brut = plat(message.slice(0, 1500));
+  if (CULTURE.test(brut)) return null;
+  const demande = DEMANDE.test(brut) || PROBLEME.test(brut), texte = singulier(brut);
+  let top = 0, choix: (() => Fiche) | null = null;
+  for (const [famille, s] of Object.entries(SAVOIR)) {
+    const ds = s.d.map((d) => [d, forceDomaine(texte, d[2])] as const).filter((x) => x[1]);
+    if (!ds.length) continue;
+    const ms = s.m.map((m) => [m, forceMethode(famille, m[0], m[2], texte, demande)] as const).filter((x) => x[1]);
+    for (const [d, nd] of ds) for (const [m, nm] of ms) {
+      if (nd * 2 + nm > top && !r?.has(`${famille}-${d[0]}-${m[0]}`)) { top = nd * 2 + nm; choix = () => composer(famille, d, m); }
+    }
   }
-  return meilleur;
+  for (const f of r?.values() ?? []) {
+    if (!f.actif) continue;
+    const origine = trouver(f.id), nd = forceDomaine(texte, f.mots_domaine);
+    // Fiche ajoutée à la main : le mot déclencheur suffit si aucun mot de tâche n'est demandé.
+    const nm = origine ? forceMethode(f.famille, f.id.split("-")[2], f.mots_methode, texte, demande) : f.mots_methode.length ? force(texte, f.mots_methode) : 6;
+    // À égalité, la fiche de l'administrateur est préférée.
+    if (nd && nm && nd * 2 + nm + 0.5 > top) { top = nd * 2 + nm + 0.5; choix = () => f; }
+  }
+  return (choix as (() => Fiche) | null)?.() ?? null;
 }
