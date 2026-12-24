@@ -525,3 +525,5 @@ html, body { overflow-x: hidden; }
 
 .drawer-foot .account-chip { display: flex; width: 100%; max-width: 100%; margin: 0; box-sizing: border-box; }
 #sheetTitle:focus { outline: none; }
+
+.src-date { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }

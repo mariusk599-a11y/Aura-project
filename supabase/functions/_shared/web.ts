@@ -19,12 +19,18 @@ export function needsWeb(message: string, foundLocally: boolean): boolean {
 
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/<\/?\s*(sources?|instructions?|system|systeme|extraits?)\b[^>]*>/gi, "").replace(/\s+/g, " ").trim().slice(0, max);
 
-export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string } = {}): Promise<WebHit[]> {
+/** « Tue, 11 Mar 2025 17:00:00 GMT » ou « 2025-03-11T… » → « 2025-03-11 » ; null si la date est illisible ou future. */
+export function dateIso(v: unknown): string | null {
+  const t = typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isNaN(t) || t > Date.now() + 86_400_000 ? null : new Date(t).toISOString().slice(0, 10);
+}
+
+export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string; actualite?: boolean } = {}): Promise<WebHit[]> {
   const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.tavily.com"], undefined, 12_000));
   const res = await doFetch("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("TAVILY_API_KEY")}` },
-    body: JSON.stringify({ query: query.slice(0, 380), max_results: opts.max ?? 5, search_depth: "basic", include_answer: false, include_raw_content: false }),
+    body: JSON.stringify({ query: query.slice(0, 380), max_results: opts.max ?? 5, search_depth: "basic", include_answer: false, include_raw_content: false, include_published_date: true, ...(opts.actualite ? { topic: "news", time_range: "month" } : {}) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`recherche web : HTTP ${res.status}`); }
@@ -33,5 +39,5 @@ export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch;
   return results
     .filter((r) => typeof r?.url === "string" && /^https:\/\/[^\s/]+\.[^\s/]+/i.test(r.url))
     .slice(0, opts.max ?? 5)
-    .map((r) => ({ title: clean(r.title, 200) || new URL(r.url).hostname, url: String(r.url).slice(0, 500), content: clean(r.content, 700), date: typeof r.published_date === "string" ? r.published_date.slice(0, 10) : null }));
+    .map((r) => ({ title: clean(r.title, 200) || new URL(r.url).hostname, url: String(r.url).slice(0, 500), content: clean(r.content, 700), date: dateIso(r.published_date) }));
 }

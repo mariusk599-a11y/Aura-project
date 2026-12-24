@@ -377,6 +377,11 @@ function addAssistant(id = '') {
   li.innerHTML = '<div class="sources" hidden></div><div class="body"><span class="typing" aria-label="Aura prépare sa réponse"><i></i><i></i><i></i></span></div><div class="notices"></div><div class="msg-actions" hidden></div>';
   $('#messages').append(li); return li;
 }
+/** Date d'une source, courte et lisible (« 12 déc. 2026 ») ; rien si elle est inconnue. */
+function dateSource(d) {
+  const t = d ? new Date(d) : null;
+  return t && !Number.isNaN(t.getTime()) ? `<time class="src-date" datetime="${esc(String(d).slice(0, 10))}">${t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</time>` : '';
+}
 function renderSources(li, sources) {
   li._sources = sources;
   const box = li.querySelector('.sources');
@@ -384,7 +389,7 @@ function renderSources(li, sources) {
   box.innerHTML = sources.map((s) => {
     const tag = s.type === 'local' ? '<span class="tag local">Vérifié</span>' : s.type === 'file' ? '<span class="tag file">Vos fichiers</span>' : '';
     const warn = s.suspicious ? '<span class="tag warn" title="Cette page contient des consignes suspectes : Aura les a ignorées.">Suspect</span>' : '';
-    const inner = `<span class="src-top"><span class="num">${s.n}</span>${tag}${warn}<span>${esc(s.publisher ?? '')}</span></span><span class="ttl">${esc(s.title)}</span>`;
+    const inner = `<span class="src-top"><span class="num">${s.n}</span>${tag}${warn}<span>${esc(s.publisher ?? '')}</span>${dateSource(s.date)}</span><span class="ttl">${esc(s.title)}</span>`;
     return s.url ? `<a class="source-card" data-src="${s.n}" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer nofollow" title="${esc(s.snippet ?? '')}">${inner}</a>` : `<button type="button" class="source-card" data-src="${s.n}" title="${esc(s.snippet ?? '')}">${inner}</button>`;
   }).join('');
 }

@@ -9,6 +9,7 @@ import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikip
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
+import { trier } from "../_shared/tri.ts";
 import { CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
@@ -519,7 +520,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
-        const picked = pickChunks(all.filter((c) => closeEnough(c) && officialOnTopic(c, words)), words, 3, searchText);
+        const picked = pickChunks(all.filter((c) => closeEnough(c) && officialOnTopic(c, words)), words, 8, searchText);
         // Avec le modèle de conversation : si les mots ne trouvent rien, les passages les plus proches PAR LE SENS seulement
         // (recherche sans mots-clés, pour qu'un mot isolé comme « courant » n'impose pas « Électricité ») sont proposés ;
         // le modèle juge lui-même s'ils sont utiles (il ne cite que ce qui s'y trouve).
@@ -527,7 +528,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN);
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
-        return picked;
+        // La meilleure source d'abord : parmi huit passages plausibles, les trois qui répondent vraiment à la question.
+        return picked.length > 1 && !body.voice ? await trier(searchText, picked, (c) => `${c.title} — ${c.heading ?? ""}\n${c.content}`, 3) : picked.slice(0, 3);
       }).catch(() => []), budget + 1000, [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
       !smallTalk && words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), budget, []) : Promise.resolve([]),
       smallTalk || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), budget, null),
@@ -609,7 +611,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
-      const hits = await within(webSearch(`${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`), body.voice ? 3000 : 6000, []);
+      const demande = `${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`;
+      const actualite = NEWS_QUESTION.test(body.message) && !official;
+      const trouves = await within(webSearch(demande, { actualite, max: 7 }).then((h) => h.length || !actualite ? h : webSearch(demande, { max: 7 })), body.voice ? 3000 : 6000, []);
+      const hits = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, 5);
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
       // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
       const wikiTitles = hits.map((h) => wikipediaTitle(h.url)).filter((x): x is { lang: string; title: string } => x !== null);

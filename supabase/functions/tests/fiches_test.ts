@@ -899,3 +899,24 @@ Deno.test("raisonnement pur : reconnu et mieux réfléchi, sans confondre avec u
   }
   for (const q of ["Qui a vaincu Soumaoro Kanté à Kirina ?", "Tous les pays d'Afrique sont-ils indépendants ?", "Le Nil est-il plus long que l'Amazone ?"]) assert(!RAISONNEMENT.test(q), q);
 });
+
+Deno.test("tri des sources : la plus pertinente d'abord, le hors-sujet retiré, ordre gardé si le service manque ; dates lisibles", async () => {
+  const { trier, oublierRepos } = await import("../_shared/tri.ts");
+  const { dateIso } = await import("../_shared/web.ts");
+  const docs = ["Recette du pain", "Bataille de Kirina, 1235", "Soundiata Keïta"], id = (x: string) => x;
+  const repond = (notes: number[]) => (async () => Response.json({ data: notes.map((n, index) => ({ index, relevance_score: n })) })) as unknown as typeof fetch;
+  assertEquals(await trier("Kirina ?", docs, id, 3, { fetchImpl: repond([0.1, 0.9, 0.6]) }), docs);   // pas de clé : inchangé
+  Deno.env.set("VOYAGE_API_KEY", "pa-cle-de-test-factice-123456"); oublierRepos();
+  try {
+    assertEquals(await trier("Kirina ?", docs, id, 3, { fetchImpl: repond([0.1, 0.9, 0.6]) }), [docs[1], docs[2]]);
+    assertEquals(await trier("Kirina ?", docs, id, 3, { fetchImpl: repond([0.9]) }), docs);   // réponse incomplète : ignorée
+    let appels = 0;
+    const sature = (async () => { appels++; return new Response("{}", { status: 429 }); }) as unknown as typeof fetch;
+    assertEquals(await trier("Kirina ?", docs, id, 2, { fetchImpl: sature }), docs.slice(0, 2));
+    await trier("Kirina ?", docs, id, 2, { fetchImpl: sature });
+    assertEquals(appels, 1);   // service saturé : pas rappelé tout de suite
+  } finally { Deno.env.delete("VOYAGE_API_KEY"); oublierRepos(); }
+  assertEquals(dateIso("Tue, 11 Mar 2025 17:00:00 GMT"), "2025-03-11");
+  assertEquals(dateIso("2025-03-11T08:00:00Z"), "2025-03-11");
+  assertEquals(dateIso("bientôt"), null); assertEquals(dateIso(null), null);
+});
