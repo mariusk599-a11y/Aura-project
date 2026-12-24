@@ -3,6 +3,9 @@
 //  - la langue est reconnue automatiquement à chaque phrase, et Aura répond dans cette langue, avec la voix de cette langue ;
 //  - si personne ne parle au début, Aura salue la première ;
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
+import { ouvrirMicro } from './micro.js';
+import { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
+export { recordingName, vadHeardSomething, vadInit, vadStep };
 import { esc } from './markdown.js';
 import { speak } from './voix.js';
 
@@ -47,38 +50,6 @@ export function toSpeech(md) {
     .replace(/\[\d{1,2}(,\s*\d{1,2})*\]/g, '').replace(/[#>*_|`~]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').trim();
 }
 const sentences = (t) => t.match(/[^.!?…。！？]+[.!?…。！？]*\s*/g)?.map((p) => p.trim()).filter(Boolean) ?? [t];
-
-/**
- * Détection de la voix, image par image (toutes les 60 ms), sans calibrage au départ :
- * le bruit de fond suit le niveau le plus bas entendu et ne monte que très lentement, si bien qu'une personne qui parle
- * tout de suite n'est jamais prise pour du bruit. Seuil bas, adapté aux micros de téléphone (réduction de bruit active).
- */
-export function vadInit() { return { floor: 0.003, s: 0, above: 0, speaking: false, voiceMs: 0, silenceMs: 0, peak: 0, done: false, recent: [] }; }
-export function vadStep(v, r, dt = 60) {
-  v.s = v.s * 0.5 + r * 0.5;
-  if (!v.speaking) v.floor = v.s < v.floor ? v.floor * 0.7 + v.s * 0.3 : v.floor * 0.995 + v.s * 0.005;
-  const thr = Math.max(0.005, v.floor * 2.2);
-  v.peak = Math.max(v.peak, v.s);
-  if (!v.speaking) { v.above = v.s > thr ? v.above + dt : 0; if (v.above >= 120) v.speaking = true; }
-  // Une vraie voix a des creux entre les mots ; un son qui ne redescend jamais pendant 1,2 s est un bruit de fond constant :
-  // on se recale dessus au lieu de le prendre pour quelqu'un qui parle.
-  v.recent.push(v.s); if (v.recent.length > Math.round(1200 / dt)) v.recent.shift();
-  if (v.speaking && v.recent.length >= Math.round(1200 / dt)) {
-    const low = Math.min(...v.recent);
-    const high = Math.max(...v.recent);
-    if (low > thr * 0.9 && low > high * 0.55) { v.floor = low; v.speaking = false; v.voiceMs = 0; v.silenceMs = 0; v.above = 0; v.peak = low; v.thr = Math.max(0.005, low * 2.2); return v; }
-  }
-  if (v.speaking) {
-    if (v.s > thr * 0.8) { v.voiceMs += dt; v.silenceMs = 0; } else v.silenceMs += dt;
-    if (v.silenceMs >= 1000 && v.voiceMs >= 200) v.done = true;
-  }
-  v.thr = thr;
-  return v;
-}
-/** En fin d'attente sans voix nette : quelque chose d'audible a-t-il été capté ? (envoi de secours) */
-export const vadHeardSomething = (v) => v.peak > Math.max(0.004, v.floor * 1.8);
-/** Nom de fichier conforme au format réellement enregistré (iPhone : MP4). */
-export const recordingName = (mime) => (/mp4|aac|m4a/i.test(mime) ? 'oral.m4a' : /ogg/i.test(mime) ? 'oral.ogg' : 'oral.webm');
 
 /**
  * Ouvre la conversation (à appeler pendant un toucher : c'est ce qui autorise le son et le micro).
@@ -172,23 +143,31 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   const stopSpeaking = () => { st.stopVoice?.(); st.stopVoice = null; if ('speechSynthesis' in window) speechSynthesis.cancel(); };
 
   // ---------------------------------------------------------------- écoute mains libres
-  const openMic = async () => {
+  const openMic = async (brut = false) => {
     if (st.stream) return;
-    try { st.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-    catch { throw new Error('Micro refusé : autorisez le micro pour ce site dans les réglages du navigateur.'); }
+    const stream = await ouvrirMicro(brut);
+    if (st.closed) return stream.getTracks().forEach((t) => t.stop());
+    st.stream = stream;
     ac.resume().catch(() => {});   // certains téléphones remettent le moteur audio en veille à l'ouverture du micro
     st.src = ac.createMediaStreamSource(st.stream); st.an = ac.createAnalyser(); st.an.fftSize = 1024; st.src.connect(st.an);
+  };
+  /** Micro ouvert mais totalement muet (fréquent sur Android quand la dictée vient de s'en servir) : on le rouvre, une seule fois. */
+  const reopenMic = async () => {
+    st.reopened = true; st.src?.disconnect(); st.stream?.getTracks().forEach((t) => t.stop()); st.stream = null;
+    await new Promise((ok) => setTimeout(ok, 400));
+    if (!st.closed) await openMic(true);
   };
   const rms = () => { const b = new Float32Array(st.an.fftSize); st.an.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return Math.sqrt(s / b.length); };
   /** Enregistre une phrase : démarre seul quand la voix monte, s'arrête après ~1 s de silence (ou quand on touche le cercle). */
   const listenOnce = (waitMs, gen) => new Promise((resolve, reject) => {
     if (typeof MediaRecorder === 'undefined') return reject(new Error('La conversation orale n’est pas disponible sur ce navigateur.'));
     const mr = new MediaRecorder(st.stream); const chunks = []; st.rec = mr; st.sendNow = false;
-    const v = vadInit(); const t0 = performance.now(); let warned = false;
+    const v = vadInit(); const t0 = performance.now(); let warned = false, muet = false;
     mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     mr.onstop = () => {
       clearInterval(iv); st.rec = null; level(0); meter(0);
-      const send = (v.speaking && v.voiceMs >= 200) || st.sendNow || vadHeardSomething(v);
+      if (muet) return resolve('muet');
+      const send = (v.speaking && v.voiceMs >= 200) || st.sendNow || vadHeardSomething(v) || ac.state !== 'running';   // compteur en veille : on envoie quand même
       resolve(send && chunks.length ? new Blob(chunks, { type: mr.mimeType || 'audio/webm' }) : null);
     };
     const iv = setInterval(() => {
@@ -196,6 +175,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       const now = performance.now();
       vadStep(v, rms()); level(v.s); meter(v.s / (v.thr * 3));
       if (v.speaking && st.phase === 'listening') phase('hearing');
+      if (!st.reopened && now - t0 > 2000 && ac.state === 'running' && v.peak < 0.0002) { muet = true; return mr.stop(); }
       if (!warned && now - t0 > 4000 && v.peak < 0.0008) { warned = true; $('.oral-hint').textContent = 'Je n’entends pas votre micro : vérifiez qu’il est autorisé pour ce site et qu’aucune autre application ne l’utilise.'; }
       if (v.done || st.sendNow) return mr.stop();
       if (!v.speaking && now - t0 > waitMs) return mr.stop();
@@ -214,6 +194,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         phase('listening'); $('.oral-you').textContent = '';
         const blob = await listenOnce(greeted ? 9000 : 3500, gen);
         if (!alive()) return;
+        if (blob === 'muet') { await reopenMic(); continue; }
         if (!blob) {
           if (!greeted) { greeted = st.greeted = true; await say(greeting(st.lang, name), gen); continue; }
           if (++quiet >= 4) { phase('paused', 'Je suis là quand vous voulez. Touchez le cercle pour reprendre.'); return; }

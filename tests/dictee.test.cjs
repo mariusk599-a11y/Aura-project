@@ -1,0 +1,101 @@
+// Dictée et micro muet, dans Chromium avec un faux micro et une fausse reconnaissance vocale. Serveur simulé.
+// Lancer : node tests/dictee.test.cjs   (après « node build.mjs »)
+const { chromium } = require('playwright');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const FILE = path.join(ROOT, 'dist', 'aura-test-dictee.html');
+execFileSync('node', ['build.mjs'], { cwd: ROOT, env: { ...process.env, AURA_SUPABASE_URL: 'https://essai.supabase.co', AURA_SUPABASE_KEY: 'sb_publishable_essai', AURA_OUT: FILE } });
+
+let passed = 0, failed = 0;
+const assert = (c, m) => { if (!c) throw new Error(m || 'assertion'); };
+const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+
+/** Serveur simulé : connexion, base vide, transcription et réponse d'Aura. */
+function fakeServer() {
+  const uid = '11111111-1111-4111-8111-111111111111', exp = Math.floor(Date.now() / 1000) + 3600;
+  const jwt = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ sub: uid, role: 'authenticated', exp, is_anonymous: true, aud: 'authenticated' })}.c2ln`;
+  const user = { id: uid, aud: 'authenticated', role: 'authenticated', is_anonymous: true, email: '', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+  const calls = { media: 0, fiches: [], mediaSizes: [] };
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  async function handle(route) {
+    const req = route.request(), url = new URL(req.url());
+    const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
+    if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
+    if (url.pathname === '/functions/v1/aura-fiches') {
+      const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
+      const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: ev.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
+    }
+    if (url.pathname.startsWith('/rest/v1/profiles')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(200, { display_name: 'Awa', is_anonymous: true }) : json(200, [{ display_name: 'Awa' }]);
+    if (url.pathname.startsWith('/rest/v1/rpc/')) return json(200, null);
+    if (url.pathname.startsWith('/rest/v1/')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(406, { code: 'PGRST116', message: 'aucune ligne' }) : json(200, []);
+    return json(200, {});
+  }
+  return { handle, calls };
+}
+
+
+/** Fausse reconnaissance du navigateur : `suite` décrit ce qu'elle fait. Compte aussi les ouvertures du micro. */
+const prepare = (suite) => {
+  window.__micro = 0; const vrai = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (c) => {
+    window.__micro++;
+    if (suite === 'refus') throw new DOMException('x', 'NotAllowedError');
+    if (suite === 'muet' && window.__micro === 1) { const ac = new AudioContext(); return ac.createMediaStreamDestination().stream; }
+    return vrai(c);
+  };
+  delete window.SpeechRecognition; delete window.webkitSpeechRecognition;
+  Object.defineProperty(window, 'webkitSpeechRecognition', { configurable: true, value: ['absente', 'refus', 'muet'].includes(suite) ? undefined : class {
+    start() { setTimeout(() => {
+      if (suite === 'marche') { this.onresult?.({ resultIndex: 0, results: [[{ transcript: 'Bonjour' }]] }); this.onresult?.({ resultIndex: 0, results: [[{ transcript: 'Bonjour Aura' }]] }); }
+      else this.onerror?.({ error: suite });
+      this.onend?.();
+    }, 200); }
+    stop() { this.onend?.(); } abort() { this.onend?.(); }
+  } });
+};
+async function scenario(name, suite, agir) {
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', 'oral-immediat-faible.wav')}`, '--autoplay-policy=no-user-gesture-required'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
+  const srv = fakeServer(); await ctx.route('https://essai.supabase.co/**', srv.handle); await ctx.route('https://huggingface.co/**', (r) => r.abort());
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message)); await page.addInitScript(prepare, suite);
+  const attendre = async (f, quoi, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return; await page.waitForTimeout(100); } throw new Error(quoi); };
+  try {
+    await page.goto('file://' + FILE); await page.waitForSelector('#micBtn'); await page.waitForTimeout(800);
+    await agir(page, srv.calls, attendre);
+    assert(!errors.length, `erreurs JavaScript : ${errors.join(' | ')}`); passed++; console.log('  ✓', name);
+  } catch (e) { failed++; console.log('  ✗', name, '\n     ', e.message); } finally { await browser.close(); }
+}
+const micro = (page) => page.evaluate(() => window.__micro);
+const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').getAttribute('aria-pressed') === 'false');
+
+(async () => {
+  console.log('Dictée et micro muet');
+  await Promise.all([
+    scenario('la reconnaissance du téléphone est seule à utiliser le micro', 'marche', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      assert(calls.fiches[0].message === 'Bonjour Aura', `texte : ${calls.fiches[0].message}`);
+      assert(await micro(page) === 0, 'le micro a été ouvert une deuxième fois'); assert(calls.media === 0, 'transcription inutile');
+      assert(await page.evaluate(() => !document.querySelector('[data-act="save-doc"]')), 'une réponse courte propose encore d’être gardée');
+    }),
+    scenario('reconnaissance en panne : Aura enregistre et transcrit toute seule', 'network', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      assert(calls.media === 1 && calls.fiches[0].message === 'Ça va bien, et toi ?', 'transcription non utilisée'); assert(await repos(page), 'le micro reste allumé');
+    }),
+    scenario('navigateur sans reconnaissance : un deuxième toucher termine la phrase', 'absente', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await page.waitForTimeout(900); await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      assert(calls.media === 1, 'pas de transcription'); assert(await repos(page), 'le micro reste allumé');
+    }),
+    scenario('micro refusé : message clair et bouton remis au repos', 'refus', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await attendre(() => page.evaluate(() => /Micro refusé/.test(document.body.innerText)), 'aucun message'); assert(await repos(page), 'le micro reste allumé');
+    }),
+    scenario('conversation orale : un micro muet est rouvert et la phrase part', 'muet', async (page, calls, attendre) => {
+      await page.click('#oralBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(await micro(page) === 2, 'micro non rouvert');
+    }),
+  ]);
+  console.log(`\n${passed} réussis, ${failed} en échec.`); process.exit(failed ? 1 : 0);
+})();

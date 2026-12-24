@@ -10,7 +10,7 @@ import { renderDemarches } from './demarches.js';
 import { renderPrompts } from './prompts.js';
 import { renderProduction, PRODUCTION_REQUEST } from './production.js';
 import { lineDiff, diffStats } from './diff.js';
-import { Dictation, Speaker, voiceSupport } from './voice.js';
+import { Dictation, Speaker } from './voice.js';
 import { LocalBackend, RemoteBackend } from './backend.js';
 import { demoModeOf } from './demo.js';
 import { keepValidCitations, LOCAL_MODELS, LocalAI, localPrompt, unfaithfulParts } from './local-ai.js';
@@ -72,9 +72,9 @@ async function boot() {
   dictation = new Dictation({
     onText: (text, final) => { const el = $('#input'); el.value = text; autosize(); if (final && text && localStorage.getItem('aura-voice-send') !== 'non') send(); },
     onLevel: (lvl) => engine.setMicLevel(lvl),
-    onState: (st, msg) => { $('#micBtn').setAttribute('aria-pressed', String(st === 'listening')); setAura(st === 'listening' ? 'listening' : 'idle'); if (msg) toast(msg, true); },
+    onState: (st, msg) => { $('#micBtn').setAttribute('aria-pressed', String(st === 'listening')); setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle'); if (msg) toast(msg, st === 'error'); },
+    transcribe: (f) => { if (S.backend?.kind !== 'remote') throw new Error('La dictée nécessite la connexion au serveur Aura.'); return S.backend.transcribe(f, '', 'oral'); },
   });
-  if (!voiceSupport().dictation) $('#micBtn').title = 'Dictée non disponible sur ce navigateur';
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
   setTimeout(announceOffers, 2500);
@@ -243,7 +243,7 @@ function bindUi() {
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
   $('#oralBtn').addEventListener('click', () => {
     if (S.backend.kind !== 'remote') return toast('La conversation orale nécessite la connexion au serveur Aura.', true);
-    if (dictation.active) dictation.stop();
+    if (dictation.active) dictation.cancel();
     speaker.stop();
     openOral({
       toast,
@@ -420,7 +420,7 @@ function fillAssistant(li, text, sources, final) {
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}<button type="button" data-act="save-doc">${ICON.doc}<span>Document</span></button>${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
   }
 }
@@ -682,10 +682,12 @@ function guessTitle(block) {
   const ext = { html: 'html', javascript: 'js', js: 'js', typescript: 'ts', python: 'py', css: 'css', sql: 'sql', json: 'json', php: 'php' }[block.lang] ?? 'txt';
   return t ? `${t}.${ext}` : `fichier.${ext}`;
 }
+/** Une réponse courte n'a pas besoin d'être gardée comme document. */
+const aGarder = (t) => (t ?? '').length >= 400 || /^#{1,4}\s|^\|.+\||```/m.test(t ?? '');
 async function saveAsDocument(doc) {
   try {
     const id = await S.backend.createDocument({ ...doc, projectId: S.projectId, conversationId: S.conversationId, author: 'assistant', note: 'Créé depuis la conversation' });
-    toast('Enregistré dans l’Atelier (version 1).');
+    toast('Enregistré dans vos Fichiers. Vous seul pouvez le voir.');
     openDocument(id);
   } catch (e) { toast(e.message, true); }
 }
