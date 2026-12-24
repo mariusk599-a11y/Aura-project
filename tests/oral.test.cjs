@@ -163,12 +163,16 @@ async function scenario(name, wav, check, prep) {
   await lancer('la voix d’Aura revient dans le micro : elle ne se coupe pas elle-même', 'oral-echo.wav', async (calls, steps, page) => {
     const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
   }, { page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
-  await lancer('micro coupé : rien n’est écouté, on écrit et Aura répond à voix haute', 'oral-coupe.wav', async (calls, steps, page) => {
-    assert(calls.media === 0, 'un son est parti'); assert(calls.fiches.length === 1 && calls.fiches[0].message === 'Quel temps fait-il ?' && calls.fiches[0].voice === true, JSON.stringify(calls.fiches));
-    assert((await lus(page)).some((x) => /Très bien/.test(x.dit)), 'réponse non lue'); assert(await page.evaluate(() => window.pistes.every((p) => p.readyState === 'ended')), 'micro encore ouvert');
-    assert(/muet/.test(steps.at(-1)), steps.at(-1));
-  }, { dureeMs: 9000, page: `(${telephone})(); window.pistes = []; const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (c) => { const s = await g(c); window.pistes.push(...s.getTracks()); return s; };`,
-    pendant: async (page) => { await page.click('.oral-mic'); await page.fill('.oral-ecrire input', 'Quel temps fait-il ?'); await page.press('.oral-ecrire input', 'Enter'); } });
+  await lancer('aucun bouton pour couper Aura ou le micro ; toucher le cercle ne l’arrête pas', 'oral-echo.wav', async (calls, steps, page) => {
+    const b = await page.evaluate(() => [...document.querySelectorAll('.oral button, .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 2 && b.includes('Terminer la conversation'), b.join(', '));
+    assert(await page.evaluate(() => document.querySelector('.oral-orb').disabled), 'le cercle réagit'); assert(!(await lus(page)).some((x) => x.coupe), 'elle a été coupée');
+  }, { page: telephone, dureeMs: 12000, reponses: [LONGUE], media: [Q, M('')], pendant: async (page) => { await page.waitForSelector('.oral[data-phase="speaking"]', { timeout: 11000 }); await page.click('.oral-orb', { force: true, timeout: 1000 }).catch(() => {}); } });
+  await lancer('début de phrase (« ah, tu sais… ») : Aura attend, puis répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {
+    assert(calls.fiches.length === 1 && calls.fiches[0].message === 'Ah, tu sais je cherche un travail.', JSON.stringify(calls.fiches.map((x) => x.message))); assert(!calls.fiches[0].remplace, 'un ancien message serait effacé');
+  }, { media: [M('Ah, tu sais,'), M('je cherche un travail.')] });
+  await lancer('« attends » pendant qu’elle écoute : aucune réponse, elle reste à l’écoute', 'oral-immediat-faible.wav', async (calls, steps) => {
+    assert(calls.media >= 1 && calls.fiches.length === 0, `${calls.fiches.length} question(s)`); assert(/listening|hearing|opening/.test(steps.at(-1)), steps.at(-1));
+  }, { dureeMs: 9000, media: M('Attends, s’il te plaît.') });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
   console.log(`\n${passed} réussis, ${failed} en échec.`);

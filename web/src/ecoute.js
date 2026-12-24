@@ -104,7 +104,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
 
 // ------------------------------------------------------------------ que veut dire ce qui a été entendu pendant qu'Aura répond ?
 const plat = (t) => String(t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
-const ACQUIESCE = /^(h+u*m+|mm+|mh+|ah+|oh+|euh|ok|okay|oui|ouais|d accord|c est ca|je vois|tres bien|voila|yes|yeah|right|si|vale|sim)( (h+u*m+|mm+|ok|oui|ouais|d accord|je vois|voila|yes|yeah))*$/;
+const ACQUIESCE = /^(h+u*m+|mm+|mh+|ah+|oh+|euh|ok|okay|oui|ouais|d accord|c est ca|je vois|tres bien|bien sur|voila|yes|yeah|right|si|vale|sim)( (h+u*m+|mm+|ok|oui|ouais|d accord|je vois|voila|yes|yeah))*$/;
 const STOP = /^(non |ok |aura |s il te plait )*(stop|arrete( toi| de parler)?|attends?|attendez|une (seconde|minute)|tais toi|taisez vous|silence|chut|ca suffit|wait|shut up|espera|para)( (stop|aura|un peu|une (seconde|minute)|s il te plait|merci|attends?))*$/;
 /** « Hm », « d'accord » : la personne suit, elle ne demande pas la parole. */
 export const acquiesce = (t) => ACQUIESCE.test(plat(t).join(' '));

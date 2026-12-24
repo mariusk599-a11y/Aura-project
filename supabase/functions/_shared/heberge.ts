@@ -128,7 +128,7 @@ export const fournisseurPret = (id: string, env: (k: string) => string = realEnv
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
+type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
   choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
@@ -276,7 +276,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   // Délai total (jamais plus de 40 s d'attente) et délai de démarrage par fournisseur : un service qui ne commence pas
   // à répondre en 12 s est abandonné pour le suivant, au lieu de faire attendre la personne.
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
-  const firstByteMs = opts.firstByteMs ?? 12_000;
+  const firstByteMs = opts.firstByteMs ?? (opts.oral ? 3_500 : 12_000);
   const waits: number[] = [];
   // Un petit modèle se trompe sur les noms et les œuvres : il ne sert qu'après les grands modèles de TOUS les services.
   const petit = (m: string) => /(^|[^\d])(20|1[0-9]|[1-9])b\b/i.test(m);
@@ -284,6 +284,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const habituel = (m: string) => /gpt-oss/i.test(m);
   const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
   const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
+  // À l'oral : grands modèles des services qui ne réutilisent pas les conversations, puis le petit modèle rapide, puis Mistral et Gemini.
+  if (opts.oral) { const reserve = (e: { p: Provider }) => e.p.id === "mistral" || e.p.id === "gemini"; suite.splice(0, suite.length, ...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)); }
   const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
   const ailleurs = pc && !opts.seul ? active.filter((p) => p !== pc).map((p) => ({ p, noms: [...new Set([...liste(p), ...(p.aussi ?? [])])].filter((m) => memeModele(m, opts.choisi!.modele)) })).filter((e) => e.noms.length) : [];
   const etapes = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele] }] : []), ...ailleurs, ...(opts.seul ? [] : [...avis, ...suite])];
@@ -312,6 +314,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         });
       } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       clearTimeout(startTimer);
+      const reste = res.headers.get("x-ratelimit-remaining-requests");   // quota gratuit restant, sans rien de la conversation
+      if (reste !== null) console.log("aura-quota", JSON.stringify({ modele: model, code: res.status, reste_jour: reste, reste_minute: res.headers.get("x-ratelimit-remaining-tokens"), attente: res.headers.get("retry-after") }));
       if (res.status === 429) {
         const wait = parseWaitMs(res.headers) ?? 60_000;   // 60 s si le service n'indique rien
         // Attente très courte (2 s au plus) et assez de temps devant nous : un seul nouvel essai sur le même modèle.

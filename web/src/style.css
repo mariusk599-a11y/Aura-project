@@ -398,11 +398,6 @@ html, body { overflow-x: hidden; }
 
 .oral-meter { width: min(70vw, 260px); height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
 .oral-meter span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--cyan)); transition: width .06s linear; }
-.oral-pause, .oral-mic { padding: 4px 10px; }
-.oral-mic svg { width: 16px; height: 16px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.oral-top .oral-sel { flex: 1 1 60%; } .oral-pause, .oral-mic { order: 2; min-height: 40px; }   /* ton et fermeture en haut, pause et micro dessous */
-.oral-mic[aria-pressed="true"] { border-color: var(--accent); }
-.oral-ecrire { display: flex; gap: 8px; width: 100%; max-width: 520px; } .oral-ecrire[hidden] { display: none; } .oral-ecrire .input { flex: 1; min-width: 0; }
 .oral[data-phase="muet"] .oral-core { filter: grayscale(.5); }
 
 /* Connexion par code reçu par e-mail */
@@ -555,7 +550,6 @@ html, body { overflow-x: hidden; }
 .composer.rec #micBtn .stop { display: block; }
 .rec-bar[data-etat="transcribing"] ~ #micBtn { opacity: .5; pointer-events: none; }
 .oral[data-phase="opening"] .oral-core { opacity: .75; }
-.oral-pause svg { width: 14px; height: 14px; vertical-align: -2px; fill: currentColor; }
 @media (prefers-reduced-motion: reduce) { .rec-wave { animation: none !important; } }
 
 /* Créations : fichiers, objets 3D, musique */

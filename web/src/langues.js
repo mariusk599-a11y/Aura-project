@@ -56,11 +56,15 @@ export function voixTelephone(code) {
   const c = (x) => String(x.lang ?? '').replace('_', '-'), belle = /natural|neural|google|premium|enhanced/i;
   return v.find((x) => c(x) === code && belle.test(x.name)) || v.find((x) => c(x) === code) || v.find((x) => courte(c(x)) === courte(code)) || null;
 }
-const SUITE = new Set('et ou mais que de du des le les un une pour avec dans sur à au aux par sans chez parce donc comme quand mon ma mes ta tes ses euh heu and or the to of with because my your pero el los una para con porque mas um uma com'.split(' '));
+const SUITE = new Set('et ou mais que de du des le les un une pour avec dans sur à au aux par sans chez parce donc comme quand mon ma mes ta tes ses euh heu and or the to of with because my your pero los una para con porque mas um uma com el pouvoir devoir vouloir faire être avoir veux peux voudrais aimerais doit dois peut sont suis tellement assez très'.split(' '));
+const AMORCE = /^(((ah|oh|bon|ben|bah|euh|alors|donc|en fait|déjà|écoute|voilà|et|mais|là|tu sais|tu vois|je veux dire|well|so|you know)[\s,.…]*)+)$/i;
+/** Début de phrase qui ne demande encore rien (« ah, tu sais… », « déjà… ») : il n'y a rien à répondre, seulement à attendre. */
+export const amorce = (t) => AMORCE.test(String(t ?? '').trim());
 /** Phrase coupée par une hésitation (« je voudrais aller à… ») : la personne n'a pas fini. */
 export function inachevee(t) {
   const s = String(t ?? '').trim(); if (/[?!？！。]$/.test(s)) return false;
   const m = s.toLowerCase().match(/[\p{L}'’]+/gu) ?? [];
+  if (m.length === 1 && /(\.\.\.|…|,)$/.test(s) || amorce(s)) return true;
   return m.length >= 2 && (/(\.\.\.|…|,)$/.test(s) || !/-\p{L}+[\s.]*$/u.test(s) && SUITE.has(m.at(-1)));
 }
 /** Réunit deux morceaux d'une même phrase. */

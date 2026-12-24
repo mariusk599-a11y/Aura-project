@@ -76,6 +76,17 @@ Deno.test("modèles : un petit modèle ne passe qu'après les grands modèles de
   await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl }).catch(() => {}); resetCatalog();
   assertEquals(appels.at(-1), "openai/gpt-oss-20b"); assertEquals(appels.indexOf("openai/gpt-oss-120b"), 0); assert(appels.some((m) => m.startsWith("@cf/")), appels.join());
 });
+Deno.test("oral : grands modèles d'abord, petit modèle ensuite, Gemini en tout dernier (son offre gratuite peut réutiliser les conversations)", async () => {
+  const { hostedChat } = await import("../_shared/heberge.ts"); resetCatalog(); const appels: string[] = [];
+  const env = (k: string) => ({ GROQ_API_KEY: "cle-test-groq-123456", GEMINI_API_KEY: "cle-test-gemini-123456", CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef" } as Record<string, string>)[k] ?? "";
+  const fetchImpl = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u).endsWith("/models")) return Response.json({ data: (String(u).includes("groq") ? ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"] : ["gemini-flash-latest"]).map((id) => ({ id })) });
+    appels.push(JSON.parse(String(init?.body)).model); return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+  }) as typeof fetch;
+  await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl, oral: true }).catch(() => {}); resetCatalog();
+  const petit = appels.indexOf("openai/gpt-oss-20b"); assertEquals(appels[0], "openai/gpt-oss-120b");
+  assert(appels.indexOf("@cf/openai/gpt-oss-120b") < petit && petit < appels.indexOf("gemini-flash-latest"), appels.join());
+});
 Deno.test("consignes : début identique d'une minute à l'autre (gardé en mémoire par le service), heure à la fin", async () => {
   const { systemConversation, extractMemory, montrable } = await import("../aura-fiches/fiches.ts");
   const a = systemConversation(new Date("2026-12-24T10:00:00Z")), b = systemConversation(new Date("2026-12-25T11:07:00Z")); let i = 0; while (a[i] === b[i]) i++;

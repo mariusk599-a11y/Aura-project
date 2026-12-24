@@ -2,8 +2,9 @@
 
 1. **Écouter** (`web/src/ecoute.js`, `micro.js`, `vad.js`) : UN micro reste ouvert pendant toute la conversation orale. Le son passe par un retard de 0,7 s avant l'enregistreur : quand la voix est détectée, son début n'est pas encore passé, il est donc gardé. Fin de phrase : 0,8 s de silence (1,2 s si presque rien n'a été dit). Avant le 24/12/2026, le micro était rouvert à chaque phrase et coupé pendant qu'Aura réfléchissait ou parlait. Mesure (Whisper large-v3-turbo, 7 phrases, 2 voix de synthèse) : 1 % de mots faux sur la phrase entière, 7 % si 0,2 s manque au début, 17 % si 0,4 s manque ; bruit moyen 4 %, son de téléphone 1 %.
    - **Tour de parole** (`oral.js`, `repondre`) : une voix entendue fait taire Aura aussitôt. Ce qui a été dit décide ensuite : bruit, « hm », « d'accord » ou écho → elle redit sa phrase ; « attends », « stop » → elle écoute ; autre chose → nouvelle réponse, avec ce que la personne avait entendu (`interrompu`). Si Aura n'avait encore rien dit, la suite complète la phrase et remplace la première moitié (`remplace`).
-   - **Écho** : `echoCancellation: 'all'`, plus un niveau d'écho appris pendant les 2,5 premières secondes où Aura parle ; il faut parler 1,7 fois plus fort. Une transcription qui répète Aura est jetée ; après trois fois, ou si le micro devient muet parce qu'Aura parle, il est fermé pendant qu'elle parle (ancien fonctionnement, on la coupe en touchant).
-   - **Micro coupé** : le bouton ferme vraiment le micro ; on écrit, Aura répond à voix haute. Le choix est gardé pour la fois suivante.
+   - **Écho** : `echoCancellation: 'all'`, plus un niveau d'écho appris pendant les 2,5 premières secondes où Aura parle ; il faut parler 1,7 fois plus fort. Une transcription qui répète Aura est jetée ; après cinq fois, ou si le micro devient muet parce qu'Aura parle, il est fermé pendant qu'elle parle (ancien fonctionnement : on ne peut alors plus l'interrompre).
+   - **Aucun bouton** pour couper Aura ou le micro (demande du 24/12/2026) : parler suffit. Restent le ton et la croix pour quitter. Après trois minutes sans un mot, le micro se ferme ; toucher le cercle reprend.
+   - **Quand ne pas répondre** : « attends », un « hm » ou « bien sûr » hors question, un début de phrase (« ah, tu sais… ») ; la suite est attendue et ajoutée.
    - **Son brut** : la réduction de bruit du navigateur est désactivée, car des études la trouvent nuisible à la transcription (arXiv 2512.17562, 2603.04710, prépublications). Les fiabilités sont journalisées sans le texte (`aura-ecoute`).
    - **Noms locaux** : une courte liste (`NOMS_LOCAUX`) aide à écrire Bouaké, Yopougon, etc.
 2. **Voix ou bruit** (`voixPresente`) : avant l'envoi, le son doit contenir une vibration de voix. Raison : sur un simple souffle, le service de transcription a inventé « Merci. » avec une fiabilité (-0,2) meilleure que pour un vrai « Merci. » (-0,4) ; aucun seuil côté serveur ne peut donc les séparer. Mesures du 24/12/2026 : 121 mots ou phrases reconnus sur 124 (voix de synthèse), 0 bruit accepté sur 121.
@@ -34,3 +35,12 @@ Deux sortes de voix : celles du téléphone, dont la liste dépend de l'appareil
 **Contrôle** : chaque voix a été fabriquée dans Chromium, puis transcrite par Whisper large-v3-turbo pour vérifier la langue et les mots. Cela ne juge pas la beauté de la voix : seule une personne qui parle la langue le peut.
 
 **Moteur** : le phonémiseur (18 Mo) est chargé une seule fois par ouverture, puis lu en mémoire. La bibliothèque le redemandait à chaque phrase, et la protection de Vercel finissait par répondre 403 (constaté sur le vrai site le 24/12/2026).
+
+## Diagnostic du 24/12/2026 (essai réel, 11 échanges)
+| Défaut constaté | Cause | Correction |
+|---|---|---|
+| Réponses banales | 10 réponses sur 11 par le plus petit modèle : chaque grand modèle gratuit de Groq est limité à 100 demandes par jour et 8 000 jetons par minute | Consignes orales courtes (`systemOral`), historique réduit, grand modèle de Cloudflare essayé avant le petit (3,5 s au plus) ; quota restant journalisé (`aura-quota`) |
+| « Bonjour ! » en pleine conversation, vous puis tu | Consignes d'accueil sans l'échange en cours | `filOral` : échange commencé, tutoiement constant |
+| Mêmes questions et mêmes conseils répétés | Rien ne lui rappelait ce qu'elle avait déjà demandé | Questions déjà posées rappelées à chaque réponse |
+| Cours sur React au lieu d'aider | Demande de création traitée comme une question technique | Dire oui, demander l'usage ou proposer une première version |
+| Réponse à « Déjà… » ou à une phrase coupée | Fin de phrase jugée au silence seulement | `amorce`, `inachevee` (langues.js) |
