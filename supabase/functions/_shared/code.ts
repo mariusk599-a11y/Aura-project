@@ -35,6 +35,9 @@ export const demandeCode = (m: string) => {
   return (agir && (OBJET.test(t) || langage)) || (ALGORITHME.test(t) && (langage || ACTION.test(t)));
 };
 
+/** Demande de modification du code déjà donné. */
+export const SUITE_CODE = /(?<!\p{L})(ajoute[rz]?|modifie[rz]?|change[rz]?|corrige[rz]?|am[ée]liore[rz]?|remplace[rz]?|supprime[rz]?|enl[èe]ve[rz]?|simplifie[rz]?|optimise[rz]?|traduis|convertis|erreur|bug|marche pas|fonctionne pas|add|change|fix|error)(?!\p{L})/iu;
+
 export const CONSIGNE_CODE = `Si tu écris du code : donne un seul bloc complet, exécutable tel quel, en précisant le langage après les trois accents graves. Utilise la bibliothèque standard, sauf demande contraire. En Python et en JavaScript, sauf programme interactif, termine le bloc par deux à quatre vérifications de résultats certains (assert en Python, console.assert en JavaScript et TypeScript), dont un cas limite. Dans un langage compilé (C, C++, Java, Go, Rust, Kotlin, Swift, C#…), donne un fichier complet : importations, point d'entrée, et quelques vérifications qui arrêtent le programme avec un message si elles échouent. Relis chaque importation, type, accolade et indice : le code doit compiler sans avertissement.
 Respecte le langage demandé et ses usages. Gère les entrées invalides et les cas limites (vide, un seul élément, doublons, dépassement).
 Pour un algorithme : choisis celui qui convient, dis en une phrase pourquoi, puis donne sa complexité en temps et en mémoire. Si aucun algorithme rapide n'est connu, dis-le.

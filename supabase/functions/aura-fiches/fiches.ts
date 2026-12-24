@@ -1,7 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
-import { blocs, CONSIGNE_CODE, demandeCode, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
+import { SUITE_CODE, blocs, CONSIGNE_CODE, demandeCode, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
@@ -14,7 +14,7 @@ import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
-import { unfaithfulParts } from "../../../web/src/local-ai.js";
+import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
@@ -417,9 +417,13 @@ export function pickChunks(candidates: LocalChunk[], words: string[], max = 3, m
     .slice(0, max).map((x) => x.c);
 }
 
-/** Retire les numéros de source inexistants qu'un modèle aurait pu inventer. */
-export function keepValidCitations(text: string, count: number): string {
-  return text.replace(/\[(\d{1,2})\]/g, (m, n) => (Number(n) >= 1 && Number(n) <= count ? m : "")).replace(/ +([.,])/g, "$1");
+/** Numéros de source cités dans le texte (jamais dans le code, où t[1] est une case de tableau). */
+const citees = (text: string): number[] => { const v: number[] = []; horsCode(text, (t: string) => { for (const m of t.matchAll(/\[(\d{1,2})\]/g)) v.push(Number(m[1])); return t; }); return [...new Set(v)]; };
+
+/** Ce qui peut être montré tout de suite : seul un début de ligne « <<souvenir: …>> » est retenu, pas un « < » de code ou de texte. */
+export function montrable(t: string): number {
+  for (let i = t.indexOf("<"); i !== -1; i = t.indexOf("<", i + 1)) if (/^<{1,2}\s*(s|so|sou|souv|souve|souven|souveni|souvenir[\s\S]*)?$/i.test(t.slice(i))) return i;
+  return -1;
 }
 
 const Correction = z.object({ message_id: z.string().uuid(), bloc: z.number().int().min(0).max(50), erreur: z.string().trim().min(1).max(3000) });
@@ -644,7 +648,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Une présentation ou une confidence (ni question ni demande) se passe de sources : Aura répond simplement.
     const asks = /\?|^\s*(qui|que|qu'|quoi|quel|quelle|quels|quelles|comment|pourquoi|o[uù]|quand|combien|est-ce|y a-t-il|explique|expliquez|parle|parlez|raconte|racontez|dis-moi|dites-moi|d[ée]cris|donne|donnez|liste|r[ée]sume|compare|aide|aidez|montre|apprends|what|who|how|why|when|where|which|tell|explain|describe|give|list|show|help)\b/i.test(body.message) || TOOL_KINDS.has(kind) || NEWS_QUESTION.test(body.message) || /https:\/\//i.test(body.message) || Boolean(body.attachment_text);
     // Un programme : pas de recherche ni de sources (elles brouillent le code), et une réponse plus longue, car un code coupé ne sert à rien.
-    const codeDemande = !body.voice && demandeCode(body.message);
+    // Une suite (« ajoute un menu », « ça ne marche pas ») après une réponse avec du code compte aussi.
+    const dernier = (await historyP).slice(0, -1).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
+    const codeDemande = !body.voice && (demandeCode(body.message) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
     const found = answer.sources.filter(() => asks && !codeDemande && used !== "aucune_source" && used !== "accueil");
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
@@ -728,7 +734,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const messages: ChatMessage[] = [
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}` : "") + (oralStyle(body) ? `\n${oralStyle(body)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
-      ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }) as ChatMessage),
+      ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, codeDemande && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
       { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${CONSIGNE_CODE}]` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
@@ -743,7 +749,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         const out = await hostedChat(messages, (t) => {
           if (firstTok) { firstTok = false; lap("premier_mot"); console.log("aura-temps", JSON.stringify(temps)); }
           held += t;
-          const i = held.indexOf("<");
+          const i = montrable(held);
           const shown = i === -1 ? held : held.slice(0, i);
           if (shown) sse.send({ event: "delta", data: { text: shown } });
           held = i === -1 ? "" : held.slice(i);
@@ -755,7 +761,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(memo.text, found.length);
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
-        const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))];
+        const cited = citees(text);
         // Contenus fournis par la personne (lien, document, transcription) : toujours affichés.
         let shown = found.filter((s) => cited.includes(s.n) || official.includes(s) || provided.has(s.n));
         const uncited = official.filter((s) => !cited.includes(s.n) && s.url);
@@ -774,7 +780,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               async (m) => (await hostedChat(m, () => {}, { signal: sse.signal, deadlineMs: 12_000, firstByteMs: 6_000, effort: "low", temperature: 0.1, maxTokens: 1500 })).text);
             text = r.texte; relu = r.relu; douteux = r.restants;
             if (relu) {   // une source qui n'est plus citée n'est plus affichée
-              const garde = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+              const garde = new Set(citees(text));
               shown = shown.filter((x) => garde.has(x.n) || official.includes(x) || provided.has(x.n));
             }
           }
@@ -838,7 +844,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           }
         }
         const id = await save(text, sources, `modele:${used}`, model!.label);
-        const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))];
+        const cited = citees(text);
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(model!.label), fallback: false, intent: used, suggestions: {}, final_text: text } });
       } catch (e) {
         // Serveur de modèles injoignable ou trop lent : la réponse sourcée sans IA est donnée à la place.

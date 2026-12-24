@@ -1123,3 +1123,14 @@ Deno.test("code testé : correction réservée à sa propre réponse, deux fois 
     assertEquals((await demander(c)).status, 200); assertEquals((await demander(c)).status, 409); assertEquals(appels, 2);
   } finally { globalThis.fetch = vraiFetch; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });
+
+Deno.test("le code des réponses n'est jamais modifié : t[0], indentation, « < » ; les citations du texte restent nettoyées", async () => {
+  // @ts-ignore module du navigateur
+  const { keepValidCitations } = await import("../../../web/src/local-ai.js");
+  const { montrable } = await import("../aura-fiches/fiches.ts");
+  const code = "```c\nint n = sizeof(t) / sizeof(t[0]);\nt[1] = t[12];\n  .map(x)\n```";
+  assertEquals(keepValidCitations(`Vu [1] et [7] .\n${code}\nEt \`t[0]\` [2].`, 2), `Vu [1] et.\n${code}\nEt \`t[0]\` [2].`);
+  assertEquals(keepValidCitations("```js\na[0] = 1", 0), "```js\na[0] = 1");   // bloc non fermé
+  for (const t of ["a < b", "#include <stdio.h>", "vector<int> v", "<html>", "cout << x"]) assertEquals(montrable(t), -1, t);
+  for (const [t, i] of [["ok <", 3], ["ok <<souv", 3], ["a < b <<souvenir: aime le thé>>", 6]] as [string, number][]) assertEquals(montrable(t), i, t);
+});
