@@ -1,1 +1,0 @@
- await p.screenshot({path:`/tmp/claude-0/s/607017127062/scratchpad/nuit-${n}.png`}); if(n==='pc-petit') console.log(await p.evaluate(()=>[...document.querySelectorAll('.app,.thread,.dock,.topbar,.composer,.aura,
