@@ -1235,15 +1235,16 @@ Deno.test("programme demandé sans rédaction disponible : la vraie raison est d
   assert(JSON.stringify(e).includes("trop de demandes"), JSON.stringify(e).slice(0, 300));
 });
 
-Deno.test("Page officielle : lue, elle est affichée comme source ; refusée par le site, seul son lien est donné à ouvrir", async () => {
+Deno.test("Page officielle : lue, elle est affichée comme source ; refusée par le site, les repères relevés servent, avec leur date", async () => {
   const { resetCatalog } = await import("../_shared/heberge.ts"); const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns;
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
-  let refuse = false;
-  globalThis.fetch = (async (u: string | URL | Request) => {
+  let refuse = false; const vus: string[] = [];
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u instanceof Request ? u.url : u);
     if (url.includes("cepici.ci")) return refuse ? new Response("<p>Javascript is required</p>", { status: 307 }) : new Response(`<title>Guichet</title><h2>Création</h2><p>${"Liste des pièces à fournir pour la SARL. ".repeat(6)}</p>`, { headers: { "content-type": "text/html" } });
     if (url.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }));
+    if (url.includes("groq.com")) vus.push(String(init?.body));
     if (url.includes("groq.com")) return new Response('data: {"choices":[{"delta":{"content":"Choisissez la forme juridique puis déposez le dossier au guichet."}}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } });
     return new Response(JSON.stringify({ query: { search: [] } }));
   }) as typeof fetch;
@@ -1253,8 +1254,9 @@ Deno.test("Page officielle : lue, elle est affichée comme source ; refusée par
       const ev = await events(await handleFiches(req({ message: "comment créer une entreprise en Côte d'Ivoire" }), { store: s, allowedOrigin: "*" }));
       const texte = ev.find((e) => e.ev === "done")!.data.final_text as string, sources = JSON.stringify(ev.find((e) => e.ev === "sources")?.data ?? []);
       assertMatch(texte, /https:\/\/cepici\.ci\/creation-entreprise/);
-      assertEquals(sources.includes("cepici.ci"), !refuse, sources);
-      assertEquals(texte.includes("Page officielle à consulter"), refuse, texte);
+      assert(sources.includes("cepici.ci/creation-entreprise"), sources);
+      assertEquals(sources.includes("2026-12-24"), refuse, sources);
+      assert(vus.at(-1)!.includes("Immeuble Grand Siècle") && vus.at(-1)!.includes("AUCUN autre organisme"), "les repères sont transmis au modèle");
     }
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });

@@ -23,7 +23,7 @@ import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modele
 import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, pagesDemarche, PUBLIEUR_MODELE, lienOfficiel, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, pagesDemarche, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
@@ -904,15 +904,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     // Recherche web indisponible (quota du jour) : la page officielle connue est lue directement.
-    // Un site peut refuser la lecture automatique : son lien est alors donné à ouvrir, sans être présenté comme une source lue.
-    const pagesLues = new Set<number>(), aOuvrir: string[] = [];
-    if (demarche && !webText) for (const u of pagesDemarche(`${prevQuery ?? ""} ${lisible}`)) {
-      const page = await within(readLink(u, { maxChars: 6000 }).catch(() => null), 5000, null);
-      if (!page || !memePage(u, page.url)) { aOuvrir.push(u); continue; }
-      const n = found.length + 1;
-      found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 3 });
+    const pagesLues = new Set<number>();
+    if (demarche && !webText) for (const d of pagesDemarche(`${prevQuery ?? ""} ${lisible}`)) {
+      const lue = await within(readLink(d.url, { maxChars: 6000 }).catch(() => null), 2500, null);
+      const page = lue && memePage(d.url, lue.url) ? lue : null, n = found.length + 1;
+      found.push({ n, type: "web", title: page?.title ?? d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: (page?.text ?? d.repere).slice(0, 240), date: page ? null : "2026-12-24", trust: 3 });
       pagesLues.add(n);
-      webText += `\n[${n}] Site officiel : ${page.title} (${page.url}) : ${page.text.slice(0, 3500)}`;
+      webText += `\n[${n}] Site officiel : ${d.titre} (${d.url}${page ? "" : ", relevé le 24 décembre 2026"}) : ${d.repere}${page ? `\n${page.text.slice(0, 3000)}` : ""}\nN'ajoute AUCUN autre organisme, document, montant ni délai que ceux de cette source ; renvoie au guichet pour le reste.`;
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
@@ -1018,8 +1016,6 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           if (douteux.length) { console.log("aura-douteux", douteux.length); text += NOTE_DETAILS; }
         }
         if (demarche) text = avertirDemarche(text);
-        const liens = aOuvrir.filter((u) => !text.includes(u));   // après la relecture, qui pourrait retirer la ligne
-        if (liens.length && !body.voice && !WRITING_KINDS.has(kind)) text += `\n\n${lienOfficiel(liens)}`;
         if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
         if (shown.length) sse.send({ event: "sources", data: shown });
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.

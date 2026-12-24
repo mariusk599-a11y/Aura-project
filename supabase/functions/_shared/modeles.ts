@@ -40,10 +40,17 @@ export const PAGES: Record<string, string[]> = {
 };
 /** Une page déplacée renvoie souvent vers un accueil général : elle n'est alors plus le modèle annoncé. */
 export const memePage = (demandee: string, lue: string) => { const f = (u: string) => new URL(u).pathname.replace(/\/+$/, "").split("/").pop(); return reconnu(lue) && f(demandee) === f(lue); };
-/** Page officielle à lire pour une démarche précise, ouverte et vérifiée le 24 décembre 2026. */
-export const pagesDemarche = (t: string): string[] => CREER_ENTREPRISE.test(t) && /ivoir|abidjan/i.test(t) ? ["https://cepici.ci/creation-entreprise"] : [];
-/** Ligne ajoutée quand la page officielle n'a pas pu être lue : un lien à ouvrir, pas une source citée. */
-export const lienOfficiel = (urls: string[]) => `**Page officielle à consulter :** ${urls.map((u) => `[${u.replace(/^https:\/\//, "")}](${u})`).join(" · ")}`;
+/** Page officielle d'une démarche précise, et ce qu'elle dit (relevé le 24 décembre 2026) : le site refuse souvent la lecture
+ *  automatique, et la base peut tarder. Ces repères évitent les organismes, montants et délais inventés. */
+export type PageDemarche = { url: string; titre: string; repere: string };
+const CEPICI: PageDemarche = {
+  url: "https://cepici.ci/creation-entreprise", titre: "CEPICI : création d'entreprise",
+  repere: "En Côte d'Ivoire, la création d'entreprise se fait au Guichet des formalités des entreprises du CEPICI (Centre de Promotion des Investissements en Côte d'Ivoire), guichet unique : il facilite les formalités de création, d'exploitation, de transmission et d'extension des entreprises et contribue à réduire leurs coûts et délais. "
+    + "La page officielle propose à télécharger, selon la forme choisie : entreprise individuelle (personne physique) : liste exhaustive des pièces, déclaration sur l'honneur, formulaire unique ; SARL : liste exhaustive des pièces, avec une liste différente selon que le capital est inférieur ou supérieur à 10 millions FCFA, déclaration sur l'honneur du greffe ; SA : liste exhaustive des pièces selon que le capital est égal ou supérieur à 10 millions FCFA. "
+    + "Démarche : choisir la forme juridique, télécharger la liste des pièces correspondante sur cette page, réunir les pièces, puis déposer le dossier au guichet du CEPICI. Adresse : Immeuble Grand Siècle, carrefour PISAM, Cocody, Abidjan. Téléphone : +225 25 22 01 79 01. "
+    + "Cette page ne donne ni montant de frais ni délai : les demander au guichet.",
+};
+export const pagesDemarche = (t: string): PageDemarche[] => CREER_ENTREPRISE.test(t) && /ivoir|abidjan/i.test(t) ? [CEPICI] : [];
 /** Texte utile d'une page : à partir de son premier titre, sans le fil d'Ariane ni les puces vides. */
 export const corpsModele = (t: string, max = 3000) => { const i = t.search(/(^|\n)## /); return (i >= 0 && i < 2500 ? t.slice(i) : t).replace(/^\s*-\s*$/gm, "").replace(/\n{2,}/g, "\n").trim().slice(0, max); };
 /** Organismes reconnus : États, organisations internationales, services publics de l'emploi, universités. */
