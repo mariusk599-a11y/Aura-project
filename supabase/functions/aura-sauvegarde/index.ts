@@ -24,11 +24,12 @@ async function copier(id: string) {
       if (s.etat !== "en_cours") return;
       const suite = await avancer(coffre, s);
       // Deux appels en même temps : seul le premier avance, l'autre s'arrête.
-      const fait = must(await db.from("sauvegardes").update(suite).eq("id", id).eq("position", s.position).eq("bloc", s.bloc).select("id"));
+      const fait = must(await db.from("sauvegardes").update({ ...suite, erreur: null }).eq("id", id).eq("position", s.position).eq("bloc", s.bloc).select("id"));
       if (!fait?.length) return;
     }
   } catch (e) {
-    await db.from("sauvegardes").update({ etat: "echec", erreur: String((e as Error).message).slice(0, 500) }).eq("id", id);
+    // La page n'est pas comptée : le prochain appel la reprend. L'erreur reste visible jusqu'à ce qu'elle passe.
+    await db.from("sauvegardes").update({ erreur: String((e as Error).message).slice(0, 500) }).eq("id", id);
   }
 }
 
