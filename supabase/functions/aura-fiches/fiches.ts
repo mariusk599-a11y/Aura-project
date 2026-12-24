@@ -519,6 +519,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   let answer: { text: string; sources: PublicSource[]; parSens?: boolean };
   let prevQuery: string | null = null;
   let used = "outil";
+  // Contrôle du quota lancé pendant les recherches (environ 0,4 s de gagné) ; compté une seule fois.
+  let quotaP: Promise<boolean> | null = null;
+  const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
   const compris = comprendre(body.message) ?? "";
   const detresse = DISTRESS.test(body.message) || DISTRESS.test(compris);
@@ -551,6 +554,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (TOOL_KINDS.has(kind)) {
     answer = demoAnswer(body.message, kind, HEADER) as { text: string; sources: PublicSource[] };
   } else {
+    if (!model && hostedAvailable() && kind !== "budget" && generating < maxGenerations()) quota();
     // Relance courte (« et combien ça coûte ? ») : la recherche reprend le sujet du message précédent de la personne.
     const prevUser = body.message.trim().split(/\s+/).length <= 9 && body.conversation_id
       ? (await historyP).filter((m) => m.role === "user").slice(-2, -1)[0]?.content ?? ""
@@ -599,7 +603,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     used = composed ? [chunks.some((c) => !LIBRARY.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => LIBRARY.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
     answer.parSens = chunks.some((c) => (c as { parSens?: boolean }).parSens);
-    if (!composed) await store.unanswered?.(body.message).catch(() => {});
+    if (!composed) store.unanswered?.(body.message).catch(() => {});
     // Synergie web ↔ bibliothèque : l'article d'encyclopédie qui a servi, s'il manque à la bibliothèque, y entre pour la prochaine fois.
     if (wikiUsed && !chunks.some((c) => norm(c.title) === norm(wikiUsed.title))) store.learn?.([{ lang: wikiUsed.lang, title: wikiUsed.title }]).catch(() => {});
   }
@@ -647,7 +651,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
   const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "image"].includes(used) &&
-    generating < maxGenerations() && (await store.hostedQuota?.(user.id).catch(() => false) ?? true);
+    generating < maxGenerations() && await quota();
   if (canConverse) {
     generating++;
     // Une présentation ou une confidence (ni question ni demande) se passe de sources : Aura répond simplement.
