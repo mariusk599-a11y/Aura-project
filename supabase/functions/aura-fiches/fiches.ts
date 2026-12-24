@@ -26,6 +26,9 @@ import { findLinks, readLink } from "../_shared/liens.ts";
 import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
 export const HEADER = "";
+/** Question sur un fait précis : qui, quand, où, combien, ou un nom propre dans la phrase (« Les Soleils des indépendances »). */
+const FAIT_MOTS = /(^|[^\p{L}])(qui|quand|o[ùu]|combien|auteur|capitale|quelle (ann[ée]e|date)|who|when|where|how (many|much))(?![\p{L}])/iu, NOM_PROPRE = /[\p{Ll},] +(\p{Lu}['’])?\p{Lu}\p{Ll}{2,}/u;
+export const faitPrecis = (t: string) => FAIT_MOTS.test(t) || NOM_PROPRE.test(t);
 /** Refus poli d'une création d'image (garde-fou, quota). */
 class Refus extends Error {}
 /** Le modèle a répondu sans citer aucune source valide. */
@@ -590,7 +593,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Temps total accordé aux recherches : au-delà, Aura répond avec ce qu'elle sait déjà. Une démarche officielle ou une
     // actualité, où la source compte plus que la vitesse, a droit à un peu plus.
     const important = newsFirst || ADMIN_QUESTION.test(searchText);
-    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : 350) : important ? 2500 : 1300) : 4500;
+    // Un nom, une œuvre, une date ou un chiffre se vérifie toujours : l'encyclopédie est lue aussi, avec un peu plus de temps.
+    const fait = faitPrecis(body.message);
+    const budget = hostedAvailable() ? (body.voice ? (important ? 1400 : fait ? 900 : 350) : important ? 2500 : 1300) : 4500;
     // À l'oral, une question de culture générale se contente de la recherche par mots (rapide) : le modèle connaît déjà le sujet.
     const direct = Boolean(body.voice) && !important && hostedAvailable() && !body.model_id;
     const debut = performance.now(), reste = () => Math.max(50, budget - (performance.now() - debut));
@@ -613,7 +618,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         return picked.length > 1 && !body.voice ? await trier(searchText, picked, (c) => `${c.title} — ${c.heading ?? ""}\n${c.content}`, 3, { timeoutMs: Math.min(600, reste()) }) : picked.slice(0, 3);
       }).catch(() => []), reste(), [] as Awaited<ReturnType<typeof store.matchLocal>>) : Promise.resolve([]),
       !smallTalk && words.length ? within(store.matchNews(q, newsFirst ? 7 : 14, newsFirst ? 6 : 3), reste(), []) : Promise.resolve([]),
-      smallTalk || direct || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), reste(), null),
+      smallTalk || (direct && !fait) || (newsFirst && words.length < 2) ? Promise.resolve(null) : within(wikipediaLookup(body.message, words, { fetchImpl: deps.fetchImpl }), reste(), null),
     ]);
     // Question d'actualité avec des articles trouvés : l'encyclopédie n'apporte rien (et risque d'être hors sujet).
     const wikiUsed = newsFirst && news.length ? null : wiki;

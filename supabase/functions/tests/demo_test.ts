@@ -1,6 +1,6 @@
 // La démonstration ratée du 24 décembre, rejouée : langue, lenteur de la base et limite du jour (aucun réseau).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { handleFiches } from "../aura-fiches/fiches.ts";
+import { faitPrecis, handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
@@ -59,4 +59,18 @@ Deno.test("démo : un nouveau message n'est jamais doublé ni oublié dans l'his
 });
 Deno.test("réveil : une lecture simple ne crée ni message ni quota", async () => {
   const r = await handleFiches(new Request("http://x"), { store: {} as Store, allowedOrigin: "*" }); assertEquals(r.status, 204); assertEquals(r.headers.get("Access-Control-Max-Age"), "7200");
+});
+Deno.test("oral : un nom, une œuvre, une date se vérifie ; une notion générale va droit au but", () => {
+  for (const q of ["Qui a écrit Les Soleils des indépendances ?", "En quelle année est né Félix Houphouët-Boigny ?", "Combien d'habitants à Bouaké ?", "Parle-moi de Aya de Yopougon"]) assert(faitPrecis(q), q);
+  for (const q of ["Pourquoi le ciel est bleu ?", "C'est quoi l'inflation ?", "Explique la photosynthèse"]) assert(!faitPrecis(q), q);
+});
+Deno.test("modèles : un petit modèle ne passe qu'après les grands modèles de tous les services", async () => {
+  const { hostedChat } = await import("../_shared/heberge.ts"); resetCatalog(); const appels: string[] = [];
+  const env = (k: string) => ({ GROQ_API_KEY: "cle-test-groq-123456", CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef" } as Record<string, string>)[k] ?? "";
+  const fetchImpl = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u).endsWith("/models")) return Response.json({ data: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"].map((id) => ({ id })) });
+    appels.push(JSON.parse(String(init?.body)).model); return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+  }) as typeof fetch;
+  await hostedChat([{ role: "user", content: "x" }], () => {}, { env, fetchImpl }).catch(() => {}); resetCatalog();
+  assertEquals(appels.at(-1), "openai/gpt-oss-20b"); assertEquals(appels.indexOf("openai/gpt-oss-120b"), 0); assert(appels.some((m) => m.startsWith("@cf/")), appels.join());
 });

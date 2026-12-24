@@ -254,10 +254,14 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
   const firstByteMs = opts.firstByteMs ?? 12_000;
   const waits: number[] = [];
-  for (const p of active) {
+  // Un petit modèle se trompe sur les noms et les œuvres : il ne sert qu'après les grands modèles de TOUS les services.
+  const petit = (m: string) => /(^|[^\d])(20|1[0-9]|[1-9])b\b/i.test(m);
+  const liste = (p: Provider) => models.get(p.id) ?? p.fallback;
+  const etapes = [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
+  for (const [rang, { p, noms }] of etapes.entries()) {
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
-    for (const model of models.get(p.id) ?? p.fallback) {
+    for (const model of noms) {
       if (opts.signal?.aborted) throw new Error("conversation interrompue");
       // 429 : les limites sont par modèle (Groq, OpenRouter) ; un modèle saturé est sauté sans être rappelé.
       if (pauseLeft(`${p.id}/${model}`)) { waits.push(pauseLeft(`${p.id}/${model}`)); quota = true; continue; }
@@ -266,7 +270,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
       // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).
-      const lastResort = p === active[active.length - 1];
+      const lastResort = rang === etapes.length - 1;
       const startTimer = setTimeout(() => start.abort(new Error("pas de réponse à temps")), Math.min(lastResort ? firstByteMs * 2.5 : firstByteMs, left));
       let res: Response;
       try {

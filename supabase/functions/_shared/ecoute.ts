@@ -72,3 +72,7 @@ export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, 
   // Ni sa langue habituelle, ni une autre langue entendue nettement : mieux vaut faire répéter que répondre à une phrase inventée.
   return libre.confiance < (libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };
 }
+
+/** Confusions de transcription déjà rencontrées, sans autre sens possible. Tout le reste est laissé tel quel. */
+export const malEntendus = (t: string) => t.replace(/\bla th[èe]mes? dynamiques?/gi, "la thermodynamique")
+  .replace(/premier pr[ée]sident (?=de (?:la )?thermodynamique)/gi, "premier principe ").replace(/\bphotos? synth[èe]se/gi, "photosynthèse");

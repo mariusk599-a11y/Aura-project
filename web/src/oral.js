@@ -159,14 +159,15 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
       const prise = st.prise = enregistrerPhrase(stream, {
         silenceMs: 800, courtMs: 1200, attenteMs: waitMs, maxMs: 60000, muetMs: essai ? 0 : 2000,
         onLevel: (v, thr) => { const n = niveauVisible(v, thr || 0.005); level(n / 6); meter(n); },
-        onParole: () => { if (gen === st.gen && st.phase === 'listening') phase('hearing'); },
+        onParole: () => { if (gen === st.gen && st.phase === 'listening') { $('.oral-hint').textContent = ''; phase('hearing'); } },
       });
       phase('listening');   // affiché seulement quand le micro enregistre vraiment
       const son = await prise.fini; if (st.prise === prise) st.prise = null;
       if (gen !== st.gen || st.closed) return null;
       const d = prise.diag;
-      if (d.niveau < 0.0008) st.brut = !st.brut;   // micro muet : l'autre réglage du micro sera essayé
-      $('.oral-hint').textContent = son || d.niveau >= 0.0008 ? '' : `Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent.`;
+      st.muets = d.niveau < 0.0008 ? (st.muets ?? 0) + 1 : 0;
+      if (st.muets) st.brut = !st.brut;   // micro muet : l'autre réglage du micro sera essayé
+      $('.oral-hint').textContent = son || st.muets < 3 ? '' : `Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent.`;
       if (!son && d.niveau < 0.0008) console.info('aura-micro', d.niveau.toFixed(4), d.moteur, d.octets);
       if (d.muet && !son && !essai) continue;
       return son;

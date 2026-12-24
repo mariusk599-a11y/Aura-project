@@ -51,3 +51,9 @@ Deno.test("langue inattendue et peu sûre : réécoutée dans la langue de la co
   const vrai = await ecouter(faux(e("Eu gostaria de aprender a cozinhar", "portuguese", -0.2), e("x", "french", -1)).f, ["fr", "en"]);
   assertEquals([vrai.language, vrai.sure], ["portuguese", true]);
 });
+
+Deno.test("écoute : confusions connues réparées, le reste intact", async () => {
+  const { malEntendus } = await import("../_shared/ecoute.ts");
+  assertEquals(malEntendus("Que dit le premier président de la thème dynamique"), "Que dit le premier principe de la thermodynamique");
+  for (const t of ["Qui est le premier président de la Côte d'Ivoire ?", "Un thème dynamique pour mon site", "Une photo de synthèse"]) assertEquals(malEntendus(t), t);
+});
