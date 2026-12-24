@@ -35,3 +35,9 @@ export function noteDePrudence(message: string, extraits: string, webTrouve: boo
   }
   return "";
 }
+
+/** Réponse de démarche qui annonce un délai ou un montant sans citer de source : la personne est prévenue clairement. */
+export function avertirDemarche(texte: string): string {
+  if (/\[\d{1,2}\]/.test(texte) || !/\b\d+([.,]\d+)?\s*(à|ou|-|et)?\s*\d*\s*(jours?|semaines?|mois|ans|euros?|€|fcfa|f cfa|dollars?|\$)(?![\p{L}])/iu.test(texte)) return texte;
+  return `${texte}\n\n> ⚠️ **À vérifier :** les délais et montants cités ne viennent pas d'une source officielle et changent selon le pays. Fiez-vous au document reçu et au site officiel de l'administration.`;
+}

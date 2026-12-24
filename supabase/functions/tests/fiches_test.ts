@@ -956,10 +956,10 @@ Deno.test("recherche web réutilisée : la même question posée autrement ne co
 });
 
 Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour un bavardage ou une question de culture", async () => {
-  const { choisirCompetence } = await import("../_shared/competences.ts");
+  const { choisirCompetence, compacter } = await import("../_shared/competences.ts");
   const cs = JSON.parse(await Deno.readTextFile(new URL("../../../competences/competences.json", import.meta.url))) as { id: string; mots_domaine: string[]; mots_methode: string[] }[];
-  const index = cs.map((c) => [c.id, c.mots_domaine, c.mots_methode] as [string, string[], string[]]);
-  assertEquals(index.length, 1000);
+  const index = compacter(cs);
+  assertEquals([index.c.length, index.d.length, index.m.length], [6000, 200, 150]);
   const attendu: [string, string][] = [
     ["Je veux ouvrir un maquis à Bouaké, par quoi commencer ?", "metiers-restaurateur-lancer"],
     ["Fais-moi un devis pour construire un mur en parpaings de 10 mètres", "metiers-macon-devis"],
@@ -984,7 +984,30 @@ Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour
     ["Fais-moi un menu de la semaine avec des recettes simples", "quotidien-cuisine-semaine"],
     ["Mon wifi ne fonctionne plus, que faire ?", "quotidien-numerique-resoudre"],
     ["Comment économiser sur ma facture d'électricité ?", "quotidien-energie-economiser"],
-    ["Mon bébé a de la fièvre, est-ce grave ?", "quotidien-parent-danger"],
+    ["Mon bébé a de la fièvre, est-ce grave ?", "quotidien-bebe-danger"],
+    // Sécurité d'abord : ces demandes doivent ouvrir la fiche qui donne les signes d'alerte.
+    ["je me suis brûlé la main avec de l'huile que faire", "quotidien-secours-danger"],
+    ["mon bébé de 2 mois a de la fièvre", "quotidien-bebe-danger"],
+    ["ma mère âgée est tombée", "quotidien-senior-danger"],
+    ["mon fils a avalé un produit", "quotidien-secours-danger"],
+    // Nouveaux domaines et nouvelles méthodes.
+    ["j'ai perdu mon permis de conduire comment faire", "administration-permis-perte"],
+    ["comment vérifier un titre foncier avant d'acheter un terrain", "administration-foncier-verifier"],
+    ["modèle d'attestation sur l'honneur d'hébergement", "administration-bail-attester"],
+    ["fais moi une carte mentale sur la tectonique des plaques", "etudes-geologie-schema"],
+    ["quelle est la différence entre météo et climat en écologie", "etudes-ecologie-comparer"],
+    ["prépare moi à ma soutenance en marketing", "etudes-marketingcours-soutenance"],
+    ["crée des exercices de table de multiplication pour CE2", "etudes-calcul-exercices"],
+    ["écris la fin de mon roman", "creation-roman-fin"],
+    ["fais un pitch pour mon projet de documentaire", "creation-documentaire-presenter"],
+    ["propose des noms de marque pour mon savon", "creation-marque-idees"],
+    ["écris un dialogue pour mon sketch", "creation-theatre-dialogue"],
+    ["mon riz est trop salé comment le rattraper", "quotidien-cuisine-rattraper"],
+    ["j'ai envoyé de l'argent mobile money au mauvais numéro", "quotidien-mobilemoney-resoudre"],
+    ["comment négocier le prix d'une voiture d'occasion", "quotidien-achats-negocier"],
+    ["comment recruter un vendeur pour ma boutique", "metiers-commercant-recruter"],
+    ["comment trouver des clients comme menuisier", "metiers-menuisier-prospecter"],
+    ["rédige un contrat pour un freelance graphiste", "metiers-consultant-contrat"],
     // Phrases écrites après coup, pour vérifier que la recherche ne dépend pas de mes propres mots.
     ["jveux creer une appli mobile, je commence par ou", "metiers-developpeur-realiser"],
     ["écris une fonction javascript qui trie un tableau", "metiers-developpeur-realiser"],
@@ -995,15 +1018,21 @@ Deno.test("compétences : la bonne fiche pour des demandes réelles, aucune pour
     ["mon patron refuse de payer mes heures supplementaires que faire", "administration-travail-recours"],
     ["comment avoir un prêt bancaire sans garantie", "administration-banque-etapes"],
     ["raconte une histoire pour enfant sur un lion", "creation-nouvelle-ecrire"],
-    ["comment perdre du ventre en un mois", "quotidien-sport-debuter"],
+    ["comment perdre du ventre en un mois", "quotidien-sport-planmois"],
     ["j'ai un problème avec mon voisin bruyant", "quotidien-relations-resoudre"],
     ["Quel téléphone choisir avec 100 000 FCFA ?", "quotidien-numerique-choisir"],
   ];
   const faux = attendu.map(([q, id]) => [q, id, choisirCompetence(q, index)]).filter(([, id, r]) => id !== r);
   assertEquals(faux, []);
-  for (const q of ["Bonjour, comment vas-tu ?", "Qui a découvert la pénicilline ?", "Quelle est la capitale de l'Australie ?", "Je suis un peu triste aujourd'hui.", "Merci beaucoup !", "J'ai visité un château hier", "Combien font 17 × 23 ?", "Qui a vaincu Soumaoro Kanté à Kirina ?", "Qui a écrit le roman Les Soleils des indépendances ?", "Quelle est la population du Mali ?", "Le prix du cacao cette semaine", "J'ai mal au ventre depuis hier", "Traduis bonjour en anglais"]) assertEquals(choisirCompetence(q, index), null, q);
-  // Chacune des 1 000 fiches est atteignable avec ses propres mots les plus précis.
+  for (const q of ["Bonjour, comment vas-tu ?", "Qui a découvert la pénicilline ?", "Quelle est la capitale de l'Australie ?", "Je suis un peu triste aujourd'hui.", "Merci beaucoup !", "J'ai visité un château hier", "Combien font 17 × 23 ?", "Qui a vaincu Soumaoro Kanté à Kirina ?", "Qui a écrit le roman Les Soleils des indépendances ?", "Quelle est la population du Mali ?", "Le prix du cacao cette semaine", "J'ai mal au ventre depuis hier", "Traduis bonjour en anglais", "Le chat dort sur le canapé", "Quel âge a le président du Sénégal ?", "Raconte-moi une blague", "Tu es qui ?", "Je suis content aujourd'hui"]) assertEquals(choisirCompetence(q, index), null, q);
+  // Chacune des 6 000 fiches est atteignable avec ses propres mots les plus précis.
   const atteinte = (c: typeof cs[number]) => c.mots_domaine.some((d) => c.mots_methode.some((m) => choisirCompetence(`${d} , ${m}`, index) === c.id));
   const perdues = cs.filter((c) => !atteinte(c)).map((c) => c.id);
   assert(perdues.length === 0, `${perdues.length} fiches jamais choisies : ${perdues.slice(0, 12).join(", ")}`);
+});
+
+Deno.test("démarches : un délai ou un montant sans source est signalé, une réponse sourcée ou sans chiffre reste telle quelle", async () => {
+  const { avertirDemarche } = await import("../_shared/prudence.ts");
+  for (const t of ["Le délai est souvent de 30 ou 60 jours.", "Comptez 40 000 FCFA.", "La demande coûte 86 €."]) assertMatch(avertirDemarche(t), /À vérifier/);
+  for (const t of ["Le délai est de 30 jours [1].", "Voici 3 étapes à suivre.", "Écrivez au consulat."]) assertEquals(avertirDemarche(t), t);
 });

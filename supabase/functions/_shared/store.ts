@@ -1,5 +1,5 @@
 import type { WebHit } from "./web.ts";
-import { choisirCompetence, type EntreeIndex } from "./competences.ts";
+import { choisirCompetence, type IndexCompetences } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
@@ -68,7 +68,7 @@ export interface Store {
   document(user: string, id: string): Promise<{ title: string; kind: string; language: string | null; version: number; content: string } | null>;
 }
 
-let indexCompetences: { expire: number; index: EntreeIndex[] } = { expire: 0, index: [] };
+let indexCompetences: { expire: number; index: IndexCompetences } = { expire: 0, index: { d: [], m: [], c: [] } };
 
 export function adminClient(): SupabaseClient {
   const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -202,8 +202,8 @@ export class SupabaseStore implements Store {
   async competence(message: string) {
     if (Date.now() > indexCompetences.expire) {
       const { data, error } = await this.db.rpc("aura_competences_index");
-      if (error || !Array.isArray(data)) return null;
-      indexCompetences = { expire: Date.now() + 600_000, index: data as EntreeIndex[] };   // relu toutes les 10 minutes
+      if (error || !Array.isArray(data?.c)) return null;
+      indexCompetences = { expire: Date.now() + 600_000, index: data as IndexCompetences };   // relu toutes les 10 minutes
     }
     const id = choisirCompetence(message, indexCompetences.index);
     if (!id) return null;

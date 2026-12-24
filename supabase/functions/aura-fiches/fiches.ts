@@ -10,7 +10,7 @@ import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikip
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { trier } from "../_shared/tri.ts";
-import { CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
+import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
@@ -606,11 +606,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
     const oeuvre = oeuvreCitee(body.message) !== null;
     const raisonne = RAISONNEMENT.test(body.message);
-    const knowledgeQuestion = oeuvre || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
+    // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
+    const competence = raisonne ? null : await within(store.competence?.(body.message) ?? Promise.resolve(null), 1200, null);
+    // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
+    const demarche = competence?.id.startsWith("administration-") === true && !["detresse", "refus"].includes(used);
+    const knowledgeQuestion = oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante");
+    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
-      const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
+      const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|recours|consulat|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
       const demande = `${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`;
       const actualite = NEWS_QUESTION.test(body.message) && !official;
       // Déjà cherché récemment par quelqu'un : on réutilise le résultat, sans consommer le quota du site.
@@ -669,8 +673,6 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     lap("historique");
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await profileP;
-    // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
-    const competence = raisonne ? null : await within(store.competence?.(body.message) ?? Promise.resolve(null), 1200, null);
     const memories = profile?.memory_enabled ? await store.memories(user.id).catch(() => []) : [];
     lap("profil");
     const about = [
@@ -732,6 +734,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           }
           if (douteux.length) text += `\n\n> ⚠️ **À vérifier :** cette réponse mentionne des éléments absents des sources (${douteux.slice(0, 5).join(", ")}).`;
         }
+        if (demarche) text = avertirDemarche(text);
         if (shown.length) sse.send({ event: "sources", data: shown });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null } });
