@@ -1,4 +1,5 @@
 import { LOT2 } from "./sources_lot2.ts";
+import { LOT3 } from "./sources_lot3.ts";
 // Lot pilote : 50 briques à faible risque, chacune appuyée par un organisme reconnu. Règles : docs/SOURCES.md
 // `extrait` est recopié mot pour mot de la page ; `confirme` dit quelle partie de la fiche il appuie, pas plus. Contrôle : node scripts/verifier-sources.mjs
 export type Preuve = { id: string; organisme: string; titre: string; url: string; licence: string; extrait: string; confirme: string };
@@ -74,4 +75,4 @@ const LOT: [id: string, titre: string, url: string, licence: string, extrait: st
   ["creation-prompt", "Techniques d'ingénierie de prompt", "https://learn.microsoft.com/fr-fr/azure/ai-foundry/openai/concepts/prompt-engineering", CITE, "un ensemble d’exemples d’entraînement est fourni dans le cadre de l’invite pour donner davantage de contexte au modèle", "Donner du contexte et un exemple."],
 ];
 export const VERIFIE_LE = "2026-12-24";
-export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
+export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));

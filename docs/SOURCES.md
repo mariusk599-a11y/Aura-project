@@ -1,6 +1,6 @@
 # Sources qui valident une compétence
 
-**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lot 2 : `sources_lot2.ts`) ; un test refuse tout autre site.
+**Règle** : uniquement des organismes reconnus, les plus fiables de leur domaine (institution publique, norme officielle, université, documentation de l'éditeur). Ni encyclopédie ouverte, ni blog, ni site commercial sans autorité dans le domaine. La liste est dans `supabase/functions/_shared/sources_pilote.ts` (lots 2 et 3 : `sources_lot2.ts`, `sources_lot3.ts`) ; un test refuse tout autre site.
 
 1. Trouver la page, recopier **mot pour mot** la phrase qui appuie la fiche, écrire quelle règle elle confirme (et rien de plus).
 2. `node scripts/verifier-sources.mjs` relit chaque page et cherche la phrase.

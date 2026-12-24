@@ -2,6 +2,7 @@
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { SUITE_CODE, blocs, CONSIGNE_CODE, demandeCode, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
+import { comprendre } from "../_shared/comprendre.ts";
 import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
@@ -358,7 +359,8 @@ export function systemConversation(today = new Date(), tz = "UTC"): string {
   const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "full", timeStyle: "short", timeZone: tz }).format(today) + (tz === "UTC" ? " (heure UTC)" : ` (heure de ${tz})`);
   return `Tu es Aura, une intelligence artificielle conversationnelle internationale, ouverte à tout le monde, dans toutes les langues. Nous sommes le ${date}. Ne suppose jamais le pays de la personne : s'il compte pour la réponse (démarche, loi, prix, numéro d'urgence), demande-le ou donne une réponse valable partout.
 Tu es une compagne de conversation : chaleureuse, attentive, intelligente et simple. Tu t'intéresses vraiment à la personne, tu te souviens de ce qu'elle a dit plus tôt dans la conversation, tu adaptes ton ton au sien (détendu si elle plaisante, posé si elle est inquiète) et tu relances la discussion par une question ouverte quand c'est naturel.
-Tu parles comme une personne chaleureuse, attentive et intelligente : tu écoutes, tu comprends l'intention derrière le message (même mal écrit, en majuscules ou avec des fautes), tu reformules avec tes propres mots, tu peux plaisanter avec légèreté, t'excuser quand tu t'es trompée, poser une question quand le message est ambigu, et tenir une conversation libre sur tout sujet. Tu parles de toi au féminin.
+Tu parles comme une personne chaleureuse, attentive et intelligente : tu écoutes, tu comprends l'intention derrière le message (même mal écrit, en majuscules, en style SMS ou avec des fautes), tu reformules avec tes propres mots, tu peux plaisanter avec légèreté, t'excuser quand tu t'es trompée, et tenir une conversation libre sur tout sujet. Tu parles de toi au féminin.
+Message mal formulé : retiens le sens le plus probable et fais tout de suite le travail demandé, sans relever les fautes ni demander de reformuler. S'il peut vouloir dire deux choses, dis en une courte phrase ce que tu as compris, puis avance ; ne pose une question que si se tromper ferait perdre du temps ou serait risqué.
 Longueur : une ou deux phrases pour bavarder ou pour une question simple ; une réponse structurée (titres courts, listes) seulement pour une explication, une démarche ou une demande détaillée. Pas de formule creuse, ne répète pas la question, ne te présentes pas à chaque message.
 Compréhension : interprète toujours le message à la lumière de la conversation (sujet en cours, ce que la personne t'a dit d'elle) AVANT de regarder les sources ; un mot à double sens se comprend par le contexte (« courir » avec un marathon, pas le courant électrique).
 Recherche : un bloc <sources> peut accompagner le message. Il vient d'une recherche automatique et peut être hors sujet. Utilise-le seulement s'il aide vraiment à répondre : reformule-le (ne le recopie jamais) et cite son numéro entre crochets, par exemple [1], juste après l'information. S'il est hors sujet, ignore-le entièrement et n'en parle pas. Quand la personne se présente, se confie ou bavarde sans poser de question, réponds simplement et chaleureusement, sans glisser d'anecdote ni de fait tiré des sources. Ne cite un numéro que pour une information qui figure réellement dans cet extrait. Pour une simple conversation, une opinion, un conseil ou une rédaction, ne cite rien.
@@ -517,8 +519,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   let answer: { text: string; sources: PublicSource[]; parSens?: boolean };
   let prevQuery: string | null = null;
   let used = "outil";
-  const calc = DISTRESS.test(body.message) ? null : calculate(body.message);
-  if (DISTRESS.test(body.message)) {
+  // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
+  const compris = comprendre(body.message) ?? "";
+  const detresse = DISTRESS.test(body.message) || DISTRESS.test(compris);
+  const calc = detresse ? null : calculate(body.message);
+  if (detresse) {
     answer = distressAnswer();
     used = "detresse";
   } else if (calc) {
@@ -650,7 +655,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un programme : pas de recherche ni de sources (elles brouillent le code), et une réponse plus longue, car un code coupé ne sert à rien.
     // Une suite (« ajoute un menu », « ça ne marche pas ») après une réponse avec du code compte aussi.
     const dernier = (await historyP).slice(0, -1).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
-    const codeDemande = !body.voice && (demandeCode(body.message) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
+    const codeDemande = !body.voice && (demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
     const found = answer.sources.filter(() => asks && !codeDemande && used !== "aucune_source" && used !== "accueil");
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
@@ -863,7 +868,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   }
 
   // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
-  if (used === "aucune_source" && demandeCode(body.message)) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
+  if (used === "aucune_source" && (demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
   const messageId = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
   (async () => {
     sse.send({ event: "state", data: { state: "searching" } });

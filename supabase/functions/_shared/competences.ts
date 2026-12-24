@@ -4,13 +4,15 @@
 // Le domaine ET la méthode doivent être reconnus : un bavardage ou une question de culture n'ouvre aucune fiche.
 import { LOGICIEL } from "./code.ts";
 import { SAVOIR } from "./competences_donnees.ts";
+import { comprendre, plat } from "./comprendre.ts";
+
+export { plat };
 
 export type Domaine = [id: string, nom: string, mots: string[], regles: string, pieges: string, limite: string];
 export type Methode = [id: string, titre: string, mots: string[], etapes: string];
 export type Savoir = Record<string, { nom: string; controle: string; d: Domaine[]; m: Methode[] }>;
 export type Fiche = { id: string; famille: string; domaine: string; titre: string; mots_domaine: string[]; mots_methode: string[]; fiche: string; actif: boolean };
 
-export const plat = (t: string) => ` ${t.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
 const maj = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export function composer(famille: string, d: Domaine, m: Methode): Fiche {
@@ -39,7 +41,8 @@ export function force(texte: string, mots: string[]): number {
   let max = 0, n = 0;
   for (const m of formes(mots)) {
     // Un mot court (« bd », « chat ») doit être entier : « chat » ne reconnaît pas « château ».
-    const trouve = m.length <= 4 ? texte.includes(` ${m} `) : texte.includes(` ${m}`);
+    // De même pour la fin d'une expression : « mon ex » ne reconnaît pas « mon examen ».
+    const trouve = m.length <= 4 || / [a-z0-9]{1,2}$/.test(m) ? texte.includes(` ${m} `) : texte.includes(` ${m}`);
     if (trouve) { n++; max = Math.max(max, m.length); }
   }
   return n ? max + 2 * (n - 1) : 0;
@@ -75,9 +78,18 @@ function forceMethode(famille: string, id: string, mots: string[], texte: string
   return n && id === "danger" ? n + 6 : n;   // un signe de danger passe avant la méthode ordinaire
 }
 
+/** Le message tel quel, puis tel qu'Aura le comprend s'il est mal écrit : la lecture la plus nette l'emporte. */
 export function choisirCompetence(message: string, r?: Reglages): Fiche | null {
+  const direct = chercher(message, r), compris = comprendre(message);
+  if (compris === null) return direct.fiche;
+  if (CULTURE.test(compris)) return null;
+  const corrige = chercher(compris, r);
+  return corrige.top > direct.top ? corrige.fiche : direct.fiche;
+}
+
+function chercher(message: string, r?: Reglages): { top: number; fiche: Fiche | null } {
   const brut = plat(message.slice(0, 1500));
-  if (CULTURE.test(brut)) return null;
+  if (CULTURE.test(brut)) return { top: 0, fiche: null };
   const demande = DEMANDE.test(brut) || FABRIQUE.test(brut) || PROBLEME.test(brut), texte = singulier(brut);
   const logiciel = LOGICIEL.test(message.slice(0, 1500)) ? 20 : 0;   // « une appli pour mon restaurant » : le métier est développeur
   let top = 0, choix: (() => Fiche) | null = null;
@@ -97,5 +109,5 @@ export function choisirCompetence(message: string, r?: Reglages): Fiche | null {
     // À égalité, la fiche de l'administrateur est préférée.
     if (nd && nm && nd * 2 + nm + 0.5 > top) { top = nd * 2 + nm + 0.5; choix = () => f; }
   }
-  return (choix as (() => Fiche) | null)?.() ?? null;
+  return { top, fiche: (choix as (() => Fiche) | null)?.() ?? null };
 }
