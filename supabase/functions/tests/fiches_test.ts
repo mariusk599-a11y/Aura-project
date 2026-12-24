@@ -786,7 +786,7 @@ Deno.test("modèle Aura : roue de secours seulement, au format de l'entraînemen
     asked.push({ url: u, body: JSON.parse(String(init!.body)) });
     const aura = u.endsWith("-lora");
     if (aura ? auraPanne : panne) return new Response("{}", { status: aura ? 500 : 429, headers: { "retry-after": "600" } });
-    const sse = aura ? ["Bonjour", " !"].map((r) => `data: ${JSON.stringify({ response: r })}\n\n`).join("") : `data: ${JSON.stringify({ choices: [{ delta: { content: "Grand modèle." } }] })}\n\n`;
+    const sse = aura ? ["Bonjour", " !", " []"].map((r) => `data: ${JSON.stringify({ response: r })}\n\n`).join("") : `data: ${JSON.stringify({ choices: [{ delta: { content: "Grand modèle." } }] })}\n\n`;
     return new Response(sse + "data: [DONE]\n\n");
   }) as unknown as typeof fetch;
   const secours = async () => { lu++; return "aura-v1"; }, m = [{ role: "system" as const, content: "consignes longues du serveur" }, { role: "user" as const, content: "Salut" }];
@@ -795,7 +795,7 @@ Deno.test("modèle Aura : roue de secours seulement, au format de l'entraînemen
   assertEquals(lu, 0); assert(!asked.some((a) => a.url.endsWith("-lora")));
   panne = true; asked.length = 0; resetCatalog(); let vu = "";
   const r = await hostedChat(m, (t) => { vu += t; }, { fetchImpl: fake, env, secours });
-  assertEquals([r.text, r.provider, vu], ["Bonjour !", "Aura", "Bonjour !"]);
+  assertEquals([r.text, r.provider, vu], ["Bonjour !", "Aura", "Bonjour ! []"]);
   assert(asked[0].url.includes("groq")); const a = asked.at(-1)!;
   assertMatch(a.url, /\/accounts\/0123456789abcdef0123456789abcdef\/ai\/run\/@cf\/mistral\/mistral-7b-instruct-v0\.2-lora$/);
   assertEquals([a.body.lora, a.body.raw, a.body.prompt], ["aura-v1", true, `<s>[INST] ${AURA_SYSTEME}\n\nSalut [/INST]`]);
@@ -808,7 +808,7 @@ Deno.test("modèle Aura : roue de secours seulement, au format de l'entraînemen
 
 Deno.test("modèle Aura : jamais sur la santé, un danger, le droit, l'argent ou une autre langue", async () => {
   const { secoursPermis } = await import("../_shared/prudence.ts");
-  for (const q of ["J'ai une douleur à la poitrine", "mon fils a bu de l'eau de Javel", "My chest hurts, pain in my arm", "je suis enceinte, puis-je courir ?", "il ne respire plus", "Puis-je porter plainte ?", "comment investir 100 euros", "j'ai mal au ventre", "mon bébé a de la fièvre", "she swallowed bleach", "ça sent le gaz chez moi"]) assert(!secoursPermis([q], null), q);
+  for (const q of ["J'ai une douleur à la poitrine", "mon fils a bu de l'eau de Javel", "My chest hurts, pain in my arm", "je suis enceinte, puis-je courir ?", "il ne respire plus", "Puis-je porter plainte ?", "comment investir 100 euros", "j'ai mal au ventre", "mon bébé a de la fièvre", "she swallowed bleach", "ça sent le gaz chez moi", "Explique pourquoi il faut se laver les mains", "la grippe vient-elle d'une bactérie ?"]) assert(!secoursPermis([q], null), q);
   assert(!secoursPermis(["mon père a mal à la poitrine", "que faire ?"], "français"));   // le fil compte aussi
   assert(!secoursPermis(["me duele el pecho"], "espagnol")); assert(!secoursPermis(["عندي ألم في الصدر"], null));
   for (const q of ["Raconte-moi l'histoire du karité", "Bonjour, comment vas-tu ?", "Donne-moi des idées de prénoms", "What is the capital of Ghana?", "Comment planter un manguier ?"]) assert(secoursPermis([q], null), q);

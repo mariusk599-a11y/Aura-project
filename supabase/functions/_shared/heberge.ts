@@ -230,7 +230,7 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
       body: JSON.stringify({ prompt: mistralPrompt(messages), raw: true, lora, stream: true, temperature: Math.min(opts.temperature ?? 0.5, 0.5), max_tokens: Math.min(opts.maxTokens ?? 1000, 1000) }),
     });
     if (!res.ok) { await res.body?.cancel().catch(() => {}); console.log("aura-secours-echec", `HTTP ${res.status}`); return null; }
-    const text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).trim();
+    const text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).replace(/ *\[\]/g, "").trim();   // renvoi vide laissé quand il n'y a pas de source
     return text ? { text, model: "mistral-7b-instruct-v0.2-lora", provider: AURA.label } : null;
   } catch (e) {
     if (opts.signal?.aborted) throw e;
