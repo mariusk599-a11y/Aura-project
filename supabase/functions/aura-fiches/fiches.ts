@@ -9,6 +9,8 @@ import { GREETING, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikip
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
+import { CHANGEANT, noteDePrudence, oeuvreCitee } from "../_shared/prudence.ts";
+import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
@@ -597,7 +599,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
     const knowledgeQuestion = used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvreCitee(body.message) !== null || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens)) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
@@ -642,6 +644,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     const extracts = extractsFor(found, [used === "outil" || !asks ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n") || null);
+    // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
+    const prudence = knowledgeQuestion && !ownText && !WRITING_KINDS.has(kind) ? noteDePrudence(body.message, extracts, Boolean(webText)) : "";
     const history = await historyP;
     lap("historique");
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
@@ -656,7 +660,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (oralStyle(body) ? `\n${oralStyle(body)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : [];
@@ -684,24 +688,32 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
         const cited = [...new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])))];
         // Contenus fournis par la personne (lien, document, transcription) : toujours affichés.
-        const shown = found.filter((s) => cited.includes(s.n) || official.includes(s) || provided.has(s.n));
+        let shown = found.filter((s) => cited.includes(s.n) || official.includes(s) || provided.has(s.n));
         const uncited = official.filter((s) => !cited.includes(s.n) && s.url);
         if (uncited.length && !WRITING_KINDS.has(kind)) {
           const line = `\n\n**Source officielle :** ${uncited.map((s) => `[${s.title}](${s.url}) [${s.n}]`).join(" · ")}`;
           text += line;
           sse.send({ event: "delta", data: { text: line } });
         }
-        // Pas d'alerte « À vérifier » sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
+        // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture, ou signalés.
+        // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
+        let relu = false;
         if (shown.length && !WRITING_KINDS.has(kind) && !COMPUTATION.test(body.message)) {
-          const bad = (unfaithfulParts(text, extracts, body.message) as string[]).filter((b) => b !== "aucune source citée");
-          if (bad.length) {
-            text += `\n\n> ⚠️ **À vérifier :** cette réponse mentionne des éléments absents des sources (${bad.slice(0, 5).join(", ")}).`;
-            sse.send({ event: "delta", data: { text: "" } });
+          let douteux = elementsDouteux(text, extracts, body.message);
+          if (douteux.length && !body.voice && !sse.signal.aborted) {
+            const r = await relire({ texte: text, extraits: extracts, question: body.message, nbSources: found.length, douteux },
+              async (m) => (await hostedChat(m, () => {}, { signal: sse.signal, deadlineMs: 12_000, firstByteMs: 6_000, effort: "low", temperature: 0.1, maxTokens: 1500 })).text);
+            text = r.texte; relu = r.relu; douteux = r.restants;
+            if (relu) {   // une source qui n'est plus citée n'est plus affichée
+              const garde = new Set([...text.matchAll(/\[(\d{1,2})\]/g)].map((m) => Number(m[1])));
+              shown = shown.filter((x) => garde.has(x.n) || official.includes(x) || provided.has(x.n));
+            }
           }
+          if (douteux.length) text += `\n\n> ⚠️ **À vérifier :** cette réponse mentionne des éléments absents des sources (${douteux.slice(0, 5).join(", ")}).`;
         }
         if (shown.length) sse.send({ event: "sources", data: shown });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, intent: used, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).

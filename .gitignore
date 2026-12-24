@@ -22,3 +22,4 @@ modele/donnees/
 modele/aura-lora/
 __pycache__/
 *.pyc
+eval/dernier-examen.json

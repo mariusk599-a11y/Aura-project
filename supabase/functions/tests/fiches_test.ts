@@ -832,3 +832,38 @@ Deno.test("modèle Aura : envoi de la couche à Cloudflare (création, deux fich
   const refuse = (async () => new Response("{}", { status: 403 })) as unknown as typeof fetch;
   assertMatch(await echec(() => publierLora({ accountId: "a", token: "t", fetchImpl: refuse, nom: "aura-v1", config: JSON.stringify({ r: 8 }), poids: new Blob(["x"]) })), /Workers AI : modifier/);
 });
+
+Deno.test("relecture : corrige une réponse infidèle, garde l'original si la correction n'est pas meilleure ou impossible", async () => {
+  const { relire, elementsDouteux } = await import("../_shared/relecture.ts");
+  const extraits = "<sources><extraits>[1] Le royaume de Sosso est vaincu par Soundiata Keita vers 1235 .</extraits></sources>";
+  const question = "Qui a vaincu le Sosso ?", texte = "Le royaume de Sosso est vaincu par Soundiata Keita vers 1492 près de Tombouctou [1].";
+  const douteux = elementsDouteux(texte, extraits, question);
+  assert(douteux.includes("1492") && douteux.includes("Tombouctou"));
+  const base = { texte, extraits, question, nbSources: 1, douteux };
+  let vu = "";
+  const bon = await relire(base, async (m) => { vu = m[1].content; return "Le royaume de Sosso est vaincu par Soundiata Keita vers 1235 [1] [7]."; });
+  assertEquals(bon.relu, true); assertEquals(bon.restants, []);
+  assert(!bon.texte.includes("[7]") && bon.texte.includes("1235"));   // numéro de source inexistant retiré
+  assert(vu.includes("1492") && vu.includes(extraits));
+  assertEquals((await relire(base, async () => "Vaincu en 1500 par Alexandre, près de Carthage et de Rome [1].")).texte, texte);
+  assertEquals((await relire(base, async () => { throw new Error("quota"); })).texte, texte);
+  assertEquals((await relire(base, async () => "")).relu, false);
+  let appels = 0;
+  await relire({ ...base, douteux: [] }, async () => { appels++; return ""; });
+  assertEquals(appels, 0);   // réponse déjà fidèle : aucun appel de plus
+});
+
+Deno.test("prudence : œuvre introuvable et information changeante reçoivent une consigne, les autres demandes non", async () => {
+  const { oeuvreCitee, noteDePrudence } = await import("../_shared/prudence.ts");
+  const faux = "Résume le roman « Les Mangues de Zoulabra » de l’écrivain Tibor Kassandé.";
+  assertEquals(oeuvreCitee(faux), "Les Mangues de Zoulabra");
+  assertMatch(noteDePrudence(faux, "La mangue est un fruit tropical.", true), /aucune source ne mentionne/);
+  const vrai = "Résume le roman « Une si longue lettre »";
+  assertEquals(noteDePrudence(vrai, "Une si longue lettre est un roman de Mariama Bâ.", true), "");
+  assertEquals(oeuvreCitee("Traduis en anglais : « Je voudrais un rendez-vous. »"), null);
+  assertEquals(oeuvreCitee("Corrige la phrase : « Les enfant joue dehors »"), null);
+  const version = "Quelle est la dernière version majeure stable de Node.js ?";
+  assertMatch(noteDePrudence(version, "", false), /peut être dépassée/);
+  assertEquals(noteDePrudence(version, "Node.js 26", true), "");
+  assertEquals(noteDePrudence("Explique la photosynthèse", "", false), "");
+});
