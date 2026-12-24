@@ -151,7 +151,7 @@ const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Admi
 const VIEWS = {
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
-    el.innerHTML = `<div class="kpis" id="compKpi"></div>
+    el.innerHTML = `<div class="kpis" id="compKpi"></div><p class="muted small" id="compRegistre" hidden></p>
       <section class="card"><h2>Essayer sans utiliser l’IA</h2><p class="muted small">Écrivez une demande par ligne : la console indique la compétence qu’Aura ouvrirait. Aucun quota n’est consommé.</p>
         <form id="compEssai" class="comp-form"><textarea name="phrases" rows="3" required placeholder="Fais un devis pour un mur en parpaings&#10;Mon bébé a de la fièvre"></textarea><div><button class="btn">Essayer</button></div></form><div id="compEssaiRes"></div></section>
       <section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Vos changements s’appliquent en cinq minutes environ. « À améliorer » : fiches dont les réponses ont reçu surtout des avis négatifs.</p>
@@ -165,7 +165,9 @@ const VIEWS = {
       const f = Object.fromEntries(new FormData($('#compCherche', el))); etat.textContent = 'Chargement…';
       try {
         const r = await api('competences_liste', { ...f, page }), s = r.resume; liste = r.competences;
-        $('#compKpi', el).innerHTML = [['Compétences intégrées', s.integrees], ['Modifiées ou ajoutées', s.modifiees], ['Ouvertures (30 jours)', s.ouvertures], ['Avis positifs / négatifs', `${fmt(s.plus)} / ${fmt(s.moins)}`]].map(([n, v]) => `<div class="kpi"><span>${n}</span><strong>${typeof v === 'number' ? fmt(v) : v}</strong></div>`).join('');
+        $('#compKpi', el).innerHTML = [['Combinaisons en service', s.integrees], ...(s.registre ? [['Briques écrites', s.registre.briques], ['Compétences qualifiées', s.registre.qualifiees]] : []), ['Modifiées ou ajoutées', s.modifiees], ['Ouvertures (30 jours)', s.ouvertures], ['Avis positifs / négatifs', `${fmt(s.plus)} / ${fmt(s.moins)}`]].map(([n, v]) => `<div class="kpi"><span>${n}</span><strong>${typeof v === 'number' ? fmt(v) : v}</strong></div>`).join('');
+        const g = s.registre, note = $('#compRegistre', el); note.hidden = !g;
+        if (g) note.textContent = `Les fiches en service ont passé un contrôle automatique seulement. Une compétence est « qualifiée » avec une source vérifiée et l’avis favorable d’une personne. Briques en validation : ${fmt(g.en_validation)}. À relire par une personne du métier : ${fmt(g.risque_eleve)}.`;
         etat.textContent = `${fmt(r.total)} compétence(s)${r.pages > 1 ? `, page ${r.page + 1} sur ${fmt(r.pages)}` : ''}.`;
         $('#compListe', el).innerHTML = table(['Compétence', 'Famille', 'Active', 'Usage', ''], liste.map((c) => `<tr><td>${esc(c.titre)}${c.modifiee ? ' <span class="tag">Modifiée</span>' : ''}</td><td>${esc(FAMILLES[c.famille] ?? '')}</td><td>${yes(c.actif)}</td><td>${c.usage ? `${fmt(c.usage.n)} (👍 ${fmt(c.usage.plus)} · 👎 ${fmt(c.usage.moins)})` : '—'}</td><td><button type="button" class="btn small" data-voir="${esc(c.id)}">Ouvrir</button> <button type="button" class="btn small" data-actif="${esc(c.id)}">${c.actif ? 'Désactiver' : 'Activer'}</button>${c.modifiee ? ` <button type="button" class="btn small" data-retablir="${esc(c.id)}">${c.id.startsWith('perso-') ? 'Supprimer' : 'Rétablir'}</button>` : ''}</td></tr>`));
         $('#compPages', el).innerHTML = r.pages > 1 ? `<button type="button" class="btn small" data-page="-1" ${page ? '' : 'disabled'}>← Précédente</button> <button type="button" class="btn small" data-page="1" ${page + 1 < r.pages ? '' : 'disabled'}>Suivante →</button>` : '';

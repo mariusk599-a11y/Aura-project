@@ -22,7 +22,7 @@ srv.listen(4204, async () => {
       if (c.action === 'lora_publier') return r.fulfill({ json: { id: 'ft-1', nom: 'aura-v1', essai: 'Je suis Aura.', actif: false } });
       if (c.action === 'status') return r.fulfill({ json: { keys: {}, quality: [], safety: [], spent_today_usd: 0, users: 1, revenue_month_xof: 0, sources: { published: 1, draft: 0 } } });
       if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } });
-      if (c.action === 'competences_liste') return r.fulfill({ json: { total: 16000, page: c.page, pages: 400, competences: [fiche()], resume: { integrees: 16000, modifiees: modifiee ? 1 : 0, desactivees: 0, utilisees: 1, ouvertures: 12, plus: 3, moins: 1 } } });
+      if (c.action === 'competences_liste') return r.fulfill({ json: { total: 16000, page: c.page, pages: 400, competences: [fiche()], resume: { integrees: 16000, modifiees: modifiee ? 1 : 0, desactivees: 0, utilisees: 1, ouvertures: 12, plus: 3, moins: 1, registre: { briques: 616, qualifiees: 0, en_validation: 616, risque_eleve: 120 } } } });
       if (c.action === 'competence_essayer') return r.fulfill({ json: { resultats: c.phrases.split('\n').map((x, i) => ({ phrase: x, id: i ? null : 'x', titre: i ? null : 'Maçon : faire un devis' })) } });
       if (c.action === 'competence_activer') { actif = c.actif; modifiee = true; }
       if (c.action === 'competence_enregistrer') modifiee = true;
@@ -33,6 +33,7 @@ srv.listen(4204, async () => {
     await p.goto(url); await p.fill('#email', 'admin@exemple.test'); await p.fill('#pwd', 'motdepasse-test'); await p.click('#loginForm .primary');
     await p.waitForSelector('#compListe table', { timeout: 8000 });
     check(/16\s000/.test(await p.textContent('#compKpi')), 'les 16 000 compétences sont annoncées dès l’ouverture');
+    check(/Briques écrites616.*qualifiées0/.test(await p.textContent('#compKpi')) && /contrôle automatique seulement/.test(await p.textContent('#compRegistre')), 'les briques et les compétences qualifiées sont comptées à part');
     check((await p.locator('#compListe img').count()) === 0, 'un titre piégé est affiché comme du texte');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/admin.png` });
     await p.fill('#compCherche [name=q]', 'devis'); await p.selectOption('#compCherche [name=vue]', 'ameliorer'); await p.click('#compCherche .primary'); await p.waitForTimeout(200);

@@ -1,4 +1,4 @@
-// « aura-sauvegarde » : copie la base dans l'espace privé « aura-sauvegardes », une page par appel, chaque page relue et essayée.
+// « aura-sauvegarde » : copie la base dans l'espace privé « aura-sauvegardes », quelques pages par appel, chaque page relue et essayée.
 // Réservée au serveur (secret pg_cron ou clé de service). Mode d'emploi et restauration : docs/SAUVEGARDE.md
 import { adminClient } from "../_shared/store.ts";
 import { avancer, type Coffre } from "../_shared/sauvegarde.ts";
@@ -15,18 +15,20 @@ const coffre: Coffre = {
   lire: async (nom) => new Uint8Array(await (must(await seau().download(nom)) as Blob).arrayBuffer()),
 };
 
-async function etape(id: string) {
-  const s = must(await db.from("sauvegardes").select("*").eq("id", id).single());
-  if (s.etat !== "en_cours") return;
+/** Quelques pages par appel : le temps de calcul d'une fonction est limité, et Supabase borne les fonctions qui s'appellent entre elles. */
+const PAGES = 8;
+async function copier(id: string) {
   try {
-    const suite = await avancer(coffre, s);
-    must(await db.from("sauvegardes").update(suite).eq("id", id));
-    if (suite.etat === "en_cours") {
-      const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/aura-sauvegarde`, { method: "POST", headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" }, body: JSON.stringify({ suite: id }) });
-      if (!r.ok) throw new Error(`Suite refusée (${r.status}).`);
+    for (let i = 0; i < PAGES; i++) {
+      const s = must(await db.from("sauvegardes").select("*").eq("id", id).single());
+      if (s.etat !== "en_cours") return;
+      const suite = await avancer(coffre, s);
+      // Deux appels en même temps : seul le premier avance, l'autre s'arrête.
+      const fait = must(await db.from("sauvegardes").update(suite).eq("id", id).eq("position", s.position).eq("bloc", s.bloc).select("id"));
+      if (!fait?.length) return;
     }
   } catch (e) {
-    await db.from("sauvegardes").update({ etat: "echec", fin: new Date().toISOString(), erreur: String((e as Error).message).slice(0, 500) }).eq("id", id);
+    await db.from("sauvegardes").update({ etat: "echec", erreur: String((e as Error).message).slice(0, 500) }).eq("id", id);
   }
 }
 
@@ -34,9 +36,11 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405);
   const cron = req.headers.get("x-cron-secret") ?? "", service = cle.length > 20 && req.headers.get("Authorization") === `Bearer ${cle}`;
   if (!service && !(cron.length === 64 && (await db.rpc("aura_cron_secret_ok", { p_given: cron })).data === true)) return json({ error: "Accès refusé." }, 401);
-  const suite = (await req.json().catch(() => ({})) as { suite?: string }).suite;
-  const id = suite ?? (must(await db.from("sauvegardes").insert({ tables: must(await db.rpc("aura_sauvegarde_tables")) }).select("id").single()) as { id: string }).id;
-  // La réponse part tout de suite ; la page se copie ensuite, puis appelle la suivante.
-  (globalThis as unknown as { EdgeRuntime: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime.waitUntil(etape(id));
+  // Sans précision, on continue la sauvegarde en cours ; { "nouvelle": true } en commence une.
+  const nouvelle = (await req.json().catch(() => ({})) as { nouvelle?: boolean }).nouvelle === true;
+  const enCours = must(await db.from("sauvegardes").select("id").eq("etat", "en_cours").order("debut", { ascending: false }).limit(1).maybeSingle()) as { id: string } | null;
+  if (!enCours && !nouvelle) return json({ termine: true });
+  const id = enCours?.id ?? (must(await db.from("sauvegardes").insert({ tables: must(await db.rpc("aura_sauvegarde_tables")) }).select("id").single()) as { id: string }).id;
+  (globalThis as unknown as { EdgeRuntime: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime.waitUntil(copier(id));
   return json({ id }, 202);
 });

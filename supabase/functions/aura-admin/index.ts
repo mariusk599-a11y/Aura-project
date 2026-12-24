@@ -164,9 +164,10 @@ Deno.serve(async (req) => {
       case "competences_liste": {
         // Savoir intégré + changements de l'administrateur + usage des 30 derniers jours (sans aucun texte de conversation).
         const q = plat(String(body.q ?? "").slice(0, 80)).trim().split(" ").filter(Boolean), famille = String(body.famille ?? ""), vue = String(body.vue ?? "toutes"), page = Math.max(0, Math.min(400, Number(body.page) || 0));
-        const [admin, stats] = await Promise.all([
+        const [admin, stats, registre] = await Promise.all([
           db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000).then(must) as Promise<Fiche[]>,
           db.rpc("aura_competences_stats", { p_jours: 30 }).then(must) as Promise<{ id: string; n: number; plus: number; moins: number }[]>,
+          db.rpc("aura_skill_resume").then((r) => r.error ? null : r.data),   // le registre ne doit jamais bloquer la liste
         ]);
         const modifs = new Map(admin.map((f) => [f.id, f])), usage = new Map((stats ?? []).map((x) => [x.id, x]));
         const tout: (Fiche & { modifiee: boolean })[] = admin.map((f) => ({ ...f, modifiee: true }));
@@ -183,7 +184,7 @@ Deno.serve(async (req) => {
         return json({
           total: garde.length, page, pages: Math.ceil(garde.length / 40),
           competences: garde.slice(page * 40, page * 40 + 40).map((f) => ({ ...f, usage: usage.get(f.id) ?? null })),
-          resume: { integrees: nombre(), modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins") },
+          resume: { integrees: nombre(), modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins"), registre },
         }, 200, cors);
       }
       case "competence_essayer": {

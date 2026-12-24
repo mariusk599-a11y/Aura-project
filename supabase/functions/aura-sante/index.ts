@@ -5,6 +5,7 @@ import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { comparer } from "../_shared/comparer.ts";
 import { demanderLora } from "../_shared/lora.ts";
 import { hostedChat } from "../_shared/heberge.ts";
+import { briques } from "../_shared/registre.ts";
 
 const db = adminClient();
 function sameSecret(a: string, b: string): boolean {
@@ -23,7 +24,7 @@ Deno.serve(async (req) => {
   const isCron = !isService && cron.length === 64 && (await db.rpc("aura_cron_secret_ok", { p_given: cron })).data === true;
   if (!isService && !isCron) return json({ error: "Accès refusé." }, 401);
   // Comparaison demandée à la main avant d'activer un modèle entraîné ; elle ne change aucun réglage.
-  const c = (await req.json().catch(() => ({})) as { comparer?: { debut?: number; par?: number; matieres?: string[] } }).comparer;
+  const demande = await req.json().catch(() => ({})) as { comparer?: { debut?: number; par?: number; matieres?: string[] }; registre?: boolean }, c = demande.comparer;
   if (c) {
     const { data } = await db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle();
     const id = String((data?.value as { id?: string } | null)?.id ?? "");
@@ -36,6 +37,10 @@ Deno.serve(async (req) => {
       actuel: async (m) => (await hostedChat(m, () => {}, { env: sansAura, maxTokens: 900, temperature: 0.3 })).text,
     }));
   }
+  // Le registre suit le programme : une brique ajoutée ou modifiée y est inscrite, en attente de validation.
+  const { data: registre, error } = await db.rpc("aura_skill_importer", { p: briques() });
+  if (error) console.error(`[registre] ${error.message}`);
+  if (demande.registre) return json(error ? { error: error.message } : registre, error ? 500 : 200);
   const r = await verifierEtEnregistrer(db);
   return json({ verifie_le: r.verifie_le, pannes: r.controles.filter((c) => c.niveau === "panne").length, attention: r.controles.filter((c) => c.niveau === "attention").length });
 });

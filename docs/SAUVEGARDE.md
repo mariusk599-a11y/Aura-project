@@ -1,11 +1,11 @@
 # Sauvegarde de la base
 
-`aura-sauvegarde` copie toutes les tables dans l'espace de stockage privé `aura-sauvegardes`, une page par appel. Chaque fichier est relu, son empreinte SHA-256 comparée, et chaque ligne essayée dans le type de sa table. Le suivi est dans la table `sauvegardes`.
+`aura-sauvegarde` copie toutes les tables dans l'espace de stockage privé `aura-sauvegardes`, huit pages par appel. Chaque fichier est relu, son empreinte SHA-256 comparée, et chaque ligne essayée dans le type de sa table. Le suivi est dans la table `sauvegardes`.
 
-**Lancer** (éditeur SQL de Supabase) :
+**Lancer** (éditeur SQL de Supabase) : une première fois avec `{"nouvelle": true}`, puis avec `{}` toutes les 20 secondes jusqu'à ce que `etat` vaille `terminee` (une quinzaine d'appels).
 
 ```sql
-select net.http_post('https://utqjakskdevnowxrqpyw.supabase.co/functions/v1/aura-sauvegarde', '{}'::jsonb,
+select net.http_post('https://utqjakskdevnowxrqpyw.supabase.co/functions/v1/aura-sauvegarde', '{"nouvelle": true}'::jsonb,
   headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')));
 select etat, position, cardinality(tables), erreur from public.sauvegardes order by debut desc limit 1;
 ```

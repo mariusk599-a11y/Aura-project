@@ -57,6 +57,8 @@ jobs:
         run: node tests/prompts.test.cjs
       - name: Code testé (exécution isolée Python, JavaScript, HTML)
         run: node tests/code-teste.test.cjs
+      - name: Registre des compétences (base provisoire)
+        run: sudo bash tests/registre.test.sh
       - name: Dictée et micro
         run: node tests/dictee.test.cjs
       - name: Compétences (16 813 fiches)
