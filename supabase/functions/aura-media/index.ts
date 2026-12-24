@@ -17,6 +17,7 @@ const OK_EXT = /\.(mp3|mp4|mpeg|mpga|m4a|wav|webm|ogg|oga|opus|flac|aac|mov)$/i;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method === "GET") return new Response(null, { status: 204, headers: cors });   // réveil à l'ouverture de la conversation orale
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const user = jwt ? await store.userFromJwt(jwt).catch(() => null) : null;

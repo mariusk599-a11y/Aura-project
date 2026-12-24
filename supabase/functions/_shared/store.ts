@@ -87,10 +87,16 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (
 
 export class SupabaseStore implements Store {
   constructor(readonly db: SupabaseClient) {}
+  /** Session déjà contrôlée il y a moins de deux minutes (Supabase vérifie de toute façon la signature et la durée à chaque appel). */
+  private sessions = new Map<string, { fin: number; user: { id: string; is_anonymous: boolean } }>();
   async userFromJwt(jwt: string) {
+    const connue = this.sessions.get(jwt); if (connue && connue.fin > Date.now()) return connue.user;
     const { data, error } = await this.db.auth.getUser(jwt);
     if (error || !data?.user) return null;
-    return { id: data.user.id, is_anonymous: Boolean((data.user as { is_anonymous?: boolean }).is_anonymous) };
+    const user = { id: data.user.id, is_anonymous: Boolean((data.user as { is_anonymous?: boolean }).is_anonymous) };
+    if (this.sessions.size > 500) this.sessions.clear();
+    this.sessions.set(jwt, { fin: Date.now() + 120_000, user });
+    return user;
   }
   async rateOk(user: string, max: number) { return Boolean(must(await this.db.rpc("aura_rate_ok", { p_user: user, p_max: max }))); }
   async balance(user: string, free: number) { return must(await this.db.rpc("aura_balance", { p_user: user, p_free_per_day: free })) as Balance; }

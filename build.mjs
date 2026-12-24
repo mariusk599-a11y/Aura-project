@@ -21,7 +21,7 @@ const csp = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:",
   "connect-src https://*.supabase.co wss://*.supabase.co", "worker-src 'self' blob:", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join('; ');
-const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key })};`;
+const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key, supabaseRegion: process.env.AURA_SUPABASE_REGION ?? fileCfg.supabaseRegion ?? '' })};`;
 const html = readFileSync('web/src/index.html', 'utf8')
   .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${csp}">\n<meta name="referrer" content="strict-origin-when-cross-origin">`)
   .replace('/*CSS*/', () => css.outputFiles[0].text)

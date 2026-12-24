@@ -53,6 +53,7 @@ function fakeSupabase() {
       return json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'rafraichir', user });
     }
     if (url.pathname.startsWith('/storage/v1/object/')) return json(200, { Key: url.pathname.slice(19), Id: id() });
+    if (req.method() === 'GET' && url.pathname.startsWith('/functions/v1/')) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });   // réveil
     if (url.pathname === '/functions/v1/aura-ingest') { db.files.unshift({ id: id(), name: 'contrat.pdf', mime_type: 'application/pdf', size_bytes: 20480, status: 'ready', error: null, chunk_count: 3, project_id: null, created_at: new Date().toISOString() }); return json(200, { ok: true, chunks: 3, semantic: true }); }
     if (url.pathname === '/functions/v1/aura-abonnement') return json(200, { premium_until: null, provider: null, cancelled: false, card: true, portal: 'https://exemple.lemonsqueezy.com/billing', limits: { conversation: { free: 60, premium: 600 }, image: { free: 10, premium: 60 } } });
     if (url.pathname === '/functions/v1/aura-pay' && JSON.parse(req.postData() || '{}').action === 'status') return json(200, { configured: true });

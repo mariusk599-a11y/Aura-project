@@ -18,7 +18,7 @@ import { avertirDemarche, CHANGEANT, noteDePrudence, oeuvreCitee, secoursPermis 
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
-import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
+import { hostedAvailable, hostedChat, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
@@ -467,6 +467,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const { store } = deps;
   const cors = corsHeaders(deps.allowedOrigin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (req.method === "GET") { prechauffer(); return new Response(null, { status: 204, headers: cors }); }   // réveil à l'ouverture de la page
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const T0 = performance.now(); const temps: Record<string, number> = {}; const lap = (k: string) => { temps[k] = Math.round(performance.now() - T0); };
@@ -519,7 +520,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   }
   lap("message_enregistre");
   // Historique et profil chargés pendant les recherches (au lieu d'après) : la réponse commence plus tôt.
-  const historyP = enregistreP.then(() => store.history(conversationId!, 20)).catch(() => [] as Awaited<ReturnType<typeof store.history>>);
+  type Echanges = Awaited<ReturnType<typeof store.history>>;
+  // Lu en même temps que l'enregistrement ; le message du moment est toujours le dernier, qu'il soit déjà enregistré ou non.
+  const historyP: Promise<Echanges> = (body.conversation_id ? store.history(conversationId!, 20) : Promise.resolve([] as Echanges)).catch(() => [] as Echanges)
+    .then((h) => { const d = h.at(-1); return [...(d?.role === "user" && d.content === body.message ? h.slice(0, -1) : h), { role: "user" as const, content: body.message }]; });
   // Cherchée dès maintenant, en parallèle : au démarrage du serveur, la liste des compétences met un instant à se charger.
   const competenceP = (store.competence?.(body.message) ?? Promise.resolve(null)).catch(() => null);
   const profileP = Promise.resolve().then(() => store.profile(user.id)).catch(() => null);

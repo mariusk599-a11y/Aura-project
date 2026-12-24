@@ -8,4 +8,6 @@
 5. **Vitesse** (`aura-fiches/fiches.ts`) : les recherches ont un délai total de 0,7 s à l'oral et 1,3 s à l'écrit (davantage pour une démarche officielle ou une actualité). Passé ce délai, Aura répond avec ce qu'elle sait. Le test `demo_test.ts` bloque la base 6 s et mesure le temps.
 6. **Écran** : aucun texte sur le travail interne (réflexion, recherche, téléchargement, mesures du micro, méthode utilisée).
 
+7. **Près de la base** : `supabaseRegion` (`aura.config.json`) fait tourner les réponses à Paris, à côté de la base, où que soit la personne. En cas de panne de cette région (502, 504), l'appel repart vers la plus proche. L'autorisation du navigateur est gardée 2 h (`Access-Control-Max-Age`), et les fonctions sont réveillées à l'ouverture de l'écran oral ou de la zone de saisie, sans quota.
+
 Limites connues : Groq annonce 100 transcriptions par jour et par modèle dans son offre gratuite. Quand ses deux modèles sont saturés, la phrase passe par le même type de modèle chez Cloudflare (`aura-media-secours` dans les journaux). Le filtre de voix coupe sous 120 Hz et au-dessus de 3400 Hz, pour la détection seulement : l'enregistrement envoyé n'est pas modifié.

@@ -271,6 +271,7 @@ function bindUi() {
   $('#recCancel').addEventListener('click', () => dictation.cancel());
   $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); $('#fileInput').click(); });
   $('#fileInput').addEventListener('change', async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await uploadFile(f); });
+  $('#input').addEventListener('focus', () => S.backend.reveiller?.('aura-fiches'));
   $('#newChatBtn').addEventListener('click', newConversation);
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
@@ -278,6 +279,7 @@ function bindUi() {
     if (S.backend.kind !== 'remote') return toast('La conversation orale nécessite la connexion au serveur Aura.', true);
     if (dictation.active) dictation.cancel();
     speaker.stop();
+    S.backend.reveiller('aura-media', 'aura-fiches');
     openOral({
       toast,
       name: S.profile?.display_name ?? '',

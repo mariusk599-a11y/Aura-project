@@ -27,7 +27,8 @@ export async function readSse(response, onEvent) {
 }
 
 export class RemoteBackend {
-  constructor({ supabaseUrl, supabaseKey }) {
+  constructor({ supabaseUrl, supabaseKey, supabaseRegion }) {
+    this.region = supabaseRegion ? `?forceFunctionRegion=${encodeURIComponent(supabaseRegion)}` : '';   // réponses calculées à côté de la base
     this.kind = 'remote';
     this.url = supabaseUrl.replace(/\/$/, '');
     this.key = supabaseKey;
@@ -64,6 +65,14 @@ export class RemoteBackend {
     return data ?? [];
   }
   async token() { const { data } = await this.db.auth.getSession(); return data.session?.access_token ?? ''; }
+  /** Réveille les fonctions avant la première question (au plus toutes les 4 minutes) : aucun quota, aucun message. */
+  async reveiller(...fonctions) {
+    this.reveils ??= {};
+    await Promise.all(fonctions.filter((f) => !(Date.now() - (this.reveils[f] ?? 0) < 240_000)).map(async (f) => {
+      this.reveils[f] = Date.now();
+      try { const r = await fetch(`${this.url}/functions/v1/${f}${this.region}`, { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key } }); if (r.status === 502 || r.status === 504) this.region = ''; } catch { this.reveils[f] = 0; }
+    }));
+  }
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
   // Profil et consentements
@@ -177,9 +186,10 @@ export class RemoteBackend {
   /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */
   ask(payload, onEvent) {
     const ctrl = new AbortController();
-    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
+    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}${this.region}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
     (async () => {
-      const res = await call('aura-fiches');
+      let res = await call('aura-fiches');
+      if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await call('aura-fiches'); }   // région en panne : la plus proche
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({}));
         onEvent('error', { code: j.code ?? 'http', message: j.error ?? `Le service a répondu ${res.status}.`, balance: j.balance });
@@ -245,7 +255,8 @@ export class RemoteBackend {
   }
   async transcribe(file, lang, mode, usuelles, contexte) {
     const form = new FormData(); form.append('file', file, file.name); if (lang) form.append('language', lang); if (mode) form.append('mode', mode); if (usuelles?.length) form.append('usuelles', usuelles.join(',')); if (contexte) form.append('contexte', contexte.slice(-400));
-    const res = await fetch(`${this.url}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
+    const envoyer = async () => fetch(`${this.url}/functions/v1/aura-media${this.region}`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
+    let res = await envoyer(); if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await envoyer(); }
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || 'Transcription impossible.');
     return j;

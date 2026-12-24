@@ -133,6 +133,9 @@ const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
 let catalog: Promise<Map<string, string[]>> | null = null;
 export function resetCatalog() { catalog = null; paused.clear(); }
 
+/** Prépare la liste des modèles à l'ouverture de la page : la première question n'attend plus cette lecture. Sans quota. */
+export function prechauffer(): void { if (hostedAvailable()) (catalog ??= discover({})).catch(() => { catalog = null; }); }
+
 async function discover(opts: Opts): Promise<Map<string, string[]>> {
   const env = opts.env ?? realEnv;
   const result = new Map<string, string[]>();

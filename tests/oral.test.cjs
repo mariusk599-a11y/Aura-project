@@ -25,6 +25,7 @@ function fakeServer() {
     const json = (status, body) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (url.pathname.startsWith('/auth/v1/')) return url.pathname.endsWith('/user') ? json(200, user) : json(200, { access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
+    if (req.method() === 'GET' && url.pathname.startsWith('/functions/v1/')) return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });   // réveil
     if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); (calls.corps ??= []).push(calls.lastMediaBody); return json(200, Array.isArray(calls.reponseMedia) ? calls.reponseMedia[Math.min(calls.media, calls.reponseMedia.length) - 1] : calls.reponseMedia ?? { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
     if (url.pathname === '/functions/v1/aura-fiches') {
       const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);

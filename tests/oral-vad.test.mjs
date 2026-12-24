@@ -1,7 +1,7 @@
 // Tests unitaires de la détection de la voix (niveaux sonores réalistes de micros de téléphone).
 // Lancer : node tests/oral-vad.test.mjs
 import { vadInit, vadStep, vadHeardSomething, recordingName, toSpeech, greeting } from '../web/src/oral.js';
-import { languesUsuelles } from '../web/src/langues.js';
+import { languesUsuelles, phrases } from '../web/src/langues.js';
 import { filtreVoix, voixPresente } from '../web/src/vad.js';
 import { inachevee, recoller } from '../web/src/langues.js';
 
@@ -68,6 +68,7 @@ t('le filtre garde la voix et retire le grondement', () => { const f = (hz) => {
 console.log('Formats et textes');
 t('nom de fichier selon le format (iPhone = MP4)', () => { assert(recordingName('audio/mp4') === 'oral.m4a' && recordingName('audio/webm;codecs=opus') === 'oral.webm' && recordingName('audio/ogg') === 'oral.ogg'); });
 t('texte lu sans avertissement ni lien', () => { assert(toSpeech('Bonjour **toi** [1].\n> ⚠️ À vérifier') === 'Bonjour toi.'); });
+t('lecture : « M. Koné », « ex. mardi » et « 1.5 » ne coupent pas la phrase', () => { const p = phrases('M. Koné paie 1.5 euro, ex. mardi. Le Dr. Traoré arrive ! Bien.'); assert(p.length === 3 && p[0] === 'M. Koné paie 1.5 euro, ex. mardi.' && p[1] === 'Le Dr. Traoré arrive !', JSON.stringify(p)); });
 t('téléphone en anglais : le français du site reste attendu', () => { assert(languesUsuelles('fr', { languages: ['en-US', 'en'] }).join() === 'fr,en'); assert(languesUsuelles('en', { languages: ['en-US'] }).join() === 'en,fr'); assert(languesUsuelles('', { languages: ['en', 'es', 'pt', 'de', 'it'] }).includes('fr')); });
 t('salut personnalisé avec le prénom seul', () => { assert(greeting('french', 'Marius Kouakou').startsWith('Salut Marius !') && greeting('english', '').startsWith('Hi!')); });
 

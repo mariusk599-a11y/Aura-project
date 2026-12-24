@@ -19,6 +19,7 @@ srv.listen(4203, async () => {
     await ctx.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await ctx.route('**/functions/v1/**', (r) => {
+      if (r.request().method() === 'GET') return r.fulfill({ status: 204 });   // réveil
       const q = r.request(); if (!q.url().includes('aura-fiches')) return r.fulfill({ json: {} });
       const d = q.postDataJSON();
       if (d.correction) { corrections.push(d.correction); return correction ? r.fulfill({ json: { texte: correction } }) : r.fulfill({ status: 429, json: { error: 'La correction automatique n’est plus disponible aujourd’hui.' } }); }

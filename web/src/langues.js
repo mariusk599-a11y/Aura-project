@@ -44,4 +44,6 @@ export function inachevee(t) {
 /** Réunit deux morceaux d'une même phrase. */
 export const recoller = (a, b) => `${a.replace(/[\s.…,]+$/, '')} ${b.replace(/^[\s.…,]+/, '')}`;
 /** Phrases d'un texte ; « 3.5 » et « 10.000 » ne sont pas coupés. */
-export const phrases = (t) => String(t).match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)/g)?.map((p) => p.trim()).filter(Boolean) ?? [];
+/** Phrases à lire une par une. Un point d'abréviation (« M. Koné », « ex. mardi ») ne coupe pas la phrase. */
+export const phrases = (t) => (String(t).match(/[\s\S]+?(?:[.!?…]+(?=\s|$)|[。！？]+|$)/g) ?? []).map((p) => p.trim()).filter(Boolean)
+  .reduce((l, p) => { if (l.length && /(^|[\s(«])(M|MM|Mme|Mlle|Mr|Mrs|Dr|Pr|ex|env|cf|St|Ste|av|apr|n°)\.$/i.test(l.at(-1))) l[l.length - 1] += ` ${p}`; else l.push(p); return l; }, []);

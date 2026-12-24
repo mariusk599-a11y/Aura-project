@@ -51,3 +51,12 @@ Deno.test("démo : limite atteinte ou services en panne → vraie raison, dans l
     assertEquals((await demander({ message: "Je vais bien et toi", voice: true, lang: "anglais" }, o)).texte, "Je vais bien, merci ! De quoi avez-vous envie de parler ?");
   }
 });
+Deno.test("démo : un nouveau message n'est jamais doublé ni oublié dans l'historique envoyé au modèle", async () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const r = await demander({ message: "Et pourquoi ?", conversation_id: id }, { histoire: [{ role: "user", content: "Le ciel est bleu." }, { role: "assistant", content: "Oui." }] });
+  const m = JSON.parse(r.envois[0]).messages.filter((x: { role: string }) => x.role !== "system");
+  assertEquals(m.filter((x: { content: string }) => x.content.includes("Et pourquoi ?")).length, 1); assert(m.at(-1).content.includes("Et pourquoi ?")); assert(JSON.stringify(m).includes("Le ciel est bleu."));
+});
+Deno.test("réveil : une lecture simple ne crée ni message ni quota", async () => {
+  const r = await handleFiches(new Request("http://x"), { store: {} as Store, allowedOrigin: "*" }); assertEquals(r.status, 204); assertEquals(r.headers.get("Access-Control-Max-Age"), "7200");
+});
