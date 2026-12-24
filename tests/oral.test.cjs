@@ -113,7 +113,7 @@ async function scenario(name, wav, check, prep) {
   });
   await lancer('bruit de rue fort : la phrase est entendue, sa fin est trouvée toute seule', 'oral-rue.wav', async (calls, steps) => {
     assert(calls.media >= 1 && calls.fiches.length >= 1, 'phrase perdue dans le bruit');
-    const t = parseFloat(steps.find((x) => /thinking/.test(x))); assert(t < 9, `fin de phrase trouvée trop tard : ${t} s`);
+    const t = parseFloat(steps.find((x) => /s (thinking|opening|speaking)\b/.test(x))); assert(t < 9, `fin de phrase trouvée trop tard : ${t} s`);
   });
   await lancer('hésitation au milieu : Aura attend la suite et répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {
     assert(calls.fiches[0].message === 'Je voudrais aller à Bouaké demain.', `reçu : ${calls.fiches[0]?.message}`); assert(calls.fiches.length === 1, 'réponse donnée à une demi-phrase');
