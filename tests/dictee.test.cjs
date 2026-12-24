@@ -76,19 +76,22 @@ const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').ge
 (async () => {
   console.log('Dictée et micro muet');
   await Promise.all([
-    scenario('la reconnaissance du téléphone est seule à utiliser le micro', 'marche', async (page, calls, attendre) => {
+    scenario('message vocal : le micro reste allumé malgré les silences, et s’arrête quand on le touche', 'marche', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await page.waitForTimeout(17000);
+      assert(!await repos(page) && calls.media === 0, 'le micro s’est coupé tout seul');
+      assert(/● 0:1\d/.test(await page.textContent('#stateLabel')), 'durée non affichée'); assert(await micro(page) === 1, 'le micro a été ouvert deux fois');
       await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
-      assert(calls.fiches[0].message === 'Bonjour Aura', `texte : ${calls.fiches[0].message}`);
-      assert(await micro(page) === 0, 'le micro a été ouvert une deuxième fois'); assert(calls.media === 0, 'transcription inutile');
+      assert(calls.media === 1 && calls.fiches[0].message === 'Ça va bien, et toi ?', 'transcription non envoyée'); assert(await repos(page), 'le micro reste allumé');
       assert(await page.evaluate(() => !document.querySelector('[data-act="save-doc"]')), 'une réponse courte propose encore d’être gardée');
     }),
-    scenario('reconnaissance en panne : Aura enregistre et transcrit toute seule', 'network', async (page, calls, attendre) => {
-      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
-      assert(calls.media === 1 && calls.fiches[0].message === 'Ça va bien, et toi ?', 'transcription non utilisée'); assert(await repos(page), 'le micro reste allumé');
+    scenario('la flèche d’envoi termine aussi le message vocal', 'marche', async (page, calls, attendre) => {
+      await page.click('#micBtn'); await page.waitForTimeout(1500); await page.click('#sendBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      assert(calls.media === 1 && calls.fiches.length === 1, 'envoi incorrect');
     }),
-    scenario('navigateur sans reconnaissance : un deuxième toucher termine la phrase', 'absente', async (page, calls, attendre) => {
-      await page.click('#micBtn'); await page.waitForTimeout(900); await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
-      assert(calls.media === 1, 'pas de transcription'); assert(await repos(page), 'le micro reste allumé');
+    scenario('sans enregistreur : la reconnaissance du téléphone est seule à utiliser le micro', 'marche', async (page, calls, attendre) => {
+      await page.evaluate(() => { delete window.MediaRecorder; window.MediaRecorder = undefined; });
+      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      assert(calls.fiches[0].message === 'Bonjour Aura', `texte : ${calls.fiches[0].message}`); assert(await micro(page) === 0, 'micro ouvert deux fois');
     }),
     scenario('micro refusé : message clair et bouton remis au repos', 'refus', async (page, calls, attendre) => {
       await page.click('#micBtn'); await attendre(() => page.evaluate(() => /Micro refusé/.test(document.body.innerText)), 'aucun message'); assert(await repos(page), 'le micro reste allumé');

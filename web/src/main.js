@@ -73,7 +73,9 @@ async function boot() {
     onText: (text, final) => { const el = $('#input'); el.value = text; autosize(); if (final && text && localStorage.getItem('aura-voice-send') !== 'non') send(); },
     onLevel: (lvl) => engine.setMicLevel(lvl),
     onState: (st, msg) => { $('#micBtn').setAttribute('aria-pressed', String(st === 'listening')); setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle'); if (msg) toast(msg, st === 'error'); },
-    transcribe: (f) => { if (S.backend?.kind !== 'remote') throw new Error('La dictée nécessite la connexion au serveur Aura.'); return S.backend.transcribe(f, '', 'oral'); },
+    onTemps: (s) => { $('#stateLabel').textContent = `● ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · touchez le micro pour finir`; },
+    peutTranscrire: () => S.backend?.kind === 'remote',
+    transcribe: (f) => S.backend.transcribe(f, '', 'oral'),
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -426,6 +428,7 @@ function fillAssistant(li, text, sources, final) {
 }
 
 async function send() {
+  if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et envoie
   S.pendingProduction = PRODUCTION_REQUEST.test($('#input').value) && S.backend.kind !== 'local' ? $('#input').value.trim().slice(0, 1500) : null;
   const input = $('#input');
   const text = input.value.trim();

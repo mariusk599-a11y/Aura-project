@@ -13,24 +13,28 @@ export async function ouvrirMicro(brut = false) {
   }
 }
 
-/** Enregistre une phrase : s'arrête après ~1 s de silence, après `maxMs`, ou avec finir(). Renvoie { fini, finir, annuler }. */
-export function enregistrerPhrase(stream, { onLevel = () => {}, attenteMs = 12000, maxMs = 60000 } = {}) {
+/**
+ * Enregistre un message vocal, sans jamais s'arrêter sur un silence : la personne prend son temps et touche le micro quand elle a fini.
+ * S'arrête seul seulement après `maxMs`, ou si rien n'a été entendu pendant `attenteMs`. Renvoie { fini, finir, annuler }.
+ */
+export function enregistrerPhrase(stream, { onLevel = () => {}, onTemps = () => {}, attenteMs = 30000, maxMs = 180000 } = {}) {
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
   const an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(stream).connect(an);
-  const mr = new MediaRecorder(stream), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
-  let demande = false, annule = false;
+  const mr = new MediaRecorder(stream, { audioBitsPerSecond: 32000 }), chunks = [], v = vadInit(), buf = new Float32Array(an.fftSize), t0 = performance.now();
+  let demande = false, annule = false, entendu = false, secondes = -1;
   const arreter = () => { if (mr.state !== 'inactive') mr.stop(); };
   const fini = new Promise((ok) => {
     mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const iv = setInterval(() => {
       an.getFloatTimeDomainData(buf); let s = 0; for (const x of buf) s += x * x;
-      vadStep(v, Math.sqrt(s / buf.length)); onLevel(v.s);
+      vadStep(v, Math.sqrt(s / buf.length)); onLevel(v.s); entendu ||= v.speaking;
       const t = performance.now() - t0;
-      if (v.done || t > maxMs || (!v.speaking && t > attenteMs)) arreter();
+      if (Math.floor(t / 1000) !== secondes) onTemps(secondes = Math.floor(t / 1000));
+      if (t > maxMs || (!entendu && ac.state === 'running' && t > attenteMs)) arreter();
     }, 60);
     mr.onstop = () => {
       clearInterval(iv); onLevel(0);
-      const garder = !annule && chunks.length && (demande || v.speaking || vadHeardSomething(v) || ac.state !== 'running');   // compteur en veille : on envoie quand même
+      const garder = !annule && chunks.length && (demande || entendu || vadHeardSomething(v) || ac.state !== 'running');   // compteur en veille : on envoie quand même
       stream.getTracks().forEach((t) => t.stop()); ac.close().catch(() => {});
       ok(garder ? new File(chunks, recordingName(mr.mimeType), { type: mr.mimeType || 'audio/webm' }) : null);
     };

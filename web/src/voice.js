@@ -1,5 +1,5 @@
 // Voix d'Aura : dictée et lecture à voix haute.
-// La reconnaissance utilise le service du navigateur ; si elle échoue, le son part au serveur d'Aura pour être transcrit, sans être conservé.
+// Le son d'un message vocal part au serveur d'Aura pour être transcrit ; il n'est pas conservé.
 import { enregistrerPhrase, ouvrirMicro } from './micro.js';
 
 export function voiceSupport() {
@@ -8,19 +8,21 @@ export function voiceSupport() {
 }
 
 /**
- * Dictée. D'abord la reconnaissance du navigateur, qui doit être SEULE à utiliser le micro : sur Android, l'ouvrir en plus
- * (même pour mesurer le volume) lui fait recevoir du silence. Si elle échoue : enregistrement, puis transcription par le serveur d'Aura.
+ * Message vocal : enregistré jusqu'à ce que la personne touche de nouveau le micro, puis transcrit par le serveur d'Aura.
+ * La reconnaissance du navigateur, qui se coupe au premier silence sur Android, ne sert que de secours. Elle doit alors être SEULE
+ * à utiliser le micro : l'ouvrir en plus (même pour mesurer le volume) lui fait recevoir du silence.
  */
 export class Dictation {
-  constructor({ onText, onLevel, onState, transcribe }) {
-    this.onText = onText; this.onLevel = onLevel; this.onState = onState; this.transcribe = transcribe;
-    this.rec = null; this.prise = null; this.occupe = false; this.secours = false; this.jeton = 0;
+  constructor({ onText, onLevel, onState, onTemps, transcribe, peutTranscrire }) {
+    this.onText = onText; this.onLevel = onLevel; this.onState = onState; this.transcribe = transcribe; this.onTemps = onTemps; this.peutTranscrire = peutTranscrire;
+    this.rec = null; this.prise = null; this.occupe = false; this.jeton = 0;
   }
   get active() { return Boolean(this.rec || this.prise || this.occupe); }
 
   async start() {
     const { Rec } = voiceSupport();
-    if (!Rec || this.secours) return this.enregistrer();
+    if (this.peutTranscrire() && typeof MediaRecorder !== 'undefined') return this.enregistrer();
+    if (!Rec) throw new Error('Le message vocal n’est pas disponible sur ce navigateur. Essayez Chrome.');
     const rec = new Rec(); let texte = '', erreur = '', entendu = false;
     rec.lang = 'fr-FR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     const garde = setTimeout(() => { if (!entendu) { erreur = 'muet'; try { rec.abort(); } catch { /* déjà arrêtée */ } } }, 12000);
@@ -39,9 +41,7 @@ export class Dictation {
       if (texte) { this.onState('idle'); return this.onText(texte, true); }
       if (erreur === 'not-allowed') return this.onState('error', 'Micro refusé : autorisez-le pour ce site dans les réglages du navigateur.');
       if (rec.arretDemande) return this.onState('idle');
-      this.secours = true;   // la reconnaissance du téléphone ne marche pas ici : Aura enregistre elle-même
-      if (erreur === 'no-speech' || !this.transcribe) return this.onState('error', 'Je n’ai rien entendu. Touchez de nouveau le micro et parlez.');
-      this.enregistrer().catch((e) => this.onState('error', e.message));
+      this.onState('error', 'Je n’ai rien entendu. Touchez de nouveau le micro et parlez.');
     };
     this.rec = rec;
     rec.start();
@@ -49,13 +49,12 @@ export class Dictation {
   }
 
   async enregistrer() {
-    if (!this.transcribe || typeof MediaRecorder === 'undefined') throw new Error('La dictée vocale n’est pas disponible sur ce navigateur. Essayez Chrome.');
     const jeton = ++this.jeton; this.occupe = true;
     try {
       const stream = await ouvrirMicro();
       if (jeton !== this.jeton) return stream.getTracks().forEach((t) => t.stop());
-      this.prise = enregistrerPhrase(stream, { onLevel: this.onLevel });
-      this.onState('listening', 'Parlez, puis touchez de nouveau le micro quand vous avez fini.');
+      this.prise = enregistrerPhrase(stream, { onLevel: this.onLevel, onTemps: this.onTemps });
+      this.onState('listening', 'Prenez votre temps. Touchez de nouveau le micro quand vous avez fini.');
       const son = await this.prise.fini; this.prise = null;
       if (jeton !== this.jeton) return;
       if (!son) return this.onState('error', 'Je n’ai rien entendu. Vérifiez qu’aucune autre application n’utilise le micro.');
@@ -63,6 +62,7 @@ export class Dictation {
       const texte = ((await this.transcribe(son))?.text ?? '').trim();
       if (jeton !== this.jeton) return;
       if (!texte) return this.onState('error', 'Je n’ai pas compris. Réessayez en parlant près du téléphone.');
+      this.occupe = false;   // le micro est libre avant l'envoi
       this.onState('idle'); this.onText(texte, true);
     } catch (e) { if (jeton === this.jeton) { this.onState('idle'); throw e; } }
     finally { if (jeton === this.jeton) { this.occupe = false; this.prise = null; } }
