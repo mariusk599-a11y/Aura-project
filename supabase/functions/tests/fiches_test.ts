@@ -1288,14 +1288,14 @@ Deno.test("Démarche : la même question est redonnée sans IA ; sans IA du tout
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });
 
-Deno.test("Question générale : redonnée sans IA ; la bibliothèque définit seule ; une question changeante repasse par l'IA", async () => {
+Deno.test("Question générale : redonnée sans IA ; la base est expliquée, pas recopiée ; une question changeante repasse par l'IA", async () => {
   const { resetCatalog } = await import("../_shared/heberge.ts"); const vraiFetch = globalThis.fetch;
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
-  let appels = 0, titre = "Ghana", extrait = "Le Ghana est un pays d'Afrique de l'Ouest dont la capitale est Accra, située au bord du golfe de Guinée.", reponse = "La capitale du Ghana est Accra [1].";
-  globalThis.fetch = (async (u: string | URL | Request) => {
+  let appels = 0, panne = false, envoi = "", titre = "Ghana", extrait = "Le Ghana est un pays d'Afrique de l'Ouest dont la langue officielle est l'anglais, situé au bord du golfe de Guinée.", reponse = "La langue officielle du Ghana est l'anglais [1].";
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u instanceof Request ? u.url : u);
     if (url.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }));
-    if (url.includes("groq.com")) { appels++; return new Response(`data: {"choices":[{"delta":{"content":"${reponse}"}}]}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }); }
+    if (url.includes("groq.com")) { appels++; envoi = String(init?.body); return panne ? new Response("{}", { status: 500 }) : new Response(`data: {"choices":[{"delta":{"content":"${reponse}"}}]}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } }); }
     return new Response(JSON.stringify({ query: { search: [] } }));
   }) as typeof fetch;
   try {
@@ -1305,14 +1305,18 @@ Deno.test("Question générale : redonnée sans IA ; la bibliothèque définit s
       // deno-lint-ignore no-explicit-any
       Object.assign(s as any, { safety: async () => {}, webMemoire: async (c: string) => gardees.get(c) ?? null, retenirWeb: async (c: string, h: unknown) => { gardees.set(c, h); } });
       const e = await events(await handleFiches(req({ message, ...plus }), { store: s, allowedOrigin: "*" }));
-      return e.find((x) => x.ev === "done")!.data.final_text as string;
+      return (e.find((x) => x.ev === "done")!.data.final_text ?? e.find((x) => x.ev === "replace")?.data.text) as string;
     };
-    const a = await poser("Quelle est la capitale du Ghana ?"); assertEquals(appels, 1);
-    assertEquals(await poser("quelle est la capitale du ghana svp"), a); assertEquals(appels, 1, "redonnée sans IA");
-    await poser("Quelle est la capitale du Ghana ?", { allure: "approfondi" }); assertEquals(appels, 2, "une réponse approfondie est refaite");
+    const a = await poser("Quelle est la langue officielle du Ghana ?"); assertEquals(appels, 1);
+    assertEquals(await poser("quelle est la langue officielle du ghana svp"), a); assertEquals(appels, 1, "redonnée sans IA");
+    await poser("Quelle est la langue officielle du Ghana ?", { allure: "approfondi" }); assertEquals(appels, 2, "une réponse approfondie est refaite");
     const taille = gardees.size; await poser("Quelle est la population du Ghana ?"); assertEquals([appels, gardees.size], [3, taille], "ce qui change n'est pas gardé");
     reponse = "Je crois que c'est une ville."; await poser("Quelle est la monnaie du Ghana ?"); assertEquals(gardees.size, taille, "sans source citée : pas gardée");
     const n = appels; titre = "Photosynthèse"; extrait = "La photosynthèse est le processus par lequel les plantes fabriquent leur matière organique grâce à la lumière du soleil.";
-    assertMatch(await poser("C'est quoi la photosynthèse ?"), /processus[\s\S]*Source/); assertEquals(appels, n, "la bibliothèque répond seule");
+    reponse = "La **photosynthèse** permet aux plantes de se nourrir de lumière [1].";
+    const redigee = await poser("C'est quoi la photosynthèse ?"); assertEquals(appels, n + 1); assert(envoi.includes("ne recopie jamais une source"), "la mise en forme est demandée");
+    assertEquals(await poser("c'est quoi la photosynthese"), redigee); assertEquals(appels, n + 1, "la version rédigée est redonnée sans IA");
+    gardees.clear(); panne = true; resetCatalog(); assertMatch(await poser("C'est quoi la photosynthèse ?"), /En bref[\s\S]*processus[\s\S]*Source[\s\S]*\?$/); const m = appels;
+    assertMatch(await poser("Quelle est la capitale du Ghana ?"), /Accra/); assertEquals(appels, m, "capitale connue : sans IA");
   } finally { globalThis.fetch = vraiFetch; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });

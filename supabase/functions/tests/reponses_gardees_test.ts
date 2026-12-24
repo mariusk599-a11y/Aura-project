@@ -1,6 +1,7 @@
 // Réponses redonnées sans IA : seulement pour des questions générales, stables et sourcées.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { definitionDirecte, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
+import { capitale } from "../_shared/capitales.ts";
+import { definitionDirecte, presenterDefinition, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
 
 Deno.test("questions générales : gardées ; personnelles, changeantes, santé ou création : jamais", () => {
   for (const q of ["Quelle est la capitale du Ghana ?", "capitale du Ghana svp", "Bonjour, c'est quoi la photosynthèse ?", "Pourquoi le ciel est bleu ?", "Comment fonctionne un moteur ?", "Qui a écrit Les Misérables ?"]) assert(questionGenerale(q), q);
@@ -13,6 +14,8 @@ Deno.test("bibliothèque seule : l'article doit porter exactement sur le sujet e
   const photo = "La photosynthèse est le processus par lequel les plantes fabriquent leur matière organique grâce à la lumière du soleil.\n\n**Source :** [Photosynthèse — Wikipédia](https://fr.wikipedia.org) [1]";
   assert(definitionDirecte("C'est quoi la photosynthèse ?", photo, src("Photosynthèse")));
   assert(definitionDirecte("Bonjour, qu'est-ce que la photosynthèse", photo, src("Photosynthèse")));
+  const p = presenterDefinition(photo, "Photosynthèse — Wikipédia");
+  assert(p.startsWith("**En bref**\n\nLa **photosynthèse** est") && p.includes("**Source :**") && p.endsWith("?"), p);
   assert(!definitionDirecte("C'est quoi la photosynthèse artificielle ?", photo, src("Photosynthèse")), "sujet plus précis");
   assert(!definitionDirecte("Quelle est la capitale du Ghana ?", "Le Ghana est un pays d'Afrique de l'Ouest situé au bord du golfe de Guinée, dont la langue officielle est l'anglais.", src("Ghana")), "l'extrait ne répond pas");
   assert(!definitionDirecte("C'est quoi les droits de l'homme ?", "En 1843, Karl Marx ne voit dans ces textes que des principes purement formels, ne profitant qu'à la bourgeoisie de son temps.", src("Droits de l'homme")), "passage pris au milieu");
@@ -22,4 +25,14 @@ Deno.test("sources stables : ni actualité datée, ni forum, ni réponse sans ci
   const s = (x: object) => ({ n: 1, type: "web", title: "t", date: null, trust: 3, ...x });
   assert(sourcesStables([1], [s({})])); assert(sourcesStables([1], [s({ type: "local", date: "vérifié le 2026-12-21", trust: 4 })]));
   assertEquals([sourcesStables([], [s({})]), sourcesStables([1], []), sourcesStables([1], [s({ date: "2026-12-20" })]), sourcesStables([1], [s({ trust: 1 })]), sourcesStables([1], [s({ type: "file" })])], [false, false, false, false, false]);
+});
+
+Deno.test("capitales : exactes et sourcées ; les cas à nuancer sont laissés à Aura", () => {
+  const t = (q: string) => capitale(q)?.texte.split("\n")[0] ?? null;
+  assertEquals(t("Quelle est la capitale du Ghana ?"), "La capitale du Ghana est **Accra** [1].");
+  assertEquals(t("Bonjour ! Quelle est la capitale de l’Australie ?"), "La capitale de l’Australie est **Canberra** [1].");
+  assertEquals(t("quelle est la capitale de la cote d'ivoire svp"), "La capitale de la Côte d'Ivoire est **Yamoussoukro** [1].");
+  assertEquals(t("capitale Sénégal"), "Sénégal : la capitale est **Dakar** [1].");
+  assertEquals(capitale("capitale du Ghana")!.url, "https://api.worldbank.org/v2/fr/country/GH");
+  for (const q of ["capitale du Bénin", "capitale de l'Afrique du Sud", "capitale économique de la Côte d'Ivoire", "Quelle est la capitale du Ghana et sa monnaie ?", "capitale du monde", "Quelle est l'ancienne capitale du Nigeria ?"]) assertEquals(t(q), null, q);
 });

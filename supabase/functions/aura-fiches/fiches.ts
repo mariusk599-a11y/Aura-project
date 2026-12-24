@@ -15,7 +15,8 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
-import { definitionDirecte, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
+import { capitale } from "../_shared/capitales.ts";
+import { CONSIGNE_EXPOSE, definitionDirecte, presenterDefinition, questionGenerale, sourcesStables } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
@@ -346,6 +347,7 @@ export function greetingAnswer(message = "Bonjour"): { text: string; sources: Pu
 /** Les modèles sont momentanément indisponibles : on dit la vraie raison, dans la bonne langue, jamais « rien trouvé ». */
 export function sansModele<T extends { text: string; sources: PublicSource[] }>(a: T, used: string, message: string, langue: string | null): T {
   if (used === "accueil" && (GREETING.test(message) || politesse(message))) return { ...a, text: politesseSimple(message, langue), sources: [] };
+  if (/^fr/i.test(langue ?? "fr") && definitionDirecte(message, a.text, a.sources)) return { ...a, text: presenterDefinition(a.text, a.sources[0].title) };
   return a.text === noFicheAnswer().text ? { ...a, text: messageAttente(langue), sources: [] } : a;
 }
 export function noFicheAnswer(): { text: string; sources: PublicSource[] } {
@@ -872,10 +874,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       sse.close();
       return new Response(sse.stream, { headers });
     };
-    const [gardee, avecSources] = cleReponse ? await within(store.webMemoire?.(cleReponse, 7 * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
+    const [gardee, avecSources] = cleReponse ? await within(store.webMemoire?.(cleReponse, (generale ? 30 : 7) * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
     if (gardee && avecSources) return await redonner(gardee.content, JSON.parse(avecSources.content) as PublicSource[], "réponse gardée");
-    // La bibliothèque a l'article exact de la chose demandée : elle répond seule, sauf si une réponse approfondie est voulue.
-    if (generale && body.allure !== "approfondi" && !body.tone && !answer.parSens && definitionDirecte(lisible, answer.text, answer.sources)) return await redonner(answer.text, answer.sources, "bibliothèque");
+    const cap = generale && body.allure !== "approfondi" && !body.tone ? capitale(lisible) : null;
+    if (cap) return await redonner(cap.texte, [{ n: 1, type: "web", title: cap.titre, url: cap.url, publisher: "Banque mondiale", snippet: cap.texte.replace(/\*\*| \[1\]/g, ""), date: null, trust: 3 }], "bibliothèque");
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
     const modele = codeDemande || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
@@ -985,7 +987,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(body.voice ? -10 : -12).map((m) => ({ role: m.role, content: m.content.slice(0, body.voice ? 500 : codeDemande && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));

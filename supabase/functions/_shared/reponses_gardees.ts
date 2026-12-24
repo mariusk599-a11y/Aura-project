@@ -1,5 +1,4 @@
-// Économie de quotas : une question générale et stable reçoit la réponse déjà donnée, ou l'article exact de la bibliothèque,
-// sans appeler d'IA. Au moindre doute (sujet personnel, santé, chose qui change, création), Aura répond comme d'habitude.
+// Économie de quotas : une question générale et stable reçoit la réponse déjà rédigée, sans appeler d'IA. Au moindre doute (sujet personnel, santé, chose qui change, création), Aura répond comme d'habitude.
 import { NEWS_QUESTION } from "./savoir.ts";
 import { CHANGEANT } from "./prudence.ts";
 import { reponseReutilisable } from "./pages_officielles.ts";
@@ -28,7 +27,7 @@ export const sourcesStables = (cites: number[], sources: Source[]): boolean => {
 
 const simple = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/^(l|d|le|la|les|un|une|des|du|de la) /, "").replace(/\b(\p{L}{3,})s\b/gu, "$1");
 const DEFINIR = /^\W*(?:(?:bonjour|bonsoir|salut|aura)\W+)*(?:qu['’]est[- ]ce que? (?:c['’]est que )?|qu['’]est[- ]ce qu['’]|c['’]est quoi|(?:quelle est la )?d[ée]finition (?:de |d['’]|du |des )|que signifie|que veut dire|d[ée]fini[st]?)\s*(.+?)\W*$/iu;
-/** « C'est quoi la photosynthèse ? » : l'article de la bibliothèque qui porte exactement ce titre répond, s'il commence bien par sa définition. */
+/** « C'est quoi la photosynthèse ? » : l'article de la bibliothèque qui porte exactement ce titre sert de réponse de secours quand aucune IA n'est disponible, s'il commence bien par sa définition. */
 export function definitionDirecte(message: string, texte: string, sources: Source[]): boolean {
   const sujet = simple(DEFINIR.exec(message)?.[1] ?? ""), s = sources[0];
   if (!sujet || sources.length !== 1 || !/^Wikip[ée]dia/.test(s.publisher ?? "")) return false;
@@ -36,3 +35,18 @@ export function definitionDirecte(message: string, texte: string, sources: Sourc
   const corps = texte.split(/\n\n\*\*Source/)[0], debut = simple(corps.slice(0, 160));
   return titre === sujet && corps.length >= 80 && debut.includes(sujet) && /(?<!\p{L})(est|sont|d[ée]signe(nt)?|regroupe|consiste)(?!\p{L})/iu.test(corps.slice(0, 300)) && !/peut d[ée]signer|homonymie/i.test(corps);
 }
+
+/** Sans IA : la définition est présentée, pas seulement recopiée. */
+export function presenterDefinition(texte: string, titre: string): string {
+  const [corps, ...source] = texte.split(/(?=\n\n\*\*Source)/), nom = titre.replace(/\s+—\s.*$/, "");
+  const i = corps.toLowerCase().indexOf(nom.toLowerCase());
+  const gras = i < 0 ? corps : `${corps.slice(0, i)}**${corps.slice(i, i + nom.length)}**${corps.slice(i + nom.length)}`;
+  return `**En bref**\n\n${gras}${source.join("")}\n\nSouhaitez-vous que je détaille un point précis ou que je vous donne un exemple ?`;
+}
+
+/** Réponse tirée de la bibliothèque : expliquée comme le ferait une professionnelle, jamais un extrait recopié. */
+export const CONSIGNE_EXPOSE = `[Présentation : explique à la personne avec tes mots, comme une professionnelle en conversation ; ne recopie jamais une source.
+- Fait simple : une phrase avec la réponse en gras, plus un seul repère utile.
+- Notion ou explication : la réponse en une ou deux phrases simples ; puis l'essentiel en deux à quatre points courts commençant par un mot-clé en gras, ou des étapes numérotées si c'est une méthode ; puis un exemple de la vie courante s'il aide vraiment.
+- Finis par une seule question de suite, précise et liée au sujet.
+180 mots au plus, sauf si elle demande du détail. En dehors de la réponse elle-même, n'ajoute aucun nom propre, date ni chiffre absent des sources.]`;

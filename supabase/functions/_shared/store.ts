@@ -251,7 +251,7 @@ export class SupabaseStore implements Store {
   }
   async retenirWeb(cle: string, hits: WebHit[]) {
     await this.db.from("web_memoire").upsert({ cle, resultats: hits, cree_le: new Date().toISOString() });
-    await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 7 * 86_400_000).toISOString());
+    await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
   async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
   private ligne: { at: number; liste: ModeleLigne[] } | null = null;
