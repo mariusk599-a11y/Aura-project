@@ -170,3 +170,21 @@ Deno.test("un refus n'est retenu que pour une raison de sécurité", async () =>
   const i = await parler({ message: "Crée une belle image" }, { ecrit: ['{"ok": false, "raison": "La demande est trop vague."}', PLAN] }); assert(/aura-file:/.test(i.fin.final_text), i.brut.slice(0, 500));
   const non = await parler({ message: "Crée une image choquante" }, { ecrit: '{"ok": false, "raison": "Je ne peux pas montrer de violence."}' }); assert(!non.appels.some((a) => /flux/.test(a.url)) && non.appels.length === 1);
 });
+
+import { episodeSuivant, lireFilm, reglagesSuite } from "../_shared/medias.ts";
+import { fixerPersonnages } from "../_shared/production.ts";
+Deno.test("série : même apparence dans chaque scène et chaque épisode, même style, même après une autre conversation", async () => {
+  const sc = { titre: "T", resume: "R", personnages: [{ nom: "Mina", apparence_en: "a tall girl, red shirt" }], scenes: [{ lieu: "", action: "", narration: "n", image_en: "Mina jumps" }, { lieu: "", action: "", narration: "n", image_en: "an empty park" }, { lieu: "", action: "", narration: "n", image_en: "Mina, a tall girl, red shirt, smiles" }] };
+  const f = fixerPersonnages(sc); assert(f.scenes[0].image_en.includes("a tall girl, red shirt") && f.scenes[1].image_en === "an empty park" && f.scenes[2].image_en === sc.scenes[2].image_en);
+  const g = fixerPersonnages(sc, [{ nom: "MINA", apparence_en: "a girl with white hair" }]); assert(g.personnages[0].apparence_en === "a girl with white hair" && g.scenes[0].image_en.includes("white hair"));
+  assert(!fixerPersonnages({ ...sc, personnages: [{ nom: "Mi", apparence_en: "a cat" }] }).scenes[0].image_en.includes("cat"), "un nom contenu dans un autre ne compte pas");
+  for (const q of ["Crée l'épisode suivant", "fais l'épisode 2", "un nouvel épisode", "Et le prochain épisode ?"]) assert(episodeSuivant(q), q);
+  for (const q of ["j'ai aimé cet épisode", "merci !"]) assert(!episodeSuivant(q), q);
+  const film1 = texteFilm({ ...sc, personnages: [{ nom: "Mina", apparence_en: "a girl with white hair, grey eyes" }] }, { style: "realiste", duree: 45, format: "9:16", langue: "français", auto: true });
+  const lu = lireFilm(film1)!; assert(lu.style === "realiste" && lu.personnages[0].apparence_en.includes("white hair") && lireFilm("rien") === null && lireFilm("```film\n{\"personnages\":[\"Mina\"]}\n```")!.personnages.length === 0, "ancien film accepté");
+  assert(reglagesSuite("en vertical", reglagesFilm("x"), { ...lu, format: "16:9" }).format === "9:16");
+  const histoire = [{ role: "user", content: "Crée une vidéo réaliste sur Mina" }, { role: "assistant", content: film1 }, { role: "user", content: "super !" }, { role: "assistant", content: "Merci !" }];
+  const r = await parler({ message: "Crée l'épisode suivant", conversation_id: conv }, { histoire, ecrit: JSON.stringify({ ok: true, titre: "Suite", resume: "R", personnages: [{ nom: "Mina", apparence_en: "a blonde girl" }], scenes: [{ lieu: "Parc", action: "a", narration: "Mina revient.", image_en: "Mina walks in the rain" }] }) });
+  const s = lireFilm(r.fin.final_text)!; assert(r.fin.intent === "film" && s.style === "realiste" && s.duree === 45 && s.format === "9:16", r.brut.slice(0, 700));
+  assert(s.personnages[0].apparence_en.includes("white hair") && /Mina walks in the rain Mina always looks like this: a girl with white hair, grey eyes/.test(r.fin.final_text) && r.appels[0].corps.includes("grey eyes"));
+});

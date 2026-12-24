@@ -11,7 +11,7 @@ export const STYLES: Record<string, string> = {
 };
 
 export const SCENARIO_SYSTEM = (style: string, langue: string, scenes: number) => `Tu es une scénariste et réalisatrice. On te donne une idée de vidéo (film, dessin animé, émission pour enfants, publicité…).
-Tu écris seulement le scénario : un autre outil crée ensuite les images, la voix et le montage. Ne réponds donc jamais que tu ne peux pas créer d'images ou de vidéos. Les personnages inventés, même réalistes, sont acceptés. Si la demande parle de plusieurs épisodes ou d'une série, écris seulement le premier épisode, complet. Si elle est vague, choisis toi-même l'histoire.
+Tu écris seulement le scénario : un autre outil crée ensuite les images, la voix et le montage. Ne réponds donc jamais que tu ne peux pas créer d'images ou de vidéos. Les personnages inventés, même réalistes, sont acceptés. Si la demande parle de plusieurs épisodes ou d'une série, écris seulement le premier épisode, complet. Si un film précède dans la conversation et que la personne veut l'épisode suivant, écris une NOUVELLE histoire avec les mêmes personnages : mêmes noms, et leur apparence_en recopiée mot pour mot. Si elle est vague, choisis toi-même l'histoire.
 Écris un scénario court, original et captivant, prêt à être produit en ${scenes} scènes, avec une narration en ${langue}.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
 {"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre"}],
@@ -33,3 +33,18 @@ export function parseScenario(raw: string) {
   };
 }
 
+
+type Personnage = { nom: string; apparence_en: string };
+const nomSimple = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** La même apparence dans chaque scène et chaque épisode : le générateur d'images ne se souvient de rien d'une image à l'autre. */
+export function fixerPersonnages<T extends { personnages: Personnage[]; scenes: { image_en: string }[] }>(sc: T, connus: Personnage[] = []): T {
+  const personnages = sc.personnages.map((p) => ({ ...p, apparence_en: connus.find((c) => c.apparence_en && nomSimple(c.nom) === nomSimple(p.nom))?.apparence_en ?? p.apparence_en }));
+  // Un personnage connu, cité dans une scène mais oublié dans la liste, y revient.
+  for (const c of connus) if (c.apparence_en && c.nom.length > 1 && !personnages.some((p) => nomSimple(p.nom) === nomSimple(c.nom)) && sc.scenes.some((s) => cite(s.image_en, c.nom))) personnages.push(c);
+  const scenes = sc.scenes.map((s) => {
+    const manquants = personnages.filter((p) => p.nom && p.apparence_en && cite(s.image_en, p.nom) && !nomSimple(s.image_en).includes(nomSimple(p.apparence_en)));
+    return manquants.length ? { ...s, image_en: `${s.image_en.slice(0, 850)} ${manquants.map((p) => `${p.nom} always looks like this: ${p.apparence_en}.`).join(" ")}`.slice(0, 1300) } : s;
+  });
+  return { ...sc, personnages, scenes };
+}
+const cite = (texte: string, nom: string) => ` ${nomSimple(texte).replace(/[^\p{L}\p{N}]+/gu, " ")} `.includes(` ${nomSimple(nom).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `);

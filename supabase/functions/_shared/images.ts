@@ -17,7 +17,7 @@ const FORBIDDEN = /\b(nu|nue|nus|nues|naked|nude|nudit[ée]|sexe|sexuel|sexuelle
 
 export const IMAGE_SYSTEM = `Tu prépares des images pour un générateur d'images. On te donne la demande d'une personne (dans n'importe quelle langue).
 Réponds UNIQUEMENT par un objet JSON, sans texte autour :
-- si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image"}
+- si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image ; pour un personnage, son apparence précise (âge, cheveux, yeux, tenue), pour le retrouver ensuite"}
 - sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
 La demande peut être la suite d'une image précédente (« plutôt la nuit », « vas-y ») : reprends alors tout ce qui a déjà été décrit et applique le changement. Si le message ne demande finalement aucune image, réponds {"ok": false, "autre": true}.
 Les personnes IMAGINAIRES sont toujours acceptées, y compris en photo très réaliste, de face, avec l'âge, le métier, la tenue ou le pays demandés : ne refuse jamais pour cette raison.

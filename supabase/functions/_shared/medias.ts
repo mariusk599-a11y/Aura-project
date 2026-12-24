@@ -28,6 +28,24 @@ export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(
 export const suiteFilm = (m: string, a: Avant) => /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /plus (court|long|dr[ôo]le|triste)|[ée]pisode|la suite|suivante?/i.test(m));
 /** « Leurs images », « les personnages », « la série que j'ai demandée » : la demande n'a de sens qu'avec ce qui a été dit avant. */
 export const renvoieAvant = (m: string) => /(?<!\p{L})(leurs?|eux|ses|ceux|celles?|celui|t['’]en|s['’]en|(?:ce|cet|cette|ces|les|des|le|la|ton|tes|mon|ma|mes|nos|notre) (?:m[êe]mes? )?(?:personnages?|h[ée]ros|histoires?|s[ée]ries?|sc[ée]narios?|concepts?|mod[èe]les?|id[ée]es?)|que j['’]ai (?:demand|d[ée]cri|dit)\p{L}*|(?:deuxi[èe]me|prochain|premier) [ée]pisode)(?!\p{L})/iu.test(m);
+/** « Crée l'épisode suivant », « épisode 2 », « un nouvel épisode ». */
+export const episodeSuivant = (m: string) => courte(m) && /(?<!\p{L})(?:[ée]pisode\s+(?:suivant|\d+|deux|trois|quatre|cinq)|(?:prochain|nouvel|autre|deuxi[èe]me|second|troisi[èe]me|quatri[èe]me|\d+\s?e|\d+[èe]me)\s+[ée]pisode|next episode)(?!\p{L})/iu.test(m);
+export type FilmLu = { style: string; duree: number; format: "16:9" | "9:16" | "1:1"; personnages: { nom: string; apparence_en: string }[] };
+/** Le film déjà donné dans la conversation : ses réglages et l'apparence de ses personnages. */
+export function lireFilm(t: string): FilmLu | null {
+  try {
+    const j = JSON.parse(/```film\n([\s\S]*?)\n```/.exec(t)?.[1] ?? "");
+    const personnages = (Array.isArray(j.personnages) ? j.personnages : []).filter((p: unknown): p is Record<string, unknown> => typeof p === "object" && p !== null).slice(0, 6)
+      .map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300) }));
+    return { style: STYLES[j.style] ? j.style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, Number(j.duree) || 30)), format: ["9:16", "1:1"].includes(j.format) ? j.format : "16:9", personnages };
+  } catch { return null; }
+}
+/** La suite garde le style, la durée et le format du film précédent, sauf ce que la personne change. */
+export function reglagesSuite<T extends { style: string; duree: number; format: "16:9" | "9:16" | "1:1" }>(m: string, r: T, avant: FilmLu | null): T {
+  if (!avant) return r;
+  const dit = reglagesFilm(m), defaut = reglagesFilm("");
+  return { ...r, style: dit.style !== defaut.style ? dit.style : avant.style, duree: dit.duree !== defaut.duree ? dit.duree : avant.duree, format: dit.format !== defaut.format ? dit.format : avant.format };
+}
 /** « Deux épisodes » : une vidéo à la fois ; la suivante se demande ensuite. */
 export const plusieursEpisodes = (m: string) => /(?<!\p{L})(deux|trois|quatre|cinq|[2-9]|plusieurs|des|two|three)\s+(?:\p{L}+\s+)?([ée]pisodes?|vid[ée]os?|films?)(?!\p{L})/iu.test(m);
 
@@ -53,9 +71,9 @@ export function reglagesFilm(m: string): { style: string; duree: number; format:
 /** Un scénario seul se lit d'abord ; un film demandé se fabrique tout de suite. */
 export const scenarioSeul = (m: string) => /sc[ée]nario/i.test(m) && !/\b(film|vid[ée]o|dessins? anim|clip|pub)/i.test(m);
 
-type Scenario = { titre: string; resume: string; personnages: { nom: string }[]; scenes: { lieu: string; action: string; narration: string; image_en: string }[] };
+type Scenario = { titre: string; resume: string; personnages: { nom: string; apparence_en?: string }[]; scenes: { lieu: string; action: string; narration: string; image_en: string }[] };
 export function texteFilm(sc: Scenario, r: { style: string; duree: number; format: string; langue: string; auto: boolean }): string {
-  const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => p.nom), scenes: sc.scenes }).replaceAll("`", "'");
+  const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => ({ nom: p.nom, apparence_en: p.apparence_en ?? "" })), scenes: sc.scenes }).replaceAll("`", "'");
   return `**${sc.titre.replace(/[*`\n]/g, " ").trim()}**\n\n${sc.resume.replace(/```/g, "")}\n\n\`\`\`film\n${propre}\n\`\`\``;
 }
 /** « Tu peux générer des images ? » : une question sur Aura, sans sujet à dessiner. */
