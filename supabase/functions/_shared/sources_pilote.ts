@@ -1,5 +1,6 @@
 import { LOT2 } from "./sources_lot2.ts";
 import { LOT3 } from "./sources_lot3.ts";
+import { LOT4 } from "./sources_lot4.ts";
 // Lot pilote : 50 briques à faible risque, chacune appuyée par un organisme reconnu. Règles : docs/SOURCES.md
 // `extrait` est recopié mot pour mot de la page ; `confirme` dit quelle partie de la fiche il appuie, pas plus. Contrôle : node scripts/verifier-sources.mjs
 export type Preuve = { id: string; organisme: string; titre: string; url: string; licence: string; extrait: string; confirme: string };
@@ -18,6 +19,7 @@ export const ORGANISMES: Record<string, string> = {
   "www.osha.gov": "OSHA (sécurité au travail, États-Unis)", "www.inrs.fr": "INRS (sécurité au travail, France)", "www.invasivespeciesinfo.gov": "Centre national des espèces invasives (États-Unis)", "csrc.nist.gov": "NIST (sécurité informatique)",
   "www.gov.uk": "Gouvernement britannique", "cheatsheetseries.owasp.org": "OWASP (sécurité des logiciels)", "datacarpentry.github.io": "Data Carpentry (formation des chercheurs)", "www.cmu.edu": "Université Carnegie Mellon",
   "www.copyright.gov": "Bureau du droit d'auteur (États-Unis)", "www.cybermalveillance.gouv.fr": "Cybermalveillance.gouv.fr (État français)", "www.nccih.nih.gov": "Instituts américains de la santé (NIH)", "www.ahrq.gov": "AHRQ (qualité des soins, États-Unis)",
+  "www.service-public.gouv.fr": "Service Public (site officiel de l'État français)", "entreprendre.service-public.gouv.fr": "Service Public Entreprendre (État français)",
   "www.opm.gov": "OPM (recrutement public, États-Unis)", "www.sba.gov": "SBA (petites entreprises, États-Unis)",
 };
 const US = "Domaine public (État américain)", CITE = "Droits de l'éditeur : court extrait cité", OS = "https://openstax.org/books/";
@@ -75,4 +77,4 @@ const LOT: [id: string, titre: string, url: string, licence: string, extrait: st
   ["creation-prompt", "Techniques d'ingénierie de prompt", "https://learn.microsoft.com/fr-fr/azure/ai-foundry/openai/concepts/prompt-engineering", CITE, "un ensemble d’exemples d’entraînement est fourni dans le cadre de l’invite pour donner davantage de contexte au modèle", "Donner du contexte et un exemple."],
 ];
 export const VERIFIE_LE = "2026-12-24";
-export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
+export const PREUVES: Preuve[] = [...LOT.map(([id, ...r]): typeof LOT[number] => [`domaine-${id}`, ...r]), ...LOT2, ...LOT3, ...LOT4].map(([id, titre, url, licence, extrait, confirme]) => ({ id, organisme: ORGANISMES[new URL(url).hostname] ?? "", titre, url, licence, extrait, confirme }));
