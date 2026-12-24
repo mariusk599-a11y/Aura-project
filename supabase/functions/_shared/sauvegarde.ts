@@ -12,6 +12,12 @@ const passer = async (o: Uint8Array | string, t: CompressionStream | Decompressi
 export const compresser = (t: string) => passer(t, new CompressionStream("gzip"));
 export const decompresser = async (o: Uint8Array) => new TextDecoder().decode(await passer(o, new DecompressionStream("gzip")));
 const empreinte = async (o: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", o as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** Copies à effacer : les échecs, et les copies terminées au-delà des plus récentes. Jamais celle en cours. Liste du plus récent au plus ancien. */
+export const GARDEES = 3;
+export const aEffacer = <T extends { etat: string }>(copies: T[]): T[] => {
+  const finies = copies.filter((c) => c.etat === "terminee");
+  return finies.length ? [...copies.filter((c) => c.etat === "echec"), ...finies.slice(GARDEES)] : [];
+};
 /** Les vecteurs et les textes de la bibliothèque sont lourds : peu de blocs à la fois. */
 const pas = (table: string) => ({ knowledge_chunks: 40, knowledge_sources: 8 })[table] ?? 300;
 

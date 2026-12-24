@@ -6,6 +6,7 @@ import { comparer } from "../_shared/comparer.ts";
 import { demanderLora } from "../_shared/lora.ts";
 import { hostedChat } from "../_shared/heberge.ts";
 import { briques } from "../_shared/registre.ts";
+import { PREUVES, VERIFIE_LE } from "../_shared/sources_pilote.ts";
 
 const db = adminClient();
 function sameSecret(a: string, b: string): boolean {
@@ -40,7 +41,9 @@ Deno.serve(async (req) => {
   // Le registre suit le programme : une brique ajoutée ou modifiée y est inscrite, en attente de validation.
   const { data: registre, error } = await db.rpc("aura_skill_importer", { p: briques() });
   if (error) console.error(`[registre] ${error.message}`);
-  if (demande.registre) return json(error ? { error: error.message } : registre, error ? 500 : 200);
+  const { data: preuves, error: es } = await db.rpc("aura_skill_ajouter_sources", { p: PREUVES, p_verifie_le: VERIFIE_LE });
+  if (es) console.error(`[sources] ${es.message}`);
+  if (demande.registre) return json(error || es ? { error: (error ?? es)!.message } : { ...registre, preuves }, error || es ? 500 : 200);
   const r = await verifierEtEnregistrer(db);
   return json({ verifie_le: r.verifie_le, pannes: r.controles.filter((c) => c.niveau === "panne").length, attention: r.controles.filter((c) => c.niveau === "attention").length });
 });

@@ -187,6 +187,49 @@ Deno.serve(async (req) => {
           resume: { integrees: nombre(), modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins"), registre },
         }, 200, cors);
       }
+      case "validation_liste": return json({ fiches: must(await db.rpc("aura_skill_a_valider")) }, 200, cors);
+      case "validation_avis": {
+        // L'avis est signé par la personne connectée. Favorable : elle déclare avoir lu la fiche et la source.
+        const pour = body.avis === "favorable", remarque = String(body.remarque ?? "").replace(/[<>]/g, "").trim().slice(0, 1500), id = String(body.id ?? "");
+        if (!pour && body.avis !== "defavorable") return json({ error: "Avis inconnu." }, 400, cors);
+        if (pour && body.lu !== true) return json({ error: "Ouvrez d'abord la source et lisez-la." }, 400, cors);
+        if (!pour && remarque.length < 10) return json({ error: "Expliquez en quelques mots ce qui ne va pas." }, 400, cors);
+        const { data, error } = await db.rpc("aura_skill_avis", { p_id: id, p_version: Number(body.version), p_relecteur: user.id, p_avis: body.avis, p_motif: pour ? `Fiche lue et source consultée.${remarque ? ` ${remarque}` : ""}` : remarque });
+        if (error) {
+          const clair = { version_modifiee: "Cette fiche a changé : rechargez la page.", deja_traitee: "Cette fiche a déjà reçu un avis.", revue_humaine_manquante: "Cette fiche demande l'avis d'une personne du métier.", source_manquante: "Cette fiche n'a pas de source." };
+          return json({ error: Object.entries(clair).find(([k]) => error.message.includes(k))?.[1] ?? "Avis non enregistré." }, 400, cors);
+        }
+        await log(user.id, "validation_avis", { id, avis: body.avis }); return json({ statut: data }, 200, cors);
+      }
+      case "validation_reprendre": {
+        const { data, error } = await db.rpc("aura_skill_reouvrir", { p_id: String(body.id ?? ""), p_auteur: user.id });
+        if (error) return json({ error: "Aucun avis à reprendre sur cette fiche." }, 400, cors);
+        await log(user.id, "validation_reprendre", { id: body.id }); return json({ statut: data }, 200, cors);
+      }
+
+      case "sauvegarde_etat": {
+        const l = must(await db.from("sauvegardes").select("id,debut,fin,etat,position,tables,erreur,telechargee_le,fichiers").order("debut", { ascending: false }).limit(5)) as { id: string; tables: string[]; fichiers: { n: number; octets: number }[] }[];
+        return json({ copies: l.map(({ tables, fichiers, ...c }) => ({ ...c, tables: tables.length, fichiers: fichiers.length, lignes: fichiers.reduce((t, f) => t + f.n, 0), octets: fichiers.reduce((t, f) => t + f.octets, 0) })) }, 200, cors);
+      }
+      case "sauvegarde_lancer": {
+        const en = must(await db.from("sauvegardes").select("id").eq("etat", "en_cours").limit(1)) as unknown[];
+        // La tâche de chaque minute continue la copie : il suffit de l'inscrire.
+        if (!en.length) must(await db.from("sauvegardes").insert({ tables: must(await db.rpc("aura_sauvegarde_tables")) }));
+        await log(user.id, "sauvegarde_lancer", {}); return json({ ok: true }, 200, cors);
+      }
+      case "sauvegarde_liens": {
+        // Liens privés valables une heure, inscrits au journal : la copie contient des données personnelles.
+        const s = must(await db.from("sauvegardes").select("id,fin,fichiers").eq("etat", "terminee").order("debut", { ascending: false }).limit(1).maybeSingle()) as { id: string; fin: string; fichiers: { nom: string; octets: number; sha256: string }[] } | null;
+        if (!s) return json({ error: "Aucune sauvegarde terminée." }, 404, cors);
+        const noms = [...s.fichiers.map((f) => f.nom), `${s.id}/liste.json.gz`], liens = must(await db.storage.from("aura-sauvegardes").createSignedUrls(noms, 3600)) as { signedUrl: string; error: string | null }[];
+        if (liens.some((l) => l.error || !l.signedUrl)) return json({ error: "Un fichier de la sauvegarde est introuvable." }, 500, cors);
+        await log(user.id, "sauvegarde_liens", { id: s.id });
+        return json({ id: s.id, fin: s.fin, fichiers: noms.map((nom, i) => ({ nom, url: liens[i].signedUrl, sha256: s.fichiers[i]?.sha256 ?? null })) }, 200, cors);
+      }
+      case "sauvegarde_telechargee": {
+        must(await db.from("sauvegardes").update({ telechargee_le: new Date().toISOString() }).eq("id", String(body.id ?? "")));
+        return json({ ok: true }, 200, cors);
+      }
       case "competence_essayer": {
         // Simulateur : quelle fiche s'ouvrirait pour cette phrase ? Aucun appel à l'IA, aucun quota consommé.
         const admin = must(await db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000)) as Fiche[];

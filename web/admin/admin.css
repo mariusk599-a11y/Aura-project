@@ -38,3 +38,7 @@ body.admin { overflow: auto; }
 #loraForm input[type="file"] { font-size: 14px; }
 .comp-form { display: grid; gap: 10px; max-width: 640px; margin: 10px 0; }
 .comp-form label { display: grid; gap: 4px; font-size: 14px; }
+/* Validation des fiches */
+.val { padding: 14px 0; border-top: 1px solid var(--line); } .val p { margin: 6px 0; } .val q { font-style: italic; overflow-wrap: anywhere; } .val .row-gap { margin-top: 10px; }
+.val-lu { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 14px 0 8px; } .val-lu input { width: 22px; height: 22px; flex: none; }
+#valListe details { margin-top: 16px; }

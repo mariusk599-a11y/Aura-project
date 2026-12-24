@@ -2,6 +2,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 // AURA — console d'administration (page séparée de l'application).
 import { createClient } from '@supabase/supabase-js';
 import { esc } from '../src/markdown.js';
+import { zip } from './zip.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const cfg = window.AURA_CONFIG || {};
@@ -147,11 +148,72 @@ async function renderSante(el, refresh) {
     <ol>${A_FAIRE_MANUEL.map(([t, d]) => `<li><strong>${esc(t)}</strong> — ${esc(d)}</li>`).join('')}</ol>`;
 }
 
+/** Sauvegarde : état, lancement, et copie à garder hors de Supabase (chaque fichier est contrôlé avant d'entrer dans l'archive). */
+async function renderSauvegarde(el) {
+  const card = $('#copieCard', el); if (!card) return;
+  let l; try { l = (await api('sauvegarde_etat')).copies ?? []; } catch (e) { card.innerHTML = `<h2>Sauvegarde</h2><p class="notice">${esc(e.message)}</p>`; return; }
+  const ok = l.find((c) => c.etat === 'terminee'), en = l.find((c) => c.etat === 'en_cours'), abri = l.map((c) => c.telechargee_le).filter(Boolean).sort().at(-1);
+  card.innerHTML = `<h2>Sauvegarde</h2><p>${ok ? `Dernière copie : <strong>${dt(ok.fin)}</strong>, ${fmt(ok.lignes)} lignes, ${fmt(ok.octets / 1048576)} Mo.` : 'Aucune copie terminée.'} ${en ? `Copie en cours : table ${fmt(en.position)} sur ${fmt(en.tables)}.` : ''}</p>
+    <p class="muted small">Automatique chaque dimanche à 2 h ; les trois dernières sont gardées. Pour survivre à la perte du compte, gardez aussi une copie ailleurs (ordinateur, Google Drive privé). Elle contient des données personnelles : ne la partagez pas. Dernière copie téléchargée : ${abri ? dt(abri) : 'jamais'}.</p>
+    <div class="row-gap"><button type="button" class="btn primary" id="copiePrendre" ${ok ? '' : 'disabled'}>Télécharger la copie</button> <button type="button" class="btn" id="copieLancer" ${en ? 'disabled' : ''}>Sauvegarder maintenant</button></div><p class="muted small" id="copieEtat" role="status"></p>`;
+  const etat = $('#copieEtat', card);
+  $('#copieLancer', card).onclick = async (e) => { e.target.disabled = true; try { await api('sauvegarde_lancer'); await renderSauvegarde(el); $('#copieEtat', card).textContent = 'Copie lancée : elle prend environ une demi-heure. Vous pouvez fermer cette page.'; } catch (err) { etat.textContent = err.message; e.target.disabled = false; } };
+  $('#copiePrendre', card).onclick = async (e) => {
+    const b = e.target; b.disabled = true;
+    try {
+      const r = await api('sauvegarde_liens'), reste = r.fichiers.map((f, i) => ({ ...f, i })), faits = []; let n = 0;
+      const prendre = async (f) => {
+        for (let essai = 1; ; essai++) try {
+          const x = await fetch(f.url); if (!x.ok) throw new Error(`HTTP ${x.status}`);
+          const o = new Uint8Array(await x.arrayBuffer());
+          if (f.sha256 && [...new Uint8Array(await crypto.subtle.digest('SHA-256', o))].map((v) => v.toString(16).padStart(2, '0')).join('') !== f.sha256) throw new Error('fichier abîmé');
+          return o;
+        } catch (err) { if (essai >= 3) throw new Error(`${f.nom.split('/').slice(1).join('/')} : ${err.message}`); }
+      };
+      await Promise.all([1, 2, 3, 4].map(async () => { for (let f; (f = reste.shift());) { faits[f.i] = { nom: f.nom.split('/').slice(1).join('/'), octets: await prendre(f) }; etat.textContent = `${++n} fichiers sur ${r.fichiers.length}…`; } }));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(zip(faits)); a.download = `aura-sauvegarde-${r.fin.slice(0, 10)}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      await api('sauvegarde_telechargee', { id: r.id }); etat.textContent = `✅ ${r.fichiers.length} fichiers contrôlés. Rangez « ${a.download} » dans un endroit privé.`;
+    } catch (err) { etat.textContent = `❌ Copie non téléchargée : ${err.message}`; }
+    b.disabled = false;
+  };
+}
+/** Validation : dix fiches à la fois, chacune avec sa source et la phrase qui l'appuie. L'avis est signé par la personne connectée. */
+async function renderValidation(el, apres) {
+  const z = $('#valListe', el), etat = $('#valEtat', el); let fiches = [];
+  const LOT = 10, attente = () => fiches.filter((f) => f.statut === 'EN_VALIDATION');
+  const dessiner = () => {
+    const a = attente(), vues = a.slice(0, LOT), faites = fiches.filter((f) => f.statut !== 'EN_VALIDATION');
+    etat.textContent = fiches.length ? `${fmt(faites.filter((f) => f.statut === 'PUBLIEE').length)} validée(s), ${fmt(a.length)} à lire, sur ${fmt(fiches.length)} fiches qui ont une source.` : 'Aucune fiche n’a encore de source.';
+    z.innerHTML = vues.map((f) => `<article class="val" data-id="${esc(f.id)}"><h3>${esc(f.nom)} <span class="tag">${esc(FAMILLES[f.famille] ?? '')}</span></h3>
+      <p><strong>Aura doit :</strong> ${esc(f.contenu.regles ?? f.contenu.etapes ?? '')}</p>${f.contenu.pieges ? `<p><strong>Erreurs à éviter :</strong> ${esc(f.contenu.pieges)}</p>` : ''}
+      ${f.sources.map((s) => `<div class="notice"><strong>${esc(s.organisme ?? '')}</strong> confirme : ${esc(s.confirme ?? '')}<br><q>${esc(s.extrait ?? '')}</q><br>${/^https:\/\//.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Ouvrir la source : ${esc(s.titre)}</a>` : ''}</div>`).join('')}
+      <div class="row-gap"><button type="button" class="btn small" data-avis="favorable">Valider</button> <button type="button" class="btn small" data-avis="defavorable">Refuser…</button></div></article>`).join('')
+      + (vues.length > 1 ? `<label class="val-lu"><input type="checkbox" id="valLu"> J’ai lu les ${vues.length} fiches ci-dessus et leurs sources</label><button type="button" class="btn primary" id="valTout" disabled>Valider ces ${vues.length} fiches</button>` : '')
+      + (faites.length ? `<details><summary>Avis déjà donnés (${fmt(faites.length)})</summary>${table(['Fiche', 'Avis', ''], faites.map((f) => `<tr><td>${esc(f.nom)}</td><td>${f.statut === 'PUBLIEE' ? '<span class="tag local">Validée</span>' : '<span class="tag warn">Refusée</span>'}</td><td><button type="button" class="btn small" data-reprendre="${esc(f.id)}">Reprendre</button></td></tr>`))}</details>` : '');
+    const lu = $('#valLu', z); if (lu) lu.onchange = () => { $('#valTout', z).disabled = !lu.checked; };
+  };
+  const avis = async (f, choix, remarque = '') => { f.statut = (await api('validation_avis', { id: f.id, version: f.version, avis: choix, lu: choix === 'favorable', remarque })).statut; };
+  z.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const f = fiches.find((x) => x.id === (b.dataset.reprendre ?? b.closest('.val')?.dataset.id)); let remarque = '', pb = '';
+    if (b.dataset.avis === 'defavorable') { remarque = prompt('Qu’est-ce qui ne va pas dans cette fiche ? (10 caractères au moins)') ?? ''; if (!remarque) return; }
+    z.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    try {
+      if (b.id === 'valTout') for (const x of attente().slice(0, LOT)) await avis(x, 'favorable');
+      else if (b.dataset.reprendre) f.statut = (await api('validation_reprendre', { id: f.id })).statut;
+      else await avis(f, b.dataset.avis, remarque);
+    } catch (err) { pb = err.message; }
+    dessiner(); if (pb) etat.textContent = `❌ ${pb}`; else if (b.id === 'valTout') etat.scrollIntoView({ block: 'center' });
+    apres();
+  };
+  try { fiches = (await api('validation_liste')).fiches ?? []; dessiner(); } catch (e) { etat.textContent = e.message; }
+}
 const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Administration', creation: 'Création', quotidien: 'Vie quotidienne' };
 const VIEWS = {
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');
     el.innerHTML = `<div class="kpis" id="compKpi"></div><p class="muted small" id="compRegistre" hidden></p>
+      <section class="card"><h2>Fiches à valider</h2><p class="muted small">Lisez la fiche et la phrase de la source. Si elles disent la même chose, validez. L’avis est enregistré à votre nom et reste modifiable.</p><p id="valEtat" role="status">Chargement…</p><div id="valListe"></div></section>
       <section class="card"><h2>Essayer sans utiliser l’IA</h2><p class="muted small">Écrivez une demande par ligne : la console indique la compétence qu’Aura ouvrirait. Aucun quota n’est consommé.</p>
         <form id="compEssai" class="comp-form"><textarea name="phrases" rows="3" required placeholder="Fais un devis pour un mur en parpaings&#10;Mon bébé a de la fièvre"></textarea><div><button class="btn">Essayer</button></div></form><div id="compEssaiRes"></div></section>
       <section class="card"><h2>Compétences d’Aura</h2><p class="muted small">Vos changements s’appliquent en cinq minutes environ. « À améliorer » : fiches dont les réponses ont reçu surtout des avis négatifs.</p>
@@ -201,7 +263,7 @@ const VIEWS = {
         if (d.retablir && confirm('Annuler vos changements sur cette compétence ?')) { await api('competence_retablir', { id: d.retablir }); await charger(); }
       } catch (err) { etat.textContent = err.message; }
     };
-    await charger();
+    await Promise.all([charger(), renderValidation(el, charger)]);
   },
 
   async dash(el) {
@@ -233,10 +295,11 @@ const VIEWS = {
           <p class="muted small" id="loraEtat" role="status"></p>
         </form></section>
       <section class="card" id="santeCard"><h2>Santé du système</h2><p class="muted">Chargement…</p></section>
+      <section class="card" id="copieCard"><h2>Sauvegarde</h2><p class="muted">Chargement…</p></section>
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
-    renderSante(el, false);
+    renderSante(el, false); renderSauvegarde(el);
     $('#exportBiblio', el).onclick = async (e) => {
       const b = e.target, etat = $('#exportEtat', el);
       b.disabled = true; etat.textContent = 'Préparation…';

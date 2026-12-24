@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { avancer, type Coffre, decompresser, type Etat } from "../_shared/sauvegarde.ts";
+import { aEffacer, avancer, type Coffre, decompresser, type Etat } from "../_shared/sauvegarde.ts";
 
 const faux = (o: Partial<Coffre> = {}) => {
   const f = new Map<string, Uint8Array>();
@@ -21,4 +21,8 @@ Deno.test("sauvegarde : toutes les pages de toutes les tables, puis la liste", a
 Deno.test("sauvegarde : un fichier abîmé ou non restaurable arrête tout", async () => {
   await assertRejects(() => avancer(faux({ lire: () => Promise.resolve(new Uint8Array([1])) }).c, debut()), Error, "différent");
   await assertRejects(() => avancer(faux({ essai: () => Promise.resolve(1) }).c, debut()), Error, "1 lignes restaurables sur 2");
+});
+Deno.test("sauvegarde : trois copies restent, rien n'est effacé sans copie terminée", () => {
+  const c = (etats: string) => etats.split("").map((x, i) => ({ id: i, etat: ({ t: "terminee", e: "echec", c: "en_cours" } as Record<string, string>)[x] })), ids = (s: string) => aEffacer(c(s)).map((x) => x.id);
+  assertEquals([ids("tttt"), ids("ctette"), ids("ttt"), ids("ee"), ids("c")], [[3], [2, 5], [], [], []]);
 });

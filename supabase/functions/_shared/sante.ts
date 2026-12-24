@@ -27,6 +27,7 @@ export interface Contexte {
   vecteurs: { modele: string | null; restants: number | null; voyage: boolean };
   baseOctets: number;
   fileErreurs: number;
+  sauvegarde?: string | null;          // fin de la dernière copie terminée ; absent : non vérifié
   ia: boolean;
   web: boolean;
   fetchImpl?: Fetch;
@@ -103,6 +104,10 @@ export async function controler(c: Contexte): Promise<Controle[]> {
 
   const mo = Math.round(c.baseOctets / 1024 / 1024);
   add({ id: "base", nom: "Place dans la base", niveau: mo > 450 ? "panne" : mo > 400 ? "attention" : "ok", detail: `${mo} Mo utilisés sur 500 Mo (offre gratuite). Import de la bibliothèque arrêté automatiquement à 440 Mo.`, action: mo > 400 ? "Passer à l'offre Pro de Supabase (25 $/mois, 8 Go) pour agrandir la bibliothèque." : undefined });
+  if (c.sauvegarde !== undefined) {
+    const jours = c.sauvegarde ? Math.floor((Date.now() - Date.parse(c.sauvegarde)) / 864e5) : null, ok = jours !== null && jours <= 8;
+    add({ id: "sauvegarde", nom: "Sauvegarde de la base", niveau: ok ? "ok" : "attention", detail: jours === null ? "Aucune copie terminée." : `Dernière copie il y a ${jours} jour(s).`, action: ok ? undefined : "Tableau de bord → Sauvegarde → « Sauvegarder maintenant »." });
+  }
   if (c.fileErreurs > 20) add({ id: "file", nom: "Import de la bibliothèque", niveau: "attention", detail: `${c.fileErreurs} articles en erreur dans la file d'import.` });
   add({ id: "ia", nom: "Intelligence artificielle", niveau: c.ia ? "ok" : "panne", detail: c.ia ? "Au moins un fournisseur configuré." : "Aucun fournisseur : réponses sans IA.", action: c.ia ? undefined : "Ajouter une clé GROQ_API_KEY (gratuite) dans Supabase." });
   add({ id: "web", nom: "Recherche web", niveau: c.web ? "ok" : "attention", detail: c.web ? "Configurée." : "Absente : pas d'actualité ni de recherche en ligne.", action: c.web ? undefined : "Ajouter TAVILY_API_KEY dans Supabase." });
@@ -123,15 +128,17 @@ export async function verifierEtEnregistrer(db: any): Promise<{ verifie_le: stri
   const { webSearchAvailable } = await import("./web.ts");
   const modele = embedModel();
   const stale = staleFilter();
-  const [restants, taille, erreurs] = await Promise.all([
+  const [restants, taille, erreurs, copie] = await Promise.all([
     db.from("knowledge_chunks").select("id", { count: "exact", head: true }).or(stale),
     db.rpc("aura_db_size"),
     db.from("library_queue").select("id", { count: "exact", head: true }).eq("status", "erreur"),
+    db.from("sauvegardes").select("fin").eq("etat", "terminee").order("fin", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const controles = await controler({
     ...contexteServeur(),
     vecteurs: { modele, restants: restants.count ?? null, voyage: modele === "voyage-4-lite" },
     baseOctets: Number(taille.data ?? 0), fileErreurs: erreurs.count ?? 0, ia: hostedAvailable(), web: webSearchAvailable(),
+    sauvegarde: copie.error ? undefined : copie.data?.fin ?? null,
   });
   const res = { verifie_le: new Date().toISOString(), controles };
   await db.from("app_settings").upsert({ key: "sante_systeme", value: res, updated_at: res.verifie_le });
