@@ -20,6 +20,7 @@ import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { CONSIGNE_MODELE, modeleCherche, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
@@ -120,6 +121,7 @@ const Body = z.object({
   // Transcription d'un audio ou d'une vidéo envoyé(e) juste avant (fonction aura-media).
   attachment_name: z.string().max(200).nullish(),
   attachment_text: z.string().max(40000).nullish(),
+  attachment_document: z.boolean().optional(),   // document lu sur l'appareil (et non une transcription)
   // Conversation orale : réponse lue à voix haute, dans la langue et le ton choisis.
   voice: z.boolean().optional(),
   tone: z.enum(["amical", "professionnel", "enfant", "motivant", "apaisant", "drole"]).optional(),
@@ -670,6 +672,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const found = answer.sources.filter(() => asks && !codeDemande && !["aucune_source", "accueil", "traduction"].includes(used));
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "";
+    const modeles = new Set<number>();
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
     const oeuvre = oeuvreCitee(body.message) !== null;
     const raisonne = RAISONNEMENT.test(body.message);
@@ -678,7 +681,24 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     competenceId = competence?.id ?? null;
     // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
     const demarche = competence?.id.startsWith("administration-") === true && !["detresse", "refus"].includes(used);
-    const knowledgeQuestion = !codeDemande && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
+    // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
+    const modele = codeDemande || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
+    let modeleTrouve = false;
+    if (modele && webSearchAvailable()) {
+      sse.send({ event: "state", data: { state: "searching" } });
+      const cle = await empreinteWeb(`modele-reconnu ${modele.demande}`, false);
+      let hits = await store.webMemoire?.(cle, 30 * 86_400_000).catch(() => null) ?? null;
+      if (!hits && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+        hits = await within(webSearch(modele.demande, { max: 6, domaines: RECONNUS }), 6000, []);
+        if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
+      }
+      for (const h of (hits ?? []).filter((h) => reconnu(h.url)).slice(0, 3)) {
+        const n = found.length + 1; modeleTrouve = true; modeles.add(n);
+        found.push({ n, type: "web", title: h.title, url: h.url, publisher: PUBLIEUR_MODELE + new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: 3 });
+        webText += `\n[${n}] Modèle officiel : ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
+      }
+    }
+    const knowledgeQuestion = !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -708,7 +728,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
-    const provided = new Set<number>();
+    const provided = new Set<number>(modeles);
     for (const link of findLinks(body.message)) {
       const page = await readLink(link, { maxChars: 7000 }).catch(() => null);
       const n = found.length + 1;
@@ -721,11 +741,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (body.attachment_text) {
       const n = found.length + 1;
       const name = sanitizeSourceText(body.attachment_name ?? "fichier audio").slice(0, 120);
-      found.push({ n, type: "file", title: name, url: null, publisher: "Transcription", snippet: body.attachment_text.slice(0, 240), date: null, trust: 2 });
+      found.push({ n, type: "file", title: name, url: null, publisher: body.attachment_document ? "Votre document" : "Transcription", snippet: body.attachment_text.slice(0, 240), date: null, trust: 2 });
       provided.add(n);
-      ownText += `\n\n[${n}] Transcription de « ${name} » envoyé par la personne :\n${body.attachment_text.slice(0, 9000)}`;
+      ownText += `\n\n[${n}] ${body.attachment_document ? "Document" : "Transcription de"} « ${name} » envoyé par la personne :\n${body.attachment_text.slice(0, 9000)}`;
     }
-    if (body.use_files !== false && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
+    if (body.use_files !== false && !body.attachment_text && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
       const doc = await store.recentFile?.(user.id, 9000).catch(() => null);
       if (doc?.text) {
         const n = found.length + 1;
@@ -751,7 +771,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: systemConversation(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}` : "") + (oralStyle(body) ? `\n${oralStyle(body)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, codeDemande && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}\n\n[${(body.lang ?? messageLanguage(body.message)) ? `Réponds en ${body.lang ?? messageLanguage(body.message)}${body.voice ? ", en quelques phrases faites pour être écoutées" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : [];
@@ -769,7 +789,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const shown = i === -1 ? held : held.slice(0, i);
           if (shown) sse.send({ event: "delta", data: { text: shown } });
           held = i === -1 ? "" : held.slice(i);
-        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, effort: codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+        }, { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, effort: codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : 0.6, maxTokens: codeDemande || modele ? 4000 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
           secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], body.lang ?? messageLanguage(body.message)) ? undefined : async () => await store.modeleSecours?.() ?? null });
         const memo = extractMemory(out.text, memories);
@@ -791,7 +811,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture, ou signalés.
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
         let relu = false;
-        if (shown.length && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
+        if (shown.length && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
           let douteux = elementsDouteux(text, extracts, body.message);
           if (douteux.length && !body.voice && !sse.signal.aborted) {
             const r = await relire({ texte: text, extraits: extracts, question: body.message, nbSources: found.length, douteux },

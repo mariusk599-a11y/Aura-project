@@ -35,12 +35,12 @@ export async function empreinteWeb(demande: string, actualite: boolean): Promise
 /** Durée de réutilisation : courte pour l'actualité, un jour pour ce qui change, une semaine pour le reste. */
 export const dureeWeb = (actualite: boolean, changeant: boolean): number => (actualite ? 3 : changeant ? 24 : 168) * 3_600_000;
 
-export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string; actualite?: boolean } = {}): Promise<WebHit[]> {
+export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string; actualite?: boolean; domaines?: string[] } = {}): Promise<WebHit[]> {
   const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.tavily.com"], undefined, 12_000));
   const res = await doFetch("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("TAVILY_API_KEY")}` },
-    body: JSON.stringify({ query: query.slice(0, 380), max_results: opts.max ?? 5, search_depth: "basic", include_answer: false, include_raw_content: false, include_published_date: true, ...(opts.actualite ? { topic: "news", time_range: "month" } : {}) }),
+    body: JSON.stringify({ query: query.slice(0, 380), max_results: opts.max ?? 5, search_depth: "basic", include_answer: false, include_raw_content: false, include_published_date: true, ...(opts.domaines?.length ? { include_domains: opts.domaines } : {}), ...(opts.actualite ? { topic: "news", time_range: "month" } : {}) }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) { await res.body?.cancel().catch(() => {}); throw new Error(`recherche web : HTTP ${res.status}`); }

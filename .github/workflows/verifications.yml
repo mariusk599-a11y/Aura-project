@@ -67,6 +67,8 @@ jobs:
         run: node tests/admin-revue.test.cjs
       - name: Créations (fichiers, 3D, musique, documents)
         run: node tests/creer.test.mjs && node tests/creer-ui.test.cjs
+      - name: Documents (lire, traduire, convertir)
+        run: node tests/document-ui.test.cjs
       - name: Compétences (16 813 fiches)
         run: python3 -m pip install -q pytest && python3 competences/generer.py --verifier && python3 -m pytest -q competences/tests
       - name: Modèle Aura (préparation des exemples, sans carte graphique)

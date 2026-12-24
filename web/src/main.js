@@ -6,6 +6,7 @@ import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
+import { renderDocument } from './document/outil.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { languesUsuelles } from './langues.js';
@@ -218,7 +219,7 @@ function renderContext() {
   const row = $('#contextRow'), parts = [];
   const m = MODES.find((x) => x.id === S.mode);
   if (m) parts.push(`<span class="ctx">Mode : ${esc(m.label)}<button type="button" data-clear="mode" aria-label="Retirer le mode ${esc(m.label)}">×</button></span>`);
-  if (S.attachment) parts.push(`<span class="ctx">🎧 ${esc(S.attachment.name)}<button type="button" data-clear="attachment" aria-label="Retirer ${esc(S.attachment.name)}">×</button></span>`);
+  if (S.attachment) parts.push(`<span class="ctx">${S.attachment.document ? '📄' : '🎧'} ${esc(S.attachment.name)}<button type="button" data-clear="attachment" aria-label="Retirer ${esc(S.attachment.name)}">×</button></span>`);
   if (S.documentId) parts.push(`<span class="ctx">Modifier : ${esc(S.documentTitle)}<button type="button" data-clear="doc" aria-label="Ne plus modifier ce document">×</button></span>`);
   row.innerHTML = parts.join(''); row.hidden = !parts.length;
 }
@@ -238,6 +239,7 @@ function bindUi() {
     if (k === 'parler') return $('#oralBtn').click();
     if (k === 'film') return openPanel('production');
     if (k === 'studio') return openPanel('studio');
+    if (k === 'document') return openPanel('document');
     if (k === 'apprendre') return openPanel('apprendre');
     if (k === 'demarche') return openPanel('demarches');
     if (CAP_PROMPTS[k]) { input.value = CAP_PROMPTS[k]; autosize(); }
@@ -382,7 +384,7 @@ function paintRole(role) {
 }
 function newConversation() {
   stopStreaming(); speaker.stop();
-  S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null;
+  S.conversationId = null; S.documentId = null; S.documentTitle = null; S.mode = null; S.attachment = null;
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
@@ -453,7 +455,7 @@ function hydraterCreations(li) {
 const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
 const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
-const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '')); return li._text + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
+const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '') && !/^Modèle consulté/.test(x.publisher ?? '')); return li._text + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
 function fabriquerDocument(format, texte, titre) {
   try {
     if (format === 'pdf') donner(versPdf(texte, titre), `${nomSur(titre.replace(/\//g, '-'))}.pdf`, 'application/pdf'); else donner(versDocx(texte), `${nomSur(titre.replace(/\//g, '-'))}.docx`);
@@ -510,8 +512,9 @@ async function send() {
   const li = addAssistant();
   $('#thread').scrollTop = $('#thread').scrollHeight;
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: $('#modelPick').value || null,
-    attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.oral?.opts ?? {}) };
-  S.attachment = null; renderContext();
+    attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
+  if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
+  renderContext();
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
   S.streaming = st;
@@ -862,7 +865,7 @@ async function openVersionReview(li) {
 }
 
 // ------------------------------------------------------------------ Panneaux
-async function openPanel(name) {
+async function openPanel(name, fichiers = null) {
   markPanel(name); markTab({ files: 'files', settings: 'settings' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
@@ -875,6 +878,9 @@ async function openPanel(name) {
       return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, account: { anonymous: S.user?.anonymous !== false, email: S.user?.email ?? null, get digest() { return Boolean(S.profile.email_digest); }, set digest(v) { S.profile.email_digest = v; } }, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
     }
     if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
+    if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers,
+      demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
+      garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
     if (name === 'studio') return renderStudio(openSheet('Studio vidéo', '', { wide: true }), toast);
     if (name === 'production') return renderProduction(openSheet('Production — film, dessin animé, publicité', '', { wide: true }), { backend: S.backend, toast, prefill: S.productionPrefill ?? '' });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
@@ -945,7 +951,8 @@ async function uploadFile(file) {
     setAura('idle');
     return;
   }
-  if (file.size > 10 * 1024 * 1024) return toast('Fichier trop lourd (10 Mo maximum).', true);
+  if (!/\.(pdf|docx|txt|md|csv|json|html?)$/i.test(file.name)) return openPanel('document', [file]);   // Excel, PowerPoint, photo… : lus sur l'appareil
+  if (file.size > 10 * 1024 * 1024) return openPanel('document', [file]);
   toast(`Import de « ${file.name} »…`);
   setAura('searching');
   const hide = splash('04-exploration', `Analyse de « ${file.name} » en cours…`);
@@ -954,7 +961,7 @@ async function uploadFile(file) {
     toast(`« ${file.name} » est prêt (${r.chunks} passages).${r.semantic ? '' : ' Recherche par mots-clés uniquement.'}`);
     $('#filesToggle').checked = true;
     if (!$('#sheet').hidden && $('#sheetTitle').textContent === 'Mes fichiers') renderFiles($('#sheetBody'));
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { if (/Aucun texte lisible/.test(e.message)) { hide(); setAura('idle'); return openPanel('document', [file]); } toast(e.message, true); }
   hide();
   setAura('idle');
 }

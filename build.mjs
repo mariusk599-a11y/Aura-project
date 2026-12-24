@@ -52,6 +52,15 @@ if (!process.env.AURA_OUT) {
   for (const f of ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json']) copyFileSync(`node_modules/pyodide/${f}`, `dist/python/${f}`);
 }
 
+// Lecture des documents : lecteur PDF et reconnaissance de texte servis par le site, chargés au premier document.
+if (!process.env.AURA_OUT) {
+  mkdirSync('dist/document', { recursive: true });
+  await build({ entryPoints: ['web/document/worker.js'], bundle: true, minify: true, format: 'esm', platform: 'browser', target: 'es2022', outfile: 'dist/document/worker.js', legalComments: 'none', logLevel: 'error' });
+  copyFileSync('node_modules/tesseract.js/dist/worker.min.js', 'dist/document/tesseract-worker.js');
+  for (const f of readdirSync('node_modules/tesseract.js-core').filter((f) => /-?lstm\.wasm\.js$/.test(f))) copyFileSync(`node_modules/tesseract.js-core/${f}`, `dist/document/${f}`);
+  for (const l of ['fra', 'eng', 'ara', 'spa', 'por']) copyFileSync(`node_modules/@tesseract.js-data/${l}/4.0.0_best_int/${l}.traineddata.gz`, `dist/document/${l}.traineddata.gz`);
+}
+
 // Voix de synthèse (Piper) : module chargé seulement quand on produit une vidéo ; phonémiseur servi par le site.
 if (!process.env.AURA_OUT) {
   mkdirSync('dist/voix', { recursive: true });

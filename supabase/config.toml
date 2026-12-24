@@ -11,6 +11,9 @@ verify_jwt = false   # notifications de paiement : signature vérifiée dans la 
 [functions.aura-vecteurs]
 verify_jwt = false
 
+[functions.aura-document]
+verify_jwt = true
+
 [functions.aura-media]
 verify_jwt = true
 

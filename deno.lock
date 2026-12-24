@@ -200,12 +200,18 @@
         "npm:@huggingface/transformers@^4.3.2",
         "npm:@mintplex-labs/piper-tts-web@^1.0.5",
         "npm:@supabase/supabase-js@^2.120.1",
+        "npm:@tesseract.js-data/ara@1",
+        "npm:@tesseract.js-data/eng@1",
+        "npm:@tesseract.js-data/fra@1",
+        "npm:@tesseract.js-data/por@1",
+        "npm:@tesseract.js-data/spa@1",
         "npm:deno@^2.9.9",
         "npm:esbuild@~0.28.2",
         "npm:playwright@^1.63.0",
         "npm:pyodide@^314.0.8",
         "npm:sql.js@^1.17.0",
         "npm:sucrase@^3.35.1",
+        "npm:tesseract.js@7",
         "npm:unpdf@^3.1.0",
         "npm:zod@^4.6.7"
       ]

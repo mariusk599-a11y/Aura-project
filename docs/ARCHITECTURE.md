@@ -42,7 +42,7 @@ Le halo réagit dès l'envoi, ce qui supprime la sensation d'attente.
 | Atelier | Documents et code **versionnés** : historique, comparaison ligne à ligne, restauration. « Demander à Aura de modifier » : Aura reçoit la version actuelle, propose une version complète, et l'utilisateur compare avant d'enregistrer | `web/src/main.js`, `web/src/diff.js` |
 | Aperçu de code | `iframe` en bac à sable sans même origine. Une politique de sécurité dédiée coupe tout accès réseau : pas d'accès aux données ni à la page | `previewDoc()` dans `main.js` |
 | Mode hors ligne | Si le serveur n'est pas configuré ou injoignable, des outils locaux restent disponibles : budget, lettre, fiche de cours, panne, résumé, typographie, démarches, page web. Ce mode est clairement signalé comme sans IA | `web/src/demo.js`, `LocalBackend` |
-| API | `aura-fiches` (questions), `aura-ingest` (fichiers), `aura-media` (transcription), `aura-production` (vidéos), `aura-pay` et `aura-abonnement` (Premium) | `supabase/functions/` |
+| API | `aura-fiches` (questions), `aura-ingest` (fichiers), `aura-media` (transcription), `aura-document` (documents traduits, corrigés, résumés), `aura-production` (vidéos), `aura-pay` et `aura-abonnement` (Premium) | `supabase/functions/` |
 | Données | Postgres + pgvector + RLS ; stockage privé `aura-files` | `supabase/migrations/` |
 | Qualité | Vues de suivi quotidien, jeu d'évaluation de 20 questions | `003_metriques.sql`, `eval/` |
 
@@ -82,3 +82,11 @@ Le halo réagit dès l'envoi, ce qui supprime la sensation d'attente.
 Fonctions serveur (clé de service uniquement) : `aura_match_chunks`, `aura_match_my_chunks`, `aura_balance`, `aura_charge`, `aura_confirm_payment`, `aura_rate_ok`, `aura_spent_today`.
 
 Fonction utilisateur : `aura_delete_my_data` (droit à l'effacement).
+
+## Créations et documents (sur l'appareil)
+
+- **Créer** (`web/src/creer/`) : fichiers de code nommés et ZIP, contrôle réel de JSON, CSV et XML, objets 3D (STL, OBJ), musique (WAV, MIDI), Word, PDF, Excel.
+- **Lire** (`web/src/document/lire.js`) : PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, HTML, RTF, CSV, texte, sous-titres. Les photos et PDF scannés passent par Tesseract (`web/document/worker.js`), servi par le site.
+- **Traduire, corriger, résumer** : fonction `aura-document`, passages numérotés. Un passage manquant est redemandé, puis signalé ; un nombre changé est signalé. Rien n'est enregistré. Limites : type `document` de `_shared/premium.ts`.
+- **Convertir** (`web/src/document/exporter.js`) : texte, titres, listes et tableaux sont gardés, pas les images ni la mise en page exacte.
+- **Modèles à jour** (`_shared/modeles.ts`) : avant de rédiger un document courant, Aura consulte un modèle d'un organisme reconnu. La recherche ne contient que le type, le pays et l'année ; résultat gardé 30 jours.
