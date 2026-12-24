@@ -922,3 +922,35 @@ Deno.test("tri des sources : la plus pertinente d'abord, le hors-sujet retiré, 
   assertEquals(dateIso("2025-03-11T08:00:00Z"), "2025-03-11");
   assertEquals(dateIso("bientôt"), null); assertEquals(dateIso(null), null);
 });
+
+Deno.test("recherche web réutilisée : la même question posée autrement ne consomme pas le quota ; l'actualité expire vite", async () => {
+  const { empreinteWeb, dureeWeb } = await import("../_shared/web.ts");
+  const e = await empreinteWeb("Qui a gagné la CAN ?", false);
+  assertEquals(e.length, 64);
+  assertEquals(await empreinteWeb("Bonjour Aura, qui a gagne la CAN s'il te plaît", false), e);
+  assert(await empreinteWeb("Qui a perdu la CAN ?", false) !== e);
+  assert(await empreinteWeb("Qui a gagné la CAN ?", true) !== e);
+  assert(dureeWeb(true, true) < dureeWeb(false, true) && dureeWeb(false, true) < dureeWeb(false, false));
+
+  const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns; let recherches = 0, quota = 0;
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-factice"); Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456");
+  (await import("../_shared/heberge.ts")).resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.includes("tavily")) { recherches++; return Response.json({ results: [{ title: "Node.js", url: "https://nodejs.org/fr", content: "Node.js 26 est la version LTS." }] }); }
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (url.includes("groq")) return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "La version 26 [1]." } }] })}\n\ndata: [DONE]\n\n`);
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const { s } = store([]), memoire = new Map<string, unknown>();
+    Object.assign(s, { hostedQuota: async () => true, webQuota: async () => { quota++; return quota === 1; }, history: async () => [], profile: async () => null, memories: async () => [], safety: async () => {},
+      webMemoire: async (c: string) => memoire.get(c) ?? null, retenirWeb: async (c: string, h: unknown) => { memoire.set(c, h); } });
+    for (const message of ["Quelle est la dernière version de Node.js ?", "Bonjour, quelle est la derniere version de Node.js svp"]) {
+      const ev = await events(await handleFiches(req({ message }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+      assertEquals(ev.find((x) => x.ev === "sources")?.data[0].url, "https://nodejs.org/fr", message);
+    }
+    assertEquals([recherches, quota], [1, 1]);
+  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("TAVILY_API_KEY"); Deno.env.delete("GROQ_API_KEY"); (await import("../_shared/heberge.ts")).resetCatalog(); }
+});

@@ -1,3 +1,4 @@
+import type { WebHit } from "./web.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
@@ -50,6 +51,9 @@ export interface Store {
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   webQuota?(userId?: string): Promise<boolean>;
+  /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
+  webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
+  retenirWeb?(cle: string, hits: WebHit[]): Promise<void>;
   /** Quota de créations d'images (par personne et par jour, et pour tout le site). */
   imageQuota?(userId: string): Promise<boolean>;
   /** Enregistre une image créée dans l'espace privé de la personne ; renvoie son chemin. */
@@ -189,6 +193,14 @@ export class SupabaseStore implements Store {
     let text = "";
     for (const r of rows) { if (text.length + r.content.length > maxChars) break; text += (text ? "\n\n" : "") + r.content; }
     return { name: f.name, text };
+  }
+  async webMemoire(cle: string, dureeMs: number) {
+    const { data } = await this.db.from("web_memoire").select("resultats").eq("cle", cle).gte("cree_le", new Date(Date.now() - dureeMs).toISOString()).maybeSingle();
+    return Array.isArray(data?.resultats) && data.resultats.length ? data.resultats as WebHit[] : null;
+  }
+  async retenirWeb(cle: string, hits: WebHit[]) {
+    await this.db.from("web_memoire").upsert({ cle, resultats: hits, cree_le: new Date().toISOString() });
+    await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 7 * 86_400_000).toISOString());
   }
   async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
   async hostedQuota(userId: string) {

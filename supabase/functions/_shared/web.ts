@@ -25,6 +25,16 @@ export function dateIso(v: unknown): string | null {
   return Number.isNaN(t) || t > Date.now() + 86_400_000 ? null : new Date(t).toISOString().slice(0, 10);
 }
 
+/** Empreinte d'une demande, sans tenir compte des accents, majuscules, ponctuation ni formules de politesse. */
+export async function empreinteWeb(demande: string, actualite: boolean): Promise<string> {
+  const t = demande.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\b(bonjour|bonsoir|salut|coucou|hello|aura|merci( d avance)?|svp|stp|s il (te|vous) plait|please)\b/g, " ").replace(/\s+/g, " ").trim();
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${actualite ? "actu" : "web"}:${t}`));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** Durée de réutilisation : courte pour l'actualité, un jour pour ce qui change, une semaine pour le reste. */
+export const dureeWeb = (actualite: boolean, changeant: boolean): number => (actualite ? 3 : changeant ? 24 : 168) * 3_600_000;
+
 export async function webSearch(query: string, opts: { fetchImpl?: typeof fetch; max?: number; lang?: string; actualite?: boolean } = {}): Promise<WebHit[]> {
   const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.tavily.com"], undefined, 12_000));
   const res = await doFetch("https://api.tavily.com/search", {

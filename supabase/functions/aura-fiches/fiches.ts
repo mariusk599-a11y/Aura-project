@@ -16,7 +16,7 @@ import { unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { hostedAvailable, hostedChat, QuotaEpuise } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
-import { needsWeb, webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imagesAvailable, parsePlan } from "../_shared/images.ts";
 
@@ -607,13 +607,21 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const oeuvre = oeuvreCitee(body.message) !== null;
     const raisonne = RAISONNEMENT.test(body.message);
     const knowledgeQuestion = oeuvre || !raisonne && used !== "outil" && used !== "accueil" && !used.startsWith("sante");
-    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens)) && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
+    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || CHANGEANT.test(body.message) || needsWeb(body.message, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(body.message);
       const demande = `${prevQuery ?? body.message}${official ? " site officiel du gouvernement" : ""}`;
       const actualite = NEWS_QUESTION.test(body.message) && !official;
-      const trouves = await within(webSearch(demande, { actualite, max: 7 }).then((h) => h.length || !actualite ? h : webSearch(demande, { max: 7 })), body.voice ? 3000 : 6000, []);
+      // Déjà cherché récemment par quelqu'un : on réutilise le résultat, sans consommer le quota du site.
+      const cle = await empreinteWeb(demande, actualite);
+      const gardes = await store.webMemoire?.(cle, dureeWeb(actualite, CHANGEANT.test(body.message))).catch(() => null) ?? null;
+      let trouves: WebHit[] = gardes ?? [];
+      if (!gardes) {
+        const permis = await store.webQuota?.(user.id).catch(() => false) ?? true;
+        trouves = permis ? await within(webSearch(demande, { actualite, max: 7 }).then((h) => h.length || !actualite ? h : webSearch(demande, { max: 7 })), body.voice ? 3000 : 6000, []) : [];
+        if (trouves.length) store.retenirWeb?.(cle, trouves).catch(() => {});
+      }
       const hits = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, 5);
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
       // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
