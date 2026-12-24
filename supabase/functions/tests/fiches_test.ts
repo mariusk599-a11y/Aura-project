@@ -1260,3 +1260,28 @@ Deno.test("Page officielle : lue, elle est affichée comme source ; refusée par
     }
   } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });
+
+Deno.test("Démarche : la même question est redonnée sans IA ; sans IA du tout, la page officielle répond", async () => {
+  const { resetCatalog } = await import("../_shared/heberge.ts"); const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns;
+  Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  let appels = 0, panne = false;
+  globalThis.fetch = (async (u: string | URL | Request) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] }));
+    if (url.includes("groq.com")) { appels++; return panne ? new Response("{}", { status: 500 }) : new Response('data: {"choices":[{"delta":{"content":"La demande se fait en ligne sur e-justice.ci [1]."}}]}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } }); }
+    return new Response(JSON.stringify({ query: { search: [] } }));
+  }) as typeof fetch;
+  try {
+    const { s } = store([]); const gardees = new Map<string, unknown>();
+    // deno-lint-ignore no-explicit-any
+    Object.assign(s as any, { safety: async () => {}, webMemoire: async (c: string) => gardees.get(c) ?? null, retenirWeb: async (c: string, h: unknown) => { gardees.set(c, h); } });
+    const poser = async (message: string) => { const e = await events(await handleFiches(req({ message }), { store: s, allowedOrigin: "*" })); return { texte: e.find((x) => x.ev === "done")!.data.final_text as string ?? e.find((x) => x.ev === "replace")?.data.text, sources: JSON.stringify(e.find((x) => x.ev === "sources")?.data ?? []) }; };
+    await poser("Comment demander un casier judiciaire en Côte d'Ivoire ?"); const avant = appels; assert(avant > 0);
+    const b = await poser("Bonjour, comment demander un casier judiciaire en cote d'ivoire");
+    assertEquals(appels, avant, "aucun appel d'IA la deuxième fois"); assert(b.texte.includes("e-justice.ci") && b.sources.includes("e-justice.ci/requests/cj"), JSON.stringify(b));
+    const taille = gardees.size; await poser("J'ai besoin d'un casier judiciaire en Côte d'Ivoire"); assertEquals(gardees.size, taille, "une question personnelle n'est pas gardée");
+    panne = true; resetCatalog(); const c = await poser("prix du permis de conduire en Côte d'Ivoire");
+    assert(c.texte.includes("16 000") && c.sources.includes("transports.gouv.ci"), JSON.stringify(c));
+  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+});

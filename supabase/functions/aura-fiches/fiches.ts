@@ -14,6 +14,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
+import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
@@ -23,7 +24,7 @@ import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modele
 import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
-import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, pagesDemarche, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_SOI, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
@@ -851,7 +852,23 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     competenceId = competence?.id ?? null;
     // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
     const lisible = compris || body.message;   // « cmt fair pr crer 1 entreprise » : les tests et la recherche lisent la phrase corrigée
-    const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible)) && !["detresse", "refus"].includes(used);
+    // Démarche connue : sa page officielle répond, sans dépendre de la recherche web ni de la base.
+    let cleReponse: string | null = null;
+    const officielles = raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
+    const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible) || officielles.length > 0) && !["detresse", "refus"].includes(used);
+    // Même démarche, déjà répondue avec sa page officielle : la réponse est redonnée sans appeler d'IA (quotas préservés).
+    if (demarche && !body.voice && !choix && !body.conversation_id && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
+    const gardee = officielles.length && cleReponse ? (await within(store.webMemoire?.(cleReponse, 7 * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null))?.[0] : null;
+    if (gardee) {
+      const sources = officielles.map((d, i): PublicSource => ({ n: i + 1, type: "web", title: d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: d.repere.slice(0, 240), date: RELEVE.iso, trust: 3 }));
+      sse.send({ event: "delta", data: { text: gardee.content } });
+      sse.send({ event: "sources", data: sources });
+      const id = await save(gardee.content, sources, `conversation:${used}`, "aucun (réponse gardée)");
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: citees(gardee.content), charged: 0, balance: null, model: tech("réponse gardée"), fallback: false, intent: used, suggestions: {}, final_text: gardee.content } });
+      generating--;
+      sse.close();
+      return new Response(sse.stream, { headers });
+    }
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
     const modele = codeDemande || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
@@ -876,7 +893,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     const knowledgeQuestion = (chercher || demarche) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
-    if (knowledgeQuestion && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(lisible) || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
+    if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(lisible) || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|recours|consulat|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(lisible) || CREER_ENTREPRISE.test(lisible);
@@ -903,14 +920,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}]${weak ? " (SOURCE NON VÉRIFIÉE : réseau social ou forum)" : ""} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${h.content}`;
       }
     }
-    // Recherche web indisponible (quota du jour) : la page officielle connue est lue directement.
     const pagesLues = new Set<number>();
-    if (demarche && !webText) for (const d of pagesDemarche(`${prevQuery ?? ""} ${lisible}`)) {
-      const lue = await within(readLink(d.url, { maxChars: 6000 }).catch(() => null), 2500, null);
-      const page = lue && memePage(d.url, lue.url) ? lue : null, n = found.length + 1;
-      found.push({ n, type: "web", title: page?.title ?? d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: (page?.text ?? d.repere).slice(0, 240), date: page ? null : "2026-12-24", trust: 3 });
-      pagesLues.add(n);
-      webText += `\n[${n}] Site officiel : ${d.titre} (${d.url}${page ? "" : ", relevé le 24 décembre 2026"}) : ${d.repere}${page ? `\n${page.text.slice(0, 3000)}` : ""}\nN'ajoute AUCUN autre organisme, document, montant ni délai que ceux de cette source ; renvoie au guichet pour le reste.`;
+    if (knowledgeQuestion && demarche) {
+      const lues = await Promise.all(officielles.map((d) => d.direct ? within(readLink(d.url, { maxChars: 6000 }).catch(() => null), 2500, null) : null));
+      officielles.forEach((d, i) => {
+        const lue = lues[i], page = lue && memePage(d.url, lue.url) ? lue : null, n = found.length + 1;
+        found.push({ n, type: "web", title: page?.title ?? d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: (page?.text ?? d.repere).slice(0, 240), date: page ? null : RELEVE.iso, trust: 3 });
+        pagesLues.add(n);
+        webText += `\n[${n}] Site officiel : ${d.titre} (${d.url}, relevé le ${RELEVE.texte}) : ${d.repere}${page ? `\nPage relue à l'instant, elle prime si un montant diffère : ${page.text.slice(0, 2500)}` : ""}\nN'ajoute AUCUN autre organisme, document, montant ni délai que ceux de cette source ; renvoie au guichet pour le reste.`;
+      });
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
@@ -1013,10 +1031,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               shown = shown.filter((x) => garde.has(x.n) || official.includes(x) || provided.has(x.n));
             }
           }
-          if (douteux.length) { console.log("aura-douteux", douteux.length); text += NOTE_DETAILS; }
+          if (douteux.length) { console.log("aura-douteux", douteux.length); text += NOTE_DETAILS; cleReponse = null; }
         }
         if (demarche) text = avertirDemarche(text);
         if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
+        // Gardée seulement si elle ne s'appuie que sur les pages officielles et ne contient rien de la personne.
+        if (cleReponse && officielles.length && !memories.length && out.provider !== "Aura" && cited.length && cited.every((n) => pagesLues.has(n)) && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
+          const premier = Math.min(...pagesLues);
+          store.retenirWeb?.(cleReponse, [{ title: "reponse", url: officielles[0].url, content: text.replace(/\[(\d{1,2})\]/g, (_m, n) => `[${Number(n) - premier + 1}]`), date: null }]).catch(() => {});
+        }
         if (shown.length) sse.send({ event: "sources", data: shown });
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
@@ -1027,6 +1050,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).
         if (answer.parSens) answer = { ...noFicheAnswer(), parSens: true };
         answer = sansModele(answer, used, body.message, langue);
+        // Plus aucune IA disponible : la démarche reste expliquée, avec les informations relevées sur la page officielle.
+        if (officielles.length && demarche && /^fr/i.test(langue ?? "fr")) answer = { ...answer, text: officielles.map((d, i) => `**${d.titre}** [${i + 1}]\n\n${d.repere}\n\n[Ouvrir la page officielle](${d.url}) (informations relevées le ${RELEVE.texte})`).join("\n\n"), sources: officielles.map((d, i): PublicSource => ({ n: i + 1, type: "web", title: d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: d.repere.slice(0, 240), date: RELEVE.iso, trust: 3 })) };
         await store.safety(e instanceof QuotaEpuise ? "quota_heberge" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
         const id = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
         sse.send({ event: "sources", data: answer.sources });

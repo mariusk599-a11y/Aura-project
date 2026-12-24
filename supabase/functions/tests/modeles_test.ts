@@ -81,7 +81,7 @@ Deno.test("images : réserve du jour vide reconnue, simple saturation non", asyn
 });
 
 Deno.test("créer une entreprise en Côte d'Ivoire mène à la page officielle, jamais pour un autre pays", async () => {
-  const { pagesDemarche, reconnu } = await import("../_shared/modeles.ts");
+  const { reconnu } = await import("../_shared/modeles.ts"), { pagesDemarche } = await import("../_shared/pages_officielles.ts");
   const p = pagesDemarche("comment créer une entreprise en Côte d'Ivoire");
   if (p.length !== 1 || !reconnu(p[0].url)) throw new Error("page officielle attendue");
   for (const t of ["comment créer une entreprise au Sénégal", "histoire de la Côte d'Ivoire"]) if (pagesDemarche(t).length) throw new Error(t);
@@ -106,4 +106,26 @@ Deno.test("lecture d'une page : en-tête sans accent, titres et puces vides reti
     const s = await Deno.readTextFile(new URL(f, import.meta.url));
     for (const m of s.matchAll(/(?:"User-Agent": |UA = )"([^"]*)"/g)) if (/[^\x20-\x7e]/.test(m[1])) throw new Error(`${f} : ${m[1]}`);
   }
+});
+
+Deno.test("démarches ivoiriennes : la bonne page officielle, et rien pour un autre pays ou un autre sujet", async () => {
+  const { pagesDemarche } = await import("../_shared/pages_officielles.ts"), { reconnu } = await import("../_shared/modeles.ts");
+  const ou = (t: string, f?: string) => pagesDemarche(t, f).map((p) => { if (!reconnu(p.url)) throw new Error(p.url); return new URL(p.url).pathname.split("/").filter(Boolean).pop(); }).join(",");
+  const A = "Africa/Abidjan";
+  for (const [t, f, attendu] of [
+    ["comment obtenir un passeport en Côte d'Ivoire", undefined, "passeport-en-cote-divoire"],
+    ["je veux renouveler ma carte d'identité", A, "documents-a-fournir"],
+    ["j'ai perdu ma CNI", A, "documents-a-fournir"],
+    ["combien coûte le casier judiciaire", A, "cj"],
+    ["certificat de nationalité ivoirienne : quelles pièces ?", undefined, "cni"],
+    ["où demander un extrait d'acte de naissance à Bouaké", undefined, "1"],
+    ["comment avoir mon extrait de naissance", A, "1"],
+    ["prix du permis de conduire à Abidjan", undefined, "permis_de_conduire.pdf"],
+    ["comment avoir le permis", A, "permis_de_conduire.pdf"],
+    ["renouveler mon passeport", undefined, ""], ["renouveler mon passeport", "Europe/Paris", ""],
+    ["passeport sénégalais, quelles pièces ?", A, ""], ["casier judiciaire en France", A, ""],
+    ["pays sans visa avec un passeport ivoirien", undefined, ""], ["permis de construire à Abidjan", undefined, ""],
+    ["le permis d'exploitation minière en Côte d'Ivoire", undefined, ""], ["déclarer la naissance de mon fils à Abidjan", undefined, ""],
+    ["quelle est la capitale de la Côte d'Ivoire", A, ""],
+  ] as [string, string | undefined, string][]) if (ou(t, f) !== attendu) throw new Error(`${t} → ${ou(t, f)} au lieu de ${attendu}`);
 });
