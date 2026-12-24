@@ -52,6 +52,12 @@ srv.listen(4203, async () => {
     vu('page web fautive', await demander(bloc('html', '<!doctype html><html><head></head>\n<body><script>\ndocument.getElementById("rien").textContent="x";\n</script></body></html>')), 'ko', /null/);
     vu('page isolée du compte', await demander(bloc('html', '<!doctype html><html><head></head>\n<body><script>\nlet vu="";try{vu=top.document.title}catch{vu="BLOQUE"}\nif(vu!=="BLOQUE")throw new Error("ouvert");new Image().src="https://interdit.example/i.png";\n</script></body></html>')), 'ok', /sans erreur/);
 
+    vu('TypeScript exécuté', await demander(bloc('typescript', 'interface P { n: number }\nexport const d = (p: P): number => p.n * 2;\nconsole.log(d({ n: 4 }));\nconsole.assert(d({ n: 1 }) === 2);')), 'ok', /1 vérification réussie \(types non contrôlés\).*8/s);
+    vu('TypeScript faux signalé', await demander(bloc('ts', 'const d = (n: number): number => n + 2;\nconsole.log(d(4));\nconsole.assert(d(3) === 6);')), 'ko', /Vérification échouée/);
+    vu('SQL exécuté', await demander(bloc('sql', "CREATE TABLE c (nom TEXT, ville TEXT);\nINSERT INTO c VALUES ('Awa','Abidjan'),('Yao','Abidjan'),('Eli','Man');\nSELECT ville, COUNT(*) AS n FROM c GROUP BY ville ORDER BY n DESC;")), 'ok', /ville \| n\s*Abidjan \| 2/);
+    vu('SQL faux signalé', await demander(bloc('sql', 'CREATE TABLE c (nom TEXT);\nINSERT INTO c VALUES (1, 2);\nSELECT * FROM c;')), 'ko', /1 columns but 2 values/);
+    vu('SQL d’un autre moteur non jugé', await demander(bloc('sql', 'CREATE TABLE c (id INT AUTO_INCREMENT PRIMARY KEY)\nENGINE=InnoDB;\nSELECT * FROM c;')), 'non', /MySQL/);
+    vu('langage sans moteur : dit clairement', await demander(bloc('rust', 'fn main() {\n    let a = 1;\n    let b = 2;\n    println!("{}", a + b);\n}')), 'non', /ne peut pas encore exécuter ce langage/);
     vu('Python juste', await demander(bloc('python', 'def moyenne(l):\n    return sum(l) / len(l) if l else 0\n\nprint("é", moyenne([10, 20]))\nassert moyenne([10, 20]) == 15\nassert moyenne([]) == 0')), 'ok', /2 vérifications réussies.*é 15/s);
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/code-ok.png` });
     vu('Python faux, corrigé', await demander(bloc('python', 'def m(l):\n    return sum(l) / len(l)\nprint(m([1]))\nassert m([]) == 0'), 'écris', bloc('python', 'def m(l):\n    return sum(l) / len(l) if l else 0\nprint(m([1]))\nassert m([]) == 0')), 'ok', /Corrigé par Aura/);

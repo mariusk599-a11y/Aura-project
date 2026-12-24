@@ -464,6 +464,7 @@ function resetSend() {
   $('#sendBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 }
 // ------------------------------------------------------------------ Code testé : exécuté dans un espace isolé, corrigé si besoin
+const LANGAGES_NON_TESTES = /^(c|cpp|c\+\+|cc|java|kotlin|kt|swift|go|golang|rust|rs|php|ruby|rb|csharp|cs|c#|scala|dart|perl|lua|r|julia|haskell|hs|bash|sh|shell|powershell|matlab|octave|fortran|pascal|delphi|cobol|asm|assembly|elixir|erlang|clojure|fsharp|f#|ocaml|lisp|scheme|prolog|solidity|vb|vbnet|vba|ada|zig|nim|groovy|objective-c|objc)$/;
 function peindreEssai(li, i, etat) {
   if (etat) (li._essais ??= {})[i] = etat;
   const e = li._essais?.[i], z = li.querySelector(`[data-essai="${i}"]`);
@@ -484,7 +485,7 @@ async function testerCode(li, i) {
       if (r.etat === 'non') return peindreEssai(li, i, { type: 'non', titre: `Non testé : ${r.raison}.` });
       if (r.etat === 'ok') {
         const v = r.verifs ? ` · ${r.verifs} vérification${r.verifs > 1 ? 's' : ''} réussie${r.verifs > 1 ? 's' : ''}` : '';
-        return peindreEssai(li, i, { type: 'ok', titre: `${corrections ? `Corrigé par Aura (${corrections} erreur${corrections > 1 ? 's' : ''} trouvée${corrections > 1 ? 's' : ''}), puis exécuté` : 'Exécuté'} sans erreur${v}.`, detail: r.sortie });
+        return peindreEssai(li, i, { type: 'ok', titre: `${corrections ? `Corrigé par Aura (${corrections} erreur${corrections > 1 ? 's' : ''} trouvée${corrections > 1 ? 's' : ''}), puis exécuté` : 'Exécuté'} sans erreur${v}${langueEssai(b.lang, b.code) === 'ts' ? ' (types non contrôlés)' : ''}.`, detail: r.sortie });
       }
       const echec = (fin) => peindreEssai(li, i, { type: 'ko', titre: `Ce code contient une erreur. ${fin}`, detail: r.erreur });
       if (corrections >= 2) return echec('Aura n’a pas réussi à la corriger en deux essais.');
@@ -502,9 +503,13 @@ async function testerCode(li, i) {
 function testerReponse(li, question) {
   if (S.oral || !essaiPossible() || !li._blocks?.length) return;
   const i = blocPrincipal(li._blocks, question);
-  if (i < 0) return;
+  if (i < 0) {   // C, Java, Rust… : pas de moteur ici, on le dit au lieu de laisser croire que le code a tourné
+    const j = li._blocks.findIndex((b) => LANGAGES_NON_TESTES.test(b.lang) && b.code.trim().split('\n').length > 4 && !question.includes(b.code.trim()));
+    if (j >= 0) peindreEssai(li, j, { type: 'non', titre: 'Non testé : Aura ne peut pas encore exécuter ce langage. Compilez-le avant de l’utiliser.' });
+    return;
+  }
   const b = li._blocks[i];
-  if (langueEssai(b.lang, b.code) === 'python' && !pythonAuto()) return peindreEssai(li, i, { type: 'non', titre: 'Pas encore testé. Appuyez sur « Tester » (environ 5 Mo à télécharger la première fois).' });
+  if (langueEssai(b.lang, b.code) === 'python' && !pythonAuto()) return peindreEssai(li, i, { type: 'non', titre: 'Pas encore testé. Appuyez sur « Tester » (environ 7 Mo à télécharger la première fois).' });
   testerCode(li, i).catch(() => {});
 }
 async function finish(st, data) {

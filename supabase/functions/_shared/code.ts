@@ -25,9 +25,21 @@ export function remplacer(texte: string, b: Bloc, code: string): string {
 const DEMANDE = /(?<!\p{L})([ée]cris|[ée]crire|cr[ée]e[rz]?|fais|faire|code[rz]|programme[rz]?|d[ée]veloppe[rz]?|g[ée]n[èée]re[rz]?|corrige[rz]?|donne|write|create|build|make|fix)(?!\p{L})/iu;
 const OBJET = /\b(python|javascript|html|css|script|fonction|function|algorithme|programme|page web|site web|calculatrice|code (python|javascript|js|html|source)|du code|un code|le code|mon code|ce code|bug)\b/i;
 const AUTRE_CODE = /\bcodes? (du travail|de la route|de la famille|de proc[ée]dure|postal|civil|p[ée]nal|foncier|minier|p[ée]trolier|secret|pin|promo|ussd|barres?|g[ée]n[ée]ral)/gi;
-export const demandeCode = (m: string) => { const t = m.replace(AUTRE_CODE, ""); return (DEMANDE.test(t) && OBJET.test(t)) || /```/.test(m); };
+// Noms sans ambiguïté, et noms qui sont aussi des mots courants (reconnus seulement après « en », « in » ou « langage »).
+const LANGAGE = /(?<![\p{L}])(typescript|java|c\+\+|cpp|c#|csharp|f#|golang|rust|php|kotlin|sql|bash|powershell|matlab|fortran|cobol|haskell|erlang|elixir|clojure|ocaml|prolog|solidity|vba|vb\.net|assembleur|verilog|vhdl|react|node\.?js|flutter|django|laravel|(?:en|in|langage|language) (?:c|go|r|swift|dart|ruby|perl|lua|julia|scala|pascal|delphi|ada|zig|nim|lisp|scheme|basic|groovy|objective-c))(?![\p{L}+#]| (majeur|mineur|dur))/iu;
+const ALGORITHME = /\b(algorithmes?|algorithm|tri (rapide|fusion|par|[àa] bulles)|quick ?sort|merge ?sort|heap ?sort|recherche binaire|recherche dichotomique|binary search|dijkstra|bellman|floyd|kruskal|a\*|bfs|dfs|parcours en (largeur|profondeur)|sac [àa] dos|knapsack|programmation dynamique|backtracking|n[- ]?reines|sudoku|levenshtein|kmp|huffman|trie|union[- ]find|arbre (binaire|avl|rouge)|table de hachage|liste cha[iî]n[ée]e|fibonacci|crible)(?!\p{L})/iu;
+const ACTION = /(?<!\p{L})(impl[ée]mente[rz]?|implement|programme[rz]?|code[rz]|traduis|convertis|convert|translate|optimise[rz]?|d[ée]bogue[rz]?|debug)(?!\p{L})/iu;
+export const demandeCode = (m: string) => {
+  if (/```/.test(m)) return true;
+  const t = m.replace(AUTRE_CODE, ""), agir = DEMANDE.test(t) || ACTION.test(t), langage = LANGAGE.test(t) || /\b(python|javascript)\b/i.test(t);
+  return (agir && (OBJET.test(t) || langage)) || (ALGORITHME.test(t) && (langage || ACTION.test(t)));
+};
 
-export const CONSIGNE_CODE = `Si tu écris du code : donne un seul bloc complet, exécutable tel quel, en précisant le langage après les trois accents graves. Utilise la bibliothèque standard, sauf demande contraire. En Python et en JavaScript, sauf programme interactif, termine le bloc par deux à quatre vérifications de résultats certains (assert en Python, console.assert en JavaScript), dont un cas limite. Gère les entrées invalides. L'application exécute ensuite le code : ne dis jamais que tu l'as testé.`;
+export const CONSIGNE_CODE = `Si tu écris du code : donne un seul bloc complet, exécutable tel quel, en précisant le langage après les trois accents graves. Utilise la bibliothèque standard, sauf demande contraire. En Python et en JavaScript, sauf programme interactif, termine le bloc par deux à quatre vérifications de résultats certains (assert en Python, console.assert en JavaScript et TypeScript), dont un cas limite. Dans un langage compilé (C, C++, Java, Go, Rust, Kotlin, Swift, C#…), donne un fichier complet : importations, point d'entrée, et quelques vérifications qui arrêtent le programme avec un message si elles échouent. Relis chaque importation, type, accolade et indice : le code doit compiler sans avertissement.
+Respecte le langage demandé et ses usages. Gère les entrées invalides et les cas limites (vide, un seul élément, doublons, dépassement).
+Pour un algorithme : choisis celui qui convient, dis en une phrase pourquoi, puis donne sa complexité en temps et en mémoire. Si aucun algorithme rapide n'est connu, dis-le.
+Pour le SQL, précise le moteur visé ; sans précision, écris du SQL standard avec des tables et des données d'exemple.
+L'application exécute ensuite le code quand elle le peut : ne dis jamais que tu l'as testé.`;
 
 const nbVerifs = (c: string) => (c.match(/^\s*assert\b|console\.assert\s*\(|self\.assert\w+\s*\(/gm) ?? []).length;
 

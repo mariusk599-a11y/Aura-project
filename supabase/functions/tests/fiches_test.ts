@@ -1095,8 +1095,8 @@ Deno.test("code testé : la correction doit être complète, différente et gard
   const code = blocs(t)[0].code;
   assertEquals(garder(code, "```python\nx = 2\nassert x == 2\n```"), "x = 2\nassert x == 2");
   for (const r of ["Désolé.", "```python\n" + code + "\n```", "```python\nx = 2  # vérification retirée\n```", "```python\nx = 2\nassert x == 2"]) assertEquals(garder(code, r), null, r);
-  for (const q of ["écris une fonction python qui trie une liste", "crée une page web pour mon salon", "corrige mon code"]) assert(demandeCode(q), q);
-  for (const q of ["bonjour", "que dit le code du travail ?", "écris une lettre à mon patron", "c'est quoi le code postal de Bouaké", "donne le code de la route"]) assert(!demandeCode(q), q);
+  for (const q of ["écris une fonction python qui trie une liste", "crée une page web pour mon salon", "corrige mon code", "implémente Dijkstra en Rust", "écris un tri fusion en C", "traduis ce programme en Go", "quicksort en Java", "écris une requête SQL qui compte les clients", "Fais-moi une classe C++ de pile"]) assert(demandeCode(q), q);
+  for (const q of ["bonjour", "que dit le code du travail ?", "écris une lettre à mon patron", "c'est quoi le code postal de Bouaké", "donne le code de la route", "écris un poème en C majeur", "raconte la vie de Fibonacci", "fais une liste de fruits", "que veut dire rust en anglais ?"]) assert(!demandeCode(q), q);
 });
 
 Deno.test("code testé : correction réservée à sa propre réponse, deux fois au plus, quota respecté, réponse enregistrée", async () => {

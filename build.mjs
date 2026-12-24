@@ -47,6 +47,8 @@ if (!process.env.AURA_OUT) {
 if (!process.env.AURA_OUT) {
   mkdirSync('dist/python', { recursive: true });
   copyFileSync('web/executer.html', 'dist/executer.html');
+  for (const f of ['sql-wasm.js', 'sql-wasm.wasm']) copyFileSync(`node_modules/sql.js/dist/${f}`, `dist/python/${f}`);
+  await build({ stdin: { contents: "export { transform } from 'sucrase';", resolveDir: '.' }, bundle: true, minify: true, format: 'esm', platform: 'browser', target: 'es2022', outfile: 'dist/python/sucrase.mjs', legalComments: 'none', logLevel: 'error' });
   for (const f of ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip', 'pyodide-lock.json']) copyFileSync(`node_modules/pyodide/${f}`, `dist/python/${f}`);
 }
 

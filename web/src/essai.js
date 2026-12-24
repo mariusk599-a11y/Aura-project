@@ -1,6 +1,6 @@
 // Code testé avant d'être donné : le code écrit par Aura est réellement exécuté, sur l'appareil, dans un espace isolé
 // (iframe sans même origine : ni compte, ni données, ni Internet). Le verdict dit seulement ce qui a été constaté.
-const LANGUES = { python: 'python', py: 'python', python3: 'python', javascript: 'js', js: 'js', node: 'js', html: 'html', htm: 'html' };
+const LANGUES = { python: 'python', py: 'python', python3: 'python', javascript: 'js', js: 'js', node: 'js', html: 'html', htm: 'html', typescript: 'ts', ts: 'ts', sql: 'sql', sqlite: 'sql' };
 export const langueEssai = (lang, code) => LANGUES[lang] ?? (/^\s*(<!doctype html|<html)/i.test(code) ? 'html' : null);
 
 /** Le code principal de la réponse : le plus long bloc testable, sauf s'il s'agit du code envoyé par la personne. */
@@ -28,7 +28,11 @@ export function interpreter(langue, code, r) {
     if (/FileNotFoundError/.test(e)) return non('ce code a besoin d’un fichier de votre appareil');
     if (/URLError|ConnectionError|gaierror|can't start new thread|asyncio\.run\(\) cannot|WebAssembly stack switching|run_until_complete/.test(e)) return non('ce code a besoin d’Internet ou d’une fonction absente de l’espace d’essai');
     const i = e.indexOf('File "<exec>"'); if (i >= 0) e = e.slice(i);
-  } else if (langue === 'js') {
+  } else if (langue === 'sql') {
+    if (/no such (table|function|module)/i.test(e)) return non('cette requête a besoin de vos tables');
+    // Une syntaxe propre à MySQL, PostgreSQL… n'est pas une faute.
+    if (/auto_increment|engine\s*=|\b(big)?serial\b|\$\$|\b(procedure|function|declare|delimiter|database|schema|grant|user|top|identity|nvarchar|interval|extract|date_trunc|ilike|merge|enum|use|show|lateral|truncate|modify)\b|::|`|go\s*$/im.test(code)) return non('ce SQL est écrit pour un autre moteur que SQLite (MySQL, PostgreSQL…)');
+  } else if (langue === 'js' || langue === 'ts') {
     if (/\b(document|window|alert|prompt|confirm|localStorage|sessionStorage|HTMLElement|React|\$|jQuery) is not defined/.test(e)) return non('ce code fonctionne dans une page web');
     if (/import statement outside a module|Unexpected token 'export'|import\.meta/.test(e) || (/SyntaxError/.test(e) && /^\s*(import|export)\s/m.test(code))) return non('ce code est un module à placer dans un projet');
   } else if (/<(script|link)[^>]+(src|href)=["']?(https?:)?\/\//i.test(code)) return non('cette page a besoin de ressources Internet');

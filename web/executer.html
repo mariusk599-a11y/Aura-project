@@ -32,6 +32,15 @@ self.onmessage = async (m) => {
   } catch (e) { rater(e); }
 };`;
 
+// ---- Ouvrier SQL : base SQLite vide, en mémoire, neuve à chaque essai.
+const SQL = `
+self.onmessage = async (m) => {
+  let db; const pret = (async () => { importScripts(${JSON.stringify(BASE)} + 'sql-wasm.js'); return new (await initSqlJs({ locateFile: (f) => ${JSON.stringify(BASE)} + f })).Database(); })();
+  try { db = await pret; } catch (e) { return postMessage({ panne: String(e) }); }
+  postMessage({ pret: true });
+  try { let s = ''; for (const r of db.exec(m.data)) s += r.columns.join(' | ') + '\\n' + r.values.slice(0, 50).map((l) => l.map((v) => v === null ? 'NULL' : v).join(' | ')).join('\\n') + '\\n\\n'; postMessage({ ok: true, sortie: s.slice(0, ${MAX}) }); }
+  catch (e) { postMessage({ erreur: String(e && e.message || e) }); }
+};`;
 // ---- Ouvrier Python : gardé entre deux essais (le moteur est long à charger), variables neuves à chaque fois.
 const PY = `
 let py; const poster = self.postMessage.bind(self);
@@ -58,6 +67,22 @@ function essayerJs(code) {
     w.onerror = (e) => { clearTimeout(t); w.terminate(); ok({ erreur: e.message || 'Erreur inconnue' }); };
     w.postMessage(code);
   });
+}
+function essayerSql(code) {
+  return new Promise((ok) => {
+    const w = ouvrier(SQL, 'classic'); let t;
+    const finir = (r) => { clearTimeout(t); w.terminate(); ok(r); };
+    t = setTimeout(() => finir({ panne: 'chargement trop long' }), 60000);
+    w.onerror = (e) => finir({ panne: e.message || 'moteur SQL indisponible' });
+    w.onmessage = (e) => { if (!e.data.pret) return finir(e.data); clearTimeout(t); t = setTimeout(() => finir(LENT), 10000); };
+    w.postMessage(code);
+  });
+}
+/** TypeScript : les types sont retirés (non contrôlés), puis le programme est exécuté comme du JavaScript. */
+async function essayerTs(code) {
+  let m; try { m = await import(BASE + 'sucrase.mjs'); } catch (e) { return { panne: String(e) }; }
+  let js; try { js = m.transform(code, { transforms: ['typescript', 'imports'], production: true }).code; } catch (e) { return { erreur: String(e.message || e) }; }
+  return essayerJs(js);
 }
 let py = null;
 function essayerPy(code) {
@@ -91,7 +116,7 @@ let file = Promise.resolve();
 addEventListener('message', (e) => {
   if (e.source !== parent || parent === self || typeof e.data?.code !== 'string') return;
   const { id, langue, code } = e.data;
-  file = file.then(async () => { const r = await (langue === 'python' ? essayerPy : langue === 'html' ? essayerHtml : essayerJs)(code).catch((x) => ({ panne: String(x) })); parent.postMessage({ id, r }, '*'); });
+  file = file.then(async () => { const r = await ({ python: essayerPy, html: essayerHtml, sql: essayerSql, ts: essayerTs }[langue] ?? essayerJs)(code).catch((x) => ({ panne: String(x) })); parent.postMessage({ id, r }, '*'); });
 });
 parent.postMessage({ pret: true }, '*');
 </script></body></html>
