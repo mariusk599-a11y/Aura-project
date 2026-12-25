@@ -9,6 +9,7 @@ const png = (r, g, b) => { const bloc = (t, d) => { const l = Buffer.alloc(4), c
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' }, B = '```';
 const film = (o = {}) => `**Léo et la mangue**\n\nUn lionceau apprend à partager.\n\n${B}film\n${JSON.stringify({ style: 'dessin-anime-3d', duree: 7, format: '9:16', langue: 'français', auto: true, titre: 'Léo et la mangue', personnages: ['Léo'], scenes: [{ lieu: 'Savane', action: 'Léo trouve une mangue', narration: 'Léo trouve une belle mangue.', image_en: 'a lion cub' }, { lieu: 'Arbre', action: 'Il partage', narration: 'Il la partage <b>avec</b> son amie.', image_en: 'sharing' }], ...o })}\n${B}`;
+const dialogue = film({ musique: 'joyeuse', narrateur: { type: 'homme', ton: 'grave', debit: 'normal' }, personnages: [{ nom: 'Léo', voix: { type: 'garcon', ton: 'normal', debit: 'normal' } }, { nom: 'Awa', voix: { type: 'femme', ton: 'normal', debit: 'lent' } }], scenes: [{ narration: 'a b c', image_en: 'a lion cub', repliques: [{ qui: 'Narrateur', texte: 'a' }, { qui: 'Léo', texte: 'b' }, { qui: 'Awa', texte: 'c' }] }] });
 srv.listen(4231, async () => {
   const b = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
@@ -21,6 +22,7 @@ srv.listen(4231, async () => {
       if (u.includes('aura-production')) { if (refus === 2) { const c = r.request().postDataJSON(); if (c.action !== 'photo') return r.fulfill({ status: 429, json: { error: 'Limite atteinte : toutes les images du jour ont déjà été créées.', code: 'reserve', photos: true } }); photos.push(c); return photos.length > 1 ? r.fulfill({ status: 404, json: { error: 'Aucune', code: 'aucune' } }) : r.fulfill({ json: { image: `data:image/png;base64,${png(90, 160, 60).toString('base64')}`, id: '42', auteur: 'Awa <b>', page: 'https://pixabay.com/photos/lion-42/' } }); }
         if (refus) return r.fulfill({ status: 429, json: { error: 'Vous avez atteint la limite d’images pour aujourd’hui.' } }); images++; return r.fulfill({ json: { image: `data:image/png;base64,${png(images * 60, 90, 160).toString('base64')}` } }); }
       return r.fulfill({ json: {} }); });
+    await p.addInitScript(() => { window.dits = []; const pm = Worker.prototype.postMessage; Worker.prototype.postMessage = function (d, ...r) { if (d?.voiceId) window.dits.push(d); return pm.call(this, d, ...r); }; });
     await p.goto('http://localhost:4231/'); await p.waitForTimeout(1000);
     check(await p.locator('[data-panel="studio"],[data-panel="production"],[data-cap="studio"]').count() === 0, 'les studios ne sont plus dans le menu ni sur l’accueil');
     await p.locator('[data-cap="film"]').click(); check(/dessin animé/.test(await p.inputValue('#input')) && await p.isHidden('#sheet'), 'la carte « Film » prépare une demande dans la conversation');
@@ -33,9 +35,14 @@ srv.listen(4231, async () => {
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/film-fini.png` });
     check(!/image_en|bloc de code/.test(await m.textContent()), 'aucun détail technique affiché');
     m = await demander(film({ auto: false })); await p.waitForTimeout(400); check(images === 2 && await m.locator('[data-film="creer"]').isVisible(), 'un scénario seul attend l’accord avant de fabriquer');
-    await m.locator('summary').click(); check(await m.locator('textarea').count() === 2 && await m.locator('.prod-scenes b').count() === 0, 'le scénario se lit et se corrige, sans code injecté');
+    await m.locator('summary').click(); check(await m.locator('.prod-scenes li').count() === 2 && await m.locator('.prod-scenes b').count() === 0, 'le scénario se lit, sans code injecté');
+    check(await m.locator('select,textarea,input').count() === 0 && /dites-le dans la conversation/.test(await m.textContent()), 'aucun réglage dans la réponse : tout se dit dans la conversation');
+    if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/film-scenario.png` });
+    await m.locator('[data-film="creer"]').click(); await m.locator('video').waitFor({ timeout: 40000 }); check(images === 2, 'mêmes images : rien n’est redessiné');
+    m = await demander(dialogue); await m.locator('video').waitFor({ timeout: 40000 }); const dits = await p.evaluate(() => window.dits.slice(-3)); check(new Set(dits.map((d) => `${d.voiceId} ${d.vitesse}`)).size === 3 && new Set(dits.map((d) => d.voiceId.split('#')[0])).size === 1, `narrateur et personnages ont chacun leur voix, un seul téléchargement (${dits.map((d) => d.voiceId).join(', ')})`);
+    m = await demander(film({ auto: false, scenes: [{ narration: 'Autre.', image_en: 'autre image' }] }));
     refus = 1; await m.locator('[data-film="creer"]').click(); await m.locator('[role="alert"]').waitFor(); check(/limite/.test(await m.locator('[role="alert"]').textContent()) && await m.locator('[data-film="creer"]').isVisible(), 'une limite atteinte est expliquée et l’on peut recommencer'); refus = 0;
-    refus = 2; m = await demander(film()); await m.locator('[data-film="photos"]').waitFor(); check(/personnages inventés n’y seront pas/.test(await m.textContent()), 'réserve vide : de vraies photos sont proposées, honnêtement');
+    refus = 2; m = await demander(film({ scenes: [{ narration: 'Un.', image_en: 'neuf 1' }, { narration: 'Deux.', image_en: 'neuf 2' }] })); await m.locator('[data-film="photos"]').waitFor(); check(/personnages inventés n’y seront pas/.test(await m.textContent()), 'réserve vide : de vraies photos sont proposées, honnêtement');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/film-photos.png` });
     await m.locator('[data-film="photos"]').click(); await m.locator('video').waitFor({ timeout: 40000 }); check(photos.length === 2 && photos[0].format === '9:16' && photos[1].exclure[0] === '42', 'la vidéo se fait avec des photos, sans répéter la recherche');
     check(await m.locator('a[href="https://pixabay.com/photos/lion-42/"]').count() === 1 && /Awa <b>/.test(await m.textContent()), 'auteur et source affichés, sans code injecté'); refus = 0;

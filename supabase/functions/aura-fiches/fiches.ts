@@ -31,8 +31,8 @@ import { findLinks, readLink } from "../_shared/liens.ts";
 import { chercherPhoto, photoConvient } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
-import { dejaDecrit, filmPrecise, filmVague, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
-import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM } from "../_shared/production.ts";
+import { dejaDecrit, entretienFilm, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
 export const HEADER = "";
 /** Question sur un fait précis : qui, quand, où, combien, ou un nom propre dans la phrase (« Les Soleils des indépendances »). */
@@ -40,6 +40,8 @@ const FAIT_MOTS = /(^|[^\p{L}])(qui|quand|o[ùu]|combien|auteur|capitale|quelle 
 export const faitPrecis = (t: string) => FAIT_MOTS.test(t) || NOM_PROPRE.test(t);
 /** Refus poli d'une création d'image (garde-fou, quota). */
 class Refus extends Error {}
+/** Question posée avant de fabriquer une vidéo. */
+class Demande extends Error {}
 /** Le modèle a répondu sans citer aucune source valide. */
 class NonSourcee extends Error { constructor() { super("réponse du modèle sans citation valide"); } }
 
@@ -642,7 +644,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const filmAvant = echanges.filter((m) => m.role === "assistant" && /^```film\s*$/m.test(m.content)).at(-1)?.content ?? "", episode = Boolean(filmAvant) && episodeSuivant(body.message);
   // Rien de précis (« crée une vidéo pour moi ») : Aura demande d'abord ce que la personne imagine ; la réponse lance la création.
   const reponse = reponseAuxQuestions(body.message, avant.aura), sansPiece = !body.attachment_text && !body.images?.length;
-  const maigre = !dejaDecrit(echanges.map((m) => m.content)), excuse = reprocheSansQuestion(body.message) && (/^```film\s*$/m.test(avant.aura) || demandeFilm(avant.personne));
+  const maigre = !dejaDecrit(echanges.map((m) => m.content)), excuse = !reponse && reprocheSansQuestion(body.message) && (/^```film\s*$/m.test(avant.aura) || demandeFilm(avant.personne) || /vid[ée]o|film|dessin anim/i.test(body.message));
   const possible = sansPiece && !reponse && maigre && !demandeCapacite(body.message);
   const demander = excuse || possible && filmVague(body.message) ? "film" : possible && imageVague(body.message) ? "image" : null;
   const film = !montage && !demander && (reponse === "film" || demandeFilm(body.message) || suiteFilm(body.message, avant) || episode);
@@ -800,20 +802,35 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         try {
           if (forbiddenRequest(body.message)) throw new Refus("Je ne peux pas produire ce type de vidéo.");
           if (!(await store.dailyLimit?.("scenario", user.id).catch(() => false) ?? true)) throw new Refus("Vous avez atteint la limite de scénarios pour aujourd'hui. Revenez demain !");
-          const suite = suiteFilm(body.message, avant) || episode, source = suite || reponse ? `${avant.personne} ${body.message}` : body.message, precedent = suite ? lireFilm(filmAvant) : null;
-          const r = reglagesSuite(body.message, reglagesFilm(source), precedent), langue = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
+          const suite = suiteFilm(body.message, avant) || episode, entretien = reponse ? entretienFilm(echanges) : [], source = reponse ? [...entretien.filter((m) => m.role === "user").map((m) => m.content), body.message].join(" ") : suite ? `${avant.personne} ${body.message}` : body.message, precedent = suite ? lireFilm(filmAvant) : null;
+          const langue = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
           // La suite d'un film reprend son scénario ; « fais-en une vidéo » reprend le texte de l'échange précédent.
-          const contexte: ChatMessage[] = !suite && renvoieAvant(body.message) ? contexteLarge() : avant.aura ? [{ role: "user", content: avant.personne.slice(0, 1500) }, { role: "assistant", content: suite ? filmAvant.slice(0, 9000) : alleger(avant.aura).slice(0, 3000) }] : [];
-          const ecrireScenario = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3000, autre })).text);
+          // L'entretien : une question à la fois, propre à cette histoire. Tout est dit, ou la personne veut lancer : la vidéo se fabrique.
+          const n = numeroQuestion(avant.aura), echangesFilm = entretien.map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }) as ChatMessage);
+          let choix: Reglages = {};
+          if (!suite && sansPiece && !scenarioSeul(source) && (reponse || !sansQuestion(body.message))) {
+            const lance = sansQuestion(body.message), avantFilm = reponse ? echangesFilm : maigre ? [] : contexteLarge();
+            const tour: ReturnType<typeof lireRealisateur> = lance && n < 2 ? { reglages: {} } : await (async () => {
+              if (!await quota()) throw new Error("quota");
+              return lireRealisateur((await hostedChat([{ role: "system", content: REALISATEUR_SYSTEM(langue, Math.min(n + 1, MAX_QUESTIONS)) }, ...avantFilm, { role: "user", content: body.message }], () => {}, { signal: sse.signal, timeoutMs: 20000, maxChars: 2500, maxTokens: 900 })).text);
+            })().catch((e) => { if (sse.signal.aborted) throw e; return n < MAX_QUESTIONS ? { question: questionPrevue(n + 1, langue) } : { reglages: {} }; });
+            if (tour.refus) throw new Refus(tour.refus);
+            if (tour.question && !lance && n < MAX_QUESTIONS) throw new Demande(questionFilm(n + 1, tour.question, langue));
+            if (tour.reglages) choix = tour.reglages;
+          }
+          const { episodes = 1, ...choisis } = choix, r = { ...reglagesSuite(body.message, reglagesFilm(source), precedent), musique: musiqueDite(body.message) ?? precedent?.musique ?? musiqueDite(source) ?? "douce", ...choisis };
+          const contexte: ChatMessage[] = reponse ? echangesFilm : !suite && renvoieAvant(body.message) ? contexteLarge() : avant.aura ? [{ role: "user", content: avant.personne.slice(0, 1500) }, { role: "assistant", content: suite ? filmAvant.slice(0, 9000) : alleger(avant.aura).slice(0, 3000) }] : [];
+          const ecrireScenario = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3600, autre })).text);
           let sc = await ecrireScenario().catch((e) => { if (sse.signal.aborted) throw e; return ecrireScenario(true, `\n\n(${RAPPEL_OUTIL} Écris un seul épisode.)`); });   // un scénario illisible ou refusé sans raison valable est redemandé une fois
           if (!sc.ok && refusPersonnage(body.message, sc.raison)) sc = await ecrireScenario(true, `\n\n(${RAPPEL_OUTIL})`);
           if (!sc.ok) throw new Refus(sc.raison);
-          sc = fixerPersonnages(sc, precedent?.personnages);
-          text = texteFilm(sc, { ...r, langue, auto: !scenarioSeul(source) && (suite || reponse === "film" || filmPrecise(body.message)) });
-          if (langue === "français" && plusieursEpisodes(body.message)) text += "\n\nVoici le premier épisode. Quand il vous plaît, écrivez « Crée l'épisode suivant » : je garde les mêmes personnages.";
+          sc = fixerPersonnages(sc, episode ? precedent?.personnages : undefined);   // hors épisode, la personne peut vouloir changer une tenue
+          text = texteFilm(sc, { ...r, langue, auto: !scenarioSeul(source) && r.musique !== "perso" });
+          if (langue === "français" && (episodes > 1 || plusieursEpisodes(source)) && !suite) text += "\n\nVoici le premier épisode. Quand il vous plaît, écrivez « Crée l'épisode suivant » : je garde les mêmes personnages.";
         } catch (e) {
-          text = e instanceof Refus ? e.message : "Je n'ai pas réussi à écrire ce scénario cette fois-ci. Réessayez dans un instant.";
-          if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "film").catch(() => {});
+          text = e instanceof Refus || e instanceof Demande ? e.message : "Je n'ai pas réussi à écrire ce scénario cette fois-ci. Réessayez dans un instant.";
+          if (e instanceof Demande) used = "capacites";
+          else if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "film").catch(() => {});
         }
       }
       const id = await save(text, [], used, "Aura (vidéo)");

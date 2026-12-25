@@ -70,13 +70,13 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
       if (c.kind === 'photo') {
         const img = await loadImage(c.url);
         // Voix off du plan (production) : jouée dès le début du plan, mêlée à la musique.
-        if (c.audio) { const src = ac.createBufferSource(); src.buffer = await ac.decodeAudioData(await c.audio.arrayBuffer()); src.connect(dest); src.start(); }
+        if (c.audio) { const src = ac.createBufferSource(); src.buffer = c.audio instanceof AudioBuffer ? c.audio : await ac.decodeAudioData(await c.audio.arrayBuffer()); src.connect(dest); src.start(); }
         const t0 = performance.now();
         for (;;) {
           const t = (performance.now() - t0) / 1000; if (t >= c.duration) break;
           ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
           ctx.globalAlpha = fadeAlpha(t, c.duration); drawCover(ctx, img, img.naturalWidth, img.naturalHeight, W, H, 1 + 0.08 * (t / c.duration));
-          drawCaption(ctx, c.text, W, H); ctx.globalAlpha = 1;
+          drawCaption(ctx, c.sous?.findLast((x) => x.a <= t)?.texte ?? c.text, W, H); ctx.globalAlpha = 1;
           onProgress((done + t) / total); await frame();
         }
       } else {

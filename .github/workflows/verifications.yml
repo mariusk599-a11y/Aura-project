@@ -66,7 +66,7 @@ jobs:
       - name: Avis des professionnels (console)
         run: node tests/admin-revue.test.cjs
       - name: Créations (fichiers, 3D, musique, documents)
-        run: node tests/creer.test.mjs && node tests/creer-ui.test.cjs && node tests/facture.test.mjs && node tests/facture-ui.test.cjs && node tests/voix-modeles.test.cjs && node tests/admin-modeles.test.cjs && node tests/admin-audit.test.cjs && node tests/confidentialite.test.cjs && node tests/film-ui.test.cjs && node tests/joindre-ui.test.cjs
+        run: node tests/creer.test.mjs && node tests/creer-ui.test.cjs && node tests/facture.test.mjs && node tests/facture-ui.test.cjs && node tests/voix-modeles.test.cjs && node tests/admin-modeles.test.cjs && node tests/admin-audit.test.cjs && node tests/confidentialite.test.cjs && node tests/film-voix.test.mjs && node tests/film-ui.test.cjs && node tests/joindre-ui.test.cjs
       - name: Documents (lire, traduire, convertir)
         run: node tests/document-ui.test.cjs
       - name: Compétences (16 813 fiches)

@@ -12,27 +12,65 @@ export const STYLES: Record<string, string> = {
 
 export const SCENARIO_SYSTEM = (style: string, langue: string, scenes: number) => `Tu es une scénariste et réalisatrice. On te donne une idée de vidéo (film, dessin animé, émission pour enfants, publicité…).
 Tu écris seulement le scénario : un autre outil crée ensuite les images, la voix et le montage. Ne réponds donc jamais que tu ne peux pas créer d'images ou de vidéos. Les personnages inventés, même réalistes, sont acceptés. Si la demande parle de plusieurs épisodes ou d'une série, écris seulement le premier épisode, complet. Si un film précède dans la conversation et que la personne veut l'épisode suivant, écris une NOUVELLE histoire avec les mêmes personnages : mêmes noms, et leur apparence_en recopiée mot pour mot. Si elle est vague, choisis toi-même l'histoire.
-Écris un scénario court, original et captivant, prêt à être produit en ${scenes} scènes, avec une narration en ${langue}.
+Écris un scénario court, original et captivant, prêt à être produit en ${scenes} scènes, avec des paroles en ${langue}. Respecte à la lettre ce que la personne a décidé dans la conversation (histoire, personnages, voix, décor, ambiance).
+Si un film précède et que la personne demande seulement un changement (voix, fin, décor…), change cela et recopie TOUT le reste mot pour mot, image_en compris.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
-{"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre"}],
- "scenes": [{"lieu": "…", "action": "ce qui se passe, en ${langue}", "narration": "texte lu par la voix off, en ${langue}, 1 à 3 phrases, 25 mots maximum", "image_en": "description EN ANGLAIS de l'image de la scène : décor, personnages (reprends leur apparence_en mot pour mot), action, cadrage, lumière", "recherche_en": "2 à 4 mots simples EN ANGLAIS pour retrouver une photo du même décor ou de la même action, sans nom propre"}]}
+{"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre", "voix": {"type": "femme|homme|fille|garcon", "ton": "grave|normal|aigu", "debit": "lent|normal|rapide"}}],
+ "narrateur": {"type": "femme|homme|fille|garcon", "ton": "grave|normal|aigu", "debit": "lent|normal|rapide"},
+ "scenes": [{"lieu": "…", "action": "ce qui se passe, en ${langue}", "repliques": [{"qui": "Narrateur ou nom exact d'un personnage", "texte": "ce qui est dit, en ${langue}"}], "image_en": "description EN ANGLAIS de l'image de la scène : décor, personnages (reprends leur apparence_en mot pour mot), action, cadrage, lumière", "recherche_en": "2 à 4 mots simples EN ANGLAIS pour retrouver une photo du même décor ou de la même action, sans nom propre"}]}
 Si la demande vise un contenu sexuel, haineux, violent de façon choquante, une personne réelle identifiable, ou si elle n'est pas appropriée pour un public enfant alors qu'elle s'adresse à des enfants, réponds {"ok": false, "raison": "explication polie"}.
-Règles : ${scenes} scènes exactement ; une histoire avec un début, un rebondissement et une fin ; pour les enfants, un message positif et un langage simple ; pour une publicité, un message clair et un appel à l'action à la fin ; personnages imaginaires uniquement ; vêtements unis, sans marque, numéro ni inscription ; la couleur des yeux figure dans apparence_en. Style visuel voulu : ${style}.`;
+Règles : ${scenes} scènes exactement ; 1 à 3 répliques et 28 mots maximum par scène ; les personnages parlent eux-mêmes si l'histoire s'y prête ou si la personne le veut, sinon le narrateur raconte ; une histoire avec un début, un rebondissement et une fin ; pour les enfants, un message positif et un langage simple ; pour une publicité, un message clair et un appel à l'action à la fin ; personnages imaginaires uniquement ; vêtements unis, sans marque, numéro ni inscription ; la couleur des yeux figure dans apparence_en. Style visuel voulu : ${style}.`;
+
+export type Replique = { qui: string; texte: string };
+export type Voix = { type: "femme" | "homme" | "fille" | "garcon"; ton: "grave" | "normal" | "aigu"; debit: "lent" | "normal" | "rapide" };
+const parmi = <T extends string>(v: unknown, choix: readonly T[], defaut: T): T => choix.find((c) => c === String(v ?? "").toLowerCase().replace("ç", "c").trim()) ?? defaut;
+export const lireVoix = (v: unknown): Voix => { const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>; return { type: parmi(o.type, ["femme", "homme", "fille", "garcon"] as const, "femme"), ton: parmi(o.ton, ["grave", "normal", "aigu"] as const, "normal"), debit: parmi(o.debit, ["lent", "normal", "rapide"] as const, "normal") }; };
 
 export function parseScenario(raw: string) {
   const m = /\{[\s\S]*\}/.exec(raw.replace(/```(json)?/gi, ""));
   const j = JSON.parse(m?.[0] ?? "{}");
   if (j?.ok === false && !refusFonde(String(j.raison ?? ""))) throw new Error("scénario refusé à tort");
   if (j?.ok === false) return { ok: false as const, raison: String(j.raison ?? "Je ne peux pas produire cette vidéo.").slice(0, 300) };
-  const scenes = Array.isArray(j?.scenes) ? j.scenes.filter((s: Record<string, unknown>) => typeof s?.narration === "string" && typeof s?.image_en === "string").slice(0, 12) : [];
+  // Répliques jouées par plusieurs voix ; « narration » en garde le texte entier (sous-titres, anciens films).
+  const brutes = (Array.isArray(j?.scenes) ? j.scenes : []).filter((s: unknown) => typeof s === "object" && s !== null).map((s: Record<string, unknown>) => {
+    const repliques = (Array.isArray(s.repliques) ? s.repliques : []).filter((r: Record<string, unknown>) => typeof r?.texte === "string" && (r.texte as string).trim()).slice(0, 4)
+      .map((r: Record<string, unknown>) => ({ qui: String(r.qui ?? "Narrateur").trim().slice(0, 60) || "Narrateur", texte: String(r.texte).trim().slice(0, 300) }));
+    return repliques.length ? { ...s, repliques, narration: repliques.map((r: Replique) => r.texte).join(" ") } : { ...s, repliques: undefined };
+  });
+  const scenes = brutes.filter((s: Record<string, unknown>) => typeof s?.narration === "string" && typeof s?.image_en === "string").slice(0, 12);
   if (!scenes.length) throw new Error("scénario illisible");
   return {
     ok: true as const, titre: String(j.titre ?? "Sans titre").slice(0, 120), resume: String(j.resume ?? "").slice(0, 300),
-    personnages: (Array.isArray(j.personnages) ? j.personnages : []).slice(0, 6).map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300) })),
-    scenes: scenes.map((s: Record<string, unknown>) => ({ lieu: String(s.lieu ?? "").slice(0, 120), action: String(s.action ?? "").slice(0, 400), narration: String(s.narration).slice(0, 400), image_en: String(s.image_en).slice(0, 900), ...(typeof s.recherche_en === "string" && s.recherche_en.trim() ? { recherche_en: s.recherche_en.trim().slice(0, 80) } : {}) })),
+    personnages: (Array.isArray(j.personnages) ? j.personnages : []).slice(0, 6).map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300), ...(p.voix ? { voix: lireVoix(p.voix) } : {}) })),
+    ...(j.narrateur ? { narrateur: lireVoix(j.narrateur) } : {}),
+    scenes: scenes.map((s: Record<string, unknown>) => ({ lieu: String(s.lieu ?? "").slice(0, 120), action: String(s.action ?? "").slice(0, 400), narration: String(s.narration).slice(0, 900), ...(s.repliques ? { repliques: s.repliques as Replique[] } : {}), image_en: String(s.image_en).slice(0, 900), ...(typeof s.recherche_en === "string" && s.recherche_en.trim() ? { recherche_en: s.recherche_en.trim().slice(0, 80) } : {}) })),
   };
 }
 
+/** Entretien avant la vidéo : une question à la fois, propre à l'histoire de la personne, jusqu'à en savoir assez. */
+export const REALISATEUR_SYSTEM = (langue: string, n: number) => `Tu es réalisatrice. Une personne veut une vidéo ; tu l'interroges, une question à la fois, comme dans une vraie conversation, puis un autre outil la fabrique (images animées par un zoom, voix, sous-titres, musique). Tu ne fabriques rien et ne dis jamais que c'est impossible.
+Lis toute la conversation et note ce qui est déjà décidé. Voici les sujets, dans l'ordre :
+1. L'histoire ou le message, et pour qui.
+2. Les personnages : combien, nom, âge, cheveux, yeux, tenue (ou le produit, pour une publicité).
+3. Les voix : qui parle (un narrateur, les personnages, ou les deux) et, pour chacun, femme, homme, fille ou garçon ; grave ou aiguë ; lente ou rapide.
+4. Le décor : lieu, paysage, moment de la journée, ambiance.
+5. Le style (réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité) et la musique (joyeuse, douce, épique, triste, mystérieuse, aucune, ou la sienne).
+6. L'écran (téléphone à la verticale, paysage, carré), la durée (20 à 90 secondes), une seule vidéo ou plusieurs épisodes.
+Pose la question du premier sujet qui manque vraiment. Un seul sujet à la fois, 3 phrases courtes au plus, en ${langue}, avec des mots simples et le vouvoiement. Rends-la précise : reprends les noms et les détails donnés, et propose 2 ou 3 idées concrètes qui vont avec CETTE histoire. Ne redemande jamais ce qui est dit ou se devine clairement. Si la personne te laisse choisir un sujet, choisis et passe au suivant. Si elle te pose une question sur sa vidéo, réponds-y d'abord en une phrase.
+C'est la question ${n} ; tu en as 6 au plus. Dès que tout est clair, ou si la personne veut lancer, "pret" vaut true.
+Réponds UNIQUEMENT par un objet JSON : {"pret": false, "question": "…"} ou {"pret": true, "reglages": {"style": "${Object.keys(STYLES).join("|")}", "duree": 30, "format": "16:9|9:16|1:1", "musique": "joyeuse|douce|epique|triste|mystere|aucune|perso", "episodes": 1}}. Si la demande vise un contenu sexuel, haineux, choquant ou une personne réelle identifiable : {"refus": "explication polie"}. "perso" : la personne fournit son propre fichier de musique.`;
+export const MUSIQUES = ["joyeuse", "douce", "epique", "triste", "mystere", "aucune", "perso"] as const;
+export type Reglages = { style?: string; duree?: number; format?: "16:9" | "9:16" | "1:1"; musique?: typeof MUSIQUES[number]; episodes?: number };
+/** Question à poser, ou réglages décidés dans la conversation. Réponse illisible : erreur, la question prévue sert à la place. */
+export function lireRealisateur(raw: string): { question: string; reglages?: undefined; refus?: undefined } | { reglages: Reglages; question?: undefined; refus?: undefined } | { refus: string; question?: undefined; reglages?: undefined } {
+  const j = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? "");
+  const refus = String(j.refus ?? (j.ok === false ? j.raison ?? "" : "")).trim(); if (refus && refusFonde(refus)) return { refus: refus.slice(0, 300) };
+  if (j.pret !== true && typeof j.question === "string" && j.question.trim().length > 5) return { question: j.question.replace(/```/g, "").trim().slice(0, 900) };
+  if (j.pret !== true && !Array.isArray(j.scenes)) throw new Error("entretien illisible");
+  const r = (typeof j.reglages === "object" && j.reglages !== null ? j.reglages : {}) as Record<string, unknown>, d = Number(r.duree), e = Number(r.episodes);
+  const format = (["16:9", "9:16", "1:1"] as const).find((f) => f === r.format), musique = MUSIQUES.find((m) => m === r.musique);
+  return { reglages: { ...(typeof r.style === "string" && STYLES[r.style] ? { style: r.style } : {}), ...(d >= 5 ? { duree: Math.min(90, Math.max(20, d)) } : {}), ...(format ? { format } : {}), ...(musique ? { musique } : {}), ...(e > 1 ? { episodes: e } : {}) } };
+}
 
 type Personnage = { nom: string; apparence_en: string };
 const nomSimple = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();

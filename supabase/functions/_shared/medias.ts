@@ -2,7 +2,7 @@
 // et préparer le film que l'application fabrique ensuite dans la réponse (images, voix, montage).
 import { demandeCode } from "./code.ts";
 import { IMAGE_REQUEST } from "./images.ts";
-import { STYLES } from "./production.ts";
+import { STYLES, type Voix } from "./production.ts";
 
 const V = "(?:cr[ée]e[rz]?|fais|faire|faites|g[ée]n[èée]re[rz]?|produis|produire|produisez|r[ée]alise[rz]?|[ée]cris|[ée]crire|[ée]crivez|tourne[rz]?|monte[rz]?|imagine[rz]?|pr[ée]pare[rz]?|(?:je |j['’])?(?:veux(?![- ]tu)|voudrais|aimerais|ai besoin d['’])|make|create|produce|generate|write|i want)";
 const FILM = "(?:dessins? anim[ée]s?|films?|courts?[- ]m[ée]trages?|pubs?|publicit[ée]s?|clips?|vid[ée]os?|[ée]pisodes?|sc[ée]narios?|spots?|bandes?[- ]annonces?|cartoons?|movies?|commercials?|trailers?)";
@@ -29,19 +29,19 @@ const courte = (m: string) => m.trim().split(/\s+/).length <= 60 && !QUESTION.te
 /** « Disons une qui me ressemble », « en noir et blanc », « vas-y » juste après une image : c'est encore une image. */
 export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(m) && (SUITE.test(m) || /^\s*(avec|en|sans)\s/i.test(m) || VERBE_IMAGE.test(m) && /(?<!\p{L})(personnages?|h[ée]ros|h[ée]ro[ïi]nes?)(?!\p{L})/iu.test(m) && !TEXTE_VOULU.test(m));
 /** « Change la fin », « plus court » juste après un film. */
-export const suiteFilm = (m: string, a: Avant) => !reprocheSansQuestion(m) && /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /plus (court|long|dr[ôo]le|triste)|[ée]pisode|la suite|suivante?/i.test(m));
+export const suiteFilm = (m: string, a: Avant) => !reprocheSansQuestion(m) && /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /(?<!\p{L})(?:voix|musique|narrateur|narratrice)(?!\p{L})|plus (court|long|dr[ôo]le|triste|grave|aigu)|[ée]pisode|la suite|suivante?/iu.test(m));
 /** « Leurs images », « les personnages », « la série que j'ai demandée » : la demande n'a de sens qu'avec ce qui a été dit avant. */
 export const renvoieAvant = (m: string) => /(?<!\p{L})(leurs?|eux|ses|ceux|celles?|celui|t['’]en|s['’]en|(?:ce|cet|cette|ces|les|des|le|la|ton|tes|mon|ma|mes|nos|notre) (?:m[êe]mes? )?(?:personnages?|h[ée]ros|histoires?|s[ée]ries?|sc[ée]narios?|concepts?|mod[èe]les?|id[ée]es?)|que j['’]ai (?:demand|d[ée]cri|dit)\p{L}*|(?:deuxi[èe]me|prochain|premier) [ée]pisode)(?!\p{L})/iu.test(m);
 /** « Crée l'épisode suivant », « épisode 2 », « un nouvel épisode ». */
 export const episodeSuivant = (m: string) => courte(m) && /(?<!\p{L})(?:[ée]pisode\s+(?:suivant|\d+|deux|trois|quatre|cinq)|(?:prochain|nouvel|autre|deuxi[èe]me|second|troisi[èe]me|quatri[èe]me|\d+\s?e|\d+[èe]me)\s+[ée]pisode|next episode)(?!\p{L})/iu.test(m);
-export type FilmLu = { style: string; duree: number; format: "16:9" | "9:16" | "1:1"; personnages: { nom: string; apparence_en: string }[] };
+export type FilmLu = { style: string; duree: number; format: "16:9" | "9:16" | "1:1"; musique: string; personnages: { nom: string; apparence_en: string }[] };
 /** Le film déjà donné dans la conversation : ses réglages et l'apparence de ses personnages. */
 export function lireFilm(t: string): FilmLu | null {
   try {
     const j = JSON.parse(/```film\n([\s\S]*?)\n```/.exec(t)?.[1] ?? "");
     const personnages = (Array.isArray(j.personnages) ? j.personnages : []).filter((p: unknown): p is Record<string, unknown> => typeof p === "object" && p !== null).slice(0, 6)
       .map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300) }));
-    return { style: STYLES[j.style] ? j.style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, Number(j.duree) || 30)), format: ["9:16", "1:1"].includes(j.format) ? j.format : "16:9", personnages };
+    return { style: STYLES[j.style] ? j.style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, Number(j.duree) || 30)), format: ["9:16", "1:1"].includes(j.format) ? j.format : "16:9", musique: String(j.musique ?? "aucune").slice(0, 12), personnages };
   } catch { return null; }
 }
 /** La suite garde le style, la durée et le format du film précédent, sauf ce que la personne change. */
@@ -72,12 +72,15 @@ export function reglagesFilm(m: string): { style: string; duree: number; format:
   const format = /vertical|tiktok|story|stories|reels?\b|shorts?\b|9[:/]16|whatsapp|statut/i.test(m) ? "9:16" : /carr[ée]|1:1|square/i.test(m) ? "1:1" : "16:9";
   return { style: STYLES[style] ? style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, duree)), format };
 }
+/** Musique demandée après coup (« mets une musique triste », « sans musique ») ; null si rien n'est dit. */
+export const musiqueDite = (m: string): string | null => !/musique|music/i.test(m) ? null : /sans (?:la |de )?musi|(?:enl[èe]ve|retire|coupe|pas de)[^.]{0,12} musi|no music/i.test(m) ? "aucune" : /(?<!\p{L})(?:ma|mon propre|my)(?!\p{L})[^.]{0,12}musi/iu.test(m) ? "perso"
+  : /triste|sad|[ée]mou/i.test(m) ? "triste" : /[ée]pique|epic|action|aventure/i.test(m) ? "epique" : /myst|suspens|peur/i.test(m) ? "mystere" : /douce?|calme|soft/i.test(m) ? "douce" : "joyeuse";
 /** Un scénario seul se lit d'abord ; un film demandé se fabrique tout de suite. */
 export const scenarioSeul = (m: string) => /sc[ée]nario/i.test(m) && !/\b(film|vid[ée]o|dessins? anim|clip|pub)/i.test(m);
 
-type Scenario = { titre: string; resume: string; personnages: { nom: string; apparence_en?: string }[]; scenes: { lieu: string; action: string; narration: string; image_en: string }[] };
-export function texteFilm(sc: Scenario, r: { style: string; duree: number; format: string; langue: string; auto: boolean }): string {
-  const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => ({ nom: p.nom, apparence_en: p.apparence_en ?? "" })), scenes: sc.scenes }).replaceAll("`", "'");
+type Scenario = { titre: string; resume: string; personnages: { nom: string; apparence_en?: string; voix?: Voix }[]; narrateur?: Voix; scenes: { lieu: string; action: string; narration: string; image_en: string }[] };
+export function texteFilm(sc: Scenario, r: { style: string; duree: number; format: string; langue: string; auto: boolean; musique?: string }): string {
+  const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => ({ nom: p.nom, apparence_en: p.apparence_en ?? "", ...(p.voix ? { voix: p.voix } : {}) })), narrateur: sc.narrateur, scenes: sc.scenes }).replaceAll("`", "'");
   return `**${sc.titre.replace(/[*`\n]/g, " ").trim()}**\n\n${sc.resume.replace(/```/g, "")}\n\n\`\`\`film\n${propre}\n\`\`\``;
 }
 /** « Tu peux générer des images ? » : une question sur Aura, sans sujet à dessiner. */
@@ -106,25 +109,29 @@ export const dejaDecrit = (messages: string[]) => messages.some((m) => !m.includ
 export const filmVague = (m: string) => demandeFilm(m) && !reprend(m) && sansSujet(m);
 export const imageVague = (m: string) => IMAGE_REQUEST.test(m) && !demandeFilm(m) && !reprend(m) && sansSujet(m);
 
-const Q_FILM = "Pour faire la vidéo que vous avez en tête", Q_FILM_EN = "To make the video you have in mind", Q_IMAGE = "Pour faire l'image que vous avez en tête", Q_IMAGE_EN = "To make the image you have in mind";
-export const questionsFilm = (langue = "français", excuse = false) => /^(fran|fr$)/i.test(langue) ? `${excuse ? "Vous avez raison, j'aurais dû vous demander avant de créer. " : "Avec plaisir ! "}${Q_FILM}, dites-moi :
-
-1. **L'histoire** : que doit-il se passer ?
-2. **Les personnages** : nom, âge, cheveux, yeux, tenue
-3. **Le lieu et l'ambiance** : où, quand, joyeux, triste, drôle…
-4. **Le style** : réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité
-5. **La durée et le format** : de 20 à 90 secondes ; paysage, vertical (téléphone) ou carré
-
-Répondez dans l'ordre que vous voulez, même en une phrase ou à la voix. Je choisirai ce que vous ne précisez pas. Pas d'idée ? Écrivez « Surprends-moi ».`
-  : `${excuse ? "You are right, I should have asked first. " : "With pleasure! "}${Q_FILM_EN}, tell me:
-
-1. **The story**: what should happen?
-2. **The characters**: name, age, hair, eyes, clothes
-3. **The place and mood**
-4. **The style**: realistic, 3D or 2D cartoon, manga, watercolor, advert
-5. **Length and format**: 20 to 90 seconds; landscape, vertical or square
-
-Answer in any order. I will choose whatever you leave out. No idea? Write "Surprise me".`;
+const Q_FILM = "**Votre vidéo · question", Q_FILM_EN = "**Your video · question", Q_IMAGE = "Pour faire l'image que vous avez en tête", Q_IMAGE_EN = "To make the image you have in mind";
+const francais = (langue: string) => /^(fran|fr$)/i.test(langue);
+/** L'entretien se reconnaît à son titre, qui compte aussi les questions déjà posées. */
+export const questionFilm = (n: number, question: string, langue = "français") => `${francais(langue) ? Q_FILM : Q_FILM_EN} ${n}**\n\n${question}`;
+export const numeroQuestion = (aura: string) => Number(/^\*\*(?:Votre vidéo|Your video) · question (\d+)\*\*/m.exec(aura)?.[1] ?? 0);
+/** Tout l'entretien en cours, depuis la demande de vidéo. */
+export function entretienFilm<T extends { role: string; content: string }>(echanges: T[]): T[] {
+  let i = echanges.length;
+  while (i > 0 && (echanges[i - 1].role === "user" || numeroQuestion(echanges[i - 1].content))) { i--; if (numeroQuestion(echanges[i]?.content ?? "") === 1) { i = Math.max(0, i - 1); break; } }
+  return echanges.slice(i).slice(-16);
+}
+/** Questions prévues, quand le modèle ne répond pas : l'entretien continue quand même. */
+const PREVUES = ["Que doit-il se passer dans cette vidéo, et pour qui est-elle : des enfants, vos clients, vos amis ? Une phrase suffit. Pas d'idée ? Écrivez « Surprends-moi ».",
+  "Qui voit-on ? Pour chaque personnage, dites-moi son nom, son âge, ses cheveux, ses yeux et sa tenue. Pour une publicité, décrivez-moi le produit.",
+  "Qui parle : un narrateur, les personnages, ou les deux ? Et quelle voix pour chacun : femme, homme, fille ou garçon, grave ou aiguë, lente ou rapide ?",
+  "Où se passe la vidéo ? Dites-moi le paysage, le moment de la journée et l'ambiance : joyeuse, calme, drôle, émouvante…",
+  "Quel style voulez-vous : réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité ? Et quelle musique : joyeuse, douce, épique, triste, ou aucune ?",
+  "Où la regardera-t-on : sur téléphone à la verticale, en paysage ou en carré ? Combien de temps doit-elle durer, entre 20 et 90 secondes ? Une seule vidéo, ou plusieurs épisodes ?"];
+const PREVUES_EN = ["What should happen in this video, and who is it for? One sentence is enough. No idea? Write \"Surprise me\".", "Who do we see? For each character: name, age, hair, eyes and clothes. For an advert, describe the product.", "Who speaks: a narrator, the characters, or both? Which voice for each: woman, man, girl or boy, low or high, slow or fast?",
+  "Where does it take place? Tell me the landscape, the time of day and the mood.", "Which style: realistic, 3D or 2D cartoon, manga, watercolor, advert? And which music: happy, soft, epic, sad, or none?", "Where will it be watched: vertical phone, landscape or square? How long, from 20 to 90 seconds? One video, or several episodes?"];
+export const MAX_QUESTIONS = PREVUES.length;
+export const questionPrevue = (n: number, langue = "français") => (francais(langue) ? PREVUES : PREVUES_EN)[Math.min(n, MAX_QUESTIONS) - 1];
+export const questionsFilm = (langue = "français", excuse = false) => `${excuse ? (francais(langue) ? "Vous avez raison, j'aurais dû vous demander avant de créer. Reprenons ensemble.\n\n" : "You are right, I should have asked first.\n\n") : ""}${questionFilm(1, questionPrevue(1, langue), langue)}`;
 export const questionsImage = (langue = "français") => /^(fran|fr$)/i.test(langue) ? `Avec plaisir ! ${Q_IMAGE}, dites-moi :
 
 1. **Le sujet** : une personne imaginaire, un animal, un lieu, un objet…
@@ -141,11 +148,13 @@ One sentence is enough. No idea? Write "Surprise me".`;
 /** Autre sujet, sans rapport avec la création demandée. */
 const AUTRE_SUJET = /^\s*(?:aura[\s,]+)?(?:explique|traduis|calcule|r[ée]sume|corrige|aide|cherche|d[ée]finis|[ée]cris|r[ée]dige|donne|dis|parle|montre|trouve)(?:[- ]moi)?(?!\p{L})/iu;
 const RENONCE = /^\s*(?:non(?: merci)?|merci|annule[rz]?|laisse(?:z)? tomber|oublie(?:z)?|stop|plus tard|rien|bonjour|bonsoir|salut|no thanks?|cancel|ok|d['’]accord|oui|yes)[\s!.,]*(?:aura)?[\s!.]*$/i;
+/** Pendant l'entretien, « oui », « non » ou « quelles voix as-tu ? » sont des réponses ; seul un vrai changement de sujet en sort. */
+const ABANDON = /^\s*(?:non merci|merci|annule[rz]?|laisse(?:z)? tomber|oublie(?:z)?|stop|plus tard|bonjour|bonsoir|salut|no thanks?|cancel)[\s!.,]*(?:aura)?[\s!.]*$/i;
+const DU_FILM = /(?<!\p{L})(?:vid[ée]os?|films?|voix|musiques?|personnages?|h[ée]ros|narrat\p{L}+|d[ée]cors?|paysages?|sc[èe]nes?|styles?|formats?|dur[ée]es?|secondes?|histoires?|parler?|images?|[ée]pisodes?)(?!\p{L})/iu;
 /** La personne répond aux questions posées juste avant : sa réponse décrit la vidéo ou l'image. */
 export const reponseAuxQuestions = (m: string, aura: string): "film" | "image" | null => {
-  const quoi = aura.includes(Q_FILM) || aura.includes(Q_FILM_EN) ? "film" : aura.includes(Q_IMAGE) || aura.includes(Q_IMAGE_EN) ? "image" : null;
-  return quoi && !QUESTION.test(m) && !RENONCE.test(m) && !AUTRE_SUJET.test(m) && !filmVague(m) && !imageVague(m) && !demandeCode(m) && !reproche(m) && !/\?\s*$/.test(m) ? quoi : null;
+  if (numeroQuestion(aura)) return ABANDON.test(m) || filmVague(m) || demandeCode(m) || (!DU_FILM.test(m) && (QUESTION.test(m) || AUTRE_SUJET.test(m) || /\?\s*$/.test(m))) ? null : "film";
+  return (aura.includes(Q_IMAGE) || aura.includes(Q_IMAGE_EN)) && !QUESTION.test(m) && !RENONCE.test(m) && !AUTRE_SUJET.test(m) && !filmVague(m) && !imageVague(m) && !demandeCode(m) && !reproche(m) && !/\?\s*$/.test(m) ? "image" : null;
 };
-/** Assez de détails donnés, ou liberté laissée à Aura : la vidéo se fabrique sans autre accord. Sinon le scénario se lit d'abord. */
-export const filmPrecise = (m: string) => /surprends?[- ]moi|surprise me|surprenez|comme tu veux|comme vous voulez|directement|tout de suite|sans me demander|vas[- ]?y/i.test(m)
-  || [/\d+\s*(?:s\b|sec|min)|une minute/i, /r[ée]aliste|dessins? anim|\b[23]d\b|manga|aquarelle|cartoon|publicit/i, /vertical|paysage|carr[ée]|tiktok|statut|16[:/]9|9[:/]16/i, /cheveux|yeux|\bans\b|v[êe]tu|tenue|habill/i].filter((r) => r.test(m)).length >= 2;
+/** « Lance », « surprends-moi » : la personne ne veut plus de questions. */
+export const sansQuestion = (m: string) => /(?<!\p{L})(?:surprends?[- ]moi|surprenez[- ]moi|surprise me|directement|tout de suite|sans (?:me |rien |plus )?(?:poser|demander)\p{L}*|vas[- ]?y|allez[- ]?y|lance[rz]?(?:[- ](?:la|le))?|commence[rz]?|cr[ée]e[rz]?[- ]la|go)(?!\p{L})/iu.test(m) && !/(?<!\p{L})(?:ne|pas|attends?)(?!\p{L})/iu.test(m);
