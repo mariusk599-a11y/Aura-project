@@ -42,11 +42,11 @@ const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
  * Ouvre la conversation (à appeler pendant un toucher : c'est ce qui autorise le son et le micro).
  * ask(text, opts, onPartiel) → promesse du texte de la réponse ; transcribe(file, langue, contexte) → { text, language, code, sure, incertaine }.
  */
-export function openOral({ ask, transcribe, toast, name = '' }) {
+export function openOral({ ask, transcribe, toast, name = '', dock = null, reduit = false, onClose }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
   // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
   const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: false, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
-  const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent }));
+  const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent, reduit: saved.reduit }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -59,6 +59,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   el.innerHTML = `
     <div class="oral-top">
       <select class="select oral-sel" data-o="tone" aria-label="Ton">${ORAL_TONES.map(([v, l]) => `<option value="${v}" ${v === st.tone ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${dock ? '<button type="button" class="icon-btn oral-vue" data-o="vue"></button>' : ''}
       <button type="button" class="icon-btn oral-close" data-o="close" aria-label="Terminer la conversation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <button type="button" class="oral-orb" data-o="orb" disabled aria-label="Reprendre la conversation"><span class="oral-core"></span><span class="oral-ring"></span><span class="oral-ring r2"></span></button>
@@ -73,6 +74,14 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   try { sphere = new Decor(toile, { scene: 'vocal', cible: el.querySelector('.oral-orb'), fixe: matchMedia('(prefers-reduced-motion: reduce)').matches }); if (!sphere.pret) { sphere = null; toile.remove(); } } catch { toile.remove(); }
   const ECLAT = { listening: [1, .9], hearing: [1.1, 1.3], thinking: [.95, 2.4], speaking: [1.15, 1.6], opening: [.75, .8] };   // éclat, allure
   const $ = (s) => el.querySelector(s);
+  // Deux tailles : plein écran, ou une barre au-dessus de la zone d'écriture (on lit, on écrit et on parle dans la même conversation).
+  const placer = (petit) => {
+    if (!dock) return; el.classList.toggle('reduit', petit); el.classList.toggle('flottant', Boolean(petit && st.flotte)); petit && !st.flotte ? dock.before(el) : document.body.appendChild(el);
+    el.setAttribute('role', petit ? 'region' : 'dialog'); petit ? el.removeAttribute('aria-modal') : el.setAttribute('aria-modal', 'true');
+    const b = $('.oral-vue'), nom = petit ? 'Agrandir la sphère' : 'Continuer dans la conversation écrite'; b.setAttribute('aria-label', nom); b.title = nom;
+    b.innerHTML = petit ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg>';
+    if (sphere?.fixe) sphere.dessiner();
+  };
   const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: '', speaking: '', paused: 'Touchez le cercle pour reprendre', error: '' };
   let ecoute = null;
   const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } if (p === 'speaking' && st.sobre) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
@@ -231,8 +240,8 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
           if (!alive()) return;
           if (!son) {
             if (!st.greeted) { st.greeted = true; const s = await repondre(gen, st.lang, async () => greeting(st.lang, name)); if (!alive()) return; enMain = s.suite ?? null; continue; }
-            if (++quiet >= 20) {   // trois minutes sans un mot : le micro se ferme de lui-même
-              fermerMicro(); phase('paused'); return; }
+            if (++quiet >= (document.hidden ? 67 : 20)) {   // trois minutes sans un mot (dix dans une autre application) : le micro se ferme de lui-même
+              st.absent = document.hidden; fermerMicro(); veille?.release?.().catch(() => {}); phase('paused'); return; }
             continue;
           }
           phase('thinking'); const r = await comprendre(son, gen); if (!alive()) return;
@@ -269,21 +278,29 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
         if (s.dit) interrompu = s.dit; else if (s.suite) debut = heard;   // rien n'avait été dit : c'est la suite de la même phrase
         enMain = s.suite ?? null;
       }
-    } catch (e) { if (alive()) { fermerMicro(); phase('error', e.message); toast?.(e.message, true); } }
+    } catch (e) { if (alive()) { fermerMicro(); if (document.hidden) { st.absent = true; phase('paused'); } else { phase('error', e.message); toast?.(e.message, true); } } }
   };
   const close = () => {
     st.closed = true; st.gen++; stopSpeaking();
     fermerMicro(); sonner(); ac.close().catch(() => {});
+    veille?.release?.().catch(() => {}); document.removeEventListener('visibilitychange', revenir); onClose?.();
     sphere?.arreter(); el.remove(); document.removeEventListener('keydown', onKey);
   };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  // Écran gardé allumé pendant la conversation ; au retour d'une autre application, ce que le téléphone a coupé reprend tout seul.
+  let veille = null; const eveil = async () => { try { if (!document.hidden && !st.closed) veille = await navigator.wakeLock?.request('screen'); if (st.closed) veille?.release(); } catch { /* refusé : sans importance */ } };
+  const revenir = () => { if (document.hidden || st.closed) return; ac.resume().catch(() => {}); eveil(); if (st.absent && ['paused', 'error'].includes(st.phase)) loop(); st.absent = false; };
+  document.addEventListener('visibilitychange', revenir); eveil();
+  const onKey = (e) => { if (e.key === 'Escape' && !el.classList.contains('reduit')) close(); };
   document.addEventListener('keydown', onKey);
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-o]'); if (!b) return;
     if (b.dataset.o === 'close') return close();
+    if (b.dataset.o === 'vue') { saved.reduit = !el.classList.contains('reduit'); save(); return placer(saved.reduit); }
     ac.resume().catch(() => {}); if (['paused', 'error', 'idle'].includes(st.phase)) loop();   // seul usage du cercle : reprendre après une longue absence
   });
   el.addEventListener('change', (e) => { if (e.target.dataset.o === 'tone') { st.tone = e.target.value; save(); } });
-  loop();
-  return { close };
+  placer(saved.reduit ?? reduit); loop();
+  return { close, taire: stopSpeaking, agrandir: () => placer(false),
+    /** Un panneau (fichiers, outils, menu) s'ouvre par-dessus la conversation : la barre passe devant lui. */
+    flotter: (oui) => { if (st.flotte === oui) return; st.flotte = oui; if (el.classList.contains('reduit')) placer(true); } };
 }

@@ -176,7 +176,7 @@ export class Decor {
 
   dessiner() {
     const { gl, canvas } = this; if (!this.pret) return;
-    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, this.cible ? 1.2 : this.obsi ? 1 : nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
+    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, this.cible ? (canvas.clientHeight < 120 ? 2 : 1.2) : this.obsi ? 1 : nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
     if (!L || !H) return;
     if (canvas.width !== L || canvas.height !== H) { canvas.width = L; canvas.height = H; }
     gl.viewport(0, 0, L, H);
@@ -191,7 +191,7 @@ export class Decor {
   nuit(L, H, dp) {
     if (this.obsi) {   // conversation orale : la sphère suit la place du cercle, sa taille et son éclat suivent la voix
       const z = this.cible?.getBoundingClientRect(), h = this.canvas.clientHeight, v = this.doux ?? 0;
-      this.gl.disable(this.gl.BLEND); this.carre(this.obsi, { t: this.t, asp: L / H, ya: this.yaw, ti: this.tilt, oy: z ? 1 - 2 * (z.top + z.height / 2) / h : 0, R: z ? z.width / h * (.84 + .16 * v) : 0, e0: this.eclat * (1 + .5 * v) }); return;
+      this.gl.disable(this.gl.BLEND); this.carre(this.obsi, { t: this.t, asp: L / H, ya: this.yaw, ti: this.tilt, oy: z ? 1 - 2 * (z.top - this.canvas.getBoundingClientRect().top + z.height / 2) / h : 0, R: z ? z.width / h * (.84 + .16 * v) : 0, e0: this.eclat * (1 + .5 * v) }); return;
     }
     const { gl, scene, t, yaw, tilt } = this, asp = L / H, u = Math.min(L, H * (scene === 'boule' ? .68 : .62)) / L, add = () => gl.blendFunc(gl.ONE, gl.ONE), nor = () => gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const boule = scene === 'boule', gal = scene === 'galaxie', oy = boule ? .1 : gal ? .2 : .24, ti = (boule ? .85 : gal ? .98 : 1.05) + tilt, ya = boule ? -.3 : gal ? -.42 : -.16;

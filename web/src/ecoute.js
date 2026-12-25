@@ -23,6 +23,15 @@ export function gardeStep(g, s, seuil, dt = TIC) {
   return g.dessus >= 240;
 }
 
+/** Horloge régulière, même quand la page est en arrière-plan : le téléphone y ralentit les minuteries ordinaires à une par seconde, pas celles d'un « worker ». */
+export function horloge(faire, ms) {
+  let w = null, iv = null, url = null, dernier = 0;
+  // Téléphone occupé : les signaux en retard arrivent en rafale ; un seul compte, sinon un même bruit serait mesuré plusieurs fois.
+  const signal = () => { const t = performance.now(); if (t - dernier < ms * 0.6) return; dernier = t; faire(); }; const secours = () => { w?.terminate(); w = null; iv ??= setInterval(signal, ms); };
+  try { url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = signal; w.onerror = secours; } catch { secours(); }
+  return () => { w?.terminate(); w = null; clearInterval(iv); if (url) URL.revokeObjectURL(url); faire = () => {}; };
+}
+
 /**
  * Ouvre le micro. Événements : onNiveau(s, seuil), onDebut() (un son commence), onParole() (c'est une voix), onPhrase(fichier | null) (null : bruit),
  * onMuet() (le micro ne transmet rien, ou a été repris par le téléphone).
@@ -62,7 +71,8 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
   };
   const estVoix = () => { long.getFloatTimeDomainData(grand); return mesurerVoix(filtreVoix(grand, ac.sampleRate), ac.sampleRate).voix >= 160; };
 
-  const iv = setInterval(() => {
+  const arreter = horloge(() => {
+    if (ferme) return;
     tic++; an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
     if (g && !prise) {   // Aura parle
       v.s = v.s * 0.5 + r * 0.5; const seuil = Math.max(0.003, v.floor * 2.2); onNiveau(0, 1);
@@ -98,7 +108,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     apprendre() { dernierEcho = Math.max(dernierEcho, dernierHaut * 0.8); if (g) { g.echo = dernierEcho; g.connu = true; } },
     /** Toucher du bouton : « j'ai fini », ou « je parle tout bas » si rien n'était détecté. */
     toucher() { if (prise) { prise.demande = true; terminer(false, RETARD_MS); } else if (!g) commencer(true); },
-    fermer() { if (ferme) return; ferme = true; clearInterval(iv); onNiveau(0, 1); terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
+    fermer() { if (ferme) return; ferme = true; arreter(); onNiveau(0, 1); terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
   };
 }
 

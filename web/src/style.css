@@ -743,3 +743,12 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 .composer:not(.rec) > textarea { order: -1; flex: 1 0 100%; min-height: 48px; padding: 12px 10px 6px; font-size: 17px; line-height: 1.5; }
 .composer:not(.rec) > #oralBtn { margin-left: auto; } .neuf .composer:not(.rec) > #micBtn { margin-left: auto; } .neuf .composer:not(.rec) > #oralBtn { margin-left: 0; }
 .code-bas { justify-content: flex-end; padding: 2px 6px 4px; border-top: 1px solid #1a2333; }
+/* Conversation orale réduite : une barre au-dessus de la zone d'écriture */
+.oral-vue { margin-left: auto; } .oral-vue + .oral-close { margin-left: 0; }
+:root .oral.reduit { position: relative; flex: none; width: auto; inset: auto; z-index: 1; flex-direction: row; align-items: center; gap: 12px; min-height: 60px; margin: 0 0 8px; padding: 6px 6px 6px 68px; border: 1px solid var(--line); border-radius: 30px; overflow: hidden; }
+.oral.reduit .oral-sphere, .oral.reduit > .oral-orb { position: absolute; inset: auto; left: 8px; top: calc(50% - 24px); width: 48px; height: 48px; margin: 0; border-radius: 50%; }
+.oral.reduit .oral-ring, .oral.reduit .oral-you, .oral.reduit .oral-aura, .oral.reduit .oral-sel, .oral.reduit .oral-hint:empty, .oral.reduit .oral-meter { display: none; }
+.oral.reduit .oral-state { font-size: .95rem; text-align: left; } .oral.reduit .oral-hint { flex: 1; font-size: 12.5px; text-align: left; } .oral.reduit .oral-top { order: 9; flex: 0 0 auto; flex-wrap: nowrap; width: auto; margin-left: auto; gap: 0; }
+.dock:has(.oral.reduit) :is(#oralBtn, #micBtn) { display: none !important; } .neuf .dock:has(.oral.reduit) .composer .send-btn { display: inline-grid !important; margin-left: auto; }
+:root .oral.reduit.flottant { position: fixed; z-index: 24; left: 10px; right: 10px; bottom: calc(var(--tabbar-h, 0px) + 10px); max-width: 420px; margin: 0; box-shadow: 0 10px 34px rgb(0 0 0 / .45); }
+.vocal-devant :is(.sheet-body, .drawer) { padding-bottom: 150px; } .composer:not(.rec) > .send-btn { margin-left: 0; } .dock:has(.oral.reduit) .composer .send-btn.send-btn { margin-left: auto !important; }

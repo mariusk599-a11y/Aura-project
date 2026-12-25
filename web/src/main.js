@@ -300,11 +300,12 @@ function bindUi() {
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
   $('#oralBtn').addEventListener('click', () => {
     if (S.backend.kind !== 'remote') return toast('La conversation orale nécessite la connexion au serveur Aura.', true);
+    if (S.vocal) return S.vocal.agrandir();
     if (dictation.active) dictation.cancel();
     speaker.stop();
     S.backend.reveiller('aura-media', 'aura-fiches');
-    openOral({
-      toast,
+    S.vocal = openOral({
+      toast, dock: $('#composer'), reduit: Boolean($('#messages').children.length), onClose: () => { S.vocal = null; document.body.classList.remove('vocal-devant'); },
       name: S.profile?.display_name ?? '',
       transcribe: (f, langue, contexte) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langue), contexte),
       // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
@@ -313,10 +314,13 @@ function bindUi() {
         // La personne a complété sa phrase pendant qu'Aura réfléchissait : la première moitié disparaît du fil, la phrase entière la remplace.
         if (avant && opts.remplace) { avant.li.previousElementSibling?.classList.contains('user') && avant.li.previousElementSibling.remove(); avant.li.remove(); }
         S.oral = { opts, resolve, reject, onPartiel };
-        $('#input').value = text; send();
+        const brouillon = $('#input').value; $('#input').value = text; send(); $('#input').value = brouillon; autosize();   // ce qui était en train d'être écrit reste là
       }),
     });
   });
+  // La conversation orale suit la personne partout : accueil, fichiers, outils, menu, réglages.
+  const suivreVocal = () => { const devant = !$('#sheet').hidden || !$('#drawer').hidden && !pinned(); document.body.classList.toggle('vocal-devant', Boolean(S.vocal) && devant); S.vocal?.flotter(devant); };
+  const panneaux = new MutationObserver(suivreVocal); for (const id of ['#sheet', '#drawer']) panneaux.observe($(id), { attributes: true, attributeFilter: ['hidden'] });
   $('#projectChip').addEventListener('click', () => openPanel('projects'));
   $('#menuBtn').addEventListener('click', openDrawer);
   $('#scrim').addEventListener('click', closeOverlays);
@@ -586,7 +590,7 @@ async function send() {
   const text = input.value.trim() || (pieces.length ? (pieces.every((p) => p.images) ? 'Regarde et dis-moi ce que tu vois.' : pieces.every((p) => p.son) ? 'Résume ce que dit cet enregistrement.' : 'Lis ce document et dis-moi l’essentiel.') : '');
   if (!text) return;
   if (dictation.active) dictation.stop();
-  speaker.stop();
+  speaker.stop(); if (!S.oral) S.vocal?.taire();   // question écrite pendant la conversation orale
   input.value = ''; autosize();
   $('#welcome').hidden = true; $('#suggestion').hidden = true;
   addUser(text, pieces); if (pieces.length) S.pieces = [];

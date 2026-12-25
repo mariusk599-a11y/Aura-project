@@ -164,7 +164,7 @@ async function scenario(name, wav, check, prep) {
     const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
   }, { page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
   await lancer('aucun bouton pour couper Aura ou le micro ; toucher le cercle ne l’arrête pas', 'oral-echo.wav', async (calls, steps, page) => {
-    const b = await page.evaluate(() => [...document.querySelectorAll('.oral button, .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 2 && b.includes('Terminer la conversation'), b.join(', '));
+    const b = await page.evaluate(() => [...document.querySelectorAll('.oral button, .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 3 && b.includes('Terminer la conversation') && b.includes('Continuer dans la conversation écrite'), b.join(', '));
     assert(await page.evaluate(() => document.querySelector('.oral-orb').disabled), 'le cercle réagit'); assert(!(await lus(page)).some((x) => x.coupe), 'elle a été coupée');
   }, { page: telephone, dureeMs: 12000, reponses: [LONGUE], media: [Q, M('')], pendant: async (page) => { await page.waitForSelector('.oral[data-phase="speaking"]', { timeout: 11000 }); await page.click('.oral-orb', { force: true, timeout: 1000 }).catch(() => {}); } });
   await lancer('début de phrase (« ah, tu sais… ») : Aura attend, puis répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {
@@ -173,6 +173,19 @@ async function scenario(name, wav, check, prep) {
   await lancer('« attends » pendant qu’elle écoute : aucune réponse, elle reste à l’écoute', 'oral-immediat-faible.wav', async (calls, steps) => {
     assert(calls.media >= 1 && calls.fiches.length === 0, `${calls.fiches.length} question(s)`); assert(/listening|hearing|opening/.test(steps.at(-1)), steps.at(-1));
   }, { dureeMs: 9000, media: M('Attends, s’il te plaît.') });
+  await lancer('conversation écrite et orale ensemble : la barre laisse lire et écrire, le brouillon reste', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+    assert(calls.fiches.length >= 1 && calls.fiches[0].voice === true, 'rien envoyé'); assert(await page.isVisible('.dock .oral.reduit') && await page.isVisible('#messages .msg.user'), 'la conversation est cachée');
+    assert(await page.inputValue('#input') === 'mon brouillon', 'le brouillon a été effacé'); assert(await page.isHidden('#micBtn'), 'deux micros proposés');
+    const n = calls.fiches.length; await page.fill('#input', 'Une question écrite'); await page.click('#sendBtn'); await page.waitForTimeout(700); assert(calls.fiches.length > n && calls.fiches.some((q) => q.message === 'Une question écrite' && !q.voice), 'la question écrite n’est pas partie');
+    if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-reduit.png` });
+    const dessus = () => page.evaluate(() => { const b = document.querySelector('.oral.reduit .oral-close').getBoundingClientRect(); return Boolean(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest('.oral')); });
+    await page.evaluate(() => document.querySelector('[data-tab="files"]').click()); await page.waitForSelector('#sheet:not([hidden])'); await page.waitForTimeout(300); assert(await dessus(), 'cachée par les fichiers'); if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-fichiers.png` });
+    await page.evaluate(() => document.querySelector('[data-tab="chat"]').click()); await page.click('#newChatBtn'); await page.waitForTimeout(400); assert(await page.isVisible('#welcome') && await dessus() && await page.isVisible('.dock .oral.reduit'), 'perdue en revenant à l’accueil'); if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-accueil.png` });
+    await page.click('[data-o="vue"]'); assert(await page.isVisible('body > .oral:not(.reduit)'), 'elle ne s’agrandit pas'); await page.click('[data-o="close"]'); assert(await page.locator('.oral').count() === 0, 'elle ne se ferme pas');
+  }, { pendant: async (page) => { await page.click('[data-o="vue"]'); await page.fill('#input', 'mon brouillon'); } });
+  await lancer('autre application ouverte : minuteries ralenties par le téléphone, Aura entend et répond toujours', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.media >= 1 && calls.fiches.length >= 1, 'elle n’entend plus');
+  }, { page: () => { const lente = (f) => (g, ms, ...a) => f(g, document.querySelector('.oral') ? Math.max(1000, ms || 0) : ms, ...a); window.setInterval = lente(window.setInterval.bind(window)); window.setTimeout = lente(window.setTimeout.bind(window)); Object.defineProperty(document, 'hidden', { get: () => Boolean(document.querySelector('.oral')) }); } });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
   console.log(`\n${passed} réussis, ${failed} en échec.`);
