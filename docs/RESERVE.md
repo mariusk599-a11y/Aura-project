@@ -16,5 +16,8 @@ Textes officiels relevés chaque nuit (04 h 23 UTC) pour entraîner le modèle A
 
 Écartées : CNIL (licence qui interdit de modifier), economie.gouv.fr, NIH et USGS (refusent les relevés automatiques), NIST (licence des textes non confirmée).
 
+## Grands fichiers officiels (hors de la base)
+`modele/collecter.py` lit les fichiers complets publiés pour la réutilisation : fiches Service Public (Licence Ouverte 2.0, [conditions](https://www.service-public.gouv.fr/a-propos/donnees-ouvertes)) et résumés MedlinePlus (domaine public, [conditions](https://medlineplus.gov/about/using/usingcontent/)). Licences vérifiées le 25 décembre 2026. Ils servent seulement à l'entraînement et ne valident aucune compétence.
+
 ## Conversations
 Aucune conversation n'entre dans la réserve. L'accord existe dans les Réglages, mais le tri et l'anonymisation restent à construire ; une relecture humaine sera nécessaire.

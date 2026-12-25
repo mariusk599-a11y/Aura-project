@@ -43,6 +43,10 @@ QUESTIONS_COMMUNIQUE = {
     "fr": ["Que dit {source} à propos de « {titre} » ?", "Résume-moi ce texte de {source} : « {titre} »."],
     "en": ["What does {source} say about \"{titre}\"?", "Can you sum up this text from {source}: \"{titre}\"?"],
 }
+QUESTIONS_FICHE = {
+    "fr": ["Explique-moi simplement : {titre}.", "Que faut-il savoir sur ce sujet : {titre} ?", "J'ai besoin d'informations : {titre}."],
+    "en": ["Can you explain this simply: {titre}?", "What should I know about {titre}?", "Tell me about {titre}."],
+}
 REFUS_EN = ["I could not find reliable information on this in my sources: they are about {autre}, not {titre}. I would rather not make something up. Would you like me to look at it another way?"]
 REFUS = [
     "Je n'ai pas trouvé d'information fiable sur ce point dans mes sources : elles parlent de {autre}, pas de {titre}. Je préfère ne pas inventer. Voulez-vous que je cherche autrement ?",
@@ -88,6 +92,10 @@ def message_utilisateur(passages: list[dict], question: str, langue: str = "fr")
 def question_pour(p: dict, hasard: random.Random) -> str:
     if p.get("genre") == "communique":   # textes de la réserve d'apprentissage, dans leur langue
         return hasard.choice(QUESTIONS_COMMUNIQUE[p.get("langue", "fr")]).format(titre=nettoyer(p["title"]), source=p.get("publisher") or "cette source")
+    if p.get("genre") == "fiche":        # grands fichiers officiels (collecter.py) ; beaucoup de titres sont déjà des questions
+        titre, partie, langue = nettoyer(p["title"]), nettoyer(p.get("heading") or "").rstrip(" ?."), p.get("langue", "fr")
+        question = titre if titre.endswith("?") else hasard.choice(QUESTIONS_FICHE[langue]).format(titre=titre)
+        return f"{question} Je m'intéresse à ceci : {partie}." if partie else question
     titre, partie = nettoyer(p["title"]), nettoyer(p.get("heading") or "")
     if partie.lower() in INTRODUCTIONS or partie.lower() == titre.lower():
         return hasard.choice(QUESTIONS_SUJET).format(titre=titre)
@@ -171,6 +179,21 @@ def construire(passages: list[dict], style: list[dict], graine: int = 2027, part
     return out
 
 
+def equilibrer(plus: list[dict], place: int, graine: int = 2027) -> list[dict]:
+    """Partage la place entre les organismes, pour qu'aucun gros fichier n'écrase les autres."""
+    hasard = random.Random(graine)
+    par_source: dict[str, list[dict]] = {}
+    for p in plus:
+        par_source.setdefault(p.get("publisher") or "", []).append(p)
+    out: list[dict] = []
+    restantes = sorted(par_source.values(), key=len)
+    while restantes:
+        lot = restantes.pop(0)
+        part = (place - len(out)) // (len(restantes) + 1)
+        out += hasard.sample(lot, min(len(lot), part))
+    return out
+
+
 def verifier(exemple: dict) -> list[str]:
     """Contrôles de qualité : rôles dans l'ordre, citations qui existent, aucun refus ne cite de source."""
     erreurs = []
@@ -196,8 +219,15 @@ def main() -> None:
     a.add_argument("--sortie", type=Path, default=ICI / "donnees")
     a.add_argument("--max", type=int, default=3000)
     a.add_argument("--depuis", default="", help="date du dernier entraînement (AAAA-MM-JJ) : les textes plus récents passent d'abord")
+    a.add_argument("--plus", type=Path, action="append", default=[], help="autres textes (collecter.py) : la moitié des exemples au plus")
     args = a.parse_args()
-    exemples = construire(lire_bibliotheque(args.bibliotheque), exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max, depuis=args.depuis)
+    passages = lire_bibliotheque(args.bibliotheque)
+    plus = equilibrer([p for f in args.plus for p in lire_bibliotheque(f)], args.max // 2)
+    if plus:                                     # le reste de la place revient à la bibliothèque d'Aura et à sa réserve
+        random.Random(2027).shuffle(passages)
+        passages.sort(key=lambda p: not (args.depuis and str(p.get("ajoute_le", "")) >= args.depuis))
+        passages = passages[: args.max - len(plus)] + plus
+    exemples = construire(passages, exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max, depuis=args.depuis)
     mauvais = [(i, e) for i, e in enumerate(exemples) if verifier(e)]
     if mauvais:
         raise SystemExit(f"{len(mauvais)} exemple(s) invalide(s), par exemple n°{mauvais[0][0]} : {verifier(mauvais[0][1])}")

@@ -118,3 +118,23 @@ def test_config_compatible_avec_toutes_les_versions():
     assert (r.max_length, r.eval_strategy, r.warmup_steps) == (2048, "steps", 5)
     a = en.config_compatible(Ancienne, output_dir="x", max_length=2048, eval_strategy="steps", warmup_steps=5)
     assert (a.max_seq_length, a.evaluation_strategy) == (2048, "steps")
+
+
+def test_fiche_officielle_sans_melanger_les_cas():
+    import collecter as co
+    p = "Vous pouvez faire la demande dans la mairie de votre choix, sur rendez-vous. " * 4
+    x = f"""<Publication xmlns:dc="http://purl.org/dc/elements/1.1/" spUrl="https://www.service-public.gouv.fr/particuliers/vosdroits/F1">
+    <dc:title>Comment demander un passeport ?</dc:title><dc:type>Question-réponse</dc:type><dc:date>modified 2026-04-08</dc:date>
+    <Texte><Chapitre><Titre>Où aller</Titre><Paragraphe>{p}</Paragraphe><BlocCas><Cas><Paragraphe>Cas particulier.</Paragraphe></Cas></BlocCas>
+    <Paragraphe>Il faut :</Paragraphe><Liste><Item><Paragraphe>une photo</Paragraphe></Item><Item><Paragraphe>un timbre</Paragraphe></Item></Liste></Chapitre></Texte></Publication>"""
+    (f,) = co.fiche_service_public(x.encode())
+    assert "Il faut : une photo ; un timbre." in f["content"] and "particulier" not in f["content"]
+    assert f["license"] == "Licence Ouverte 2.0" and f["maj"] == "2026-04-08"
+    import random
+    assert pd.question_pour(f, random.Random(1)).startswith("Comment demander un passeport ?")
+
+
+def test_grands_fichiers_partages_entre_organismes():
+    plus = [{"publisher": "A", "title": str(i)} for i in range(900)] + [{"publisher": "B", "title": str(i)} for i in range(30)]
+    pris = pd.equilibrer(plus, 100)
+    assert len(pris) == 100 and sum(p["publisher"] == "B" for p in pris) == 30
