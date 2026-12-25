@@ -41,7 +41,7 @@ export function parseScenario(raw: string) {
   if (!scenes.length) throw new Error("scénario illisible");
   return {
     ok: true as const, titre: String(j.titre ?? "Sans titre").slice(0, 120), resume: String(j.resume ?? "").slice(0, 300),
-    personnages: (Array.isArray(j.personnages) ? j.personnages : []).slice(0, 6).map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300), ...(p.voix ? { voix: lireVoix(p.voix) } : {}) })),
+    personnages: (Array.isArray(j.personnages) ? j.personnages : []).filter((p: Record<string, unknown>) => !/^(?:narrat|voix off)/i.test(String(p?.nom ?? ""))).slice(0, 6).map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300), ...(p.voix ? { voix: lireVoix(p.voix) } : {}) })),
     ...(j.narrateur ? { narrateur: lireVoix(j.narrateur) } : {}),
     scenes: scenes.map((s: Record<string, unknown>) => ({ lieu: String(s.lieu ?? "").slice(0, 120), action: String(s.action ?? "").slice(0, 400), narration: String(s.narration).slice(0, 900), ...(s.repliques ? { repliques: s.repliques as Replique[] } : {}), image_en: String(s.image_en).slice(0, 900), ...(typeof s.recherche_en === "string" && s.recherche_en.trim() ? { recherche_en: s.recherche_en.trim().slice(0, 80) } : {}) })),
   };
@@ -56,7 +56,7 @@ Lis toute la conversation et note ce qui est déjà décidé. Voici les sujets, 
 4. Le décor : lieu, paysage, moment de la journée, ambiance.
 5. Le style (réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité) et la musique (joyeuse, douce, épique, triste, mystérieuse, aucune, ou la sienne).
 6. L'écran (téléphone à la verticale, paysage, carré), la durée (20 à 90 secondes), une seule vidéo ou plusieurs épisodes.
-Pose la question du premier sujet qui manque vraiment. Un seul sujet à la fois, 3 phrases courtes au plus, en ${langue}, avec des mots simples et le vouvoiement. Rends-la précise : reprends les noms et les détails donnés, et propose 2 ou 3 idées concrètes qui vont avec CETTE histoire. Ne redemande jamais ce qui est dit ou se devine clairement. Si la personne te laisse choisir un sujet, choisis et passe au suivant. Si elle te pose une question sur sa vidéo, réponds-y d'abord en une phrase.
+Pose la question du premier sujet qui manque vraiment. Un seul sujet à la fois, 3 phrases courtes au plus, en ${langue}, avec des mots simples et le vouvoiement. Rends-la précise : reprends les noms et les détails donnés, et donne toi-même 2 ou 3 exemples de réponse qui vont avec CETTE histoire (ne demande jamais à la personne d'en proposer). Ne redemande jamais ce qui est dit ou se devine clairement. Si la personne te laisse choisir un sujet, choisis et passe au suivant. Si elle te pose une question sur sa vidéo, réponds-y d'abord en une phrase.
 C'est la question ${n} ; tu en as 6 au plus. Dès que tout est clair, ou si la personne veut lancer, "pret" vaut true.
 Réponds UNIQUEMENT par un objet JSON : {"pret": false, "question": "…"} ou {"pret": true, "reglages": {"style": "${Object.keys(STYLES).join("|")}", "duree": 30, "format": "16:9|9:16|1:1", "musique": "joyeuse|douce|epique|triste|mystere|aucune|perso", "episodes": 1}}. Si la demande vise un contenu sexuel, haineux, choquant ou une personne réelle identifiable : {"refus": "explication polie"}. "perso" : la personne fournit son propre fichier de musique.`;
 export const MUSIQUES = ["joyeuse", "douce", "epique", "triste", "mystere", "aucune", "perso"] as const;
@@ -65,7 +65,7 @@ export type Reglages = { style?: string; duree?: number; format?: "16:9" | "9:16
 export function lireRealisateur(raw: string): { question: string; reglages?: undefined; refus?: undefined } | { reglages: Reglages; question?: undefined; refus?: undefined } | { refus: string; question?: undefined; reglages?: undefined } {
   const j = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? "");
   const refus = String(j.refus ?? (j.ok === false ? j.raison ?? "" : "")).trim(); if (refus && refusFonde(refus)) return { refus: refus.slice(0, 300) };
-  if (j.pret !== true && typeof j.question === "string" && j.question.trim().length > 5) return { question: j.question.replace(/```/g, "").trim().slice(0, 900) };
+  if (j.pret !== true && typeof j.question === "string" && j.question.trim().length > 5) return { question: j.question.replace(/```/g, "").replace(/\s*Propose[rz]?[- ](?:moi )?(?:2|deux)[^.?!]*[.?!]\s*$/i, "").trim().slice(0, 900) };
   if (j.pret !== true && !Array.isArray(j.scenes)) throw new Error("entretien illisible");
   const r = (typeof j.reglages === "object" && j.reglages !== null ? j.reglages : {}) as Record<string, unknown>, d = Number(r.duree), e = Number(r.episodes);
   const format = (["16:9", "9:16", "1:1"] as const).find((f) => f === r.format), musique = MUSIQUES.find((m) => m === r.musique);

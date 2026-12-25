@@ -245,9 +245,9 @@ Deno.test("réserve d'images vide : une vraie photo est montrée comme telle, av
 });
 
 Deno.test("entretien vidéo : une question adaptée à la fois, puis la vidéo avec les voix, le format et la musique décidés", async () => {
-  const Q2 = '{"pret": false, "question": "Quelle voix pour Awa : une voix de femme douce, ou plutôt énergique ?"}';
+  const Q2 = '{"pret": false, "question": "Quelle voix pour Awa : une voix de femme douce, ou plutôt énergique ? Proposez 2 ou 3 idées."}';
   const a = await parler({ message: "fais-moi une vidéo sur Awa, une couturière", conversation_id: conv }, { ecrit: Q2 });
-  assert(numeroQuestion(a.fin.final_text) === 1 && /voix pour Awa/.test(a.fin.final_text) && !/```film/.test(a.fin.final_text) && a.appels.length === 1, a.brut.slice(0, 600));
+  assert(numeroQuestion(a.fin.final_text) === 1 && /énergique \?$/.test(a.fin.final_text) && !/```film/.test(a.fin.final_text) && a.appels.length === 1, a.brut.slice(0, 600));
   const histoire = [{ role: "user", content: "bonjour" }, { role: "assistant", content: "Bonjour !" }, { role: "user", content: "fais-moi une vidéo sur Awa, une couturière" }, { role: "assistant", content: a.fin.final_text }];
   assert(entretienFilm(histoire).length === 2 && entretienFilm(histoire)[0].content.includes("Awa"));
   const b = await parler({ message: "oui", conversation_id: conv }, { ecrit: Q2, histoire }); assert(numeroQuestion(b.fin.final_text) === 2 && b.appels[0].corps.includes("couturière"), b.brut.slice(0, 600));
