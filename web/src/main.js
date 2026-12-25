@@ -344,6 +344,17 @@ function bindUi() {
   const applyLayout = () => { document.body.classList.toggle('pinned', wide.matches); if (wide.matches) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
   wide.addEventListener('change', applyLayout); applyLayout();
   $('#messages').addEventListener('click', onMessageClick);
+  // Copie simple : un appui sur le texte d'un message le copie. Un appui long garde la sélection du téléphone ; liens, boutons, images et code gardent leur rôle.
+  let choisi = false;
+  $('#messages').addEventListener('pointerdown', () => { choisi = !getSelection().isCollapsed; });
+  $('#messages').addEventListener('click', async (e) => {
+    const zone = e.target.closest('.bubble, .msg .body'), li = zone?.closest('.msg');
+    if (!li || choisi || !getSelection().isCollapsed || e.target.closest('a, button, input, select, textarea, label, summary, figure, img, video, audio, canvas, iframe, [role="button"]')) return;
+    const mien = li.classList.contains('user');
+    if (!mien && (!li._text || li.querySelector(':scope > .msg-actions').hidden)) return;   // réponse encore en cours d'écriture
+    await copy(mien ? zone.textContent : texteCopie(li._text));
+    zone.classList.add('copie'); setTimeout(() => zone.classList.remove('copie'), 500);
+  });
   addEventListener('online', () => banner(S.backend?.kind === 'local' ? $('#banner').textContent : ''));
   addEventListener('offline', () => banner('Vous êtes hors connexion. Les réponses reprendront au retour du réseau.'));
 }
