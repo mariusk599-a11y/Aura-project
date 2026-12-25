@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { esc } from '../src/markdown.js';
 import { zip } from './zip.js';
 import { audit } from './audit.js';
+import { suivi } from './suivi.js';
 import { vueApparence } from './apparence.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -683,14 +684,19 @@ const VIEWS = {
   },
 
   async settings(el) {
-    const { values: v } = await api('settings_get');
+    const [{ values: v }, q] = await Promise.all([api('settings_get'), api('quotas_lire')]);
+    const NIV = { ok: ['ok', 'Tout va bien'], attention: ['', 'Bientôt atteinte'], atteint: ['bad', 'Atteinte'] };
     el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans redéploiement.</p>
       <div class="grid2">
-      <div class="field"><label for="s_free">Questions gratuites par jour</label><input id="s_free" class="input" type="number" min="0" max="50" value="${v.free_per_day}"></div>
-      <div class="field"><label for="s_budget">Plafond de dépense du gratuit (USD par jour)</label><input id="s_budget" class="input" type="number" min="0" step="0.5" value="${v.daily_free_budget_usd}"><span class="help">0 = sans plafond. 8 $ ≈ 144 000 FCFA par mois au maximum.</span></div>
-      <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="1" max="60" value="${v.max_per_minute}"></div>
+      <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="3" max="60" value="${q.minute}"></div>
       <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Désactivez-la pour réduire les coûts.</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
       </div>
+      <h3>Quota de chaque personne</h3>
+      <p class="muted small">Chacun a sa part : une seule personne ne peut pas tout utiliser. Elle est prévenue quand il lui reste 20 %, et son compteur repart à minuit (temps universel). ${q.email ? 'Vous recevez un e-mail quand un service atteint 80 % de la limite du site.' : 'E-mail non réglé : surveillez les alertes ici.'} Votre compte administrateur n’a pas de limite.</p>
+      <div id="s_quotas">${q.consommation.map((c) => `<fieldset class="quota" data-type="${esc(c.type)}"><legend>${esc(c.nom)} <span class="pill ${NIV[c.niveau][0]}">${NIV[c.niveau][1]}</span></legend>
+        <progress max="${c.limites.site}" value="${c.total}" aria-label="${esc(c.nom)} : ${c.total} sur ${c.limites.site}"></progress>
+        <p class="small">Aujourd’hui : <b>${fmt(c.total)}</b> sur ${fmt(c.limites.site)} · ${fmt(c.personnes)} personne${c.personnes > 1 ? 's' : ''} · la plus active : ${fmt(c.record)}${c.proches ? ` · <b>${c.proches} proche${c.proches > 1 ? 's' : ''} de la limite</b>` : ''}${c.atteints ? ` · <b>${c.atteints} à la limite</b>` : ''}</p>
+        <div class="quota-champs">${[['free', 'Gratuit', 10000], ['premium', 'Premium', 100000], ['site', 'Tout le site', 1000000]].map(([k, n, m]) => `<label class="small">${n}<input class="input" type="number" inputmode="numeric" required min="1" max="${m}" data-l="${k}" value="${c.limites[k]}"></label>`).join('')}</div></fieldset>`).join('')}</div>
       <div class="field"><label for="s_banner">Message affiché en haut de l’application</label><input id="s_banner" class="input" maxlength="200" value="${esc(v.banner ?? '')}" placeholder="Ex. : Nouveau : importez vos PDF !"></div>
       <label class="switch"><span><strong>Mode maintenance</strong><br><span class="s">Suspend les questions à l’IA. Les outils hors ligne restent disponibles.</span></span><input id="s_maint" type="checkbox" ${v.maintenance?.active ? 'checked' : ''}></label>
       <div class="field"><label for="s_maintmsg">Message de maintenance</label><input id="s_maintmsg" class="input" maxlength="300" value="${esc(v.maintenance?.message ?? '')}"></div>
@@ -703,7 +709,8 @@ const VIEWS = {
       <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();
-      const values = { free_per_day: Number($('#s_free').value), daily_free_budget_usd: Number($('#s_budget').value), max_per_minute: Number($('#s_rate').value), web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      const limites = Object.fromEntries([...document.querySelectorAll('#s_quotas .quota')].map((x) => [x.dataset.type, Object.fromEntries([...x.querySelectorAll('[data-l]')].map((c) => [c.dataset.l, Number(c.value)]))]));
+      const values = { quotas: { minute: Number($('#s_rate').value), limites }, web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
       try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
     };
   },
@@ -749,15 +756,7 @@ const VIEWS = {
     const st = { initiated: 'Créé', pending: 'En attente', paid: 'Payé', failed: 'Échoué', refunded: 'Remboursé' };
     el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2><p class="muted small">Les abonnements par carte sont visibles dans « Utilisateurs » (filtre Abonnés Premium) et dans votre espace Lemon Squeezy.</p>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
   },
-  async feedback(el) {
-    const [list, missing, q] = await Promise.all([api('feedback_list'), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [], reasons: {} }))]);
-    const RS = { faux: 'Incorrect', source_absente: 'Source manquante', incomplet: 'Incomplet', hors_sujet: 'Hors sujet', trop_long: 'Trop long', sans_motif: 'Sans motif' };
-    const ms = (v) => (v == null ? '—' : `${(Number(v) / 1000).toFixed(1).replace('.', ',')} s`);
-    el.innerHTML = `<section class="card"><h2>Suivi des réponses (14 derniers jours)</h2><p class="muted small">Abstention : Aura a répondu « pas d’information fiable ». Sourcée : réponse tirée des fiches, de la bibliothèque ou des actualités. Générée : rédigée par un modèle à partir des sources.</p>${q.days.length ? table(['Jour', 'Réponses', 'Sourcées', 'Générées', 'Calculs', 'Santé', 'Abstentions', 'Échecs', 'Médiane', 'p95', '👍', '👎'], q.days.map((d) => `<tr><td>${esc(d.jour)}</td><td>${d.reponses}</td><td>${d.sourcees}</td><td>${d.generees_modele}</td><td>${d.calculs}</td><td>${d.sante}</td><td>${d.abstentions}</td><td>${d.echecs}</td><td>${ms(d.latence_mediane_ms)}</td><td>${ms(d.latence_p95_ms)}</td><td>${d.avis_utiles}</td><td>${d.avis_negatifs}</td></tr>`)) : '<p class="muted">Aucune donnée pour le moment.</p>'}
-      <h3>Motifs des retours négatifs (30 jours)</h3>${Object.keys(q.reasons).length ? `<p>${Object.entries(q.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="pill">${esc(RS[k] ?? k)} : ${n}</span>`).join(' ')}</p>` : '<p class="muted">Aucun retour négatif.</p>'}</section>` +
-      `<section class="card"><h2>Questions sans réponse</h2><p class="muted small">Questions pour lesquelles Aura n'a trouvé aucune source fiable (90 derniers jours, sans nom d'utilisateur). Les plus demandées en premier : ce sont les prochaines fiches à rédiger.</p>${missing.length ? table(['Fois', 'Question', 'Dernière fois'], missing.map((m) => `<tr><td><b>${m.count}</b></td><td>${esc(m.question)}</td><td>${dt(m.last)}</td></tr>`)) : '<p class="muted">Aucune pour le moment.</p>'}</section>` +
-      `<section class="card"><h2>Réponses jugées mauvaises</h2><p class="muted small">À relire chaque semaine : corrigez une fiche, ajoutez une source ou signalez le problème.</p>${table(['Date', 'Question', 'Réponse', 'Motif'], list.map((f) => `<tr><td>${dt(f.created_at)}</td><td>${esc(f.question ?? '')}</td><td class="small">${esc(f.reponse ?? '')}</td><td>${esc(f.reason ?? '—')}</td></tr>`))}</section>`;
-  },
+  feedback: (el) => suivi(el, { api, table, dt, toast }),
   async safety(el) {
     const list = await api('safety_list');
     const k = { injection_suspectee: 'Injection suspectée', refus_modele: 'Refus du modèle', limite_debit: 'Limite de débit', contenu_bloque: 'Contenu bloqué', erreur_fournisseur: 'Erreur fournisseur' };

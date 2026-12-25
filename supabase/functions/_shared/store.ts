@@ -1,10 +1,12 @@
+import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, SEUIL } from "./quotas.ts";
+import { choisirCorrection, type Correction } from "./corrections.ts";
 import type { Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
-import { limitFor, limitKeys, type LimitKind } from "./premium.ts";
+import { limitKeys, type LimitKind } from "./premium.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WebResult } from "./search.ts";
 
@@ -62,6 +64,11 @@ export interface Store {
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   /** Compétence (fiche de méthode) adaptée à la demande, ou null. */
   competence?(message: string): Promise<{ id: string; titre: string; fiche: string } | null>;
+  /** Correction écrite dans la console pour une question semblable, ou null. */
+  correction?(message: string): Promise<Correction | null>;
+  correctionUtilisee?(id: string): Promise<void>;
+  /** Reste du quota du jour, seulement à l'approche de la limite. */
+  quotaReste?(userId: string): Promise<{ reste: number; max: number } | null>;
   /** Rôle gardé pendant la conversation (null : aucun). */
   definirRole?(conversationId: string, role: string | null): Promise<void>;
   webQuota?(userId?: string): Promise<boolean>;
@@ -219,17 +226,46 @@ export class SupabaseStore implements Store {
     return until;
   }
   /** Compte une utilisation du jour ; false si la limite (personnelle ou du site) est atteinte. */
+  private static regles: { v: Regles; web: boolean; expire: number } = { v: {}, web: true, expire: 0 };
+  /** Quotas réglés dans la console, relus au plus une fois par minute. Une panne garde les derniers connus. */
+  async regles() {
+    const c = SupabaseStore.regles;
+    if (Date.now() < c.expire) return c;
+    const { data, error } = await this.db.from("app_settings").select("key,value").in("key", ["quotas", "web_search"]);
+    if (error) { c.expire = Date.now() + 15_000; return c; }
+    const v = Object.fromEntries(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
+    return SupabaseStore.regles = { v: (v.quotas ?? {}) as Regles, web: v.web_search !== false, expire: Date.now() + 60_000 };
+  }
   async dailyLimit(kind: LimitKind, userId: string) {
     // L'administrateur utilise Aura pour lui-même sans limite ni crédit (ses usages restent comptés à part).
     if (await this.isAdmin(userId)) { await this.db.rpc("hit_rate", { p_key: `${kind}:admin:${new Date().toISOString().slice(0, 10)}`, p_limit: 1_000_000, p_window_seconds: 86400 }); return true; }
-    const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
-    const lim = limitFor(kind), keys = limitKeys(kind, userId, premium);
+    const [premium, regles] = await Promise.all([this.premiumUntil(userId).then(Boolean, () => false), this.regles().catch(() => SupabaseStore.regles)]);
+    const lim = limiteEnVigueur(kind, regles.v), keys = limitKeys(kind, userId, premium), site = premium ? lim.sitePremium : lim.site;
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
-    if (kind === "conversation") {   // chaque dixième de seconde compte : les deux comptages partent ensemble
-      const [a, b] = await Promise.all([hit(keys.user, premium ? lim.premium : lim.free), hit(keys.site, premium ? lim.sitePremium : lim.site)]);
-      return a && b;
-    }
-    return (await hit(keys.user, premium ? lim.premium : lim.free)) && (await hit(keys.site, premium ? lim.sitePremium : lim.site));
+    // La personne d'abord : quelqu'un qui a fini son quota ne doit plus entamer la part des autres.
+    if (!(await hit(keys.user, premium ? lim.premium : lim.free))) return false;
+    const ok = await hit(keys.site, site);
+    this.surveiller(kind, keys.site, site).catch(() => {});
+    return ok;
+  }
+  /** À 80 % de la limite du site : un seul e-mail par service et par jour à l'administrateur. */
+  private async surveiller(kind: LimitKind, cle: string, max: number) {
+    const nom = NOMS[kind]; if (!nom) return;
+    const { data } = await this.db.from("rate_hits").select("n").eq("key", cle).order("bucket", { ascending: false }).limit(1).maybeSingle();
+    const total = Number(data?.n ?? 0); if (total < max * SEUIL) return;
+    if ((await this.db.rpc("hit_rate", { p_key: `alerte:${cle}`, p_limit: 1, p_window_seconds: 86400 })).data !== true) return;
+    console.log("aura-alerte-quota", kind, total, max);
+    const { emailAvailable, sendEmail, SITE } = await import("./courriel.ts"); if (!emailAvailable()) return;
+    const { data: a } = await this.db.from("profiles").select("id").eq("role", "admin").limit(1).maybeSingle(); if (!a) return;
+    const email = (await this.db.auth.admin.getUserById(a.id)).data.user?.email; if (!email) return;
+    const m = courrielAlerte(nom, Math.min(total, max), max, SITE()); await sendEmail(email, m.sujet, m.html, `${SITE()}/admin#settings`);
+  }
+  /** Ce qu'il reste à cette personne aujourd'hui, seulement quand elle approche de sa limite. */
+  async quotaReste(userId: string, kind: LimitKind = "conversation") {
+    if (await this.isAdmin(userId)) return null;
+    const premium = Boolean(await this.premiumUntil(userId).catch(() => null)), lim = limiteEnVigueur(kind, (await this.regles()).v);
+    const { data } = await this.db.from("rate_hits").select("n").eq("key", limitKeys(kind, userId, premium).user).order("bucket", { ascending: false }).limit(1).maybeSingle();
+    return aPrevenir(Number(data?.n ?? 0), premium ? lim.premium : lim.free);
   }
   async imageQuota(userId: string) { return this.dailyLimit("image", userId); }
   async saveImage(userId: string, bytes: Uint8Array) {
@@ -246,6 +282,16 @@ export class SupabaseStore implements Store {
     for (const r of rows) { if (text.length + r.content.length > maxChars) break; text += (text ? "\n\n" : "") + r.content; }
     return { name: f.name, text };
   }
+  private corrections: { liste: Correction[]; expire: number } = { liste: [], expire: 0 };
+  async correction(message: string) {
+    const c = this.corrections;
+    if (Date.now() > c.expire) {
+      const { data, error } = await this.db.from("aura_corrections").select("id,question,formulations,consigne").eq("actif", true).order("modifie_le", { ascending: false }).limit(500);
+      this.corrections = { liste: error ? c.liste : (data ?? []) as Correction[], expire: Date.now() + 60_000 };
+    }
+    return choisirCorrection(message, this.corrections.liste);
+  }
+  async correctionUtilisee(id: string) { must(await this.db.rpc("aura_correction_utilisee", { p_id: id })); }
   async competence(message: string) {
     const c = reglagesCompetences;
     if (Date.now() > c.expire && !c.lecture) {
@@ -267,7 +313,7 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").upsert({ cle, resultats: hits, cree_le: new Date().toISOString() });
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
-  async webQuota(userId?: string) { return userId ? this.dailyLimit("web", userId) : false; }
+  async webQuota(userId?: string) { return userId && (await this.regles().catch(() => SupabaseStore.regles)).web ? this.dailyLimit("web", userId) : false; }
   private ligne: { at: number; liste: ModeleLigne[] } | null = null;
   async modelesLigne() {
     if (this.ligne && Date.now() - this.ligne.at < 60_000) return this.ligne.liste;
@@ -282,9 +328,10 @@ export class SupabaseStore implements Store {
   async hostedQuota(userId: string) {
     if (await this.isAdmin(userId)) return this.dailyLimit("conversation", userId);
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
+    const regles = await this.regles().catch(() => SupabaseStore.regles);
     // Une discussion à voix haute enchaîne vite les phrases : 8 par minute la coupait.
     const [minute, jour] = await Promise.all([
-      this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? (premium ? 25 : 15)), p_window_seconds: 60 }).then((r) => r.data === true),
+      this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? Math.max(premium ? 25 : 0, regles.v.minute ?? 15)), p_window_seconds: 60 }).then((r) => r.data === true),
       this.dailyLimit("conversation", userId),
     ]);
     return minute && jour;

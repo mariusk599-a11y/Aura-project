@@ -20,6 +20,7 @@ import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { trier } from "../_shared/tri.ts";
 import { pagesDemarche, RELEVE, reponseReutilisable } from "../_shared/pages_officielles.ts";
 import { capitale } from "../_shared/capitales.ts";
+import { consigneCorrection } from "../_shared/corrections.ts";
 import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
@@ -607,6 +608,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     .then((h) => { const d = h.at(-1); if (d?.role === "user" && (d.content === body.message || d.content.startsWith(`${body.message}\n\n📎 `))) h = h.slice(0, -1); if (body.voice && body.remplace) h = sansDernierTour(h); return [...h, { role: "user" as const, content: body.message }]; });
   // Cherchée dès maintenant, en parallèle : au démarrage du serveur, la liste des compétences met un instant à se charger.
   const competenceP = (store.competence?.(body.message) ?? Promise.resolve(null)).catch(() => null);
+  const correctionP = (store.correction?.(body.message) ?? Promise.resolve(null)).catch(() => null);
   const profileP = Promise.resolve().then(() => store.profile(user.id)).catch(() => null);
   const memoriesP = profileP.then((p) => p?.memory_enabled ? store.memories(user.id) : []).catch(() => [] as string[]);
 
@@ -634,6 +636,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const deMeteo = !deSoi && !memoireSeule && demandeMeteo(body.message) && !body.attachment_text, ville = deMeteo ? villeDite(body.message) : null;
   const meteoP = ville ? within(meteo(ville).catch(() => null), 6000, null) : Promise.resolve(null);
   const chercher = !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
+  // Alerte à l'approche de la limite du jour ; une lecture lente ou en panne ne retarde jamais la réponse.
+  const resteDuJour = async () => { const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
   const compris = comprendre(body.message) ?? "", salutTape = salutRedresse(body.message);
@@ -928,6 +932,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
     const competence = raisonne ? null : await within(competenceP, resteAide(), null);
     competenceId = competence?.id ?? null;
+    // Correction écrite dans la console : elle suit la question d'une conversation à l'autre, et remplace une réponse déjà gardée.
+    const correction = ["detresse", "refus"].includes(used) ? null : await within(correctionP, resteAide(), null);
     // Une démarche officielle se vérifie toujours, même quand la demande ressemble à une lettre ou à un refus.
     const lisible = compris || body.message;   // « cmt fair pr crer 1 entreprise » : les tests et la recherche lisent la phrase corrigée
     // Démarche connue : sa page officielle répond, sans dépendre de la recherche web ni de la base.
@@ -937,7 +943,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const officielles = raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
     const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible) || officielles.length > 0) && !["detresse", "refus"].includes(used);
     // Même démarche, déjà répondue avec sa page officielle : la réponse est redonnée sans appeler d'IA (quotas préservés).
-    const seule = !deSoi && !dePasse && !resumer && !deMeteo && !body.voice && !choix && !body.conversation_id && !roleAura && !codeDemande && !body.attachment_text;
+    const seule = !correction && !deSoi && !dePasse && !resumer && !deMeteo && !body.voice && !choix && !body.conversation_id && !roleAura && !codeDemande && !body.attachment_text;
     if (demarche && officielles.length && seule && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
     // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
     const generale = !cleReponse && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && questionGenerale(lisible);
@@ -1078,7 +1084,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}${body.voice || used.startsWith("sante") || ["detresse", "refus"].includes(used) ? "" : `\n${niveauExpert(competence.id.split("-")[0])}${reperes(competence.id)}`}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...(resumer ? toutLeFil(history.slice(0, -1)) as ChatMessage[] : history.slice(0, -1).slice(body.voice ? -10 : -12)).map((m) => ({ role: m.role, content: m.content.slice(0, resumer ? 1500 : body.voice ? 500 : (codeDemande || presentation) && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${soi ? `\n\n${soi}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${soi ? `\n\n${soi}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));
@@ -1155,7 +1161,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
+        if (correction) store.correctionUtilisee?.(correction.id).catch(() => {});
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...await resteDuJour(), ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
       } catch (e) {
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).
@@ -1238,7 +1245,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     sse.send({ event: "state", data: { state: "writing" } });
     const pieces = answer.text.match(/[\s\S]{1,80}/g) ?? [];
     for (const p of pieces) { sse.send({ event: "delta", data: { text: p } }); await new Promise((r) => setTimeout(r, 8)); }
-    sse.send({ event: "done", data: { message_id: messageId, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true } });
+    sse.send({ event: "done", data: { message_id: messageId, conversation_id: conversationId, cited: answer.sources.map((s) => s.n), charged: 0, balance: null, model: tech("sans IA"), fallback: false, intent: used, suggestions: {}, sans_ia: true, ...(quotaP ? await resteDuJour() : {}) } });
     sse.close();
   })();
   return new Response(sse.stream, { headers });

@@ -168,6 +168,27 @@ await db.query(`insert into auth.users (id, email, email_confirmed_at) values ($
 await as('authenticated', C, () => fails(db.query('select public.aura_claim_admin()'), /existe déjà/));
 assert.equal((await db.query(`select role from public.profiles where id = $1`, [A])).rows[0].role, 'admin');
 ok('premier administrateur : compte e-mail confirmé requis, un seul possible ensuite');
+// Suivi des réponses : l'administrateur (A) voit ses conversations ; pour B, seulement l'échange que B a noté.
+await db.exec(`alter table public.messages add column if not exists competence text`);
+await db.exec(read('../supabase/migrations/057_suivi_reponses.sql'));
+{
+  const conv = async (u, t) => (await db.query(`insert into public.conversations (user_id, title) values ($1, $2) returning id`, [u, t])).rows[0].id;
+  const dit = async (u, cv, role, content, min, intent = null, model = null) => (await db.query(`insert into public.messages (conversation_id, user_id, role, content, status, intent, model, created_at) values ($1,$2,$3,$4,'complete',$6,$7, now() - interval '1 hour' + make_interval(mins => $5)) returning id`, [cv, u, role, content, min, intent, model])).rows[0].id;
+  const ca = await conv(A, 'Mon passeport'), cb = await conv(B, 'SECRET titre');
+  await dit(A, ca, 'user', 'Prix du passeport ?', 1); const ma = await dit(A, ca, 'assistant', 'Dix francs.', 2, 'conversation:aucune_source', 'Aura (x)'); await dit(A, ca, 'user', 'Non, c’est faux', 3); await dit(A, ca, 'assistant', 'Pardon.', 4, 'conversation:', 'Aura (x)');
+  await dit(B, cb, 'user', 'SECRET avant', 1); const mb0 = await dit(B, cb, 'assistant', 'SECRET réponse', 2, 'sans_ia:aucune_source'); await dit(B, cb, 'user', 'Ma question notée', 3); const mb = await dit(B, cb, 'assistant', 'Réponse notée', 4, 'conversation:', 'Aura (x)'); await dit(B, cb, 'user', 'SECRET après', 5);
+  await db.query(`insert into public.feedback (message_id, user_id, rating, reason) values ($1, $2, -1, 'faux')`, [mb, B]);
+  const srv = (q, p) => as('service_role', null, () => db.query(q, p)).then((r) => r.rows[0].r);
+  const su = await srv('select public.aura_suivi($1, 30) r', [A]), la = su.liste.find((x) => x.id === ma), lb = su.liste.find((x) => x.id === mb);
+  assert.ok(la.signal === 'contestee' && la.titre === 'Mon passeport' && la.position === 1 && la.total === 2 && la.question === 'Prix du passeport ?'); assert.ok(lb.signal === 'avis_negatif' && lb.titre === null && lb.position === 2);
+  assert.ok(su.signaux.abstention >= 1 && !su.liste.some((x) => x.id === mb0) && !/SECRET/.test(JSON.stringify(su)));
+  const de = (m) => srv('select public.aura_suivi_detail($1, $2) r', [A, m]); assert.equal((await de(ma)).messages.length, 4); const db1 = await de(mb);
+  assert.ok(db1.messages.length === 2 && db1.messages[1].cible && !/SECRET/.test(JSON.stringify(db1))); assert.equal(await de(mb0), null);
+  const jour = (await db.query('select * from public.aura_reponses_daily order by jour desc')).rows; assert.ok(jour.reduce((n, j) => n + Number(j.generees_modele), 0) >= 3);
+  await as('authenticated', B, () => fails(db.query('select public.aura_suivi($1, 30)', [B]), /permission denied/)); await as('authenticated', B, () => fails(db.query('select * from public.aura_corrections'), /permission denied/));
+  await db.query(`delete from public.conversations where id = any($1)`, [[ca, cb]]);
+  ok('suivi des réponses : position exacte, signaux, et conversations des autres jamais montrées sans avis');
+}
 const users = (await as('service_role', null, () => db.query(`select * from public.aura_admin_users('test.ci', 10)`))).rows;
 assert.ok(users.length >= 2);
 await as('authenticated', A, () => fails(db.query(`select * from public.aura_admin_users(null, 10)`), /permission denied/));

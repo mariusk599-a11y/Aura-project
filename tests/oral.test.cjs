@@ -43,7 +43,7 @@ function fakeServer() {
 }
 
 /** Ouvre la conversation orale avec un faux micro qui joue `wav`, puis observe les étapes. */
-async function scenario(name, wav, check, prep) {
+async function scenario(name, wav, check, prep, essai = 1) {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', wav)}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
   const srv = fakeServer(); if (prep) { await ctx.addInitScript(typeof prep.page === 'string' ? { content: prep.page } : prep.page ?? (() => {})); if (prep.media) srv.calls.reponseMedia = prep.media; srv.calls.reponses = prep.reponses; srv.calls.delais = prep.delais; }
@@ -64,6 +64,11 @@ async function scenario(name, wav, check, prep) {
       await page.waitForTimeout(150);
     }
     if (process.env.CAPTURE) await page.screenshot({ path: `${process.env.CAPTURE}-oral.png` });
+    // L'écho enregistré commence 4,4 s après la question. Machine trop lente : il sonnerait avant qu'Aura parle, comme une vraie personne. On rejoue, sans rien juger.
+    if (prep?.echo && essai < 4) {
+      const quand = (p) => parseFloat(steps.find((x) => x.includes(`s ${p}|`)) ?? 'NaN');
+      if (quand('speaking') - quand('hearing') > 4.2) { console.log(`  … machine trop lente (${steps.length} étapes), essai ${essai + 1} : ${name}`); await browser.close(); return await scenario(name, wav, check, prep, essai + 1); }
+    }
     await check(srv.calls, steps, page);
     const interne = [...ecran].filter((t) => /réfléchi|recherche|analyse|charge|préparation|transcription|écrit|note…|\d %|\d o\)/i.test(t));
     assert(!interne.length, `information interne affichée : ${interne.join(' / ')}`);
@@ -162,11 +167,11 @@ async function scenario(name, wav, check, prep) {
   }, { page: telephone, dureeMs: 14000, delais: [6000], reponses: ['Réponse à la moitié.', 'Très bien, merci !'], media: [M('Je voudrais ouvrir une boutique.'), M('à Bouaké pour vendre du riz.')] });
   await lancer('la voix d’Aura revient dans le micro : elle ne se coupe pas elle-même', 'oral-echo.wav', async (calls, steps, page) => {
     const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
-  }, { page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
+  }, { echo: true, page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
   await lancer('aucun bouton pour couper Aura ou le micro ; toucher le cercle ne l’arrête pas', 'oral-echo.wav', async (calls, steps, page) => {
     const b = await page.evaluate(() => [...document.querySelectorAll('.oral button, .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 3 && b.includes('Terminer la conversation') && b.includes('Continuer dans la conversation écrite'), b.join(', '));
     assert(await page.evaluate(() => document.querySelector('.oral-orb').disabled), 'le cercle réagit'); assert(!(await lus(page)).some((x) => x.coupe), 'elle a été coupée');
-  }, { page: telephone, dureeMs: 12000, reponses: [LONGUE], media: [Q, M('')], pendant: async (page) => { await page.waitForSelector('.oral[data-phase="speaking"]', { timeout: 11000 }); await page.click('.oral-orb', { force: true, timeout: 1000 }).catch(() => {}); } });
+  }, { echo: true, page: telephone, dureeMs: 12000, reponses: [LONGUE], media: [Q, M('')], pendant: async (page) => { await page.waitForSelector('.oral[data-phase="speaking"]', { timeout: 11000 }); await page.click('.oral-orb', { force: true, timeout: 1000 }).catch(() => {}); } });
   await lancer('début de phrase (« ah, tu sais… ») : Aura attend, puis répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {
     assert(calls.fiches.length === 1 && calls.fiches[0].message === 'Ah, tu sais je cherche un travail.', JSON.stringify(calls.fiches.map((x) => x.message))); assert(!calls.fiches[0].remplace, 'un ancien message serait effacé');
   }, { media: [M('Ah, tu sais,'), M('je cherche un travail.')] });

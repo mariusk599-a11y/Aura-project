@@ -127,7 +127,7 @@ function fakeSupabase() {
     events.push(['state', { state: 'thinking' }], ['state', { state: 'writing' }], ...words.map((w) => ['delta', { text: w }]));
     db.conversations.push({ id: convId, title: body.message.slice(0, 80), project_id: body.project_id ?? null, updated_at: new Date().toISOString(), user_id: uid });
     db.messages.push({ id: id(), conversation_id: convId, role: 'user', content: body.message, status: 'complete' }, { id: msgId, conversation_id: convId, role: 'assistant', content: text, status: 'complete', message_sources: sources.map((s) => ({ position: s.n, source_type: s.type, url: s.url, title: s.title, publisher: s.publisher, snippet: s.snippet, cited: true })) });
-    events.push(['done', { message_id: msgId, conversation_id: convId, cited: [1, 2], charged: sources.length ? 2 : 1, balance: { paid: 0, free_left: 1, free_per_day: 3, pro_until: null }, model: 'openai/gpt-oss-120b', fallback: false, suggestions: sources.length ? { reminder: { title: 'Rendez-vous passeport', due_iso: new Date(Date.now() + 2 * 86400e3).toISOString() } } : {} }]);
+    events.push(['done', { message_id: msgId, conversation_id: convId, ...(/quota proche/.test(body.message) ? { quota: { reste: 5, max: 100 } } : {}), cited: [1, 2], charged: sources.length ? 2 : 1, balance: { paid: 0, free_left: 1, free_per_day: 3, pro_until: null }, model: 'openai/gpt-oss-120b', fallback: false, suggestions: sources.length ? { reminder: { title: 'Rendez-vous passeport', due_iso: new Date(Date.now() + 2 * 86400e3).toISOString() } } : {} }]);
     return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: sse(events) });
   }
   return { handle, db, calls, state };
@@ -306,9 +306,10 @@ function fakeSupabase() {
       await page.waitForFunction(() => !document.querySelector('.fb-reasons'));
       const fb = sb.db.feedback.at(-1);
       assert(fb.rating === -1 && fb.reason === 'source_absente', 'motif du retour négatif enregistré');
-      await page.fill('#input', 'Et pour un enfant ?'); await page.keyboard.press('Enter');
+      await page.fill('#input', 'Et pour un enfant ? (quota proche)'); await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.querySelectorAll('.msg.assistant .msg-actions:not([hidden])').length === 2);
       assert(sb.calls.ask[1].conversation_id === 'conv-1');
+      const alertes = await page.locator('.quota').allInnerTexts(); assert(alertes.length === 1 && /Il vous reste 5 questions sur 100 aujourd’hui\. Le compteur repart à \d\d:\d\d/.test(alertes[0]), JSON.stringify(alertes));
     });
     await t('sécurité du rendu : HTML et liens javascript: neutralisés', async () => {
       await page.click('#newChatBtn');

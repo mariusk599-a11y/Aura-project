@@ -1299,16 +1299,26 @@ Deno.test("Question générale : redonnée sans IA ; la base est expliquée, pas
   }) as typeof fetch;
   try {
     const gardees = new Map<string, unknown>();
+    let quotaReste: (() => Promise<unknown>) | undefined, fin: Record<string, unknown> = {};
+    let correction: (() => Promise<unknown>) | undefined; const utilisees: string[] = [];
     const poser = async (message: string, plus: Record<string, unknown> = {}) => {
       const { s } = store([{ source_id: "s1", title: titre, heading: null, content: extrait, url: "https://fr.wikipedia.org/wiki/X", publisher: "Wikipédia (fr)", trust_level: 3, similarity: 0.9 } as unknown as LocalChunk]);
       // deno-lint-ignore no-explicit-any
-      Object.assign(s as any, { isAdmin: async () => admin, safety: async () => {}, webMemoire: async (c: string) => gardees.get(c) ?? null, retenirWeb: async (c: string, h: unknown) => { gardees.set(c, h); } });
+      Object.assign(s as any, { isAdmin: async () => admin, safety: async () => {}, webMemoire: async (c: string) => gardees.get(c) ?? null, quotaReste, correction, correctionUtilisee: async (id: string) => { utilisees.push(id); }, retenirWeb: async (c: string, h: unknown) => { gardees.set(c, h); } });
       const e = await events(await handleFiches(req({ message, ...plus }), { store: s, allowedOrigin: "*" }));
+      fin = e.find((x) => x.ev === "done")!.data as Record<string, unknown>;
       return (e.find((x) => x.ev === "done")!.data.final_text ?? e.find((x) => x.ev === "replace")?.data.text) as string;
     };
     const a = await poser("Quelle est la langue officielle du Ghana ?"); assertEquals(appels, 1);
     assertEquals(await poser("quelle est la langue officielle du ghana svp"), a); assertEquals(appels, 1, "redonnée sans IA");
     await poser("Quelle est la langue officielle du Ghana ?", { allure: "approfondi" }); assertEquals(appels, 2, "une réponse approfondie est refaite");
+    // Correction de la console : l'IA est rappelée avec la consigne, à la place de la réponse gardée.
+    const n0 = appels, g0 = gardees.size; correction = async () => ({ id: "c1", question: "x", formulations: "", consigne: "CONSIGNE-RELUE" });
+    await poser("Quelle est la langue officielle du Ghana ?"); assert(appels === n0 + 1 && envoi.includes("CONSIGNE-RELUE") && gardees.size === g0, "correction ignorée"); assertEquals(utilisees, ["c1"]);
+    correction = async () => { throw new Error("base"); }; await poser("Quelle est la langue officielle du Ghana ?"); assertEquals(utilisees.length, 1, "une panne de la base ne bloque rien"); correction = undefined; appels = n0;
+    // Quota : l'alerte accompagne la réponse ; une lecture en panne ne bloque rien.
+    admin = false; quotaReste = async () => ({ reste: 5, max: 100 }); await poser("Quelle est la langue officielle du Ghana ?", { allure: "approfondi" }); assertEquals(fin.quota, { reste: 5, max: 100 });
+    quotaReste = async () => { throw new Error("base"); }; await poser("Quelle est la langue officielle du Ghana ?", { allure: "approfondi" }); assertEquals(fin.quota, undefined); quotaReste = undefined; admin = true; appels = n0;
     const taille = gardees.size; await poser("Quelle est la population du Ghana ?"); assertEquals([appels, gardees.size], [3, taille], "ce qui change n'est pas gardé");
     reponse = "Je crois que c'est une ville."; await poser("Quelle est la monnaie du Ghana ?"); assertEquals(gardees.size, taille, "sans source citée : pas gardée");
     const n = appels; titre = "Photosynthèse"; extrait = "La photosynthèse est le processus par lequel les plantes fabriquent leur matière organique grâce à la lumière du soleil.";

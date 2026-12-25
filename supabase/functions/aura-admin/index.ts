@@ -1,6 +1,9 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
+import { bilan, estQuota, type Regles } from "../_shared/quotas.ts";
+import { emailAvailable } from "../_shared/courriel.ts";
+import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { LoraErreur, publierLora } from "../_shared/lora.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
@@ -63,9 +66,7 @@ async function llmServer(): Promise<LlmServer | null> {
 }
 
 const SettingsSchema = z.object({
-  free_per_day: z.number().int().min(0).max(50),
-  daily_free_budget_usd: z.number().min(0).max(10000),
-  max_per_minute: z.number().int().min(1).max(60),
+  quotas: z.object({ minute: z.number().int().min(3).max(60), limites: z.record(z.string().refine(estQuota, "Type inconnu."), z.object({ free: z.number().int().min(1).max(10_000), premium: z.number().int().min(1).max(100_000), site: z.number().int().min(1).max(1_000_000) })) }),
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
   banner: z.string().max(200),
@@ -383,6 +384,13 @@ Deno.serve(async (req) => {
         const rows = must(await db.from("app_settings").select("key,value,updated_at")) as { key: string; value: unknown }[];
         return json({ values: Object.fromEntries(rows.filter((r) => r.key !== "llm_server").map((r) => [r.key, r.value])) }, 200, cors);
       }
+      case "quotas_lire": {
+        // Des nombres seulement : l'administrateur voit combien de personnes approchent de leur limite, jamais lesquelles.
+        const jour = new Date().toISOString().slice(0, 10), lignes: { key: string; n: number }[] = [];
+        for (let i = 0; i < 20_000; i += 1000) { const p = must(await db.from("rate_hits").select("key,n").like("key", `%:${jour}`).order("key").range(i, i + 999)) as { key: string; n: number }[]; lignes.push(...p); if (p.length < 1000) break; }
+        const { data } = await db.from("app_settings").select("value").eq("key", "quotas").maybeSingle(), regles = (data?.value ?? {}) as Regles;
+        return json({ jour, minute: regles.minute ?? 15, consommation: bilan(lignes, regles, jour), email: emailAvailable() }, 200, cors);
+      }
       case "settings_save": {
         const values = SettingsSchema.parse(body.values ?? {});
         const now = new Date().toISOString();
@@ -600,6 +608,46 @@ Deno.serve(async (req) => {
           if (g) g.count++; else groups.set(key(r.query_text), { question: r.query_text, count: 1, last: r.created_at });
         }
         return json([...groups.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last)).slice(0, 100), 200, cors);
+      }
+      // Suivi des réponses : les conversations de l'administrateur en entier ; pour les autres comptes, seulement l'échange noté par la personne.
+      case "suivi": {
+        const j = z.object({ jours: z.number().int().min(1).max(90).default(30) }).parse(body).jours;
+        const [suivi, corrections] = await Promise.all([db.rpc("aura_suivi", { p_admin: user.id, p_jours: j }).then(must), db.from("aura_corrections").select("id,question,formulations,consigne,actif,usages,dernier_usage,cree_le").order("modifie_le", { ascending: false }).limit(500).then(must)]);
+        return json({ ...(suivi as Record<string, unknown>), corrections }, 200, cors);
+      }
+      case "suivi_detail": {
+        const id = z.string().uuid().parse(body.message_id), d = must(await db.rpc("aura_suivi_detail", { p_admin: user.id, p_message: id })) as { a_moi: boolean } | null;
+        if (!d) return json({ error: "Cet échange n'est pas consultable." }, 404, cors);
+        if (!d.a_moi) await log(user.id, "suivi_echange", { message_id: id });
+        return json(d, 200, cors);
+      }
+      case "suivi_statut": {
+        const r = z.object({ message_id: z.string().uuid(), statut: z.enum(["ignoree", "a_revoir"]) }).parse(body);
+        if (r.statut === "a_revoir") must(await db.from("aura_revues").delete().eq("message_id", r.message_id)); else must(await db.from("aura_revues").upsert({ ...r, correction_id: null, le: new Date().toISOString() }));
+        return json({ ok: true }, 200, cors);
+      }
+      case "correction_enregistrer": {
+        const c = z.object({ id: z.string().uuid().nullish(), question: z.string().trim().min(3).max(300), formulations: z.string().trim().max(1500).default(""), consigne: z.string().trim().min(10, "Écrivez au moins une phrase.").max(1500), message_id: z.string().uuid().nullish() }).parse(body);
+        if (!motsUtiles(c.question).length) return json({ error: "La question doit contenir au moins un mot précis." }, 400, cors);
+        const ligne = { question: c.question, formulations: c.formulations, consigne: c.consigne, modifie_le: new Date().toISOString() };
+        const id = c.id ?? (must(await db.from("aura_corrections").insert({ ...ligne, message_id: c.message_id ?? null, cree_par: user.id }).select("id").single()) as { id: string }).id;
+        if (c.id) must(await db.from("aura_corrections").update(ligne).eq("id", c.id));
+        if (c.message_id) must(await db.from("aura_revues").upsert({ message_id: c.message_id, statut: "corrigee", correction_id: id, le: new Date().toISOString() }));
+        await log(user.id, "correction", { id, question: c.question.slice(0, 120) });
+        return json({ id }, 200, cors);
+      }
+      case "correction_actif": {
+        const c = z.object({ id: z.string().uuid(), actif: z.boolean() }).parse(body);
+        must(await db.from("aura_corrections").update({ actif: c.actif, modifie_le: new Date().toISOString() }).eq("id", c.id)); await log(user.id, "correction_actif", c);
+        return json({ ok: true }, 200, cors);
+      }
+      case "correction_supprimer": {
+        const id = z.string().uuid().parse(body.id); must(await db.from("aura_corrections").delete().eq("id", id)); await log(user.id, "correction_supprimee", { id });
+        return json({ ok: true }, 200, cors);
+      }
+      case "correction_essai": {
+        const q = z.string().trim().min(3).max(2000).parse(body.question);
+        return json({ correction: choisirCorrection(q, must(await db.from("aura_corrections").select("id,question,formulations,consigne").eq("actif", true).order("modifie_le", { ascending: false }).limit(500)) as Correction[]) }, 200, cors);
       }
       case "feedback_list":
         return json(must(await db.from("aura_feedback_a_revoir").select("*").limit(100)), 200, cors);

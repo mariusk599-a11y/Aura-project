@@ -690,6 +690,11 @@ async function finish(st, data) {
   if (data.fallback && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
   if (data.choix) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.choix.repondu ? `Réponse de ${esc(data.choix.nom)}` : `${esc(data.choix.nom)} n’était pas disponible : un autre modèle a répondu.`}</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
+  if (data.quota) {
+    // Alerte de quota : à 80 %, puis quand la limite est atteinte. L'heure est celle du téléphone.
+    const { reste, max } = data.quota, t = new Date(); t.setUTCHours(24, 0, 0, 0); const h = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(t);
+    li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta quota" role="status">${reste > 0 ? `Il vous reste ${Number(reste)} question${reste > 1 ? 's' : ''} sur ${Number(max)} aujourd’hui.` : `Vous avez utilisé vos ${Number(max)} questions du jour.${data.sans_ia ? ' Aura répond avec ses sources, sans rédaction complète.' : ''}`} Le compteur repart à ${h}.</p>`);
+  }
   if ('role' in data) paintRole(data.role);
   if (data.competence && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta competence">Compétence utilisée : ${esc(data.competence)}</p>`);
   if (data.retry_after && isAdmin()) {
