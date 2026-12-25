@@ -123,6 +123,21 @@ async function go(tab) {
 // ------------------------------------------------------------------ Écrans
 const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${heads.length}" class="muted">Aucune donnée.</td></tr>`}</tbody></table></div>`;
 
+/** Entraîner le modèle Aura, pas à pas. La commande récupère toujours la dernière version du programme. */
+const CMD_KAGGLE = '!rm -rf aura && git clone -q --depth 1 https://github.com/mariusk599-a11y/Aura-project aura && bash aura/modele/kaggle.sh';
+const lien = (url, nom) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${nom}</a>`;
+const modeEmploi = `<details class="mode-emploi" id="modeEmploi"><summary>Mode d’emploi : entraîner le modèle en 4 étapes</summary><ol>
+  <li><strong>Récupérer la bibliothèque.</strong> Appuyez sur « Télécharger la bibliothèque pour l’entraînement ». Gardez le fichier <code>bibliotheque.jsonl</code> sans changer son nom.</li>
+  <li><strong>Préparer Kaggle.</strong><ul>
+    <li>Une seule fois : acceptez les conditions du ${lien('https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.2', 'modèle de base')} sur Hugging Face.</li>
+    <li>Sur ${lien('https://www.kaggle.com/code', 'Kaggle')}, créez un notebook. Dans les réglages, choisissez l’accélérateur « GPU T4 x2 » et activez Internet.</li>
+    <li>Ajoutez <code>bibliotheque.jsonl</code> avec « Add Input », puis « Upload ».</li>
+    <li>Dans « Add-ons », puis « Secrets », ajoutez votre jeton Hugging Face sous le nom <code>HF_TOKEN</code>. Ne le collez nulle part ailleurs.</li></ul></li>
+  <li><strong>Lancer l’entraînement.</strong> Collez cette commande dans la première case du notebook, puis choisissez « Save Version » et « Save &amp; Run All ». Comptez quelques heures ; vous pouvez fermer la page.
+    <textarea id="cmdKaggle" class="textarea" rows="4" readonly spellcheck="false" aria-label="Commande à copier dans Kaggle">${CMD_KAGGLE}</textarea>
+    <button type="button" class="btn small" id="copierKaggle">Copier la commande</button> <span class="muted small" id="copieEtat" role="status"></span></li>
+  <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier <code>aura-lora</code>. Déposez-les plus bas, avec un nouveau nom comme <code>aura-v2</code>. Gardez la nouvelle version seulement si elle réussit mieux l’examen que l’ancienne (32 sur 45), sans recul en sécurité.</li></ol></details>`;
+
 /** Réserve d'apprentissage : textes officiels relevés chaque jour ; ils partent avec la bibliothèque vers l'entraînement du modèle Aura. */
 async function renderReserve(el) {
   const zone = $('#reserveZone', el); if (!zone) return;
@@ -397,8 +412,9 @@ const VIEWS = {
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
       <section class="card"><h2>Modèle Aura ${k.modele_secours ? '<span class="tag local">En secours</span>' : '<span class="tag warn">Pas encore envoyé</span>'}</h2>
-        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
+        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Le mode d’emploi ci-dessous explique comment l’entraîner gratuitement. Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
         <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
+        ${modeEmploi}
         <div id="reserveZone"><p class="muted small">Chargement de la réserve…</p></div>
         <h3>Envoyer le modèle entraîné à Cloudflare</h3>
         <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>.</p>
@@ -415,6 +431,11 @@ const VIEWS = {
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
     renderSante(el, false); renderSauvegarde(el); renderReserve(el);
+    $('#copierKaggle', el).onclick = async () => {
+      const champ = $('#cmdKaggle', el), dit = $('#copieEtat', el);
+      try { await navigator.clipboard.writeText(champ.value); dit.textContent = 'Commande copiée.'; }
+      catch { champ.focus(); champ.select(); dit.textContent = 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la à la main.'; }
+    };
     $('#exportBiblio', el).onclick = async (e) => {
       const b = e.target, etat = $('#exportEtat', el);
       b.disabled = true; etat.textContent = 'Préparation…';
