@@ -30,7 +30,7 @@ import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUt
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
-import { MODELES_DEPART, modelesPublics, trouverModele } from "../_shared/modeles_ligne.ts";
+import { MODELES_DEPART, modelesPublics, raisonEssai, trouverModele } from "../_shared/modeles_ligne.ts";
 import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
@@ -133,6 +133,7 @@ const Body = z.object({
   use_files: z.boolean().optional(),
   model_id: z.string().uuid().nullish(),
   modele: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,59}$/).nullish(),   // modèle du sélecteur (liste de la console) ; l'oral reste automatique
+  modele_seul: z.boolean().optional(),   // « Ce modèle uniquement » : pris en compte pour un administrateur seulement
   rappel: z.boolean().optional(),   // false : la personne vient d'arrêter le souvenir de ses conversations
   allure: z.enum(["rapide", "approfondi", "autre"]).nullish(),   // choix de la personne à l'écrit ; l'oral reste toujours rapide
   // Transcription d'un audio ou d'une vidéo envoyé(e) juste avant (fonction aura-media).
@@ -603,6 +604,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Modèle du sélecteur : seulement un modèle activé dans la console et dont le service a sa clé.
   const choix = body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null;
   if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
+  const modeleSeul = Boolean(choix && body.modele_seul && showTech && !body.as_public);
 
   let conversationId = body.conversation_id ?? null;
   let projectId = body.project_id ?? null;
@@ -1149,7 +1151,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           held = i === -1 ? "" : held.slice(i);
         };
         const degre = temperature(comportement, codeDemande || demarche || used.startsWith("sante") || raisonne);
-        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(body.voice ? { oral: true } : {}), ...(await quota() === "eco" ? { eco: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande || decision && !body.voice ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: creation === "maquette" ? 0.5 : codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : degre ?? 0.6, maxTokens: codeDemande || modele || allure === "approfondi" && !choix ? 4000 : choix?.reflexion ? 2800 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(body.voice ? { oral: true } : {}), ...(await quota() === "eco" ? { eco: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele }, ...(modeleSeul ? { seul: true } : {}) } : {}), leger: (allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande || decision && !body.voice ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: creation === "maquette" ? 0.5 : codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : degre ?? 0.6, maxTokens: codeDemande || modele || allure === "approfondi" && !choix ? 4000 : choix?.reflexion ? 2800 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
           secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null };
         // Un fichier à écrire (code, maquette) mérite d'attendre une fois que les services gratuits se libèrent, 25 secondes au plus.
@@ -1191,7 +1193,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture ; ce qui reste est noté dans les journaux.
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
         let relu = false;
-        if (shown.length && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
+        if (shown.length && !modele && !modeleSeul && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
           const connu = `${body.message} ${profile?.display_name ?? ""} ${history.filter((m) => m.role === "user").map((m) => m.content).join(" ")}`;   // son prénom et ses propres mots ne sont pas douteux
           let douteux = elementsDouteux(text, extracts, connu);
           if (douteux.length && !body.voice && !sse.signal.aborted) {
@@ -1224,6 +1226,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (correction) store.correctionUtilisee?.(correction.id).catch(() => {});
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...await resteDuJour(), ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: memo.memory ? { memory: memo.memory } : {}, final_text: text, relu, competence: competence?.titre ?? null, role: roleAura } });
       } catch (e) {
+        // « Ce modèle uniquement » : la panne est dite telle quelle, rien d'autre ne répond à sa place.
+        if (modeleSeul && !sse.signal.aborted) {
+          const attente = e instanceof QuotaEpuise && e.waitMs ? ` Prochain essai possible dans ${e.waitMs >= 60_000 ? `${Math.ceil(e.waitMs / 60_000)} min` : `${Math.ceil(e.waitMs / 1000)} s`}.` : "";
+          const dit = `**${choix!.nom} n'a pas répondu.** ${raisonEssai(e instanceof Error ? e.message : "erreur")}${attente}\n\nL'option « Ce modèle uniquement » est active : aucun autre modèle n'a été appelé.`;
+          const id = await save(dit, [], "modele_seul", "aucun");
+          sse.send({ event: "sources", data: [] });
+          sse.send({ event: "replace", data: { text: dit, seul: true } });
+          sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: tech("aucun"), fallback: false, intent: "modele_seul", suggestions: {}, final_text: dit } });
+          generating--; sse.close(); return;
+        }
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).
         if (answer.parSens) answer = { ...noFicheAnswer(), parSens: true };

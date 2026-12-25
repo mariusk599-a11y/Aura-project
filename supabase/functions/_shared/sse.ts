@@ -5,7 +5,7 @@ export type AuraEvent =
   | { event: "sources"; data: PublicSource[] }
   | { event: "delta"; data: { text: string } }
   | { event: "texte"; data: { text: string } }   // réponse complète, envoyée avant son enregistrement (conversation orale)
-  | { event: "replace"; data: { text: string } }
+  | { event: "replace"; data: { text: string; seul?: boolean } }
   | { event: "notice"; data: { text: string } }
   | { event: "done"; data: Record<string, unknown> }
   | { event: "error"; data: { code: string; message: string } };

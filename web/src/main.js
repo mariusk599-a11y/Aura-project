@@ -145,7 +145,7 @@ const realAdmin = () => S.profile?.role === 'admin';
 const asPublic = () => localStorage.getItem('aura-voir-public') === 'oui';
 const isAdmin = () => realAdmin() && !asPublic();
 
-const loadModels = () => chargerModeles(S.backend);
+const loadModels = () => chargerModeles(S.backend, isAdmin());
 /** Bouton « Voix » : son nom suit la langue de la conversation. */
 const peindreVoix = () => { $('#voixBtn b').textContent = nomVoix(langueDiscussion()); };
 const optionsVoix = () => ({ langue: langueDiscussion(), change: peindreVoix, arreter: () => speaker.stop(), ecouter: (t, l, voix, progress) => speaker.speak(t, 'essai-voix', l, voix ? { voix, progress } : undefined) });
@@ -290,7 +290,7 @@ function bindUi() {
   input.addEventListener('paste', (e) => { const l = [...(e.clipboardData?.files ?? [])]; if (l.length) { e.preventDefault(); joindre(l); } });
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files') && !e.target.closest?.('dialog,.sheet,#sheet')) e.preventDefault(); });
   addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length && !e.target.closest?.('dialog,.sheet,#sheet')) { e.preventDefault(); joindre([...e.dataTransfer.files]); } });
-  $('#modelBtn').onclick = ouvrirModeles;
+  $('#modelBtn').onclick = () => ouvrirModeles(isAdmin());
   $('#voixBtn').onclick = () => { const d = feuille('Voix d’Aura', (zone) => renderVoix(zone, optionsVoix())); d.addEventListener('close', () => speaker.stop()); };
   if ('speechSynthesis' in window) speechSynthesis.getVoices();   // Android ne prépare la liste qu'après une première demande
   peindreVoix();
@@ -644,7 +644,7 @@ async function send() {
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
     else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'texte') { st.text = data.text; S.oral?.onPartiel?.(st.text, true); }
-    else if (ev === 'replace') { if (data && data.text) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'replace') { if (data?.text && !data.seul) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'done') { if (data.vue && S.contexte) S.contexte.vue = data.vue; if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
   });

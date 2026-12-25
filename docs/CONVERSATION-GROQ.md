@@ -41,3 +41,6 @@ un sujet daté ou récent, ou quand sa bibliothèque n'a rien de fiable ; jamais
 Au plus 5 résultats, nettoyés et présentés au modèle comme données ; seules les sources citées s'affichent.
 Plafond `AURA_WEB_DAILY_CAP` (30 recherches par jour par défaut, pour tenir le quota mensuel gratuit).
 SearXNG local n'est pas utilisé : le serveur d'Aura (Supabase) ne peut pas joindre une machine personnelle.
+
+## « Ce modèle uniquement » (administrateur)
+Dans la feuille « Choisir un modèle », l'administrateur peut interdire tout remplaçant (`modele_seul`). Le serveur vérifie le rôle ; en cas de panne ou de limite atteinte, la raison est affichée et rien d'autre ne rédige la réponse. La relecture par un autre modèle est aussi coupée. L'oral, les photos jointes, les images et les vidéos gardent leurs propres services. Il n'existe volontairement pas de réglage pour tout le site : une limite atteinte rendrait Aura muette pour tous.

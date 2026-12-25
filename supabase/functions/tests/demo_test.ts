@@ -5,17 +5,19 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[] } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u instanceof Request ? u.url : u);
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    o.modeles?.push(`modèle ${JSON.parse(String(init?.body ?? "{}")).model}`);
     if (o.panne) return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
     envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const r = o.retard ?? 0, s = {
+    isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
     userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
     insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => { o.appels?.push("bibliothèque"); return lent([], r); }, matchNews: () => { o.appels?.push("actualités"); return lent(o.actus ?? [], r); }, competence: () => lent(null, r), hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
     history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: () => lent(null, r), memories: async () => [], safety: async () => {},
@@ -151,4 +153,20 @@ Deno.test("photo du 25/12 : une question sur son propre document ne montre ni so
   assert(!r.brut.includes("event: sources"), "source affichée"); assert(!/\[1\]|Certains détails/.test(fin.final_text), fin.final_text);
   const s = await demander({ message: "Que devient Xi Jinping ? Donne-moi tes sources." }, { actus: XI, reponse: "Il prépare 2027 [1]." });
   assert(s.brut.includes("TV5Monde"), "sources demandées mais absentes");
+});
+
+Deno.test("« Ce modèle uniquement » : pour l'administrateur, aucun autre modèle n'est appelé et la panne est dite", async () => {
+  const q = { message: "Explique la photosynthèse des plantes vertes", modele: "essai", modele_seul: true };
+  const lancer = async (body: Record<string, unknown>, o: { admin?: boolean; panne?: boolean }) => { const modeles: string[] = [], r = await demander(body, { ...o, modeles }); return { ...r, modeles: [...new Set(modeles)] }; };
+  const panne = await lancer(q, { admin: true, panne: true });
+  assertEquals(panne.modeles, ["modèle qwen/qwen3.8-27b"]);
+  assert(/Modèle Essai n'a pas répondu/.test(panne.texte) && /Limite gratuite/.test(panne.texte) && /aucun autre modèle/.test(panne.texte), panne.texte);
+  assert(panne.brut.includes("event: done") && !panne.brut.includes("retry_after"));
+  const bon = await lancer(q, { admin: true });
+  assertEquals(bon.modeles, ["modèle qwen/qwen3.8-27b"]); assert(bon.texte.includes("Voilà la réponse"));
+  // Une personne ordinaire, l'administrateur « comme le public », ou l'option éteinte : le relais habituel reste.
+  for (const [b, admin] of [[q, false], [{ ...q, as_public: true }, true], [{ ...q, modele_seul: false }, true]] as const) {
+    const r = await lancer(b, { admin, panne: true });
+    assert(r.modeles.includes("modèle openai/gpt-oss-120b") && !r.texte.includes("Ce modèle uniquement"), JSON.stringify([b, admin, r.modeles]));
+  }
 });
