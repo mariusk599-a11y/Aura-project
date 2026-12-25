@@ -216,7 +216,7 @@ export function stripThinking(text: string): string {
 }
 
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
-async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number): Promise<string> {
+async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number, fin: { coupe?: boolean } = {}): Promise<string> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = "", out = "", shown = 0;
@@ -232,7 +232,7 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       const payload = line.slice(5).trim();
       if (payload === "[DONE]") return out;
       let piece = "";
-      try { const j = JSON.parse(payload); piece = j?.choices?.[0]?.delta?.content ?? (typeof j?.response === "string" ? j.response : ""); } catch { continue; }
+      try { const j = JSON.parse(payload); if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; piece = j?.choices?.[0]?.delta?.content ?? (typeof j?.response === "string" ? j.response : ""); } catch { continue; }
       if (!piece) continue;
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
@@ -273,7 +273,7 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
   }
 }
 
-export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string }> {
+export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string; /** Arrêtée par la limite de longueur du service, avant la fin. */ coupe?: boolean }> {
   const env = opts.env ?? realEnv;
   const active = PROVIDERS.filter((p) => configured(p, env));
   if (!active.length) throw new Error("aucun service hébergé configuré");
@@ -359,17 +359,17 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
         continue;                                               // modèle indisponible ou quota : modèle suivant
       }
-      let text = "", commence = false;
+      let text = "", commence = false; const fin: { coupe?: boolean } = {};
       // Connexion ouverte mais rien d'écrit (modèle gratuit en file d'attente) : on passe au suivant au lieu d'attendre 40 s.
       const muet = setTimeout(() => start.abort(new Error("aucun mot à temps")), Math.min(opts.premierMotMs ?? (opts.oral ? 4_000 : lastResort || opts.effort === "high" ? 25_000 : choisi ? 15_000 : 10_000), Math.max(1, deadline - Date.now())));
-      try { text = stripThinking(await readStream(res, (t) => { if (!commence) { commence = true; clearTimeout(muet); } onDelta(t); }, opts.maxChars ?? 20_000)).trim(); }
+      try { text = stripThinking(await readStream(res, (t) => { if (!commence) { commence = true; clearTimeout(muet); } onDelta(t); }, opts.maxChars ?? 20_000, fin)).trim(); }
       catch (e) {
         lastError = `${p.id}/${model} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`;
         if (opts.signal?.aborted || commence) throw e;   // déjà commencée : un autre modèle ne peut pas reprendre la phrase
         noterLent(`${p.id}/${model}`); continue;
       } finally { clearTimeout(muet); }
       if (!text) { lastError = `${p.id}/${model} : réponse vide`; continue; }
-      return { text, model, provider: p.label };
+      return { text, model, provider: p.label, ...(fin.coupe ? { coupe: true } : {}) };
     }
   }
   console.log("aura-fournisseurs-echec", lastError);

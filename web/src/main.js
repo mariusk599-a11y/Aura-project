@@ -9,7 +9,9 @@ import { AuraEngine } from './aura-engine.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
-import { oublierFacture, renderFacture, texteSimple } from './facture.js';
+import { oublierFacture, renderFacture } from './facture.js';
+import { oublierArgent, renderArgent } from './argent.js';
+import { copierTexte, envoyer, htmlCopie, ouvrirPartage, texteCopie } from './partage.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { nomVoix, renderVoix } from './voix-choix.js';
@@ -30,6 +32,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, ' ');
 const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', }).format(new Date(iso));
 const ICON = {
+  share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
@@ -249,6 +252,7 @@ function bindUi() {
     if (k === 'document') return openPanel('document');
     if (k === 'apprendre') return openPanel('apprendre');
     if (k === 'demarche') return openPanel('demarches');
+    if (k === 'argent') return openPanel('argent');
     if (CAP_PROMPTS[k]) { input.value = CAP_PROMPTS[k]; autosize(); }
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
   });
@@ -283,6 +287,7 @@ function bindUi() {
   peindreVoix();
   $('#input').addEventListener('focus', () => S.backend.reveiller?.('aura-fiches'));
   $('#newChatBtn').addEventListener('click', newConversation);
+  $('#partagerConvBtn').addEventListener('click', partagerConversation);
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
   $('#oralBtn').addEventListener('click', () => {
@@ -313,6 +318,7 @@ function bindUi() {
     const p = e.target.closest('[data-panel]'); if (p) { closeDrawer(); openPanel(p.dataset.panel); }
   });
   $('#drawer').addEventListener('click', (e) => {
+    const plus = e.target.closest('[data-plus]'); if (plus) return actionsConversation(plus.dataset.plus, plus.dataset.titre);
     const c = e.target.closest('[data-conv]'); if (c) { closeSheet(); closeDrawer(); loadConversation(c.dataset.conv); }
     const p = e.target.closest('[data-project]'); if (p) { closeSheet(); closeDrawer(); selectProject(p.dataset.project || null); }
     if (e.target.closest('[data-action="new"]')) { closeSheet(); closeDrawer(); $('#newChatBtn').click(); $('#input')?.focus(); }
@@ -376,7 +382,7 @@ async function refreshDrawer() {
     const convs = await S.backend.conversations(S.projectId);
     $('#projectList').innerHTML = [`<li><button type="button" data-project="" aria-current="${!S.projectId}">Espace personnel</button></li>`]
       .concat(S.projects.map((p) => `<li><button type="button" data-project="${p.id}" aria-current="${S.projectId === p.id}">${esc(p.name)}</button></li>`)).join('');
-    $('#convList').innerHTML = convs.length ? convs.map((c) => `<li><button type="button" data-conv="${c.id}" aria-current="${S.conversationId === c.id}" title="${esc(c.title)}">${esc(c.title)}</button></li>`).join('') : '<li class="empty">Aucune conversation pour l’instant.</li>';
+    $('#convList').innerHTML = convs.length ? convs.map((c) => `<li><button type="button" data-conv="${c.id}" aria-current="${S.conversationId === c.id}" title="${esc(c.title)}">${esc(c.title)}</button><button type="button" class="conv-plus" data-plus="${c.id}" data-titre="${esc(c.title)}" aria-label="Partager ou supprimer « ${esc(c.title)} »"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></li>`).join('') : '<li class="empty">Aucune conversation pour l’instant.</li>';
     const p = S.projects.find((x) => x.id === S.projectId);
     $('#projectLabel').textContent = p ? p.name : 'Personnel';
   } catch (e) { toast(`Chargement impossible : ${e.message}`, true); }
@@ -408,7 +414,7 @@ function newConversation() {
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
-  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true;
+  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; document.body.classList.remove('en-conversation');
   paintRole(null); renderContext(); setAura('idle'); $('#input').focus();
 }
 async function loadConversation(id) {
@@ -428,7 +434,8 @@ function addUser(text, pieces = null) {
   const li = document.createElement('li'); li.className = 'msg user';
   // Conversation rouverte : le nom des fichiers envoyés suit le message.
   const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
-  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div>`;
+  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button></div>`;
+  $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
   $('#messages').append(li); return li;
 }
 function addAssistant(id = '') {
@@ -480,7 +487,7 @@ function hydraterCreations(li) {
 /** Texte à copier, partager ou garder : sans la description technique d'une vidéo. */
 const sansFilm = (t) => (t ?? '').replace(/\n*```(?:film|montage)\n[\s\S]*?```/g, '');
 const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
-const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
+const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
 const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '') && !/^Modèle consulté/.test(x.publisher ?? '')); return li._text + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
 function fabriquerDocument(format, texte, titre) {
@@ -523,7 +530,7 @@ function fillAssistant(li, text, sources, final) {
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, SMS, e-mail…">Partager</button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${estPresentation(li._text) ? '<button type="button" data-act="pptx" title="Télécharger la présentation, modifiable dans PowerPoint">PowerPoint</button>' : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, PDF, Word, passages, toute la conversation…">${ICON.share}<span>Partager</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${estPresentation(li._text) ? '<button type="button" data-act="pptx" title="Télécharger la présentation, modifiable dans PowerPoint">PowerPoint</button>' : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
   }
 }
@@ -644,7 +651,7 @@ async function finish(st, data) {
     li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Les services de rédaction sont très demandés en ce moment : voici la réponse tirée des sources vérifiées. Réessayez dans ${d} pour une réponse rédigée.</p>`);
   }
   if (S.documentId && li._blocks?.length) offerVersion(li);
-  testerReponse(li, st.payload.message);
+  testerReponse(li, st.payload.message); proposerOutil(li, st.payload.message);
   if (localAI.ready && localAiAllowed() && (data.sans_ia || data.offline)) await localRewrite(st, data);
   resetSend(); setAura('idle');
   if (data.balance) refreshBalance(data.balance);
@@ -723,10 +730,13 @@ function stopStreaming() {
   resetSend(); setAura('idle');
 }
 
+const INTIME = /(sant[ée]|malad|m[ée]dic|enceinte|grossesse|handicap|religi|musulman|chr[ée]tien|catholique|politique|parti|sexu|homo|prison|dette|mot de passe|code|compte bancaire)/i;
 function showSuggestions(sg) {
   const box = $('#suggestion');
   if (sg.reminder) {
     box.innerHTML = `<div>Aura propose un rappel : <strong>${esc(sg.reminder.title)}</strong> — ${esc(dateFmt(sg.reminder.due_iso))}</div><div class="row"><button type="button" class="btn small primary" data-sg="reminder">Créer le rappel</button><button type="button" class="btn small" data-sg="ignore">Ignorer</button></div>`;
+  } else if (sg.memory && S.profile.memory_enabled && !INTIME.test(sg.memory)) {   // mémoire activée : son accord est déjà donné
+    box.hidden = true; S.backend.addMemory(sg.memory, 'suggested').then(() => toast('Retenu. Vous pouvez l’oublier dans Mémoire.')).catch(() => {}); return;
   } else if (sg.memory) {
     box.innerHTML = `<div>Retenir pour vos prochaines questions : <strong>« ${esc(sg.memory)} »</strong> ?</div><div class="row"><button type="button" class="btn small primary" data-sg="memory">Retenir</button><button type="button" class="btn small" data-sg="ignore">Non merci</button></div>`;
   } else { box.hidden = true; return; }
@@ -753,15 +763,18 @@ async function onMessageClick(e) {
   const act = btn.dataset.act;
   const fig = btn.closest('figure.code');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
-  if (act === 'copy') { await copy(sansFilm(li._text)); return; }
-  if (act === 'partager') { await partager(texteSimple(sansFilm(li._text))); return; }
+  if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
+  if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }
+  if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast }); return; }
+  if (act === 'partager-tout') { partagerConversation(); return; }
+  if (act === 'argent') { openPanel('argent'); return; }
   if (['telecharger', 'png', 'zip', 'word', 'pdf', 'pptx', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
   if (act === 'preview' && block) { openPreview(block.code, 'Aperçu'); return; }
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
-  if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.textContent ?? 'Document').slice(0, 80) }); return; }
+  if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }
   if (act === 'review-version') { openVersionReview(li); return; }
   if (act === 'retry' && S.lastFailed) { $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
   if ((act === 'up' || act === 'down') && li.dataset.id) {
@@ -785,15 +798,35 @@ async function onMessageClick(e) {
   }
 }
 const FEEDBACK_REASONS = [['faux', 'Incorrect'], ['source_absente', 'Source manquante'], ['incomplet', 'Incomplet'], ['hors_sujet', 'Hors sujet'], ['trop_long', 'Trop long']];
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copié.'); } catch { toast('Copie impossible sur ce navigateur.', true); }
+async function copy(text, html = '') {
+  const ok = await copierTexte(text, html); toast(ok ? 'Copié.' : 'Copie refusée par ce navigateur : touchez « Partager », puis « Texte ».', !ok);
+}
+/** La conversation affichée, dans l'ordre. */
+const filAffiche = () => [...document.querySelectorAll('#messages > .msg')].map((li) => li.classList.contains('user') ? { role: 'user', content: li.querySelector('.bubble')?.textContent ?? '' } : { role: 'assistant', content: li._text ?? '' }).filter((m) => m.content.trim());
+function partagerConversation() { const fil = filAffiche(); if (!fil.length) return toast('Rien à partager pour l’instant.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast }); }
+/** « ⋯ » d'une conversation du menu : la partager sans l'ouvrir, ou la supprimer. */
+async function actionsConversation(id, titre) {
+  const d = feuille(titre, (corps) => {
+    corps.innerHTML = '<div class="pt-actions"><button type="button" class="btn" data-c="partager">Copier ou partager</button><button type="button" class="btn" data-c="supprimer">Supprimer</button></div><p class="small muted">Une conversation supprimée est aussi oubliée par la mémoire d’Aura.</p>';
+    corps.onclick = async (e) => {
+      const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
+      try {
+        if (a === 'partager') { const fil = (await S.backend.messages(id)).filter((m) => (m.content ?? '').trim()); d.close(); if (!fil.length) return toast('Cette conversation est vide.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast }); return; }
+        if (!confirm('Supprimer définitivement cette conversation ?')) return;
+        await S.backend.deleteConversation(id); d.close(); if (S.conversationId === id) newConversation(); await refreshDrawer(); toast('Conversation supprimée.');
+      } catch (err) { d.close(); toast(err.message, true); }
+    };
+  });
+  d.querySelector('[data-fin]').textContent = 'Fermer';
+}
+const VEUT_FIL = /(?<!\p{L})(partag|copi|export|t[ée]l[ée]charg|envo[iy]|r[ée]sum|r[ée]cap|sauvegard|enregistr)\p{L}*(?!\p{L}).{0,50}(?<!\p{L})(conversations?|discussions?|[ée]changes?)(?!\p{L})/iu, VEUT_ARGENT = /(?<!\p{L})(gagner (?:de l['’]|plus d['’]|un peu d['’])?argent|activit[ée] (?:qui rapporte|rentable|g[ée]n[ée]ratrice)|(?:lancer|cr[ée]er|d[ée]marrer|ouvrir) (?:mon|un|une|ma) (?:petite? )?(?:business|commerce|activit[ée]|boutique|entreprise))(?!\p{L})/iu;
+/** Bouton utile sous la réponse, quand la demande correspond à un outil d'Aura. */
+function proposerOutil(li, question) {
+  const q = String(question ?? '').slice(0, 1200), b = q.length < 700 && VEUT_FIL.test(q) ? ['partager-tout', 'Copier ou partager toute la conversation'] : VEUT_ARGENT.test(q) ? ['argent', 'Ouvrir « Gagner de l’argent »'] : null;
+  if (b) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<button type="button" class="btn" data-act="${b[0]}">${b[1]}</button>`);
 }
 /** Menu de partage du téléphone (WhatsApp, SMS, e-mail) ; sans ce menu, WhatsApp directement. */
-async function partager(text) {
-  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  if (text.length > 1800) { await copy(text); toast('Texte long : il est copié, collez-le dans votre message.'); return; }
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-}
+async function partager(text, document = false) { if (document) ouvrirPartage({ reponse: text, toast }); else await envoyer(texteCopie(text, { gras: true }), toast); }
 const TAILLES = [['1', 'Normale'], ['1.15', 'Grande'], ['1.3', 'Très grande']];
 function setTaille(t) { document.documentElement.style.setProperty('--taille', TAILLES.some(([v]) => v === t) ? t : '1'); }
 function guessTitle(block) {
@@ -924,6 +957,7 @@ async function openPanel(name, fichiers = null) {
     if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers,
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
+    if (name === 'argent') return renderArgent(openSheet('Gagner de l’argent', '', { wide: true }), { toast, partager, copier: copy, demander: (t) => { closeSheet(); $('#input').value = t; autosize(); send(); }, facture: () => openPanel('facture'), demarches: () => openPanel('demarches') });
     if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
@@ -1072,9 +1106,11 @@ async function checkReminders() {
 async function renderMemory(body) {
   const list = await S.backend.memories();
   const on = Boolean(S.profile.memory_enabled);
-  body.innerHTML = `<label class="switch"><span><strong>Utiliser la mémoire</strong><br><span class="s">Aura tient compte des informations ci-dessous et peut proposer d’en retenir de nouvelles. Si vous lui parlez d’un échange passé, elle retrouve vos dernières conversations. Rien n’est retenu sans votre accord.</span></span><input type="checkbox" id="memOn" ${on ? 'checked' : ''}></label>
+  body.innerHTML = `${S.backend.setRappel ? `<label class="switch"><span><strong>Se souvenir de mes conversations</strong><br><span class="s">Aura retrouve seule ce dont vous avez parlé aujourd’hui, hier ou avant, et ce que vous aviez prévu d’aborder. Une conversation supprimée est oubliée.</span></span><input type="checkbox" id="memRappel" ${S.backend.rappel ? 'checked' : ''}></label>` : ''}
+    <label class="switch"><span><strong>Retenir des informations sur moi</strong><br><span class="s">Aura garde les informations utiles que vous lui dites (métier, ville, goûts) et tient compte de la liste ci-dessous. Pour un sujet intime, elle vous demande d’abord.</span></span><input type="checkbox" id="memOn" ${on ? 'checked' : ''}></label>
     <form id="memForm" class="field" style="margin-top:12px"><label for="memText">Ajouter une information</label><input id="memText" class="input" maxlength="300" minlength="3" required placeholder="Ex. : Je suis comptable et j’aime la randonnée"><button class="btn" type="submit">Retenir</button></form>
     <ul class="list">${list.map((m) => `<li class="item"><div class="grow"><div>${esc(m.content)}</div><div class="s">${m.origin === 'suggested' ? 'Proposé par Aura, accepté par vous' : 'Ajouté par vous'}</div></div><button type="button" class="btn small" data-forget="${m.id}">Oublier</button></li>`).join('') || '<li class="muted small">Aura ne retient rien pour l’instant.</li>'}</ul>`;
+  if ($('#memRappel', body)) $('#memRappel', body).onchange = async (e) => { try { await S.backend.setRappel(e.target.checked); toast(e.target.checked ? 'Aura se souvient de vos conversations.' : 'Aura ne regarde plus vos anciennes conversations.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
   $('#memOn', body).onchange = async (e) => { await saveProfile({ memory_enabled: e.target.checked }); };
   $('#memForm', body).onsubmit = async (e) => { e.preventDefault(); await S.backend.addMemory($('#memText', body).value.trim()); if (!S.profile.memory_enabled) await saveProfile({ memory_enabled: true }); renderMemory(body); };
   body.onclick = async (e) => { const f = e.target.closest('[data-forget]'); if (f) { await S.backend.deleteMemory(f.dataset.forget); renderMemory(body); } };
@@ -1227,14 +1263,14 @@ function renderSettings(body) {
     if (!confirm('Supprimer définitivement votre compte, vos conversations et vos fichiers ?')) return;
     e.target.disabled = true;
     try {
-      const r = await S.backend.deleteAccount(); oublierFacture();
+      const r = await S.backend.deleteAccount(); oublierFacture(); oublierArgent();
       toast(r === 'vide' ? 'Vos données sont effacées. Seule votre preuve d’achat est conservée.' : 'Votre compte est supprimé.');
       setTimeout(() => location.reload(), 1500);
     } catch (err) { toast(err.message, true); e.target.disabled = false; }
   });
   body.querySelector('[data-wipe]').addEventListener('click', async () => {
     if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire, rappels, démarches et candidatures ?')) return;
-    try { await S.backend.deleteAllData(); oublierFacture(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
+    try { await S.backend.deleteAllData(); oublierFacture(); oublierArgent(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
   });
 }
 

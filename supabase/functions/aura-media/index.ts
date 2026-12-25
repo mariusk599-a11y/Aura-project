@@ -1,7 +1,7 @@
 // « aura-media » : transcription d'un audio ou d'une vidéo envoyé(e) par la personne (Whisper, via Groq, offre gratuite).
 // Le texte obtenu est renvoyé au navigateur, qui le joint à la question suivante. Le fichier n'est pas conservé.
 // Sécurité : session obligatoire, 25 Mo au plus, formats audio et vidéo seulement, quota par personne et pour le site.
-import { amorceEcoute, apostrophes, contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, malEntendus, repeteContexte } from "../_shared/ecoute.ts";
+import { amorceEcoute, apostrophes, contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, malEntendus, sansEspagnol, repeteContexte } from "../_shared/ecoute.ts";
 import { parseWaitMs } from "../_shared/heberge.ts";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
@@ -81,7 +81,7 @@ Deno.serve(async (req) => {
       const mesure = { confiance: +e.confiance.toFixed(2), silence: +e.silence.toFixed(3), duree: +e.duree.toFixed(1) };
       console.log("aura-ecoute", JSON.stringify({ ...mesure, octets: file.size, code: e.code }));   // jamais le texte
       if (estBruit(e) || contexte && repeteContexte(e, contexte)) return json({ text: "", language: null, mesure }, 200, cors);
-      return json({ text: malEntendus(e.text).slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), mesure }, 200, cors);
+      return json({ text: sansEspagnol(malEntendus(e.text), e.code).slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), mesure }, 200, cors);
     }
     const out = await transcrire(language || undefined), text = apostrophes(String(out?.text ?? "")).trim();
     if (!text) return json({ error: "Aucune parole détectée dans ce fichier." }, 422, cors);

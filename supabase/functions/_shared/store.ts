@@ -1,4 +1,4 @@
-import { type Passe, resumerPassees } from "./soi.ts";
+import type { Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
@@ -15,13 +15,13 @@ export interface FileChunk { chunk_id: string; file_id: string; file_name: strin
 export interface SourceRow { position: number; source_type: "web" | "local" | "file"; knowledge_source_id?: string | null; file_id?: string | null; url: string | null; title: string; publisher: string | null; snippet: string; cited: boolean }
 
 export interface Store {
-  userFromJwt(jwt: string): Promise<{ id: string; is_anonymous: boolean } | null>;
+  userFromJwt(jwt: string): Promise<{ id: string; is_anonymous: boolean; /** La personne a arrêté le souvenir de ses conversations. */ sansRappel?: boolean } | null>;
   rateOk(user: string, max: number): Promise<boolean>;
   balance(user: string, freePerDay: number): Promise<Balance>;
   charge(user: string, credits: number, messageId: string, freePerDay: number): Promise<Balance & { charged?: number }>;
   profile(user: string): Promise<Profile>;
   memories(user: string): Promise<string[]>;
-  passees?(user: string, sauf: string | null | undefined): Promise<string[]>;
+  passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean }): Promise<Passe[]>;
   project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
@@ -95,12 +95,12 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (
 export class SupabaseStore implements Store {
   constructor(readonly db: SupabaseClient) {}
   /** Session déjà contrôlée il y a moins de deux minutes (Supabase vérifie de toute façon la signature et la durée à chaque appel). */
-  private sessions = new Map<string, { fin: number; user: { id: string; is_anonymous: boolean } }>();
+  private sessions = new Map<string, { fin: number; user: { id: string; is_anonymous: boolean; sansRappel?: boolean } }>();
   async userFromJwt(jwt: string) {
     const connue = this.sessions.get(jwt); if (connue && connue.fin > Date.now()) return connue.user;
     const { data, error } = await this.db.auth.getUser(jwt);
     if (error || !data?.user) return null;
-    const user = { id: data.user.id, is_anonymous: Boolean((data.user as { is_anonymous?: boolean }).is_anonymous) };
+    const user = { id: data.user.id, is_anonymous: Boolean((data.user as { is_anonymous?: boolean }).is_anonymous), sansRappel: data.user.user_metadata?.rappel === false };
     if (this.sessions.size > 500) this.sessions.clear();
     this.sessions.set(jwt, { fin: Date.now() + 120_000, user });
     return user;
@@ -118,10 +118,17 @@ export class SupabaseStore implements Store {
     const d = must(await this.db.from("memories").select("content").eq("user_id", user).order("created_at", { ascending: false }).limit(20));
     return (d ?? []).map((m: { content: string }) => m.content);
   }
-  /** Ce que cette personne, et elle seule, a dit et créé dans ses dernières conversations : une ligne par conversation. */
-  async passees(user: string, sauf: string | null | undefined) {
-    const d = must(await this.db.from("messages").select("conversation_id,role,content,created_at").eq("user_id", user).eq("status", "complete").order("created_at", { ascending: false }).limit(120));
-    return resumerPassees(((d ?? []) as Passe[]).filter((m) => m.conversation_id !== sauf));
+  /** Messages de cette personne, et d'elle seule, dans ses autres conversations : du plus récent au plus ancien. */
+  async passees(user: string, sauf: string | null | undefined, o: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean } = {}) {
+    const base = () => { let q = this.db.from("messages").select("conversation_id,role,content,created_at").eq("user_id", user).eq("status", "complete"); if (o.personne) q = q.eq("role", "user"); return sauf ? q.neq("conversation_id", sauf) : q; };
+    const recents = base().order("created_at", { ascending: false }).limit(o.max ?? 120), jour = 86_400_000;
+    // Une marge d'un jour de chaque côté couvre tous les fuseaux horaires ; le tri exact se fait ensuite.
+    const dates = o.periode ? base().gte("created_at", new Date(Date.now() - (o.periode.a + 2) * jour).toISOString()).lte("created_at", new Date(Date.now() - (o.periode.de - 1) * jour).toISOString()).order("created_at", { ascending: false }).limit(160) : null;
+    const mots = (o.mots ?? []).filter((m) => /^[a-z]{4,}$/.test(m));
+    const sujet = mots.length ? base().eq("role", "user").or(mots.map((m) => `content.ilike.*${m.replace(/[aceinouy]/g, "_")}*`).join(",")).order("created_at", { ascending: false }).limit(30) : null;
+    const lots = await Promise.all([recents, dates, sujet].filter((q) => q !== null).map((q) => q.then((r) => must(r) ?? [])));
+    const vus = new Set<string>();
+    return (lots.flat() as Passe[]).filter((m) => { const k = m.created_at + m.role + m.conversation_id; return !vus.has(k) && Boolean(vus.add(k)); }).sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
   async project(user: string, id: string) {
     return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());

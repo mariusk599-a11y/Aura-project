@@ -610,3 +610,23 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .piece-attente { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: piece 0.8s linear infinite; } @keyframes piece { to { transform: rotate(1turn); } }
 .msg-pieces { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 6px; } .msg-pieces img { max-width: min(220px, 60vw); max-height: 220px; border-radius: 14px; display: block; }
 @media (prefers-reduced-motion: reduce) { .piece-attente { animation: none; } }
+
+/* Copier et partager */
+.msg-actions, .user-actions, figure.code figcaption, .notices .btn { user-select: none; -webkit-user-select: none; }
+.user-actions { margin: -4px 0 0; } .user-actions button { min-width: 40px; justify-content: center; }
+.bubble, .msg .body { user-select: text; -webkit-user-select: text; }
+.pt-choix { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; } .pt-choix .chip { max-width: 100%; min-height: 40px; }
+.pt-choix .chip[aria-pressed="true"], .ar-etapes .chip[aria-selected="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.pt-apercu, .pt-liste { max-height: 24dvh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.pt-apercu { padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.5; user-select: text; -webkit-user-select: text; }
+.pt-p { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14.5px; line-height: 1.45; cursor: pointer; } .pt-p:last-child { border-bottom: 0; }
+.pt-p span { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; } .pt-p input, .ar-faits input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.pt-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; } .pt-actions .btn { min-width: 0; padding-inline: 6px; justify-content: center; }
+#convList li { display: flex; align-items: center; } #convList li[hidden] { display: none; } #convList [data-conv] { flex: 1; min-width: 0; } #convList .conv-plus { flex: none; width: 40px; padding: 0; display: grid; place-items: center; color: var(--muted); } .conv-plus svg { width: 18px; height: 18px; stroke-width: 3; }
+@media (max-width: 480px) { .en-conversation .wordmark { display: none; } }
+/* Gagner de l'argent */
+.ar-etapes { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; scrollbar-width: none; } .ar-etapes .chip { flex: none; max-width: none; min-height: 40px; }
+.ar-bilan { list-style: none; margin: 12px 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; } .ar-bilan li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); } .ar-bilan li:last-child { border-bottom: 0; } .ar-bilan strong { white-space: nowrap; } .plus { color: var(--ok); } .moins { color: var(--danger); }
+.ar-faits label { display: flex; gap: 10px; padding: 9px 0; line-height: 1.4; } .ar-ligne { display: flex; gap: 8px; } .ar-ligne .input { flex: 1; min-width: 0; }
+.ar-mouvement { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ar-mouvement #arLibelle { grid-column: 1 / -1; } .ar-aide { margin: 12px 0; } .ar-aide summary { cursor: pointer; padding: 8px 0; } .ar-suite { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
+.ar-vue .item { flex-wrap: wrap; } .ar-vue .item .select { width: auto; } .ar-vue .row-gap { margin-top: 10px; }

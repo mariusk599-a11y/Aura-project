@@ -17,6 +17,8 @@ export const mots = (t: string) => {
 
 /** Le service écrit parfois « t‡aider » ou « m‡s dit » : ce signe remplace toujours une apostrophe. */
 export const apostrophes = (t: string) => t.replace(/\u2021/g, "'");
+/** « ¿ » et « ¡ » n'existent qu'en espagnol : retirés d'une phrase entendue dans une autre langue. */
+export const sansEspagnol = (t: string, code: string | null) => code && code !== "es" ? t.replace(/[¿¡]\s*/g, "") : t;
 /** Résumé d'une transcription détaillée (verbose_json). */
 // deno-lint-ignore no-explicit-any
 export function lireEcoute(out: any): Ecoute {
@@ -79,6 +81,8 @@ export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, 
     const marge = libre.code && usuelles.includes(libre.code) ? 0.2 : 0.45;   // la langue habituelle gagne, sauf si l'autre est nettement plus sûre
     if (estBruit(libre) || dirigee.confiance >= libre.confiance - marge) return { ...etiqueter({ ...dirigee, code: principale, language: NOMS[principale] ?? dirigee.language }), sure: true };
   }
+  // Un ou deux mots mal entendus dans une autre langue (« You saw? » pour une phrase en français, fiabilité -0,73) : on fait répéter.
+  if (mots(libre.text) <= 3 && libre.confiance < -0.6 && !SALUTATION.test(libre.text)) return { ...libre, text: "", sure: false };
   // Ni sa langue habituelle, ni une autre langue entendue nettement : mieux vaut faire répéter que répondre à une phrase inventée.
   return libre.confiance < (libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };
 }

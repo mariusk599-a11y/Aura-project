@@ -185,13 +185,16 @@ export class RemoteBackend {
   }
   async renameConversation(id, title) { this.must(await this.db.from('conversations').update({ title }).eq('id', id)); }
   async moveConversation(id, projectId) { this.must(await this.db.from('conversations').update({ project_id: projectId }).eq('id', id)); }
+  /** Aura peut-elle relire les autres conversations de cette personne ? Oui, sauf si elle l'a arrêté (réglage suivi sur tous ses appareils). */
+  get rappel() { return this.user?.user_metadata?.rappel !== false; }
+  async setRappel(oui) { const { data, error } = await this.db.auth.updateUser({ data: { rappel: oui } }); if (error) throw new Error('Réglage non enregistré : réessayez.'); this.user = data.user ?? this.user; }
   async deleteConversation(id) { this.must(await this.db.from('conversations').delete().eq('id', id)); }
   async feedback(messageId, rating, reason) { this.must(await this.db.from('feedback').upsert({ message_id: messageId, user_id: this.user.id, rating, reason: reason ?? null })); }
 
   /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */
   ask(payload, onEvent) {
     const ctrl = new AbortController();
-    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}${this.region}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
+    const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}${this.region}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, ...(this.rappel ? {} : { rappel: false }), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
     (async () => {
       let res = await call('aura-fiches');
       if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await call('aura-fiches'); }   // région en panne : la plus proche

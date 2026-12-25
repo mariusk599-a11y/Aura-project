@@ -90,3 +90,12 @@ Fonction utilisateur : `aura_delete_my_data` (droit à l'effacement).
 - **Traduire, corriger, résumer** : fonction `aura-document`, passages numérotés. Un passage manquant est redemandé, puis signalé ; un nombre changé est signalé. Rien n'est enregistré. Limites : type `document` de `_shared/premium.ts`.
 - **Convertir** (`web/src/document/exporter.js`) : texte, titres, listes et tableaux sont gardés, pas les images ni la mise en page exacte.
 - **Modèles à jour** (`_shared/modeles.ts`) : avant de rédiger un document courant, Aura consulte un modèle d'un organisme reconnu. La recherche ne contient que le type, le pays et l'année ; résultat gardé 30 jours.
+
+## Mémoire, réponses longues, partage et « Gagner de l'argent »
+
+- **Souvenir des conversations** (`_shared/memoire.ts`) : à chaque question, un court rappel des échanges récents de la même personne ; si elle parle d'hier, d'un jour précis ou d'un sujet passé, les extraits correspondants. Toujours filtré sur son propre identifiant. Arrêt : menu Mémoire (`user_metadata.rappel = false`, sans migration). Les sujets intimes ne sont jamais rappelés spontanément.
+- **Réponses déjà faites** (`_shared/reponses_gardees.ts`) : gardées et redonnées à l'administrateur seulement ; chaque autre compte reçoit une réponse neuve. Les pages publiques trouvées par la recherche restent, elles, en réserve commune.
+- **Réponse coupée par la limite de longueur** (`_shared/suite.ts`) : reprise automatiquement, deux fois au plus.
+- **Copier et partager** (`web/src/partage.js`) : réponse, question et réponse, passages cochés ou conversation entière ; copie avec mise en forme et trois méthodes successives.
+- **Gagner de l'argent** (`web/src/argent.js`) : six étapes, calculs et données sur l'appareil, aucun appel d'IA sans action de la personne.
+- Contrôles : `tests/partage-argent.test.cjs`, `supabase/functions/tests/memoire_test.ts`, `fiches_test.ts`.
