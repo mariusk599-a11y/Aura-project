@@ -268,3 +268,18 @@ Deno.test("entretien vidéo : ce qui répond, ce qui en sort ; musique et change
   assert(musiqueDite("sans musique") === "aucune" && musiqueDite("mets une musique triste") === "triste" && musiqueDite("avec ma musique") === "perso" && musiqueDite("une voix triste") === null);
   const f = { personne: "x", aura: "**T**\n\n```film\n{}\n```" }; for (const q of ["une voix plus grave pour Léo", "sans musique", "je préfère une autre voix"]) assert(suiteFilm(q, f), q);
 });
+
+import { autreFilm, nouveauFilm, veutDecider, veutMouvement } from "../_shared/medias.ts";
+Deno.test("captures du 25 décembre : une nouvelle vidéo ne reprend pas l'ancienne histoire ; du mouvement veut dire de vrais extraits", async () => {
+  const vieux = "**Le Grand Voyage de Lila et Milo**\n\nR\n\n```film\n{\"titre\":\"Lila\"}\n```", histoire = [{ role: "user", content: "crée un dessin animé" }, { role: "assistant", content: vieux }];
+  const M1 = "Bonjour on vas crée une video dinamique et realiste", M2 = "Je veux que ca soit moi qui te propose les videos et je ne veux pas une compilation de photo mais plutot une video dynamique avec des personnes qui parlent et bouge";
+  assert(veutDecider(M2) && veutMouvement(M1) && veutMouvement(M2) && !veutMouvement("une vidéo sur la mangue") && autreFilm("Une autre", { personne: "", aura: vieux }) && !autreFilm("une autre voix pour Léo", { personne: "", aura: vieux }));
+  assert(nouveauFilm("crée une vidéo sur le marché") && !nouveauFilm("change la fin") && !nouveauFilm("Crée l'épisode suivant") && suiteFilm("une autre voix pour Léo", { personne: "", aura: vieux }));
+  Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef012345678");
+  try {
+    for (const m of [M1, M2, "Une autre"]) { const r = await parler({ message: m, conversation_id: conv }, { ecrit: FILM_OK, histoire }), dit = [...r.brut.matchAll(/event: delta\ndata: (.+)/g)].map((x) => JSON.parse(x[1]).text).join(""); assert(/question 1/.test(dit) && !/```film/.test(r.brut) && r.appels.length === 0 && (m === "Une autre" || /vrais extraits filmés/.test(dit)), m + r.brut.slice(0, 500)); }
+    const Q = [...histoire, { role: "user", content: M1 }, { role: "assistant", content: questionFilm(1, "Quelle histoire ?") }];
+    const f = await parler({ message: "un marché à Abidjan, lance", conversation_id: conv }, { ecrit: FILM_OK, histoire: Q }); assert(/"images":"filmees"/.test(f.fin.final_text) && /EXTRAITS FILM/.test(f.appels[0].corps) && !/Lila/.test(f.appels[0].corps), f.brut.slice(0, 500));
+    const n = await parler({ message: "crée une vidéo sur le marché d'Abidjan", conversation_id: conv }, { ecrit: '{"pret": false, "question": "Pour qui est cette vidéo ?"}', histoire }); assert(!/Lila/.test(n.appels[0].corps) && /question 1/.test(n.fin.final_text));
+  } finally { Deno.env.delete("PIXABAY_API_KEY"); }
+});

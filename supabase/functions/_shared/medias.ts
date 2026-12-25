@@ -28,20 +28,28 @@ export const auraVientDImage = (a: Avant) => /\]\(aura-file:/.test(a.aura) || (I
 const courte = (m: string) => m.trim().split(/\s+/).length <= 60 && !QUESTION.test(m) && !demandeCode(m);
 /** « Disons une qui me ressemble », « en noir et blanc », « vas-y » juste après une image : c'est encore une image. */
 export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(m) && (SUITE.test(m) || /^\s*(avec|en|sans)\s/i.test(m) || VERBE_IMAGE.test(m) && /(?<!\p{L})(personnages?|h[ée]ros|h[ée]ro[ïi]nes?)(?!\p{L})/iu.test(m) && !TEXTE_VOULU.test(m));
+/** Une nouvelle vidéo, sans rapport avec la précédente : l'ancienne histoire ne doit pas revenir. */
+export const nouveauFilm = (m: string) => AUTRE_FILM.test(m) || demandeFilm(m) && !renvoieAvant(m) && !episodeSuivant(m) && !/plus (?:court|long)|(?<!\p{L})m[êe]mes?(?!\p{L})/iu.test(m);
+const AUTRE_FILM = /^\s*(?:(?:et|ok|oui|non|fais|fais[- ](?:moi|en)|je veux|donne[- ]moi)[\s,]+){0,2}une? autre(?:\s+(?:vid[ée]o|film|histoire|dessin anim[ée]))?[\s!.]*$/i;
+export const autreFilm = (m: string, a: Avant) => /^```film\s*$/m.test(a.aura) && AUTRE_FILM.test(m);
+/** « Que ce soit moi qui propose » : la personne veut décider elle-même. */
+export const veutDecider = (m: string) => /(?:soit|sera|est|c['’]est) (?:à )?moi (?:qui|de)|laisse[- ]moi (?:te )?(?:propos|chois|d[ée]cid|expliqu|d[ée]cri)|je (?:vais|veux) te (?:propos|d[ée]cri|expliqu|dire)/i.test(m) && /vid[ée]o|film|dessin anim|histoire/i.test(m);
+/** Du mouvement plutôt que des images fixes. */
+export const veutMouvement = (m: string) => /(?<!\p{L})d[yi]namiques?(?!\p{L})|(?<!\p{L})boug\p{L}+|en mouvement|film[ée]e?s (?:pour de )?vrai|extraits? film|vrai(?:e?s)? (?:personnes?|gens|vid[ée]os?|images? film)|(?:pas|sans|ni)(?!\p{L})[^.?!]{0,25}(?:compilation|diaporama|photos?|images? fixes?|fig[ée])/iu.test(m);
 /** « Change la fin », « plus court » juste après un film. */
-export const suiteFilm = (m: string, a: Avant) => !reprocheSansQuestion(m) && /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /(?<!\p{L})(?:voix|musique|narrateur|narratrice)(?!\p{L})|plus (court|long|dr[ôo]le|triste|grave|aigu)|[ée]pisode|la suite|suivante?/iu.test(m));
+export const suiteFilm = (m: string, a: Avant) => !nouveauFilm(m) && !reprocheSansQuestion(m) && /^```film\s*$/m.test(a.aura) && courte(m) && (SUITE.test(m) || /(?<!\p{L})(?:voix|musique|narrateur|narratrice)(?!\p{L})|plus (court|long|dr[ôo]le|triste|grave|aigu)|[ée]pisode|la suite|suivante?/iu.test(m));
 /** « Leurs images », « les personnages », « la série que j'ai demandée » : la demande n'a de sens qu'avec ce qui a été dit avant. */
 export const renvoieAvant = (m: string) => /(?<!\p{L})(leurs?|eux|ses|ceux|celles?|celui|t['’]en|s['’]en|(?:ce|cet|cette|ces|les|des|le|la|ton|tes|mon|ma|mes|nos|notre) (?:m[êe]mes? )?(?:personnages?|h[ée]ros|histoires?|s[ée]ries?|sc[ée]narios?|concepts?|mod[èe]les?|id[ée]es?)|que j['’]ai (?:demand|d[ée]cri|dit)\p{L}*|(?:deuxi[èe]me|prochain|premier) [ée]pisode)(?!\p{L})/iu.test(m);
 /** « Crée l'épisode suivant », « épisode 2 », « un nouvel épisode ». */
 export const episodeSuivant = (m: string) => courte(m) && /(?<!\p{L})(?:[ée]pisode\s+(?:suivant|\d+|deux|trois|quatre|cinq)|(?:prochain|nouvel|autre|deuxi[èe]me|second|troisi[èe]me|quatri[èe]me|\d+\s?e|\d+[èe]me)\s+[ée]pisode|next episode)(?!\p{L})/iu.test(m);
-export type FilmLu = { style: string; duree: number; format: "16:9" | "9:16" | "1:1"; musique: string; personnages: { nom: string; apparence_en: string }[] };
+export type FilmLu = { style: string; duree: number; format: "16:9" | "9:16" | "1:1"; musique: string; images?: "filmees"; personnages: { nom: string; apparence_en: string }[] };
 /** Le film déjà donné dans la conversation : ses réglages et l'apparence de ses personnages. */
 export function lireFilm(t: string): FilmLu | null {
   try {
     const j = JSON.parse(/```film\n([\s\S]*?)\n```/.exec(t)?.[1] ?? "");
     const personnages = (Array.isArray(j.personnages) ? j.personnages : []).filter((p: unknown): p is Record<string, unknown> => typeof p === "object" && p !== null).slice(0, 6)
       .map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300) }));
-    return { style: STYLES[j.style] ? j.style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, Number(j.duree) || 30)), format: ["9:16", "1:1"].includes(j.format) ? j.format : "16:9", musique: String(j.musique ?? "aucune").slice(0, 12), personnages };
+    return { style: STYLES[j.style] ? j.style : "dessin-anime-3d", duree: Math.min(90, Math.max(20, Number(j.duree) || 30)), format: ["9:16", "1:1"].includes(j.format) ? j.format : "16:9", musique: String(j.musique ?? "aucune").slice(0, 12), ...(j.images === "filmees" ? { images: "filmees" as const } : {}), personnages };
   } catch { return null; }
 }
 /** La suite garde le style, la durée et le format du film précédent, sauf ce que la personne change. */
@@ -79,7 +87,7 @@ export const musiqueDite = (m: string): string | null => !/musique|music/i.test(
 export const scenarioSeul = (m: string) => /sc[ée]nario/i.test(m) && !/\b(film|vid[ée]o|dessins? anim|clip|pub)/i.test(m);
 
 type Scenario = { titre: string; resume: string; personnages: { nom: string; apparence_en?: string; voix?: Voix }[]; narrateur?: Voix; scenes: { lieu: string; action: string; narration: string; image_en: string }[] };
-export function texteFilm(sc: Scenario, r: { style: string; duree: number; format: string; langue: string; auto: boolean; musique?: string }): string {
+export function texteFilm(sc: Scenario, r: { style: string; duree: number; format: string; langue: string; auto: boolean; musique?: string; images?: string }): string {
   const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => ({ nom: p.nom, apparence_en: p.apparence_en ?? "", ...(p.voix ? { voix: p.voix } : {}) })), narrateur: sc.narrateur, scenes: sc.scenes }).replaceAll("`", "'");
   return `**${sc.titre.replace(/[*`\n]/g, " ").trim()}**\n\n${sc.resume.replace(/```/g, "")}\n\n\`\`\`film\n${propre}\n\`\`\``;
 }
@@ -100,7 +108,7 @@ export const CAPACITES = `L'application crée images, vidéos, musiques, objets 
 
 // ---------------------------------------------------------------- Demander avant de créer
 /** Ce qui reste d'une demande une fois retirés le verbe, « une vidéo », la politesse et les mots vides : son sujet. */
-const VIDE = new RegExp(`(?<!\\p{L})(?:${V}|${FILM}|images?|photos?|dessins?|illustrations?|visuels?|portraits?|est[- ]ce que|s['’]il (?:te|vous) pla[îi]t|stp|svp|please|bonjour|bonsoir|salut|coucou|aura|merci|oui|ok|alors|aussi|maintenant|vite|ici|peux|peut|pouvez|pourrais|pourriez|sais|savez|can|could|you|me|for|a|an|je|j|tu|vous|moi|nous|toi|lui|on|que|de|d|des|du|un|une|le|la|les|l|et|ou|en|pour|avec|quelque chose|truc|petite?s?|courte?s?|longue?s?|belle|beau|jolie?s?|super|bonne?|nouvelle?|autre|secondes?|minutes?|une|réalistes?|realistes?|vertical[e]?|format|style|(?:en )?[23]d|sympa|dr[ôo]le|magnifique)(?!\\p{L})`, "giu");
+const VIDE = new RegExp(`(?<!\\p{L})(?:${V}|${FILM}|images?|photos?|dessins?|illustrations?|visuels?|portraits?|est[- ]ce que|s['’]il (?:te|vous) pla[îi]t|stp|svp|please|bonjour|bonsoir|salut|coucou|aura|merci|oui|ok|alors|aussi|maintenant|vite|ici|peux|peut|pouvez|pourrais|pourriez|sais|savez|can|could|you|me|for|a|an|je|j|tu|vous|moi|nous|toi|lui|on|que|de|d|des|du|un|une|le|la|les|l|et|ou|en|pour|avec|quelque chose|truc|petite?s?|courte?s?|longue?s?|belle|beau|jolie?s?|super|bonne?|nouvelle?|autre|secondes?|minutes?|une|réalistes?|realistes?|vertical[e]?|format|style|(?:en )?[23]d|sympa|dr[ôo]le|magnifique|d[yi]namiques?|anim[ée]e?s?|bouge(?:nt)?|professionnel(?:le)?|vas|va|allons)(?!\\p{L})`, "giu");
 export const sansSujet = (m: string) => !/\p{L}{3,}/u.test(m.replace(VIDE, " ").replace(/\d+/g, " "));
 /** Reprend quelque chose de déjà dit (« fais-en une vidéo », « la vidéo dont on a parlé ») : rien à redemander. */
 const reprend = (m: string) => renvoieAvant(m) || /(?<!\p{L})(?:fais|tires?|cr[ée]e)[- ]en(?!\p{L})|(?<!\p{L})(?:la|le|cette|ce) (?:vid[ée]o|film|image|photo)/iu.test(m);
@@ -131,7 +139,7 @@ const PREVUES_EN = ["What should happen in this video, and who is it for? One se
   "Where does it take place? Tell me the landscape, the time of day and the mood.", "Which style: realistic, 3D or 2D cartoon, manga, watercolor, advert? And which music: happy, soft, epic, sad, or none?", "Where will it be watched: vertical phone, landscape or square? How long, from 20 to 90 seconds? One video, or several episodes?"];
 export const MAX_QUESTIONS = PREVUES.length;
 export const questionPrevue = (n: number, langue = "français") => (francais(langue) ? PREVUES : PREVUES_EN)[Math.min(n, MAX_QUESTIONS) - 1];
-export const questionsFilm = (langue = "français", excuse = false) => `${excuse ? (francais(langue) ? "Vous avez raison, j'aurais dû vous demander avant de créer. Reprenons ensemble.\n\n" : "You are right, I should have asked first.\n\n") : ""}${questionFilm(1, questionPrevue(1, langue), langue)}`;
+export const questionsFilm = (langue = "français", excuse = false, mouvement = false) => `${mouvement && francais(langue) ? "D'accord, c'est vous qui décidez. Pour que ça bouge, je peux monter de **vrais extraits filmés** : de vraies personnes en mouvement, avec un narrateur. En revanche, je ne sais pas encore faire marcher et parler des personnages inventés.\n\n" : excuse ? (francais(langue) ? "Vous avez raison, j'aurais dû vous demander avant de créer. Reprenons ensemble.\n\n" : "You are right, I should have asked first.\n\n") : ""}${questionFilm(1, questionPrevue(1, langue), langue)}`;
 export const questionsImage = (langue = "français") => /^(fran|fr$)/i.test(langue) ? `Avec plaisir ! ${Q_IMAGE}, dites-moi :
 
 1. **Le sujet** : une personne imaginaire, un animal, un lieu, un objet…

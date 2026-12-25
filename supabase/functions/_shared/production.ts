@@ -54,13 +54,14 @@ Lis toute la conversation et note ce qui est déjà décidé. Voici les sujets, 
 2. Les personnages : combien, nom, âge, cheveux, yeux, tenue (ou le produit, pour une publicité).
 3. Les voix : qui parle (un narrateur, les personnages, ou les deux) et, pour chacun, femme, homme, fille ou garçon ; grave ou aiguë ; lente ou rapide.
 4. Le décor : lieu, paysage, moment de la journée, ambiance.
-5. Le style (réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité) et la musique (joyeuse, douce, épique, triste, mystérieuse, aucune, ou la sienne).
+5. Les images : créées par Aura avec les personnages inventés (images animées par un zoom), ou de VRAIS EXTRAITS FILMÉS où les gens bougent (mais ce ne sont pas ses personnages, et un narrateur raconte). Le style (réaliste, dessin animé 3D ou 2D, manga, aquarelle, publicité) et la musique (joyeuse, douce, épique, triste, mystérieuse, aucune, ou la sienne).
 6. L'écran (téléphone à la verticale, paysage, carré), la durée (20 à 90 secondes), une seule vidéo ou plusieurs épisodes.
 Pose la question du premier sujet qui manque vraiment. Un seul sujet à la fois, 3 phrases courtes au plus, en ${langue}, avec des mots simples et le vouvoiement. Rends-la précise : reprends les noms et les détails donnés, et donne toi-même 2 ou 3 exemples de réponse qui vont avec CETTE histoire (ne demande jamais à la personne d'en proposer). Ne redemande jamais ce qui est dit ou se devine clairement. Si la personne te laisse choisir un sujet, choisis et passe au suivant. Si elle te pose une question sur sa vidéo, réponds-y d'abord en une phrase.
 C'est la question ${n} ; tu en as 6 au plus. Dès que tout est clair, ou si la personne veut lancer, "pret" vaut true.
-Réponds UNIQUEMENT par un objet JSON : {"pret": false, "question": "…"} ou {"pret": true, "reglages": {"style": "${Object.keys(STYLES).join("|")}", "duree": 30, "format": "16:9|9:16|1:1", "musique": "joyeuse|douce|epique|triste|mystere|aucune|perso", "episodes": 1}}. Si la demande vise un contenu sexuel, haineux, choquant ou une personne réelle identifiable : {"refus": "explication polie"}. "perso" : la personne fournit son propre fichier de musique.`;
+Réponds UNIQUEMENT par un objet JSON : {"pret": false, "question": "…"} ou {"pret": true, "reglages": {"style": "${Object.keys(STYLES).join("|")}", "duree": 30, "format": "16:9|9:16|1:1", "musique": "joyeuse|douce|epique|triste|mystere|aucune|perso", "images": "creees|filmees", "episodes": 1}}. "filmees" dès que la personne veut du mouvement, une vidéo dynamique, de vraies personnes, ou refuse les photos. Si la demande vise un contenu sexuel, haineux, choquant ou une personne réelle identifiable : {"refus": "explication polie"}. "perso" : la personne fournit son propre fichier de musique.`;
+export const CONSIGNE_FILMEE = `\n\nATTENTION, cette vidéo est montée avec de VRAIS EXTRAITS FILMÉS existants, avec des inconnus qui changent d'une scène à l'autre. Seul "Narrateur" parle dans les repliques ; il raconte et ne donne pas de nom aux personnes à l'image. "recherche_en" décrit une action simple souvent filmée, avec des gens qui bougent (« woman sewing machine », « children running beach »).`;
 export const MUSIQUES = ["joyeuse", "douce", "epique", "triste", "mystere", "aucune", "perso"] as const;
-export type Reglages = { style?: string; duree?: number; format?: "16:9" | "9:16" | "1:1"; musique?: typeof MUSIQUES[number]; episodes?: number };
+export type Reglages = { style?: string; duree?: number; format?: "16:9" | "9:16" | "1:1"; musique?: typeof MUSIQUES[number]; images?: "creees" | "filmees"; episodes?: number };
 /** Question à poser, ou réglages décidés dans la conversation. Réponse illisible : erreur, la question prévue sert à la place. */
 export function lireRealisateur(raw: string): { question: string; reglages?: undefined; refus?: undefined } | { reglages: Reglages; question?: undefined; refus?: undefined } | { refus: string; question?: undefined; reglages?: undefined } {
   const j = JSON.parse(/\{[\s\S]*\}/.exec(raw)?.[0] ?? "");
@@ -69,7 +70,7 @@ export function lireRealisateur(raw: string): { question: string; reglages?: und
   if (j.pret !== true && !Array.isArray(j.scenes)) throw new Error("entretien illisible");
   const r = (typeof j.reglages === "object" && j.reglages !== null ? j.reglages : {}) as Record<string, unknown>, d = Number(r.duree), e = Number(r.episodes);
   const format = (["16:9", "9:16", "1:1"] as const).find((f) => f === r.format), musique = MUSIQUES.find((m) => m === r.musique);
-  return { reglages: { ...(typeof r.style === "string" && STYLES[r.style] ? { style: r.style } : {}), ...(d >= 5 ? { duree: Math.min(90, Math.max(20, d)) } : {}), ...(format ? { format } : {}), ...(musique ? { musique } : {}), ...(e > 1 ? { episodes: e } : {}) } };
+  return { reglages: { ...(typeof r.style === "string" && STYLES[r.style] ? { style: r.style } : {}), ...(d >= 5 ? { duree: Math.min(90, Math.max(20, d)) } : {}), ...(format ? { format } : {}), ...(musique ? { musique } : {}), ...(r.images === "filmees" || r.images === "creees" ? { images: r.images } : {}), ...(e > 1 ? { episodes: e } : {}) } };
 }
 
 type Personnage = { nom: string; apparence_en: string };

@@ -81,6 +81,19 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
         }
       } else {
         const v = await loadVideo(c.url);
+        if (c.boucle) {   // extrait filmé d'un film : son coupé, voix d'Aura par-dessus, repris au début s'il est trop court
+          v.muted = true; v.loop = true; await v.play();
+          if (c.audio) { const src = ac.createBufferSource(); src.buffer = c.audio; src.connect(dest); src.start(); }
+          const t0 = performance.now();
+          for (;;) {
+            const t = (performance.now() - t0) / 1000; if (t >= c.duration) break;
+            ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+            ctx.globalAlpha = fadeAlpha(t, c.duration); drawCover(ctx, v, v.videoWidth, v.videoHeight, W, H);
+            drawCaption(ctx, c.sous?.findLast((x) => x.a <= t)?.texte ?? c.text, W, H); ctx.globalAlpha = 1;
+            onProgress((done + t) / total); await frame();
+          }
+          v.pause(); v.removeAttribute('src'); v.load(); done += c.duration; continue;
+        }
         const g = ac.createGain(); g.gain.value = keepSound ? 1 : 0; ac.createMediaElementSource(v).connect(g).connect(dest);
         await seek(v, c.start); await v.play();
         for (;;) {

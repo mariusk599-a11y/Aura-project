@@ -251,6 +251,12 @@ export class RemoteBackend {
     if (!res.ok) throw Object.assign(new Error(j.error || 'Production impossible pour le moment.'), { code: j.code, photos: j.photos === true });
     return j;
   }
+  /** Extrait filmé pour une scène : { blob, id, auteur, page }. */
+  async extrait(payload) {
+    const res = await fetch(`${this.url}/functions/v1/aura-production`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, action: 'clip' }) });
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw Object.assign(new Error(j.error || 'Extrait indisponible pour le moment.'), { code: j.code }); }
+    return { ...JSON.parse(decodeURIComponent(res.headers.get('X-Aura-Clip') ?? '%7B%7D')), blob: await res.blob() };
+  }
   /** Passages d'un document : traduire, corriger ou prendre des notes (fonction aura-document) ; rien n'est conservé. */
   async document(corps, signal) {
     let res; try { res = await fetch(`${this.url}/functions/v1/aura-document`, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(corps) }); } catch { throw Object.assign(new Error(signal?.aborted ? 'Arrêté.' : 'Connexion interrompue.'), { code: signal?.aborted ? 'arret' : 'attendre' }); }

@@ -35,3 +35,11 @@ Deno.test("photos : mots de recherche gardés dans le plan et le scénario, facu
   const sc = parseScenario('{"ok":true,"titre":"t","scenes":[{"narration":"n","image_en":"a lion","recherche_en":"lion"},{"narration":"n","image_en":"b"}]}');
   assertEquals(sc.ok && fixerPersonnages(sc).scenes.map((s) => (s as { recherche_en?: string }).recherche_en), ["lion", undefined]);
 });
+
+import { chercherClip } from "../_shared/photos.ts";
+Deno.test("extraits filmés : fichier léger choisi, trop court ou trop lourd écarté, format vérifié", () => avecCle(async () => {
+  const vus: string[] = [], v = (id: number, duration: number, size: number) => ({ id, duration, user: "Awa", pageURL: `https://pixabay.com/videos/x-${id}/`, videos: { small: { url: `https://cdn.pixabay.com/${id}.mp4`, size } } });
+  const mp4 = new Uint8Array(2000); mp4.set(new TextEncoder().encode("ftyp"), 4);
+  const fetchImpl = (async (u: string) => { vus.push(u); return u.includes("/api/") ? Response.json({ hits: [v(1, 2, 1e6), v(2, 9, 9e6), v(3, 9, 1e6)] }) : new Response(mp4); }) as unknown as typeof fetch;
+  const c = await chercherClip({ recherche: "market", prompt: "x", fetchImpl }); assertEquals([c?.id, vus.length], ["3", 2]); assert(vus[0].includes("safesearch=true"));
+}));

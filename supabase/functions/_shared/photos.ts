@@ -1,3 +1,4 @@
+// Vrais extraits filmés (vidéos « dynamiques ») et photos existantes.
 // Secours quand la réserve d'images du jour est vide : une vraie photo existante, cherchée sur Pixabay (gratuit), toujours présentée comme telle
 // avec son auteur et le lien vers sa page. Règles du service : source montrée, recherches gardées 24 h, image téléchargée (jamais liée en direct),
 // et pas de redistribution de la photo seule : d'où l'absence de bouton « Télécharger » dans l'application.
@@ -54,3 +55,31 @@ export async function chercherPhoto(o: { recherche?: string; prompt: string; ver
 /** Une photo ne remplace ni un dessin, ni un logo, ni un texte à écrire. */
 export const photoConvient = (prompt: string) => /photo(?:realis|graph)|\bphoto\b|full-frame/i.test(prompt)
   && !/\b(logo|lettering|typography|poster|flyer|slogan|icon|vector|illustration|cartoon|anime|manga|watercolou?r|painting|drawing|sketch|3d render)\b/i.test(prompt);
+
+export type Clip = { id: string; auteur: string; page: string; octets: Uint8Array };
+/** Un vrai extrait filmé, où les gens bougent. Fichier léger : la vidéo se monte sur un téléphone. */
+export async function chercherClip(o: { recherche?: string; prompt: string; exclure?: string[]; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Clip | null> {
+  if (!photosDisponibles()) return null;
+  const doFetch = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, HOTES, undefined, 20_000)) as typeof fetch;
+  let essais = 0;
+  for (const q of recherches(o.recherche, o.prompt)) {
+    const nom = `clip:${q}`, garde = await o.memoire?.webMemoire?.(nom, JOUR).catch(() => null);
+    let liste: Trouvee[] = (garde ?? []).map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
+    if (!garde) {
+      let j: { hits?: Record<string, any>[] };
+      try { const r = await doFetch(`https://pixabay.com/api/videos/?${new URLSearchParams({ key: cle(), q, lang: "en", video_type: "film", safesearch: "true", per_page: "20" })}`); if (!r.ok) throw 0; j = await r.json(); } catch { throw new Error("extraits : recherche impossible"); }
+      liste = (Array.isArray(j.hits) ? j.hits : []).filter((h) => Number(h.duration) >= 4).map((h) => {
+        const f = [h.videos?.small, h.videos?.tiny, h.videos?.medium].find((v) => v?.url && v.size > 50_000 && v.size < 6_000_000);
+        return { id: String(h.id ?? ""), auteur: String(h.user ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, 60) || "auteur Pixabay", page: String(h.pageURL ?? ""), image: String(f?.url ?? "") };
+      }).filter((h) => /^\d+$/.test(h.id) && /^https:\/\/pixabay\.com\/[^\s()<>"]+$/.test(h.page) && h.image.startsWith("https://"));
+      if (liste.length) await o.memoire?.retenirWeb?.(nom, liste.map((h) => ({ title: h.auteur, url: h.page, content: JSON.stringify({ id: h.id, image: h.image }), date: null }))).catch(() => {});
+    }
+    for (const h of liste) {
+      if (o.exclure?.includes(h.id)) continue;
+      if (++essais > 3) return null;
+      const octets = await doFetch(h.image).then(async (r) => r.ok ? new Uint8Array(await r.arrayBuffer()) : null).catch(() => null);
+      if (octets && octets.length > 1000 && octets.length < 8_000_000 && new TextDecoder().decode(octets.subarray(4, 8)) === "ftyp") return { id: h.id, auteur: h.auteur, page: h.page, octets };
+    }
+  }
+  return null;
+}

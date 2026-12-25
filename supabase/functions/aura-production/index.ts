@@ -8,7 +8,7 @@ import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { hostedAvailable, hostedChat } from "../_shared/heberge.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, imagesAvailable } from "../_shared/images.ts";
-import { chercherPhoto, photosDisponibles } from "../_shared/photos.ts";
+import { chercherClip, chercherPhoto, photosDisponibles } from "../_shared/photos.ts";
 import { parseScenario, SCENARIO_SYSTEM, STYLES } from "../_shared/production.ts";
 
 const store = new SupabaseStore(adminClient());
@@ -17,7 +17,7 @@ const cors = corsHeaders(Deno.env.get("AURA_ALLOWED_ORIGIN") || "*");
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("scenario"), demande: z.string().trim().min(5).max(1500), style: z.string().default("dessin-anime-3d"), langue: z.string().max(30).default("français"), duree: z.number().int().min(20).max(180).default(60) }),
   z.object({ action: z.literal("image"), prompt: z.string().trim().min(10).max(1500), style: z.string().default("dessin-anime-3d") }),
-  z.object({ action: z.literal("photo"), prompt: z.string().trim().min(3).max(1500), recherche: z.string().max(80).optional(), format: z.string().max(6).optional(), exclure: z.array(z.string().max(20)).max(20).optional() }),
+  z.object({ action: z.enum(["photo", "clip"]), prompt: z.string().trim().min(3).max(1500), recherche: z.string().max(80).optional(), format: z.string().max(6).optional(), exclure: z.array(z.string().max(20)).max(20).optional() }),
 ]);
 
 Deno.serve(async (req) => {
@@ -52,9 +52,14 @@ Deno.serve(async (req) => {
     return json({ error: "Limite d'images de production atteinte pour aujourd'hui. Revenez demain !" }, 429, cors);
   }
   const enDonnees = (bytes: Uint8Array) => { let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return `data:image/jpeg;base64,${btoa(bin)}`; };
-  if (body.action === "photo") {
+  if (body.action !== "image") {
     if (!photosDisponibles()) return json({ error: "Les photos ne sont pas disponibles pour le moment." }, 503, cors);
     try {
+      if (body.action === "clip") {
+        const c = await chercherClip({ recherche: body.recherche, prompt: body.prompt, exclure: body.exclure, memoire: store });
+        if (!c) return json({ error: "Aucun extrait filmé ne correspond à cette scène.", code: "aucune" }, 404, cors);
+        return new Response(c.octets as unknown as BodyInit, { headers: { ...cors, "Content-Type": "video/mp4", "Access-Control-Expose-Headers": "X-Aura-Clip", "X-Aura-Clip": encodeURIComponent(JSON.stringify({ id: c.id, auteur: c.auteur, page: c.page })) } });
+      }
       const p = await chercherPhoto({ recherche: body.recherche, prompt: body.prompt, vertical: body.format === "9:16" ? true : body.format === "16:9" ? false : null, exclure: body.exclure, memoire: store });
       if (!p) return json({ error: "Aucune photo ne correspond à cette scène. Modifiez le scénario, ou revenez demain pour des images créées.", code: "aucune" }, 404, cors);
       return json({ image: enDonnees(p.octets), id: p.id, auteur: p.auteur, page: p.page }, 200, cors);
