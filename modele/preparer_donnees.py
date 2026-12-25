@@ -196,9 +196,11 @@ def equilibrer(plus: list[dict], place: int, graine: int = 2027) -> list[dict]:
 
 
 def exemples_raisonnement(lignes: list[dict], place: int, graine: int = 2027) -> list[dict]:
-    """Place partagée entre les sources, avec la consigne de langue qu'Aura ajoute toujours."""
+    """Le français d'abord, l'anglais (calculs) pour trois dixièmes au plus, avec la consigne de langue qu'Aura ajoute toujours."""
     # « [0] » dans un bout de code passerait pour une citation de source : ces exemples sont écartés.
-    choisis = equilibrer([x for x in lignes if not re.search(r"\[\d+\]", x["messages"][1]["content"])], place, graine)
+    bons = [x for x in lignes if not re.search(r"\[\d+\]", x["messages"][1]["content"])]
+    anglais = equilibrer([x for x in bons if x.get("langue") == "en"], place * 3 // 10, graine)
+    choisis = equilibrer([x for x in bons if x.get("langue") != "en"], place - len(anglais), graine) + anglais
     out = []
     for x in choisis:
         q, r = (m["content"] for m in x["messages"])
@@ -234,11 +236,11 @@ def main() -> None:
     a.add_argument("--max", type=int, default=3000)
     a.add_argument("--depuis", default="", help="date du dernier entraînement (AAAA-MM-JJ) : les textes plus récents passent d'abord")
     a.add_argument("--plus", type=Path, action="append", default=[], help="autres textes (collecter.py) : la moitié des exemples au plus")
-    a.add_argument("--raisonnement", type=Path, help="exemples de raisonnement (collecter.py) : un cinquième des exemples au plus")
+    a.add_argument("--raisonnement", type=Path, help="exemples de raisonnement (collecter.py) : un tiers des exemples au plus")
     args = a.parse_args()
     raisonne: list[dict] = []
     if args.raisonnement:
-        raisonne = exemples_raisonnement([json.loads(x) for x in args.raisonnement.read_text(encoding="utf-8").split("\n") if x.strip()], args.max // 5)
+        raisonne = exemples_raisonnement([json.loads(x) for x in args.raisonnement.read_text(encoding="utf-8").split("\n") if x.strip()], args.max // 3)
         args.max -= len(raisonne)
     passages = lire_bibliotheque(args.bibliotheque)
     plus = equilibrer([p for f in args.plus for p in lire_bibliotheque(f)], args.max // 2)

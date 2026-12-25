@@ -8,6 +8,7 @@ Les textes vont dans un fichier, pas dans la base d'Aura (son espace gratuit est
 
 Avec --raisonnement, il ajoute des exemples où des PERSONNES expliquent et raisonnent (jamais des réponses d'une autre IA) :
   oasst2          questions et réponses de bénévoles, notées par d'autres bénévoles — Apache 2.0, français
+  aya             questions et réponses rédigées par des locuteurs — Apache 2.0, français
   gsm8k           problèmes de calcul résolus étape par étape — MIT, anglais
 
 Lancer (internet activé) :
@@ -30,6 +31,7 @@ from pathlib import Path
 
 SERVICE_PUBLIC = {n: f"https://lecomarquage.service-public.gouv.fr/vdd/3.4/{n}/zip/vosdroits-latest.zip" for n in ("part", "pro", "asso")}
 OASST2 = "https://huggingface.co/datasets/OpenAssistant/oasst2/resolve/main/2023-11-05_oasst2_ready.trees.jsonl.gz"
+AYA = "https://huggingface.co/datasets/CohereLabs/aya_dataset/resolve/main/data/train-00000-of-00001.parquet"
 GSM8K = "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/train.jsonl"
 AUTRE_IA = re.compile(r"chat\s?gpt|open\s?assistant|openai|laion|modèle de langage|language model|en tant qu['’](?:ia|intelligence|assistant)|\bbard\b|\bgpt\b", re.I)
 MEDLINEPLUS = "https://medlineplus.gov/xml.html"
@@ -155,6 +157,29 @@ def oasst2(lire=telecharger) -> list[dict]:
     return out
 
 
+def en_francais(t: str) -> bool:
+    mots = re.findall(r"[a-zà-ÿœ]+", t.lower())
+    fr = sum(m in {"le", "la", "les", "de", "des", "du", "et", "est", "un", "une", "dans", "pour", "qui", "en", "à", "sur"} for m in mots)
+    en = sum(m in {"the", "of", "and", "is", "to", "in", "that", "with", "for", "are"} for m in mots)
+    return fr >= max(3, len(mots) * 0.08) and fr > 3 * en
+
+
+def aya(lire=telecharger) -> list[dict]:
+    """Réponses rédigées en français par des personnes ; les textes seulement retouchés (« re-annotations ») sont laissés de côté."""
+    import io
+
+    import pyarrow.parquet as pq      # déjà présent sur Kaggle
+    t = pq.read_table(io.BytesIO(lire(AYA)), columns=["inputs", "targets", "language_code", "annotation_type"], filters=[("language_code", "=", "fra"), ("annotation_type", "=", "original-annotations")])
+    vus, out = set(), []
+    for x in t.to_pylist():
+        q, rep = x["inputs"].strip(), x["targets"].strip()
+        if q in vus or len(q) > 1000 or not 150 <= len(rep) <= 2500 or AUTRE_IA.search(q + rep) or not en_francais(rep):
+            continue
+        vus.add(q)
+        out.append(exemple(q, rep, "Aya (bénévoles)", "Apache 2.0", "fr"))
+    return out
+
+
 def gsm8k(lire=telecharger) -> list[dict]:
     out = []
     for brut in lire(GSM8K).decode("utf-8").strip().split("\n"):
@@ -172,7 +197,7 @@ def main() -> None:
     args = a.parse_args()
     if args.raisonnement:
         exemples: list[dict] = []
-        for nom, source in (("oasst2", oasst2), ("gsm8k", gsm8k)):
+        for nom, source in (("oasst2", oasst2), ("aya", aya), ("gsm8k", gsm8k)):
             try:
                 lot = source()
                 exemples += lot

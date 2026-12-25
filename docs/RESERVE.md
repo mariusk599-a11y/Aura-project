@@ -21,7 +21,7 @@ Textes officiels relevés chaque nuit (04 h 23 UTC) pour entraîner le modèle A
 `modele/collecter.py` lit les fichiers complets publiés pour la réutilisation : fiches Service Public (Licence Ouverte 2.0, [conditions](https://www.service-public.gouv.fr/a-propos/donnees-ouvertes)) et résumés MedlinePlus (domaine public, [conditions](https://medlineplus.gov/about/using/usingcontent/)). Licences vérifiées le 25 décembre 2026. Ils servent seulement à l'entraînement et ne valident aucune compétence.
 
 ## Exemples de raisonnement
-`collecter.py --raisonnement` prend des réponses écrites par des personnes, jamais par une autre IA : [OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2) (Apache 2.0, français, bien notées par leurs relecteurs) et [GSM8K](https://github.com/openai/grade-school-math) (MIT, calculs expliqués pas à pas, anglais). Un cinquième des exemples au plus. Une réponse de bénévole copiée d'une IA sans le dire ne peut pas être détectée à coup sûr.
+`collecter.py --raisonnement` prend des réponses écrites par des personnes, jamais par une autre IA : [OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2) (Apache 2.0, français, bien notées par leurs relecteurs), [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset) (Apache 2.0, français) et [GSM8K](https://github.com/openai/grade-school-math) (MIT, calculs expliqués pas à pas, anglais). Un tiers des exemples au plus, dont trois dixièmes en anglais. Une réponse de bénévole copiée d'une IA sans le dire ne peut pas être détectée à coup sûr.
 
 ## Conversations
 Aucune conversation n'entre dans la réserve. L'accord existe dans les Réglages, mais le tri et l'anonymisation restent à construire ; une relecture humaine sera nécessaire.

@@ -160,7 +160,7 @@ def test_exemples_de_raisonnement_ecrits_par_des_personnes():
     code = co.exemple('Une liste ?', 'liste[0] donne le premier.', 'x', 'y', 'fr')
     assert pd.exemples_raisonnement([code], 5) == []
     ex = pd.exemples_raisonnement(fr + en * 20, 10)
-    assert len(ex) == 10 and any("français" in e["messages"][1]["content"] for e in ex)
+    assert len(ex) == 4 and any("français" in e["messages"][1]["content"] for e in ex)
     assert all(not pd.verifier(e) for e in ex)
 
 
@@ -169,3 +169,18 @@ def test_lecture_avec_saut_de_ligne_special(tmp_path):
     f = tmp_path / "e.jsonl"
     f.write_text('{"messages": [{"role": "user", "content": "a\u2028b"}, {"role": "assistant", "content": "c"}]}\n', encoding="utf-8")
     assert len(en.lire(f)) == 1
+
+
+def test_aya_reponses_francaises_originales():
+    import io
+
+    import pytest
+    pa = pytest.importorskip("pyarrow")
+    import collecter as co
+    import pyarrow.parquet as pq
+    bon = "La réponse est dans le texte et elle montre les étapes pour comprendre une idée. " * 3
+    l = [("Pourquoi ?", bon, "fra", "original-annotations"), ("Pourquoi ?", bon, "fra", "original-annotations"), ("A", bon, "fra", "re-annotations"),
+         ("B", "The element is used in the lamps and it is one of the gases. " * 4, "fra", "original-annotations"), ("C", bon, "eng", "original-annotations")]
+    f = io.BytesIO()
+    pq.write_table(pa.table(dict(zip(["inputs", "targets", "language_code", "annotation_type"], map(list, zip(*l))))), f)
+    assert [x["messages"][0]["content"] for x in co.aya(lambda _u: f.getvalue())] == ["Pourquoi ?"]
