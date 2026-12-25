@@ -188,7 +188,7 @@ Deno.test("série : même apparence dans chaque scène et chaque épisode, même
   const lu = lireFilm(film1)!; assert(lu.style === "realiste" && lu.personnages[0].apparence_en.includes("white hair") && lireFilm("rien") === null && lireFilm("```film\n{\"personnages\":[\"Mina\"]}\n```")!.personnages.length === 0, "ancien film accepté");
   assert(reglagesSuite("en vertical", reglagesFilm("x"), { ...lu, format: "16:9" }).format === "9:16");
   const histoire = [{ role: "user", content: "Crée une vidéo réaliste sur Mina" }, { role: "assistant", content: film1 }, { role: "user", content: "super !" }, { role: "assistant", content: "Merci !" }];
-  const r = await parler({ message: "Crée l'épisode suivant", conversation_id: conv }, { histoire, ecrit: JSON.stringify({ ok: true, titre: "Suite", resume: "R", personnages: [{ nom: "Mina", apparence_en: "a blonde girl" }], scenes: [{ lieu: "Parc", action: "a", narration: "Mina revient.", image_en: "Mina walks in the rain" }] }) });
+  const r = await parler({ message: "Crée l'épisode suivant : Mina revient sous la pluie", conversation_id: conv }, { histoire, ecrit: JSON.stringify({ ok: true, titre: "Suite", resume: "R", personnages: [{ nom: "Mina", apparence_en: "a blonde girl" }], scenes: [{ lieu: "Parc", action: "a", narration: "Mina revient.", image_en: "Mina walks in the rain" }] }) });
   const s = lireFilm(r.fin.final_text)!; assert(r.fin.intent === "film" && s.style === "realiste" && s.duree === 45 && s.format === "9:16", r.brut.slice(0, 700));
   assert(s.personnages[0].apparence_en.includes("white hair") && /Mina walks in the rain Mina always looks like this: a girl with white hair, grey eyes/.test(r.fin.final_text) && r.appels[0].corps.includes("grey eyes"));
 });
@@ -282,4 +282,16 @@ Deno.test("captures du 25 décembre : une nouvelle vidéo ne reprend pas l'ancie
     const f = await parler({ message: "un marché à Abidjan, lance", conversation_id: conv }, { ecrit: FILM_OK, histoire: Q }); assert(/"images":"filmees"/.test(f.fin.final_text) && /EXTRAITS FILM/.test(f.appels[0].corps) && !/Lila/.test(f.appels[0].corps), f.brut.slice(0, 500));
     const n = await parler({ message: "crée une vidéo sur le marché d'Abidjan", conversation_id: conv }, { ecrit: '{"pret": false, "question": "Pour qui est cette vidéo ?"}', histoire }); assert(!/Lila/.test(n.appels[0].corps) && /question 1/.test(n.fin.final_text));
   } finally { Deno.env.delete("PIXABAY_API_KEY"); }
+});
+
+import { sansHistoire } from "../_shared/medias.ts";
+Deno.test("l'histoire vient toujours de la personne : lancer, surprendre ou continuer une série ne la fait jamais inventer", async () => {
+  for (const m of ["lance", "Surprends-moi", "vas-y, lance la vidéo", "une vidéo réaliste avec une musique joyeuse", "crée une vidéo avec une voix de femme", "fais une vidéo de ton choix", "crée un dessin animé pour enfants", "je ne sais pas", "Crée l'épisode suivant"]) assert(sansHistoire([m]), m);
+  for (const m of ["un marché à Abidjan, lance", "Awa vend du bissap", "une pub pour mon savon", "invente toi-même l'histoire", "Léo perd son chien"]) assert(!sansHistoire([m]), m);
+  const Q = [{ role: "user", content: "fais-moi une vidéo" }, { role: "assistant", content: questionFilm(1, "Quelle histoire ?") }];
+  for (const m of ["lance", "Surprends-moi"]) { const r = await parler({ message: m, conversation_id: conv }, { ecrit: FILM_OK, histoire: Q }); assert(/question 2/.test(r.fin.final_text) && /votre histoire/.test(r.fin.final_text) && r.appels.length === 0, r.brut.slice(0, 400)); }
+  const film = "**Mina**\n\nR\n\n```film\n" + JSON.stringify({ titre: "Mina", personnages: [{ nom: "Mina", apparence_en: "a blonde girl" }], scenes: [] }) + "\n```", serie = [{ role: "user", content: "un dessin animé sur Mina" }, { role: "assistant", content: film }];
+  const a = await parler({ message: "Crée l'épisode suivant", conversation_id: conv }, { ecrit: FILM_OK, histoire: serie }); assert(/nouvel épisode/.test(a.fin.final_text) && a.appels.length === 0);
+  const b = await parler({ message: "Mina perd son chien", conversation_id: conv }, { ecrit: FILM_OK, histoire: [...serie, { role: "user", content: "Crée l'épisode suivant" }, { role: "assistant", content: a.fin.final_text }] });
+  assert(/```film/.test(b.fin.final_text) && b.appels.length === 1 && /blonde girl/.test(b.appels[0].corps) && /perd son chien/.test(b.appels[0].corps), b.brut.slice(0, 500));
 });
