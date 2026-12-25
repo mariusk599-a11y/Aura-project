@@ -63,3 +63,11 @@ Deno.test("oral : trois mots mal entendus dans une autre langue font répéter",
   const r = await ecouter((l) => Promise.resolve(l ? e("", "fr", -1.5) : e("You saw?", "en", -0.73)), ["fr", "en"]); ok(r.text === "", r.text);
   ok(sansEspagnol("¿Comment tu vas ?", "fr") === "Comment tu vas ?" && sansEspagnol("¿Qué tal?", "es") === "¿Qué tal?", "signes");
 });
+
+Deno.test("réponse coupée : Aura attend le service saturé puis termine ; attente trop longue ou vraie panne : elle s'arrête", async () => {
+  const { patienter } = await import("../_shared/suite.ts"); const { QuotaEpuise } = await import("../_shared/heberge.ts");
+  const dodo: number[] = [], dormir = (ms: number) => { dodo.push(ms); return Promise.resolve(); }; let n = 0;
+  ok(await patienter(() => ++n < 3 ? Promise.reject(new QuotaEpuise(3000)) : Promise.resolve("suite"), { budgetMs: 20_000, dormir }) === "suite" && dodo.join() === "3500,3500", `attente ${dodo}`);
+  ok(await patienter(() => Promise.reject(new QuotaEpuise(600_000)), { budgetMs: 20_000, dormir }) === null, "abandon");
+  ok(await patienter(() => Promise.reject(new Error("panne")), { budgetMs: 20_000, dormir }) === null, "abandon"); ok(dodo.length === 2, "aucune attente inutile");
+});

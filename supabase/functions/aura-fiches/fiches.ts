@@ -4,7 +4,7 @@
 import { demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
 import { consignePasse, motsSujet, parleDuPasse, type Passe, periodeDite, rappelCourt } from "../_shared/memoire.ts";
-import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
+import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
 import { comprendre } from "../_shared/comprendre.ts";
@@ -1105,7 +1105,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Réponse arrêtée par la limite de longueur : la suite est demandée et recollée, deux fois au plus.
         for (let tour = 0; out.coupe && !body.voice && !sse.signal.aborted; tour++) {
           const { garde, ligne } = pointDeReprise(out.text), ouvert = estOuvert(garde);
-          const suite = tour < 2 ? await hostedChat([messages[0], messages.at(-1)!, { role: "assistant", content: garde.slice(-6000) }, { role: "user", content: consigneSuite(ligne, ouvert) }], ecrire, { ...reglages, secours: undefined }).catch(() => null) : null;
+          const suite = tour < 2 ? await patienter(() => hostedChat([messages[0], messages.at(-1)!, { role: "assistant", content: garde.slice(-6000) }, { role: "user", content: consigneSuite(ligne, ouvert) }], ecrire, { ...reglages, secours: undefined }), { budgetMs: 20_000, signal: sse.signal }) : null;
           console.log("aura-suite", tour + 1, Boolean(suite), out.text.length);
           if (!suite) { out.text = inacheve(out.text); break; }
           out.text = joindreSuite(garde, suite.text); out.coupe = suite.coupe;

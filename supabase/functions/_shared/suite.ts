@@ -19,3 +19,16 @@ export const inacheve = (t: string) => `${t.trimEnd()}${cloture(t) ? "\n```" : "
 export const demandeResume = (m: string) => m.length < 700 && /(?<!\p{L})(r[ée]sum\p{L}*|r[ée]cap\p{L}*|compte[- ]rendu|synth[èée]\p{L}*|bilan)(?!\p{L}).{0,60}(?<!\p{L})(conversations?|discussions?|[ée]changes?|tout ce qu['’]on (a|s['’]est) dit)(?!\p{L})/iu.test(m) && /(?<!\p{L})(notre|nos|cette|la|toute|on|nous)(?!\p{L})/iu.test(m);
 /** Tous les messages, chacun raccourci pour que l'ensemble tienne dans la limite du service. */
 export function toutLeFil<T extends { content: string }>(h: T[], budget = 11_000): T[] { const n = Math.max(140, Math.min(1500, Math.floor(budget / Math.max(1, h.length)))); return h.map((m) => ({ ...m, content: m.content.slice(0, n) })); }
+
+/** Services gratuits saturés pour quelques secondes : on attend le délai qu'ils annoncent, puis on réessaie (l'attente totale est bornée). */
+export async function patienter<T>(essai: () => Promise<T>, o: { budgetMs: number; signal?: AbortSignal; dormir?: (ms: number) => Promise<void> }): Promise<T | null> {
+  const dormir = o.dormir ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let reste = o.budgetMs, n = 0; n < 4 && !o.signal?.aborted; n++) {
+    try { return await essai(); } catch (e) {
+      const attente = (e as { waitMs?: number })?.waitMs;
+      if (!attente || attente + 500 > reste) return null;
+      reste -= attente + 500; await dormir(attente + 500);
+    }
+  }
+  return null;
+}
