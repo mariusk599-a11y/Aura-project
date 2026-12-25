@@ -130,7 +130,7 @@ export async function lireLien(raw: string, opts: Options = {}): Promise<{ page:
         const { debutPdf, docxToText } = await import("./extract.ts"), max = opts.maxChars ?? 8000;
         if (doc === "pdf" ? new TextDecoder().decode(octets.subarray(0, 5)) !== "%PDF-" : octets[0] !== 0x50) return non("format");
         const t = sansInvisibles(doc === "pdf" ? await debutPdf(octets, max) : docxToText(octets)).trim();
-        return t.length < 40 ? non("vide") : { motif: null, page: { url: url.toString(), title: decodeURIComponent(url.pathname.split("/").pop() || url.hostname).slice(0, 200), text: t.slice(0, max) } };
+        return t.length < 10 ? non("vide") : { motif: null, page: { url: url.toString(), title: decodeURIComponent(url.pathname.split("/").pop() || url.hostname).slice(0, 200), text: t.slice(0, max) } };
       } catch { return non("format"); }
     }
     const raw2 = sansInvisibles(new TextDecoder().decode(octets));

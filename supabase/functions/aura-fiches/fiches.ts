@@ -1087,6 +1087,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     lap("historique");
     // Les mots de la personne décident de la langue ; celle de son téléphone ne sert que si rien d'autre ne l'indique.
     const langue = langueReponse(body.message, history.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang);
+    if (langue && findLinks(body.message).length && !langueMessage(body.message)) noteLien += `\n\n(Réponds en ${langue}.)`;   // un lien seul ne dit pas la langue
     const style = oralStyle({ ...body, lang: langue ?? undefined });
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await within(profileP, resteAide(), null);

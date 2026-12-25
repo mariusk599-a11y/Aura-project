@@ -19,6 +19,7 @@ const VOISINES: Record<string, [string, RegExp][]> = { arabe: [["ourdou", /[ٹڈ
 
 /** Langue d'un message d'après ses mots ; null si ce n'est pas net (« Ok », un nom propre). */
 export function langueMessage(message: string): string | null {
+  message = message.replace(/(?:https?:\/\/|www\.)\S+/gi, " ");   // « .com » n'est pas le mot portugais « com »
   const t = String(message ?? ""), lettres = (t.match(/\p{L}/gu) ?? []).length;
   if (!lettres) return null;
   for (const [l, r] of ECRITURES) if ((t.match(r)?.length ?? 0) > lettres * 0.3) return VOISINES[l]?.find(([, propre]) => propre.test(t))?.[0] ?? l;

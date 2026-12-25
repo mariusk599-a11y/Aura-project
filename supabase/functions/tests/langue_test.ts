@@ -4,6 +4,7 @@ import { langueDemandee, langueMessage, langueReponse, messageAttente, politesse
 Deno.test("démo ratée : du français sur un téléphone réglé en anglais reçoit du français", () => {
   for (const m of ["Bonjour.", "Salut, comment tu vas?", "Je vais bien et toi, qu'est-ce que tu fais ?", "Oui", "C'est quoi la photosynthèse ?", "Explique la gravité", "Merci beaucoup"]) assertEquals(langueReponse(m, [], "anglais"), "français", m);
   assertEquals(langueReponse("please speak in french i don't understand english", [], "anglais"), "français");
+  assertEquals(langueMessage("https://boutique.example.com/com/e/para"), null); assertEquals(langueReponse("https://exemple.com/", [], "français"), "français");
   assertEquals(langueReponse("Kouassi Koffi", ["please speak in french i don't understand english"], "anglais"), "français");
 });
 Deno.test("chaque langue garde la sienne", () => {
