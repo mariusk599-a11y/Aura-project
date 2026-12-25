@@ -716,7 +716,7 @@ const VIEWS = {
     el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans redéploiement.</p>
       <div class="grid2">
       <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="3" max="60" value="${q.minute}"></div>
-      <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Désactivez-la pour réduire les coûts.</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
+      <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Laissez-la activée : éteinte, Aura ne cherche plus rien sur Internet (seulement ses fiches, Wikipédia et l'actualité).</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
       </div>
       <h3>Comportement d’Aura</h3>
       <div class="grid2"><div class="field"><label for="s_crea">Créativité</label><select id="s_crea" class="select">${[['precise', 'Précise : faits et exactitude'], ['equilibree', 'Équilibrée (conseillé)'], ['creative', 'Créative : idées et récits']].map(([k, n]) => `<option value="${k}" ${(v.comportement?.creativite ?? 'equilibree') === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="help">Santé, démarches et code restent toujours précis.</span></div>

@@ -19,6 +19,10 @@ export function titreConfirme(titre: string, extraits: string): boolean {
 }
 
 /** Question dont la réponse change avec le temps (version, titulaire d'un poste, prix, record…). */
+/** Qui occupe un poste aujourd'hui : la réponse change sans prévenir, elle se cherche toujours. */
+export const TITULAIRE = /(?<!\p{L})(qui (est|sont|[ée]tait|dirige|pr[ée]side|g[èe]re|commande)|c['’]est qui|(quel(le)? est |donne[- ]moi |dis[- ]moi )?le nom (de la |du |de l['’]|des? )|comment s['’]appelle)[^.?!\n]{0,40}?(?<!\p{L})(dg|pdg|ceo|directeurs?|directrices?|pr[ée]sidente?s?|ministres?|patrone?|gouverneure?|maire|pr[ée]fete?|pr[ée]fet|ambassadeurs?|ambassadrice|secr[ée]taire g[ée]n[ée]rale?|entra[iî]neure?|s[ée]lectionneure?|roi|reine|pape)(?!\p{L})|(?<!\p{L})qui (dirige|pr[ée]side) (?!cette r[ée]union)/iu;
+/** Un nom de titulaire inventé est pire qu'un aveu : il doit venir d'une source affichée. */
+export const CONSIGNE_TITULAIRE = "(La personne demande qui occupe un poste. Donne un nom SEULEMENT s'il est écrit dans les sources ci-dessus pour ce poste précis, en gardant la source la plus récente et en citant son numéro ; indique la date de nomination si elle y figure. Si aucune source ne donne ce nom, dis simplement que tu ne l'as pas trouvé et où le vérifier : ne cite aucun nom de mémoire.)";
 export const CHANGEANT = /\b(derni[eè]res? (version|mise [àa] jour|sortie|nouvelle|info)|version (actuelle|stable|r[ée]cente|majeure)|actuel(le)?(ment)?|en ce moment|aujourd['’]hui|cette (semaine|ann[ée]e)|ce mois|prix (de|du|d['’]un)|cours (de|du)|taux de change|latest|current(ly)?|right now|qui (est|sont) (le |la |les |l['’])(nouve(au|lle) )?(pr[ée]sidente?|premi[eè]re? ministre|ministre|roi|reine|maire|pape|chanceli[eè]re?|gouverneure?|pdg|s[ée]lectionneur))\b/i;
 
 /** Créer, ouvrir ou immatriculer une entreprise : règles et montants propres à chaque pays, donc toujours vérifiés. */

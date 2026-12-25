@@ -1,5 +1,6 @@
 // Une conversation ne lance aucune recherche ; une vraie question garde ses sources (erreur vue le 24/12/2026).
 import { assert, assertEquals } from "jsr:@std/assert@1";
+import { TITULAIRE } from "../_shared/prudence.ts";
 import { wikipediaLookup } from "../_shared/savoir.ts";
 import { actualiteUtile, fautChercher, sourcesUtiles, sujetNomme } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
@@ -32,4 +33,8 @@ Deno.test("nom mal tapé : l'article au titre voisin est retrouvé, un titre él
   const faux = (titres: string[]) => ((u: string | URL | Request) => Promise.resolve(Response.json(String(u).includes("opensearch") ? ["eranov", titres] : String(u).includes("/summary/") ? { title: titres[0], extract: "Groupe industriel panafricain." } : { query: { search: [] } }))) as typeof fetch;
   assertEquals((await wikipediaLookup("Connais tu eranov ?", ["eranov"], { fetchImpl: faux(["Eranove", "Eran Zahavi"]) }))?.title, "Eranove");
   assertEquals(await wikipediaLookup("Connais tu eranov ?", ["eranov"], { fetchImpl: faux(["Eran Zahavi"]) }), null);
+});
+Deno.test("qui occupe un poste : toujours cherché, jamais de mémoire (CIE, 25/12/2026)", () => {
+  for (const m of ["qui est le directeur général de la CIE en Côte d'Ivoire ?", "Qui dirige la SODECI ?", "comment s'appelle le ministre de la santé", "le nom du DG de MA2E", "c'est qui le patron d'Orange CI"]) assert(TITULAIRE.test(m) && fautChercher(m), m);
+  for (const m of ["qui est Drogba ?", "Comment devenir directeur ?", "écris une lettre au directeur général", "quel est le rôle d'un ministre ?"]) assert(!TITULAIRE.test(m), m);
 });
