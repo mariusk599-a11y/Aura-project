@@ -301,3 +301,15 @@ Deno.test("commande de vidéo sans verbe : Aura demande l'histoire au lieu de pr
   for (const m of ["une vidéo de 3 minutes pèse combien ?", "une vidéo sur le bac à regarder", "un film sur Napoléon", "une image de chat"]) assert(!demandeFilm(m), m);
   const r = await parler({ message: "une vidéo dynamique, lance" }, { ecrit: FILM_OK }); assert(/question 1/.test(r.brut) && r.appels.length === 0, r.brut.slice(0, 400));
 });
+
+import { imagesDites } from "../_shared/medias.ts";
+const assertEquals = (a: unknown, b: unknown, m = "") => assert(JSON.stringify(a) === JSON.stringify(b), `${m} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+Deno.test("qui fournit les images : dit dans la conversation, ou demandé avant de fabriquer", async () => {
+  for (const [m, x] of [["crée une vidéo dynamique avec mes propres images qui bougent", "perso"], ["avec de vrais extraits filmés", "filmees"], ["un dessin animé sur un lion", "creees"], ["une vidéo dynamique sur le marché", null], ["avec des personnages imaginaires", "creees"]] as const) assertEquals(imagesDites(m), x, m);
+  assert(!demandeMontage("crée une vidéo dynamique avec mes propres images qui bougent") && demandeMontage("fais un montage avec mes photos") && sansHistoire(["crée une vidéo dynamique avec mes propres images qui bougent"]));
+  const Q = [{ role: "user", content: "fais-moi une vidéo" }, { role: "assistant", content: questionFilm(1, "Quelle histoire ?") }];
+  const lire = async (m: string) => JSON.parse(/```film\n(.+)\n/.exec((await parler({ message: m, conversation_id: conv }, { ecrit: FILM_OK, histoire: Q })).fin.final_text)![1]);
+  assertEquals((await lire("Awa vend du bissap, lance")).choix, "demander");
+  const p = await lire("Awa vend du bissap, avec mes vidéos, lance"); assertEquals([p.images, p.choix], ["perso", undefined]);
+  assertEquals((await lire("un dessin animé, Awa vend du bissap, lance")).choix, undefined);
+});

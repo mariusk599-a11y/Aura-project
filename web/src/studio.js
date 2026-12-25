@@ -43,6 +43,17 @@ const loadVideo = (url) => new Promise((ok, ko) => { const v = document.createEl
 const seek = (v, t) => new Promise((ok) => { v.onseeked = () => ok(); v.currentTime = t; });
 const frame = () => new Promise((ok) => requestAnimationFrame(ok));
 
+/** Extrait large dans une vidéo verticale : la moitié centrale reste visible, sur un fond flou, au lieu de couper les visages. */
+const flou = typeof document === 'undefined' ? null : document.createElement('canvas');
+function drawCadre(ctx, el, w, h, W, H, zoom = 1) {
+  if (H <= W || w / h < 1.2) return drawCover(ctx, el, w, h, W, H, zoom);
+  flou.width = 18; flou.height = 32; drawCover(flou.getContext('2d'), el, w, h, 18, 32);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(flou, 0, 0, W, H);
+  const s = Math.min(H / h, W / (0.5 * w)) * zoom, l = w * s, a = h * s; ctx.drawImage(el, (W - l) / 2, (H - a) / 2, l, a);
+}
+/** Film : coupes nettes entre les scènes (pas de noir), fondu seulement à la toute fin, pour que l'aperçu montre la première scène. */
+const fonduFilm = (i, n, t, d) => i === n - 1 && t > d / 2 ? fadeAlpha(t, d) : 1;
+
 /** Monte les plans et renvoie la vidéo finale (Blob). */
 export async function renderVideo(clips, { format = '16:9', music = null, musicVolume = 0.6, keepSound = true, onProgress = () => {} } = {}) {
   const mime = pickMime();
@@ -64,23 +75,27 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
   const parts = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
   const stopped = new Promise((ok) => { rec.onstop = ok; });
   const total = clips.reduce((a, c) => a + c.duration, 0); let done = 0;
+  // La scène suivante se charge pendant que la précédente passe : aucun écran noir entre les deux.
+  const charger = (c) => { const x = c?.boucle ? (c.kind === 'photo' ? loadImage(c.url) : loadVideo(c.url)) : null; x?.catch(() => {}); return x; };
+  let pret = charger(clips[0]); await pret?.catch(() => {});
   rec.start(250); musicNode?.start();
   try {
-    for (const c of clips) {
+    for (const [k, c] of clips.entries()) {
+      const charge = await pret; pret = charger(clips[k + 1]);
       if (c.kind === 'photo') {
-        const img = await loadImage(c.url);
+        const img = charge ?? await loadImage(c.url);
         // Voix off du plan (production) : jouée dès le début du plan, mêlée à la musique.
         if (c.audio) { const src = ac.createBufferSource(); src.buffer = c.audio instanceof AudioBuffer ? c.audio : await ac.decodeAudioData(await c.audio.arrayBuffer()); src.connect(dest); src.start(); }
         const t0 = performance.now();
         for (;;) {
           const t = (performance.now() - t0) / 1000; if (t >= c.duration) break;
           ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-          ctx.globalAlpha = fadeAlpha(t, c.duration); drawCover(ctx, img, img.naturalWidth, img.naturalHeight, W, H, 1 + 0.08 * (t / c.duration));
+          ctx.globalAlpha = c.boucle ? fonduFilm(k, clips.length, t, c.duration) : fadeAlpha(t, c.duration); (c.boucle ? drawCadre : drawCover)(ctx, img, img.naturalWidth, img.naturalHeight, W, H, 1 + 0.08 * (t / c.duration));
           drawCaption(ctx, c.sous?.findLast((x) => x.a <= t)?.texte ?? c.text, W, H); ctx.globalAlpha = 1;
           onProgress((done + t) / total); await frame();
         }
       } else {
-        const v = await loadVideo(c.url);
+        const v = charge ?? await loadVideo(c.url);
         if (c.boucle) {   // extrait filmé d'un film : son coupé, voix d'Aura par-dessus, repris au début s'il est trop court
           v.muted = true; v.loop = true; await v.play();
           if (c.audio) { const src = ac.createBufferSource(); src.buffer = c.audio; src.connect(dest); src.start(); }
@@ -88,7 +103,7 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
           for (;;) {
             const t = (performance.now() - t0) / 1000; if (t >= c.duration) break;
             ctx.globalAlpha = 1; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-            ctx.globalAlpha = fadeAlpha(t, c.duration); drawCover(ctx, v, v.videoWidth, v.videoHeight, W, H);
+            ctx.globalAlpha = fonduFilm(k, clips.length, t, c.duration); drawCadre(ctx, v, v.videoWidth, v.videoHeight, W, H);
             drawCaption(ctx, c.sous?.findLast((x) => x.a <= t)?.texte ?? c.text, W, H); ctx.globalAlpha = 1;
             onProgress((done + t) / total); await frame();
           }

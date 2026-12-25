@@ -31,7 +31,7 @@ import { findLinks, readLink } from "../_shared/liens.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
-import { demandeHistoire, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -823,14 +823,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           }
           if (!(await store.dailyLimit?.("scenario", user.id).catch(() => false) ?? true)) throw new Refus("Vous avez atteint la limite de scénarios pour aujourd'hui. Revenez demain !");
           const { episodes = 1, ...choisis } = choix, r = { ...reglagesSuite(body.message, reglagesFilm(source), precedent), musique: musiqueDite(body.message) ?? precedent?.musique ?? musiqueDite(source) ?? "douce", ...choisis };
-          const filmees = photosDisponibles() && (choix.images ?? (veutMouvement(source) ? "filmees" : precedent?.images)) === "filmees";
+          // Les images : ce que la personne a dit ; sinon le choix lui est proposé avant de fabriquer. Une retouche garde le choix déjà fait.
+          const dite = imagesDites(suite ? body.message : dits.join("\n")) ?? precedent?.images ?? null, demandeImages = !dite && (!suite || precedent?.choix === true);
+          const filmees = photosDisponibles() && (dite ?? choix.images ?? (veutMouvement(source) ? "filmees" : null)) === "filmees";
           const contexte: ChatMessage[] = reponse ? [...(episode ? [{ role: "assistant", content: filmAvant.slice(0, 9000) } as ChatMessage] : []), ...echangesFilm] : filmAvant && !suite && nouveauFilm(body.message) ? [] : !suite && renvoieAvant(body.message) ? contexteLarge() : avant.aura ? [{ role: "user", content: avant.personne.slice(0, 1500) }, { role: "assistant", content: suite ? filmAvant.slice(0, 9000) : alleger(avant.aura).slice(0, 3000) }] : [];
           const ecrireScenario = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) + (filmees ? CONSIGNE_FILMEE : "") }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3600, autre })).text);
           let sc = await ecrireScenario().catch((e) => { if (sse.signal.aborted) throw e; return ecrireScenario(true, `\n\n(${RAPPEL_OUTIL} Écris un seul épisode.)`); });   // un scénario illisible ou refusé sans raison valable est redemandé une fois
           if (!sc.ok && refusPersonnage(body.message, sc.raison)) sc = await ecrireScenario(true, `\n\n(${RAPPEL_OUTIL})`);
           if (!sc.ok) throw new Refus(sc.raison);
           sc = fixerPersonnages(sc, episode ? precedent?.personnages : undefined);   // hors épisode, la personne peut vouloir changer une tenue
-          text = texteFilm(sc, { ...r, images: filmees ? "filmees" : undefined, langue, auto: !scenarioSeul(source) && r.musique !== "perso" });
+          text = texteFilm(sc, { ...r, images: dite === "perso" ? "perso" : filmees ? "filmees" : undefined, ...(demandeImages ? { choix: suite ? "garder" as const : "demander" as const } : {}), langue, auto: !scenarioSeul(source) && r.musique !== "perso" });
           if (langue === "français" && (episodes > 1 || plusieursEpisodes(source)) && !suite) text += "\n\nVoici le premier épisode. Quand il vous plaît, écrivez « Crée l'épisode suivant » : je garde les mêmes personnages.";
         } catch (e) {
           text = e instanceof Refus || e instanceof Demande ? e.message : "Je n'ai pas réussi à écrire ce scénario cette fois-ci. Réessayez dans un instant.";
