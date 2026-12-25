@@ -57,3 +57,6 @@ content_path = "./supabase/templates/invite.html"
 subject = "Votre code de sécurité Aura"
 content_path = "./supabase/templates/reauthentication.html"
 
+
+[functions.aura-reserve]
+verify_jwt = false   # tâche planifiée (secret Vault vérifié dans la fonction)

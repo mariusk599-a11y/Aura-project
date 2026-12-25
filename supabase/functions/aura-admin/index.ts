@@ -2,6 +2,7 @@
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
 import { bilan, estQuota, type Regles } from "../_shared/quotas.ts";
+import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
@@ -169,7 +170,8 @@ Deno.serve(async (req) => {
           }
           if ((data ?? []).length < 1000) break;
         }
-        return json({ lignes }, 200, cors);
+        const reserve = await lignesReserve(db);
+        return json({ lignes: [...lignes, ...reserve], reserve: reserve.length }, 200, cors);
       }
 
       case "competences_liste": {
@@ -621,6 +623,30 @@ Deno.serve(async (req) => {
         if (!d) return json({ error: "Cet échange n'est pas consultable." }, 404, cors);
         if (!d.a_moi) await log(user.id, "suivi_echange", { message_id: id });
         return json(d, 200, cors);
+      }
+      // Réserve d'apprentissage : textes officiels relevés chaque jour pour entraîner le modèle Aura.
+      case "reserve_lire": {
+        const [sources, textes, total, semaine] = await Promise.all([
+          db.from("reserve_sources").select("id,nom,langue,licence,licence_url,actif,releve_le,erreur").order("nom"),
+          db.from("reserve_textes").select("id,source_id,titre,url,publie_le,ajoute_le,ecarte,contenu").order("ajoute_le", { ascending: false }).order("id").limit(20),
+          db.from("reserve_textes").select("id", { count: "exact", head: true }).eq("ecarte", false),
+          db.from("reserve_textes").select("id", { count: "exact", head: true }).eq("ecarte", false).gte("ajoute_le", new Date(Date.now() - 7 * 86400e3).toISOString()),
+        ]);
+        for (const r of [total, semaine]) if (r.error) throw new Error(r.error.message);
+        const liste = (must(textes) ?? []) as { contenu: string }[];
+        return json({ sources: must(sources), total: total.count ?? 0, semaine: semaine.count ?? 0, textes: liste.map((t) => ({ ...t, contenu: t.contenu.slice(0, 400) })) }, 200, cors);
+      }
+      case "reserve_relever": return json(await relever(db), 200, cors);
+      case "reserve_ecarter": {
+        const r = z.object({ id: z.string().uuid(), ecarte: z.boolean() }).parse(body);
+        must(await db.from("reserve_textes").update({ ecarte: r.ecarte }).eq("id", r.id));
+        return json({ ok: true }, 200, cors);
+      }
+      case "reserve_source": {
+        const r = z.object({ id: z.string().regex(/^[a-z0-9-]{2,30}$/), actif: z.boolean() }).parse(body);
+        must(await db.from("reserve_sources").update({ actif: r.actif }).eq("id", r.id));
+        await log(user.id, "reserve_source", r);
+        return json({ ok: true }, 200, cors);
       }
       case "suivi_statut": {
         const r = z.object({ message_id: z.string().uuid(), statut: z.enum(["ignoree", "a_revoir"]) }).parse(body);

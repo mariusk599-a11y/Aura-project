@@ -73,6 +73,14 @@ def test_nouveautes_d_abord_sans_oublier_le_reste():
     assert sum("Neuf" in e["messages"][1]["content"].split("\n\n")[-2] for e in ex) == 8
 
 
+def test_reserve_d_apprentissage_dans_sa_langue():
+    en_ = {"title": "New telescope", "heading": "", "publisher": "NASA", "genre": "communique", "langue": "en", "ajoute_le": "2026-12-26",
+           "content": "The agency will launch a new telescope next year. " + "Scientists say that the mission is on schedule with its partners. " * 4}
+    ex = [e for e in pd.construire(biblio() + [en_], [], graine=2) if "New telescope" in e["messages"][1]["content"].split("\n\n")[-2]]
+    assert len(ex) == 1 and "[Réponds en anglais.]" in ex[0]["messages"][1]["content"] and "NASA" in ex[0]["messages"][1]["content"]
+    assert not re.search(r"\b(sources ne disent|trouvé)\b", ex[0]["messages"][2]["content"]) and not pd.verifier(ex[0])
+
+
 def test_consignes_identiques_au_serveur():
     """Le serveur envoie au modèle Aura exactement les consignes apprises."""
     ts = (ICI.parent / "supabase/functions/_shared/heberge.ts").read_text(encoding="utf-8")

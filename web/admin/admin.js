@@ -121,6 +121,31 @@ async function go(tab) {
 
 // ------------------------------------------------------------------ Écrans
 const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('') || `<tr><td colspan="${heads.length}" class="muted">Aucune donnée.</td></tr>`}</tbody></table></div>`;
+
+/** Réserve d'apprentissage : textes officiels relevés chaque jour ; ils partent avec la bibliothèque vers l'entraînement du modèle Aura. */
+async function renderReserve(el) {
+  const zone = $('#reserveZone', el); if (!zone) return;
+  let r; try { r = await api('reserve_lire'); } catch (e) { zone.innerHTML = `<p class="muted small">Réserve indisponible : ${esc(e.message)}</p>`; return; }
+  const jour = (d) => d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
+  const lien = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
+  zone.innerHTML = `<h3>Réserve d’apprentissage</h3>
+    <p class="muted small">Des textes officiels et librement réutilisables, relevés chaque nuit. Ils sont ajoutés au fichier d’entraînement du modèle Aura : c’est l’entraînement qui les lui apprend. Les conversations des utilisateurs n’y sont pas.</p>
+    <p><strong>${fmt(r.total)}</strong> texte(s) prêt(s), dont <strong>${fmt(r.semaine)}</strong> depuis 7 jours.</p>
+    <button type="button" class="btn" data-rv="relever">Relever maintenant</button> <span class="muted small" data-rv-etat role="status"></span>
+    <h4>Sources</h4>${r.sources.map((s) => `<div class="rv-ligne"><div><strong>${esc(s.nom)}</strong> <span class="muted small">${s.langue === 'fr' ? 'français' : 'anglais'} · ${lien(s.licence_url, s.licence)}<br>Dernier relevé : ${esc(jour(s.releve_le))}${s.erreur ? ` · en panne (${esc(s.erreur)})` : ''}</span></div><button type="button" class="btn" data-rv="source" data-id="${esc(s.id)}" data-v="${s.actif ? '' : '1'}">${s.actif ? 'Mettre en pause' : 'Reprendre'}</button></div>`).join('')}
+    <details><summary>Derniers textes reçus</summary>${r.textes.map((t) => `<div class="rv-ligne"><div>${lien(t.url, t.titre)}<br><span class="muted small">${esc(t.contenu.slice(0, 160))}…</span></div><button type="button" class="btn" data-rv="ecarter" data-id="${esc(t.id)}" data-v="${t.ecarte ? '' : '1'}">${t.ecarte ? 'Remettre' : 'Écarter'}</button></div>`).join('') || '<p class="muted small">Rien pour l’instant.</p>'}</details>`;
+  zone.onclick = async (e) => {
+    const b = e.target.closest('[data-rv]'); if (!b) return;
+    const etat = $('[data-rv-etat]', zone), ouvert = $('details', zone).open; b.disabled = true;
+    try {
+      let mot = '';
+      if (b.dataset.rv === 'relever') { etat.textContent = 'Relevé en cours…'; const x = await api('reserve_relever'); mot = `${fmt(x.ajoutes)} nouveau(x) texte(s)${x.erreurs ? `, ${x.erreurs} source(s) en panne` : ''}.`; }
+      else if (b.dataset.rv === 'source') await api('reserve_source', { id: b.dataset.id, actif: Boolean(b.dataset.v) });
+      else await api('reserve_ecarter', { id: b.dataset.id, ecarte: Boolean(b.dataset.v) });
+      await renderReserve(el); if ($('details', zone)) $('details', zone).open = ouvert; if ($('[data-rv-etat]', zone)) $('[data-rv-etat]', zone).textContent = mot;
+    } catch (x) { etat.textContent = x.message; b.disabled = false; }
+  };
+}
 const yes = (b) => (b ? '<span class="tag local">Oui</span>' : '<span class="tag warn">Non</span>');
 
 /** Santé du système (vérifiée chaque matin par le serveur) et liste des réglages qui restent à faire de votre côté. */
@@ -372,6 +397,7 @@ const VIEWS = {
       <section class="card"><h2>Modèle Aura ${k.modele_secours ? '<span class="tag local">En secours</span>' : '<span class="tag warn">Pas encore envoyé</span>'}</h2>
         <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Étape 1 : télécharger la bibliothèque, puis suivre le guide du dossier <code>modele/</code> (préparation, entraînement gratuit sur Kaggle, envoi à Cloudflare). Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
         <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
+        <div id="reserveZone"><p class="muted small">Chargement de la réserve…</p></div>
         <h3>Envoyer le modèle entraîné à Cloudflare</h3>
         <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>.</p>
         <form id="loraForm" class="stack">
@@ -386,16 +412,16 @@ const VIEWS = {
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
-    renderSante(el, false); renderSauvegarde(el);
+    renderSante(el, false); renderSauvegarde(el); renderReserve(el);
     $('#exportBiblio', el).onclick = async (e) => {
       const b = e.target, etat = $('#exportEtat', el);
       b.disabled = true; etat.textContent = 'Préparation…';
       try {
-        const { lignes } = await api('export_entrainement');
+        const { lignes, reserve = 0 } = await api('export_entrainement');
         const blob = new Blob([lignes.map((l) => JSON.stringify(l)).join('\n') + '\n'], { type: 'application/x-ndjson' });
         const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'bibliotheque.jsonl' });
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        etat.textContent = `${fmt(lignes.length)} passages téléchargés.`;
+        etat.textContent = `${fmt(lignes.length)} passages téléchargés, dont ${fmt(reserve)} de la réserve d’apprentissage.`;
       } catch (err) { etat.textContent = err.message; }
       b.disabled = false;
     };

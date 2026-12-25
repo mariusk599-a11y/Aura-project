@@ -171,6 +171,10 @@ ok('premier administrateur : compte e-mail confirmé requis, un seul possible en
 // Suivi des réponses : l'administrateur (A) voit ses conversations ; pour B, seulement l'échange que B a noté.
 await db.exec(`alter table public.messages add column if not exists competence text`);
 await db.exec(read('../supabase/migrations/057_suivi_reponses.sql'));
+await db.exec(read('../supabase/migrations/058_reserve_apprentissage.sql'));
+for (const role of ['anon', 'authenticated']) await as(role, null, async () => { for (const t of ['reserve_sources', 'reserve_textes']) await fails(db.query(`select 1 from public.${t}`), /permission denied/); });
+await fails(db.query(`insert into public.reserve_textes (source_id, url, titre, contenu, publie_le) values ('nasa', 'javascript:x', 'Un titre', repeat('a', 500), now())`), /check/);
+ok('réserve d’apprentissage : trois sources, fermée au public, adresses https seulement');
 {
   const conv = async (u, t) => (await db.query(`insert into public.conversations (user_id, title) values ($1, $2) returning id`, [u, t])).rows[0].id;
   const dit = async (u, cv, role, content, min, intent = null, model = null) => (await db.query(`insert into public.messages (conversation_id, user_id, role, content, status, intent, model, created_at) values ($1,$2,$3,$4,'complete',$6,$7, now() - interval '1 hour' + make_interval(mins => $5)) returning id`, [cv, u, role, content, min, intent, model])).rows[0].id;

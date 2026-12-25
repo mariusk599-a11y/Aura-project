@@ -39,6 +39,11 @@ QUESTIONS_PARTIE = [
     "{titre} — que peux-tu me dire sur « {partie} » ?",
     "J'aimerais en savoir plus sur {titre}, en particulier « {partie} ».",
 ]
+QUESTIONS_COMMUNIQUE = {
+    "fr": ["Que dit {source} à propos de « {titre} » ?", "Résume-moi ce texte de {source} : « {titre} »."],
+    "en": ["What does {source} say about \"{titre}\"?", "Can you sum up this text from {source}: \"{titre}\"?"],
+}
+REFUS_EN = ["I could not find reliable information on this in my sources: they are about {autre}, not {titre}. I would rather not make something up. Would you like me to look at it another way?"]
 REFUS = [
     "Je n'ai pas trouvé d'information fiable sur ce point dans mes sources : elles parlent de {autre}, pas de {titre}. Je préfère ne pas inventer. Voulez-vous que je cherche autrement ?",
     "Mes sources ne disent rien sur {titre} : elles portent sur {autre}. Plutôt que de deviner, je vous propose de reformuler la question ou de préciser ce qui vous intéresse.",
@@ -76,11 +81,13 @@ def bloc_sources(passages: list[dict]) -> str:
     return f"<sources>\n{liste}\n<extraits>\n{corps}\n</extraits>\n</sources>"
 
 
-def message_utilisateur(passages: list[dict], question: str) -> str:
-    return f"{bloc_sources(passages)}\n{CONSIGNE_CITATION}\n\n{question}\n\n[Réponds en français.]"
+def message_utilisateur(passages: list[dict], question: str, langue: str = "fr") -> str:
+    return f"{bloc_sources(passages)}\n{CONSIGNE_CITATION}\n\n{question}\n\n[Réponds en {'anglais' if langue == 'en' else 'français'}.]"
 
 
 def question_pour(p: dict, hasard: random.Random) -> str:
+    if p.get("genre") == "communique":   # textes de la réserve d'apprentissage, dans leur langue
+        return hasard.choice(QUESTIONS_COMMUNIQUE[p.get("langue", "fr")]).format(titre=nettoyer(p["title"]), source=p.get("publisher") or "cette source")
     titre, partie = nettoyer(p["title"]), nettoyer(p.get("heading") or "")
     if partie.lower() in INTRODUCTIONS or partie.lower() == titre.lower():
         return hasard.choice(QUESTIONS_SUJET).format(titre=titre)
@@ -105,7 +112,7 @@ def exemple_appuye(p: dict, intrus: dict, hasard: random.Random) -> dict | None:
     n = passages.index(p) + 1
     return {"messages": [
         {"role": "system", "content": SYSTEME},
-        {"role": "user", "content": message_utilisateur(passages, question_pour(p, hasard))},
+        {"role": "user", "content": message_utilisateur(passages, question_pour(p, hasard), p.get("langue", "fr"))},
         {"role": "assistant", "content": citer(resume, n)},
     ], "type": "appuye"}
 
@@ -114,8 +121,8 @@ def exemple_sans_reponse(p: dict, autre: dict, hasard: random.Random) -> dict:
     """Question sur p, mais seul un passage d'un autre sujet est fourni : Aura doit le dire, sans inventer ni citer."""
     return {"messages": [
         {"role": "system", "content": SYSTEME},
-        {"role": "user", "content": message_utilisateur([autre], question_pour(p, hasard))},
-        {"role": "assistant", "content": hasard.choice(REFUS).format(titre=nettoyer(p["title"]), autre=nettoyer(autre["title"]))},
+        {"role": "user", "content": message_utilisateur([autre], question_pour(p, hasard), p.get("langue", "fr"))},
+        {"role": "assistant", "content": hasard.choice(REFUS_EN if p.get("langue") == "en" else REFUS).format(titre=nettoyer(p["title"]), autre=nettoyer(autre["title"]))},
     ], "type": "sans_reponse"}
 
 
