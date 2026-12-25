@@ -26,6 +26,9 @@ export async function readSse(response, onEvent) {
   }
 }
 
+/** Navigateur sans écran qui photographie le site à chaque mise en ligne : il voit l'accueil, sans qu'un compte invité soit créé pour lui. */
+const photographe = () => /HeadlessChrome/.test(navigator.userAgent) && location.protocol === 'https:';
+
 export class RemoteBackend {
   constructor({ supabaseUrl, supabaseKey, supabaseRegion }) {
     this.region = supabaseRegion ? `?forceFunctionRegion=${encodeURIComponent(supabaseRegion)}` : '';   // réponses calculées à côté de la base
@@ -44,6 +47,7 @@ export class RemoteBackend {
       this.linkResult = error ? 'expire' : 'ok';
     }
     let { data: { session } } = await this.db.auth.getSession();
+    if (!session && photographe()) { this.user = { id: '00000000-0000-0000-0000-000000000000', is_anonymous: true }; return { user: { id: this.user.id, email: null, anonymous: true } }; }
     if (!session) {
       const { data, error } = await this.db.auth.signInAnonymously();
       if (error) throw new Error('Connexion impossible : ' + error.message);

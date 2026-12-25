@@ -30,6 +30,14 @@ srv.listen(4191, async () => {
     await p.fill('#acctOneEmail', 'test@exemple.com'); await p.click('#acctOne button'); await p.waitForSelector('#acctCodeIn', { timeout: 5000 });
     await p.fill('#acctCodeIn', '482 913'); await p.click('#acctCode button'); await p.waitForTimeout(800);
     check(calls.some((c) => c.startsWith('verify') && c.includes('"token":"482913"')), 'le code tapé (espaces retirés) est vérifié');
+    // Robot qui photographie le site : accueil affiché, aucun compte créé. Une vraie personne, elle, reçoit son compte invité.
+    for (const [ua, attendus] of [[undefined, 0], ['Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36', 1]]) {
+      const ctx = await b.newContext(ua ? { userAgent: ua } : {}); calls = []; p = await page(ctx, calls); const erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message));
+      await p.route('https://aura.test/**', async (r) => { const u = new URL(r.request().url()); const x = await fetch('http://localhost:4191' + u.pathname); r.fulfill({ status: x.status, contentType: x.headers.get('content-type'), body: Buffer.from(await x.arrayBuffer()) }); });
+      await p.goto('https://aura.test/'); await p.waitForTimeout(2000);
+      check(calls.filter((c) => c.startsWith('signup')).length === attendus, ua ? 'une personne reçoit son compte invité' : 'un robot ne crée aucun compte');
+      check(await p.locator('#welcome').isVisible() && !erreurs.length, `l'accueil s'affiche sans erreur (${erreurs[0] ?? 'ok'})`);
+    }
   } catch (e) { fails++; console.log('✗ ' + e.message); }
   await b.close(); srv.close();
   console.log(`${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);
