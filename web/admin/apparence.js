@@ -7,7 +7,7 @@ const jour = (d) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZo
 export async function vueApparence(el, { api, toast }) {
   let { actuelle, precedentes } = await api('apparence_lire');
   let duo = actuelle.includes('+') ? actuelle.split('+') : ['nuages', 'boule'];
-  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${APPARENCES.filter((a) => (i ? a.famille !== 'Ciel' || a.id === 'ciel' : a.famille !== 'Nuit')).map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
+  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${APPARENCES.filter((a) => (i ? a.famille !== 'Ciel' || ['ciel', 'meteo'].includes(a.id) : a.famille !== 'Nuit')).map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
   const vus = new Set(precedentes.flatMap((p) => p.id.split('+'))), derniers = new Set(MISES_A_JOUR.find((m) => m.modeles.length)?.modeles ?? []);
   const carte = (a) => `<article class="app-carte" data-id="${a.id}" ${a.id === actuelle ? 'data-active' : ''}>
       <img src="/assets/apparences/${a.id}.webp" alt="Aperçu du modèle ${esc(a.nom)}" width="240" height="480" loading="lazy">

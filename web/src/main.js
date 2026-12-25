@@ -100,7 +100,7 @@ async function boot() {
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
-  preparerVisage({ setTheme, moteur: engine });
+  preparerVisage({ setTheme, moteur: engine, meteo: async (v) => { for (let i = 0; i < 40 && !S.backend?.meteo; i++) await new Promise((r) => setTimeout(r, 250)); return S.backend?.meteo?.(v) ?? null; } });
   // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
   const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
   if (premiere && (window.AURA_CONFIG || {}).supabaseUrl) { document.documentElement.classList.add('visage-attente'); setTimeout(montrer, 900); }
@@ -1301,7 +1301,7 @@ function renderSettings(body) {
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
     <p><a href="/decouvrir">Découvrir Aura</a> · <a href="/confidentialite">Politique de confidentialité</a></p>
-    <p class="small muted">Photos des planètes et de la Voie lactée : <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, d’après la NASA (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener">CC BY 4.0</a>), réduites pour Aura.</p>
+    <p class="small muted">Photos des planètes et de la Voie lactée : <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, d’après la NASA (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener">CC BY 4.0</a>), réduites pour Aura. Météo : <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0).</p>
     <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>
     ${remote && !realAdmin() ? '<p><button type="button" class="linklike" data-compte-supprimer>Supprimer mon compte</button></p>' : ''}`;
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });

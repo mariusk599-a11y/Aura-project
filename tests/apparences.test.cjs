@@ -63,6 +63,25 @@ srv.listen(PORT, async () => {
   try {
     const seul = process.argv[2], file = APPARENCES.filter((a) => !seul || a.id === seul);
     await Promise.all([0, 1, 2].map(async () => { while (file.length) await complet(file.shift()); }));
+    if (!seul || seul === 'vivant') {
+      // Le décor doit continuer de bouger pendant et après une conversation, même si l'appareil a peiné un moment.
+      const bouge = (p) => p.evaluate(async () => { const g = document.querySelector('#decor').getContext('webgl'), f = g.drawArrays.bind(g); let n = 0; g.drawArrays = (...a) => { n++; return f(...a); }; await new Promise((r) => setTimeout(r, 1500)); g.drawArrays = f; return n; });
+      for (const id of ['galaxie', 'ciel']) {
+        const { ctx, p } = await ouvrir(id, { width: 300, height: 500 }); await p.fill('#input', 'Bonjour'); await p.click('#sendBtn'); await p.waitForSelector('.msg.assistant .msg-actions:not([hidden])'); await p.waitForTimeout(700);
+        const n = await bouge(p); check(n > 1, `${id} : le décor bouge encore après la réponse (${n})`);
+        await p.click('#newChatBtn'); await p.waitForTimeout(700); const m = await bouge(p); check(m > 1, `${id} : le décor bouge dans la conversation suivante (${m})`); await ctx.close();
+      }
+      { const { Decor } = await import('../web/src/decor.js'); let reprise; const st = globalThis.setTimeout; globalThis.setTimeout = (f, d) => { reprise = [f, d]; }; const d = Object.assign(Object.create(Decor.prototype), { gl: {}, reprises: 0, fixe: false }); d.reposer(); globalThis.setTimeout = st; const fige = d.fixe; reprise[0](); check(fige && !d.fixe && reprise[1] === 15000, 'appareil lent : le décor se repose puis repart'); }
+      // Météo réelle : la ville du fuseau horaire est envoyée, jamais une position ; la personne peut la changer.
+      { const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, timezoneId: 'Africa/Abidjan' }), p = await ctx.newPage(), villes = [], err = []; p.on('pageerror', (e) => err.push(e.message));
+        await ctx.addInitScript(() => { navigator.geolocation.getCurrentPosition = () => { window.gps = 1; }; });
+        await ctx.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
+        await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: /app_settings/.test(r.request().url()) ? [{ key: 'apparence', value: 'meteo' }] : [] }));
+        await ctx.route('**/functions/v1/**', (r) => { const j = r.request().method() === 'POST' ? r.request().postDataJSON?.() ?? {} : {}; if (!j.meteo) return r.fulfill({ status: 200, json: {} }); villes.push(j.meteo); return r.fulfill({ json: { ciel: j.meteo === 'Zzz' ? null : { lieu: j.meteo, temps: 'pluie', texte: 'pluie', degres: 24 } } }); });
+        await p.goto(`http://localhost:${PORT}/`); await p.waitForFunction(() => /24 °C/.test(document.querySelector('#accueilMeteo').textContent)); check(villes[0] === 'Abidjan' && !(await p.evaluate(() => window.gps)), 'météo réelle : ville du fuseau horaire, sans position GPS');
+        await p.click('#accueilMeteo'); await p.fill('#villeChamp', 'Zzz'); await p.click('#villeForm button'); await p.waitForFunction(() => /introuvable/.test(document.querySelector('#villeEtat').textContent)); check(await p.evaluate(() => localStorage.getItem('aura-ville')) === null, 'météo réelle : ville inconnue, message clair et rien de gardé');
+        await p.fill('#villeChamp', 'Lyon'); await p.click('#villeForm button'); await p.waitForFunction(() => /^Lyon/.test(document.querySelector('#accueilMeteo').textContent) && !document.querySelector('dialog[open]')); check(!err.length, 'météo réelle : la ville se change depuis l’accueil'); await ctx.close(); }
+    }
     if (!seul) {
       let s = await ouvrir(null); check(await s.p.isVisible('.hero-cta'), 'réglage illisible : apparence d’origine, rien ne casse'); await s.ctx.close();
       for (const [refus, m] of [[1, 'photos refusées une fois : redemandées, les planètes arrivent'], [99, 'photos introuvables : Aura s’affiche quand même']]) { const c = await b.newContext({ viewport: { width: 360, height: 740 } }), p = await c.newPage(); let n = 0; const err = []; p.on('pageerror', (e) => err.push(e.message)); await c.addInitScript(() => localStorage.setItem('aura-apparence-valeur', 'boule')); for (const x of ['auth/v1', 'functions/v1', 'rest/v1']) await c.route(`**/${x}/**`, (r) => r.abort()); await c.route('**/planche.webp', (r) => (++n <= refus ? r.fulfill({ status: 403, body: 'non' }) : r.continue())); await p.goto(`http://localhost:${PORT}/`); await p.waitForTimeout(5000); check(n === 2 && !err.length && await p.isVisible('#input') && await p.locator('#decor.pret').count() === 1, m); await c.close(); }

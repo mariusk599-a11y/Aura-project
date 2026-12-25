@@ -657,7 +657,8 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 [data-famille="nuit"] .welcome { justify-content: flex-end; padding-bottom: 14px; text-shadow: 0 1px 14px #05060d, 0 0 3px #05060d; }
 [data-famille="nuit"] .thread { touch-action: pan-y; }
 /* Conversation : le décor s'efface derrière le texte. */
-.en-conversation .decor { opacity: .28; }
+.en-conversation .decor { opacity: .42; }
+.accueil-meteo { min-height: 44px; margin: 6px 0 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; } .accueil-meteo[hidden] { display: none; } #villeForm { display: grid; gap: 10px; }
 .neuf[data-famille="ciel"] .msg.assistant .body { padding: 12px 16px; border-radius: 6px 20px 20px 20px; background: color-mix(in srgb, var(--surface) 90%, transparent); max-width: 74ch; }
 .neuf[data-famille="ciel"] .msg-actions { width: fit-content; margin-left: 0; padding: 0 4px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 82%, transparent); }
 .neuf[data-famille="ciel"] .en-conversation .decor { opacity: 1; }

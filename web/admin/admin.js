@@ -691,6 +691,10 @@ const VIEWS = {
       <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="3" max="60" value="${q.minute}"></div>
       <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Désactivez-la pour réduire les coûts.</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
       </div>
+      <h3>Comportement d’Aura</h3>
+      <div class="grid2"><div class="field"><label for="s_crea">Créativité</label><select id="s_crea" class="select">${[['precise', 'Précise : faits et exactitude'], ['equilibree', 'Équilibrée (conseillé)'], ['creative', 'Créative : idées et récits']].map(([k, n]) => `<option value="${k}" ${(v.comportement?.creativite ?? 'equilibree') === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="help">Santé, démarches et code restent toujours précis.</span></div>
+      <div class="field"><label for="s_long">Longueur des réponses</label><select id="s_long" class="select">${[['courte', 'Courte : économise les quotas'], ['normale', 'Normale (conseillé)'], ['detaillee', 'Détaillée : utilise plus de quotas']].map(([k, n]) => `<option value="${k}" ${(v.comportement?.longueur ?? 'normale') === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="help">Une réponse n’est jamais coupée au milieu.</span></div></div>
+      <div class="field"><label for="s_cons">Consignes de fond</label><textarea id="s_cons" class="textarea" rows="4" maxlength="800" placeholder="Ex. : Termine par une question utile quand la demande est vague.">${esc(v.comportement?.consignes ?? '')}</textarea><span class="help">Aura les suit dans toutes les conversations. Elle garde ses règles de sécurité et répond dans la langue de chacun. Laissez vide pour son comportement habituel.</span></div>
       <h3>Quota de chaque personne</h3>
       <p class="muted small">Chacun a sa part : une seule personne ne peut pas tout utiliser. Elle est prévenue quand il lui reste 20 %, et son compteur repart à minuit (temps universel). ${q.email ? 'Vous recevez un e-mail quand un service atteint 80 % de la limite du site.' : 'E-mail non réglé : surveillez les alertes ici.'} Votre compte administrateur n’a pas de limite.</p>
       <div id="s_quotas">${q.consommation.map((c) => `<fieldset class="quota" data-type="${esc(c.type)}"><legend>${esc(c.nom)} <span class="pill ${NIV[c.niveau][0]}">${NIV[c.niveau][1]}</span></legend>
@@ -710,7 +714,7 @@ const VIEWS = {
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();
       const limites = Object.fromEntries([...document.querySelectorAll('#s_quotas .quota')].map((x) => [x.dataset.type, Object.fromEntries([...x.querySelectorAll('[data-l]')].map((c) => [c.dataset.l, Number(c.value)]))]));
-      const values = { quotas: { minute: Number($('#s_rate').value), limites }, web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      const values = { comportement: { creativite: $('#s_crea').value, longueur: $('#s_long').value, consignes: $('#s_cons').value.trim() }, quotas: { minute: Number($('#s_rate').value), limites }, web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
       try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
     };
   },

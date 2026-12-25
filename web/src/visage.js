@@ -1,6 +1,6 @@
 // Visage d'Aura : applique l'apparence choisie dans la console. Les fonctions ne changent pas, seulement leur place à l'écran.
 import { apparence, choisie, estLaNuit, nomApparence } from './apparences.js';
-import { cielA, Decor, estNuit, heureDe } from './decor.js';
+import { cielTemps, Decor, estNuit, estTemps, heureDe } from './decor.js';
 import { esc } from './markdown.js';
 import { feuille } from './modeles.js';
 
@@ -8,24 +8,25 @@ const $ = (s, r = document) => r.querySelector(s);
 const lire = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const garder = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* stockage fermé */ } };
 const racine = document.documentElement;
-let actuel = apparence(), valeur = 'actuelle', decor = null, minuterie, options = {};
+let actuel = apparence(), valeur = 'actuelle', decor = null, minuterie, options = {}, releve = null;
 
 /** Essai lancé depuis la console : il ne se voit que dans ce navigateur, pendant 30 minutes. */
 function apercu() {
   try { const a = JSON.parse(lire('aura-apercu')); return a && a.fin > Date.now() && typeof a.id === 'string' ? a : null; } catch { return null; }
 }
+const temps = () => (actuel.scene === 'meteo' ? releve?.temps ?? null : null);
 export const themeLibre = () => actuel.theme === 'choix';
 export const apparenceSimple = () => actuel.id !== 'actuelle';
 
 function theme() {
-  if (actuel.theme === 'heure') return cielA(heureDe(actuel.scene)).clair ? 'light' : 'dark';
+  if (actuel.theme === 'heure') return cielTemps(heureDe(actuel.scene), temps()).clair ? 'light' : 'dark';
   if (actuel.theme !== 'choix') return actuel.theme;
   const v = lire('aura-theme'); return v === 'light' || v === 'dark' ? v : actuel.defaut;
 }
 function couleurs() {
   const t = theme(); options.setTheme(t); garder('aura-apparence-theme', t);
   if (actuel.scene && !estNuit(actuel.scene)) {
-    const s = cielA(heureDe(actuel.scene)), css = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(' ')})`;
+    const s = cielTemps(heureDe(actuel.scene), temps()), css = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(' ')})`;
     racine.style.setProperty('--fond', css(s.bas)); racine.style.setProperty('--fond-haut', css(s.haut)); racine.style.setProperty('--fond-milieu', css(s.milieu));
   } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
   const h = new Date().getHours(), soir = h >= 18 || h < 4;
@@ -38,8 +39,30 @@ function animer() {
   const c = Object.assign(document.createElement('canvas'), { id: 'decor', className: 'decor' }); c.setAttribute('aria-hidden', 'true'); document.body.prepend(c);
   try { decor = new Decor(c, { scene: actuel.scene, fixe: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { c.remove(); }   // le dégradé de fond reste
 }
-/** Le décor ne bouge que sur l'accueil, quand rien ne le cache : la batterie sert à la conversation. */
-const surveiller = () => { if (decor) decor.actif = !$('#welcome').hidden && $('#sheet').hidden && !$('dialog[open]') && !$('.oral'); };
+/** Le décor vit aussi pendant la conversation, plus calmement ; il ne s'arrête que caché par une page, une feuille ou l'assistant vocal en grand. */
+const surveiller = () => { if (decor) { decor.calme = $('#welcome').hidden; decor.actif = $('#sheet').hidden && !$('dialog[open]') && !$('.oral:not(.reduit)'); } };
+
+/** Météo réelle : la ville vient du fuseau horaire de l'appareil, ou du choix de la personne. Aucune position GPS n'est demandée. */
+const ville = () => lire('aura-ville') || (Intl.DateTimeFormat().resolvedOptions().timeZone ?? '').split('/').slice(1).pop()?.replace(/_/g, ' ') || 'Paris';
+const lireMeteo = () => { try { return JSON.parse(lire('aura-meteo')); } catch { return null; } };
+export async function actualiserMeteo(force = false) {
+  const b = $('#accueilMeteo'); b.hidden = actuel.scene !== 'meteo'; if (b.hidden) return true;
+  const v = ville(), g = lireMeteo(), peindre = () => { b.textContent = releve ? `${releve.lieu} · ${releve.degres} °C · ${releve.texte}` : `Choisir ma ville`; if (decor) { decor.temps = temps(); decor.dessiner(); } couleurs(); };
+  if (g?.ville === v && estTemps(g.temps) && Date.now() - g.a < 10_800_000) { releve = g; peindre(); if (!force && Date.now() - g.a < 1_500_000) return true; } else { releve = null; peindre(); }
+  const r = await options.meteo?.(v).catch(() => null);
+  if (!r || !estTemps(r.temps)) return Boolean(releve);   // sans relevé, le ciel suit simplement l'heure
+  releve = { ...r, degres: Number(r.degres), ville: v, a: Date.now() }; garder('aura-meteo', JSON.stringify(releve)); peindre(); return true;
+}
+function choisirVille() {
+  const d = feuille('Votre ville', (z) => {
+    z.innerHTML = `<form id="villeForm"><label for="villeChamp">Ville pour la météo</label><input id="villeChamp" class="input" required minlength="2" maxlength="60" autocomplete="address-level2" value="${esc(ville())}"><p class="small muted">Aura ne demande pas votre position. Ce choix reste sur cet appareil.</p><p class="small" role="status" id="villeEtat"></p><button class="btn primary">Enregistrer</button></form>`;
+    $('#villeForm', z).onsubmit = async (e) => {
+      e.preventDefault(); const avant = lire('aura-ville'), n = $('#villeChamp', z).value.trim(), b = $('button', z); b.disabled = true; garder('aura-ville', n);
+      if (await actualiserMeteo(true)) d.close(); else { garder('aura-ville', avant); $('#villeEtat', z).textContent = 'Météo introuvable pour cette ville. Vérifiez le nom ou réessayez plus tard.'; b.disabled = false; actualiserMeteo(); }
+    };
+  });
+  $('[data-fin]', d).textContent = 'Fermer';
+}
 
 export function appliquer(id) {
   valeur = typeof id === 'string' ? id : 'actuelle';
@@ -48,6 +71,7 @@ export function appliquer(id) {
   const change = a.id !== actuel.id || !racine.dataset.apparence; actuel = a;
   racine.dataset.apparence = a.id; racine.dataset.famille = a.scene ? (estNuit(a.scene) ? 'nuit' : 'ciel') : 'simple'; racine.classList.toggle('neuf', a.id !== 'actuelle');
   couleurs(); if (change) animer();
+  if (change) actualiserMeteo();
   options.moteur?.taire(a.id !== 'actuelle');
   if (essai && !$('#apercuBarre')) {
     const b = document.createElement('div'); b.id = 'apercuBarre'; b.className = 'apercu-barre'; b.setAttribute('role', 'status');
@@ -112,6 +136,7 @@ export function preparerVisage(o) {
   w.addEventListener('pointerdown', (e) => { if (decor && estNuit(actuel.scene) && !$('#welcome').hidden && !e.target.closest('button,a,input')) g = [e.clientX, e.clientY]; });
   addEventListener('pointermove', (e) => { if (!g) return; decor?.tourner(e.clientX - g[0], e.clientY - g[1]); g = [e.clientX, e.clientY]; });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { g = null; });
+  $('#accueilMeteo').onclick = choisirVille; setInterval(() => { if (!document.hidden) actualiserMeteo(); }, 600_000);
   setInterval(surveiller, 300);
   clearInterval(minuterie); minuterie = setInterval(() => {
     if (valeur.includes('+') && choisie(valeur).id !== actuel.id && !apercu() && !$('#welcome').hidden) appliquer(valeur);   // le jour se lève ou la nuit tombe : jamais au milieu d'une conversation

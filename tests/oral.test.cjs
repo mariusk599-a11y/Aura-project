@@ -67,7 +67,7 @@ async function scenario(name, wav, check, prep, essai = 1) {
     // L'écho enregistré commence 4,4 s après la question. Machine trop lente : il sonnerait avant qu'Aura parle, comme une vraie personne. On rejoue, sans rien juger.
     if (prep?.echo && essai < 4) {
       const quand = (p) => parseFloat(steps.find((x) => x.includes(`s ${p}|`)) ?? 'NaN');
-      if (quand('speaking') - quand('hearing') > 4.2) { console.log(`  … machine trop lente (${steps.length} étapes), essai ${essai + 1} : ${name}`); await browser.close(); return await scenario(name, wav, check, prep, essai + 1); }
+      if (quand('speaking') - quand('hearing') > 4.8) { console.log(`  … machine trop lente (${steps.length} étapes), essai ${essai + 1} : ${name}`); await browser.close(); return await scenario(name, wav, check, prep, essai + 1); }
     }
     await check(srv.calls, steps, page);
     const interne = [...ecran].filter((t) => /réfléchi|recherche|analyse|charge|préparation|transcription|écrit|note…|\d %|\d o\)/i.test(t));

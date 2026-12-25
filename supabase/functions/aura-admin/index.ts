@@ -67,6 +67,7 @@ async function llmServer(): Promise<LlmServer | null> {
 
 const SettingsSchema = z.object({
   quotas: z.object({ minute: z.number().int().min(3).max(60), limites: z.record(z.string().refine(estQuota, "Type inconnu."), z.object({ free: z.number().int().min(1).max(10_000), premium: z.number().int().min(1).max(100_000), site: z.number().int().min(1).max(1_000_000) })) }),
+  comportement: z.object({ creativite: z.enum(["precise", "equilibree", "creative"]), longueur: z.enum(["courte", "normale", "detaillee"]), consignes: z.string().trim().max(800) }),
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
   banner: z.string().max(200),

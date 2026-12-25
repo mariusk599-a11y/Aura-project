@@ -1,5 +1,5 @@
 // Décor animé des apparences (ciel, galaxie, planètes), dessiné par la carte graphique.
-// Il ralentit seul sur un petit téléphone, s'arrête pendant la conversation et ne bloque jamais Aura : sans carte graphique, un dégradé fixe le remplace.
+// Il ralentit seul sur un petit téléphone, passe au calme pendant la conversation et ne bloque jamais Aura : sans carte graphique, un dégradé fixe le remplace.
 const NUIT = ['galaxie', 'boule', 'planetes', 'obsidienne', 'vocal'];
 export const estNuit = (scene) => NUIT.includes(scene);
 
@@ -12,15 +12,24 @@ const PLEIN = 'attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position
 const TOURNER = `vec3 q3(vec3 p){vec3 q=vec3(p.x*cos(rot)-p.z*sin(rot),p.y,p.x*sin(rot)+p.z*cos(rot));
 q.xy=vec2(q.x*cos(ya)-q.y*sin(ya),q.x*sin(ya)+q.y*cos(ya));q.yz=vec2(q.y*cos(ti)-q.z*sin(ti),q.y*sin(ti)+q.z*cos(ti));return q;}`;
 
-const FS_CIEL = PRECISION + BRUIT + `varying vec2 v;uniform vec3 A,M,Z,L;uniform float t,cl,st,asp,sy;
+const FS_CIEL = PRECISION + BRUIT + `varying vec2 v;uniform vec3 A,M,Z,L;uniform float t,cl,st,asp,sy,gr,pl,ne,br,ec;
+float goutte(float k,float n0){vec2 g=vec2(v.x*asp*(26.+k*17.)+v.y*(2.5+k),v.y*(2.2+k*.7));float i=floor(g.x);g.y+=t*(3.2+k*1.1)+h(vec2(i,k))*9.;
+float q=h(vec2(i,floor(g.y))+k*31.);vec2 f=fract(g);return step(1.-n0,q)*smoothstep(.09,0.,abs(f.x-.5))*smoothstep(0.,.55,f.y)*(1.-smoothstep(.55,.62,f.y));}
+float flocon(float k){vec2 g=vec2(v.x*asp*(7.+k*5.)+sin(t*.5+v.y*4.+k)*.35,v.y*(7.+k*5.)+t*(.55+k*.2));vec2 i=floor(g);float q=h(i+k*17.);
+vec2 o=fract(g)-.5-(vec2(h(i+3.+k),h(i+9.+k))-.5)*.6;return step(.45,q)*(1.-smoothstep(.03,.15,length(o)));}
 void main(){float y=v.y;vec3 c=y>.5?mix(M,A,smoothstep(.5,1.,y)):mix(Z,M,smoothstep(0.,.5,y));
-vec2 d=(v-vec2(.72,sy))*vec2(asp,1.);float r=length(d);c=mix(c,L,.62*exp(-r*r*34.)+.3*exp(-r*3.4));
+vec2 d=(v-vec2(.72,sy))*vec2(asp,1.);float r=length(d);c=mix(c,L,(.62*exp(-r*r*34.)+.3*exp(-r*3.4))*(1.-min(1.,max(gr*1.7,br))));
 vec2 g=v*vec2(asp,1.)*70.,k=floor(g);float q=h(k);vec2 o=fract(g)-.5-(vec2(h(k+3.),h(k+7.))-.5)*.6;
 c+=st*step(.93,q)*(1.-smoothstep(0.,.16,length(o)))*(.6+.4*sin(t*1.6+q*90.));
 vec2 p=vec2(v.x*asp*2.1+t*.022,v.y*3.4-t*.003);float w=fbm(p*.7+t*.008);float f=fbm(p+w*.9);
 float m=smoothstep(.46,.7,f)*cl*(.55+.45*(1.-smoothstep(.35,1.,y)));float e=fbm(p+w*.9+vec2(.10,.13));
 vec3 cc=mix(mix(M,Z,.4)*.93,min(Z*.35+L*.35+.62*max(max(M.r,M.g),M.b),vec3(1.)),clamp(.62+(f-e)*3.2,0.,1.));
-c=mix(c,cc,m*.92);c+=(h(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`;
+float lu=dot(c,vec3(.3,.5,.2));c=mix(c,vec3(lu*.86,lu*.92,lu),gr);cc=mix(cc,vec3(lu*.98,lu*1.02,lu*1.07),gr);
+c=mix(c,cc,m*.92);if(br>0.)c=mix(c,mix(M,vec3(lu),.6)*1.02,br*(.45+.55*fbm(vec2(v.x*asp*1.3+t*.03,v.y*2.2))));
+if(ec>0.)c+=ec*vec3(.5,.52,.62)*pow(max(0.,sin(t*.42)),90.)*smoothstep(.2,1.,y);
+if(pl>0.)c+=vec3(.62,.7,.82)*(goutte(0.,.5)*.34+goutte(1.,.5)*.24+goutte(2.,.45)*.16)*pl;
+if(ne>0.)c=mix(c,vec3(1.),min(1.,flocon(0.)*.95+flocon(1.)*.75+flocon(2.)*.5)*ne);
+c+=(h(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`;
 // Voie lactée vue de l'intérieur : chaque point de l'écran est une direction dans le ciel.
 const FS_FOND = PRECISION + `varying vec2 v;uniform sampler2D im;uniform float asp,ya,ti,al;
 void main(){vec2 s=(v*2.-1.)*vec2(asp,1.)*.85;vec3 d=normalize(vec3(s,-1.));d.xy=vec2(d.x*.82-d.y*.57,d.x*.57+d.y*.82);
@@ -89,11 +98,20 @@ export function cielA(heure) {
   const lum = meler(milieu, haut, .6).map((x) => (x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4));
   return { haut, milieu, bas, etoiles: a[4] + (b[4] - a[4]) * k, nuages: a[5] + (b[5] - a[5]) * k, clair: lum[0] * .2126 + lum[1] * .7152 + lum[2] * .0722 > .2 };
 }
+// Météo réelle : nuages, grisaille, pluie, neige, brouillard, éclairs. L'éclair est lent, doux et rare (jamais un clignotement).
+const TEMPS = { clair: [.12, 0, 0, 0, 0, 0], voile: [.75, .05, 0, 0, 0, 0], couvert: [1.5, .55, 0, 0, 0, 0], brouillard: [.8, .5, 0, 0, .85, 0], pluie: [1.5, .62, 1, 0, .12, 0], neige: [1.3, .4, 0, 1, .15, 0], orage: [1.7, .75, 1, 0, .1, 1] };
+export const estTemps = (x) => x in TEMPS;
+/** Couleurs du ciel à cette heure et par ce temps : le fond de la page et la lisibilité suivent le décor. */
+export function cielTemps(heure, temps) {
+  const s = cielA(heure), t = TEMPS[temps]; if (!t) return s;
+  const gris = (c) => { const l = c[0] * .3 + c[1] * .5 + c[2] * .2; return meler(c, [l * .86, l * .92, l], t[1]); };
+  return { ...s, haut: gris(s.haut), milieu: gris(s.milieu), bas: gris(s.bas), nuages: t[0], etoiles: s.etoiles * (1 - Math.min(1, t[1] * 1.8)) };
+}
 export const heureDe = (scene, d = new Date()) => (scene === 'nuages' ? 12 : scene === 'aube' ? 7 : d.getHours() + d.getMinutes() / 60);
 
 export class Decor {
   constructor(canvas, { scene, cible = null, fixe = false, assets = '/assets/planetes/' }) {
-    Object.assign(this, { canvas, scene, cible, niveau: 0, eclat: 1, allure: 1, fixe, assets, t: 6, yaw: 0, tilt: 0, elan: 0, qualite: 1, lent: 0, actif: true, dernier: 0, im: {}, B: {} });
+    Object.assign(this, { canvas, scene, cible, niveau: 0, eclat: 1, allure: 1, fixe, assets, t: 6, yaw: 0, tilt: 0, elan: 0, qualite: 1, lent: 0, reprises: 0, calme: false, temps: null, actif: true, dernier: 0, im: {}, B: {} });
     const gl = this.gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power' });
     this.pret = Boolean(gl);
     if (!gl) return;
@@ -183,10 +201,10 @@ export class Decor {
     nuit ? this.nuit(L, H, dp) : this.jour(L / H);
   }
   jour(asp) {
-    const { gl, scene } = this, h = this.heure ?? heureDe(scene), s = cielA(h);
+    const { gl, scene } = this, h = this.heure ?? heureDe(scene), s = cielA(h), [cl, gr, pl, ne, br, ec] = TEMPS[this.temps] ?? [s.nuages, 0, 0, 0, 0, 0];
     gl.disable(gl.BLEND);
-    this.carre(this.ciel, { A: s.haut, M: s.milieu, Z: s.bas, L: s.etoiles > .7 ? [.2, .24, .42] : scene === 'nuages' ? [.93, .97, 1] : s.etoiles > .05 ? [1, .66, .4] : [1, .9, .76], t: this.t, cl: s.nuages, st: s.etoiles, asp,
-      sy: scene === 'ciel' ? Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) : scene === 'nuages' ? .92 : .3 });
+    this.carre(this.ciel, { A: s.haut, M: s.milieu, Z: s.bas, L: s.etoiles > .7 ? [.2, .24, .42] : scene === 'nuages' ? [.93, .97, 1] : s.etoiles > .05 ? [1, .66, .4] : [1, .9, .76], t: this.t, cl, gr, pl, ne, br, ec, st: s.etoiles * (1 - Math.min(1, gr * 1.8)), asp,
+      sy: scene === 'ciel' || scene === 'meteo' ? Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) : scene === 'nuages' ? .92 : .3 });
   }
   nuit(L, H, dp) {
     if (this.obsi) {   // conversation orale : la sphère suit la place du cercle, sa taille et son éclat suivent la voix
@@ -220,15 +238,16 @@ export class Decor {
   boucle(maintenant) {
     if (!this.gl) return;
     this.raf = requestAnimationFrame(this.boucle);
-    const nuit = estNuit(this.scene), e = maintenant - this.dernier;
-    if (e < (nuit ? 30 : 46)) return;
+    const nuit = estNuit(this.scene), e = maintenant - this.dernier, pas = this.calme ? 62 : nuit ? 30 : 46;
+    if (e < pas) return;
     this.dernier = maintenant;
     if (!this.pret || !this.actif || this.fixe || document.hidden) return;
-    // Téléphone lent : l'image devient moins fine, puis reste fixe plutôt que de gêner la personne.
-    if (e < 400) { this.lent = this.lent * .92 + (e > (nuit ? 75 : 110) ? .08 : 0); if (this.lent > .7) { this.lent = 0; if (this.qualite > .5) this.qualite *= .7; else this.fixe = true; } }
+    // Téléphone lent : l'image devient moins fine, puis se repose. Elle repart ensuite : une réponse longue à écrire ne doit pas la figer pour toujours.
+    if (e < 400) { this.lent = this.lent * .92 + (e > pas * 2.4 ? .08 : 0); if (this.lent > .7) { this.lent = 0; if (this.qualite > .5) this.qualite *= .7; else this.reposer(); } }
     this.t += Math.min(e, 100) / 1000 * this.allure; this.doux = (this.doux ?? 0) + (this.niveau - (this.doux ?? 0)) * .35; this.yaw += this.elan; this.elan *= .94;
     this.dessiner();
   }
+  reposer() { this.fixe = true; if (++this.reprises <= 4) setTimeout(() => { if (this.gl) { this.fixe = false; this.lent = 0; } }, 15_000 * this.reprises); }
   tourner(dx, dy) { this.elan = -dx * .0015; this.yaw -= dx * .008; this.tilt = Math.max(-.6, Math.min(.5, this.tilt + dy * .004)); if (this.fixe) this.dessiner(); }
   arreter() { cancelAnimationFrame(this.raf); this.obs?.disconnect(); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; this.pret = false; }
 }

@@ -59,6 +59,11 @@ export class RemoteBackend {
     if (Number.isInteger(out.free_per_day)) this.freePerDay = out.free_per_day;
     return out;
   }
+  /** Ciel du moment dans une ville, pour le décor « Météo réelle ». */
+  async meteo(ville) {
+    const r = await fetch(`${this.url}/functions/v1/aura-fiches${this.region}`, { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ meteo: ville }) });
+    return r.ok ? (await r.json()).ciel ?? null : null;
+  }
   /** Modèles proposés par l'administrateur (nom d'affichage et description seulement). */
   async models() {
     const { data } = await this.db.rpc('aura_models_public');

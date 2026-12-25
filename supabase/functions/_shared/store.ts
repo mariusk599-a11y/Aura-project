@@ -1,3 +1,4 @@
+import type { Comportement } from "./comportement.ts";
 import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
 import type { Passe, Periode } from "./memoire.ts";
@@ -67,6 +68,8 @@ export interface Store {
   /** Correction écrite dans la console pour une question semblable, ou null. */
   correction?(message: string): Promise<Correction | null>;
   correctionUtilisee?(id: string): Promise<void>;
+  /** Créativité, longueur et consignes de fond réglées dans la console. */
+  comportement?(): Promise<Comportement>;
   /** Reste du quota du jour, seulement à l'approche de la limite. */
   quotaReste?(userId: string): Promise<{ reste: number; max: number } | null>;
   /** Rôle gardé pendant la conversation (null : aucun). */
@@ -226,16 +229,17 @@ export class SupabaseStore implements Store {
     return until;
   }
   /** Compte une utilisation du jour ; false si la limite (personnelle ou du site) est atteinte. */
-  private static regles: { v: Regles; web: boolean; expire: number } = { v: {}, web: true, expire: 0 };
+  private static regles: { v: Regles; web: boolean; comportement: Comportement; expire: number } = { v: {}, web: true, comportement: {}, expire: 0 };
   /** Quotas réglés dans la console, relus au plus une fois par minute. Une panne garde les derniers connus. */
   async regles() {
     const c = SupabaseStore.regles;
     if (Date.now() < c.expire) return c;
-    const { data, error } = await this.db.from("app_settings").select("key,value").in("key", ["quotas", "web_search"]);
+    const { data, error } = await this.db.from("app_settings").select("key,value").in("key", ["quotas", "web_search", "comportement"]);
     if (error) { c.expire = Date.now() + 15_000; return c; }
     const v = Object.fromEntries(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
-    return SupabaseStore.regles = { v: (v.quotas ?? {}) as Regles, web: v.web_search !== false, expire: Date.now() + 60_000 };
+    return SupabaseStore.regles = { v: (v.quotas ?? {}) as Regles, web: v.web_search !== false, comportement: (v.comportement ?? {}) as Comportement, expire: Date.now() + 60_000 };
   }
+  async comportement() { return (await this.regles()).comportement; }
   async dailyLimit(kind: LimitKind, userId: string) {
     // L'administrateur utilise Aura pour lui-même sans limite ni crédit (ses usages restent comptés à part).
     if (await this.isAdmin(userId)) { await this.db.rpc("hit_rate", { p_key: `${kind}:admin:${new Date().toISOString().slice(0, 10)}`, p_limit: 1_000_000, p_window_seconds: 86400 }); return true; }

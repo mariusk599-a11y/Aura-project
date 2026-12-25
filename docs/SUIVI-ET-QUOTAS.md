@@ -11,3 +11,8 @@
 - La limite de la personne est comptée d'abord : au-delà, elle n'entame plus la part des autres.
 - À 80 %, la personne voit ce qu'il lui reste. À 80 % de la limite du site, l'administrateur reçoit un e-mail, un seul par service et par jour.
 - La console ne montre que des nombres, jamais qui consomme. Les compteurs repartent à minuit (temps universel).
+
+## Comportement d'Aura (console, « Réglages »)
+- Réglage `app_settings.comportement` : créativité, longueur, consignes de fond (800 caractères). Sans réglage, rien ne change.
+- Santé, démarches, raisonnement et code ne dépassent jamais la créativité habituelle. La longueur est une consigne, jamais une coupure.
+- Les consignes s'ajoutent aux règles d'Aura sans les remplacer.
