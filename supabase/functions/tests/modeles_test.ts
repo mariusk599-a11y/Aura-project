@@ -129,3 +129,16 @@ Deno.test("démarches ivoiriennes : la bonne page officielle, et rien pour un au
     ["quelle est la capitale de la Côte d'Ivoire", A, ""],
   ] as [string, string | undefined, string][]) if (ou(t, f) !== attendu) throw new Error(`${t} → ${ou(t, f)} au lieu de ${attendu}`);
 });
+
+import { demandePresentation } from "../_shared/modeles.ts";
+Deno.test("présentation : reconnue quand il faut la fabriquer, pas pour une question ou un montage de photos", () => {
+  for (const m of ["Prépare une présentation sur le cacao", "crée un powerpoint pour mon entreprise", "fais-moi 8 slides sur l'eau", "Je veux un diaporama sur la santé", "Crée une présentation de mon projet"]) if (!demandePresentation(m)) throw new Error(m);
+  for (const m of ["Comment faire une transition dans PowerPoint ?", "fais un diaporama avec mes photos", "Crée une vidéo de présentation", "écris une lettre de présentation", "Bonjour"]) if (demandePresentation(m)) throw new Error(m);
+});
+
+import { niveauExpert, trouver } from "../_shared/competences.ts";
+Deno.test("niveau expert : propre à chaque famille, honnête, sans changer les fiches validées", () => {
+  const n = ["metiers", "etudes", "administration", "creation", "quotidien"].map(niveauExpert);
+  if (new Set(n).size !== 5 || n.some((t) => !t.includes("Ne prétends jamais avoir un diplôme") || !t.includes("absent des sources"))) throw new Error("niveau");
+  if (trouver("creation-video-plan")!.fiche.includes("Niveau attendu")) throw new Error("fiche modifiée");
+});

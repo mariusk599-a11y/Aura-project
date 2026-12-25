@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'; import { mkdirSync, writeFileSync } from 'node:fs';
 import { controler, extension, lireCsv, nomFichier, nomSur, tous } from '../web/src/creer/fichiers.js';
 import { fabriquer, trianguler, versObj, versStl } from '../web/src/creer/objet3d.js';
+import { estPresentation, lirePresentation, STYLES, versPptx } from '../web/src/creer/diapos.js';
 import { hauteur, lire, versMidi, versWav } from '../web/src/creer/musique.js';
 import { analyser, morceaux, pdfPossible, valeur, versDocx, versPdf, versXlsx } from '../web/src/creer/documents.js';
 let ok = 0, ko = 0; const t = async (n, f) => { try { await f(); ok++; console.log('  ✓', n); } catch (e) { ko++; console.log('  ✗', n, '\n    ', e.message.split('\n').slice(0, 3).join(' ')); } };
@@ -54,5 +55,46 @@ await t('Word, Excel et PDF fabriqués', async () => {
   const d = versDocx(md), e = versXlsx([{ nom: 'Ventes', lignes: analyser(md).find((b) => b.type === 'table').lignes }, { nom: 'Ventes', lignes: [['a'], ['1']] }]), p = versPdf(md, 'Rapport d’activité');
   for (const b of [d, e]) assert.deepEqual([...new Uint8Array(await b.slice(0, 2).arrayBuffer())], [80, 75]); assert(new TextDecoder().decode(p.slice(0, 8)).startsWith('%PDF-1.4')); await garder('a.docx', d); await garder('a.xlsx', e); await garder('a.pdf', p);
   assert(pdfPossible('Ça coûte 5 €, œuf 😀 → là')); assert(!pdfPossible('مرحبا')); assert.throws(() => versPdf('Привет'), /Word/);
+});
+const DECK = `# Le cacao ivoirien
+Style : vert
+
+## Diapositive 1 : Le cacao ivoirien
+Un atout à transformer sur place
+
+Notes : Saluer la salle.
+
+## Diapositive 2 : Trois leviers changent la donne
+- **Qualité** : mieux fermenter & sécher
+- **Transformation** : garder la valeur au pays
+- **Prix** : négocier en groupe
+Notes : Donner un exemple.
+
+## Diapositive 3 : Comparer les options
+Deux chemins possibles.
+
+| Option | Coût | Délai |
+|---|---|---|
+| Fèves | [à compléter] | 3 mois |
+| Beurre | [à compléter] | 9 mois |
+
+## Diapositive 4 : Le plan tient en étapes
+1. Former
+2. Équiper
+3. Vendre
+
+## Diapositive 5 : Une diapositive trop pleine
+${Array.from({ length: 16 }, (_, i) => `- Point numéro ${i + 1}, avec une phrase assez longue pour occuper toute la largeur de la diapositive et même un peu plus que cela`).join('\n')}
+
+---
+Voulez-vous une autre couleur ?`;
+await t('PowerPoint : diapositives, notes, style, cartes, tableau, suite ; la question finale reste dehors', async () => {
+  assert(estPresentation(DECK)); assert(!estPresentation('## Diapositive 1 : a\n## Conseils'));
+  const p = lirePresentation(DECK); assert.equal(p.style, 'vert'); assert.equal(p.diapos.length, 5); assert.deepEqual(p.diapos[0].notes, ['Saluer la salle.']);
+  const f = versPptx(DECK), s = new TextDecoder().decode(new Uint8Array(await f.arrayBuffer())); await garder('a.pptx', f);
+  assert(s.includes('Carte 3') && s.includes('<a:tbl>') && s.includes('(suite)') && s.includes('fermenter &amp; sécher')); assert(!s.includes('Voulez-vous une autre')); for (let i = 1; i <= 16; i++) assert(s.includes(`Point numéro ${i},`));
+  const lum = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0), cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [k, [fonce, vif, pale]] of Object.entries(STYLES)) assert(cr('FFFFFF', fonce) >= 4.5 && cr('FFFFFF', vif) >= 4.5 && cr(vif, pale) >= 4.5, `contraste ${k}`);
+  assert.throws(() => versPptx('Bonjour'), /diapositive/);
 });
 console.log(`${ok} réussis, ${ko} en échec.`); process.exit(ko ? 1 : 0);

@@ -20,6 +20,16 @@ export function modeleCherche(message: string, tz: string | null, date = new Dat
   const m = pli(message), pays = PAYS.find((p) => m.includes(pli(p))) ?? FUSEAUX[tz ?? ""] ?? "";
   return { type, demande: `modèle ${type} ${pays} ${date.getUTCFullYear()}`.replace(/\s+/g, " ") };
 }
+/** Présentation à fabriquer : l'application transforme les diapositives écrites en vrai fichier PowerPoint. Une question sur le logiciel ou un diaporama de photos n'en est pas une. */
+export const demandePresentation = (m: string): boolean => FAIRE.test(m) && !/^\s*(?:comment|pourquoi|c['’]est quoi|qu['’]est|how|explique|tradui)/iu.test(m) && !/(?<!\p{L})(?:photos?|vid[ée]os?|images? anim|mes images)(?!\p{L})/iu.test(m)
+  && /(?<!\p{L})(?:power\s?point|pptx?|diaporamas?|diapos?|diapositives?|slides?|pitch deck|pr[ée]sentation (?:sur|orale|professionnelle|commerciale|de (?:mon|notre|ma|l['’]) ?(?:projet|entreprise|soci[ée]t[ée]|activit[ée])))(?!\p{L})/iu.test(m);
+export const EST_PRESENTATION = /^#{1,4}\s+(?:diapositive|slide)\s*\d+/im;
+export const CONSIGNE_PRESENTATION = `[Présentation : l'application transforme ta réponse en vrai fichier PowerPoint modifiable (bouton « PowerPoint » sous la réponse) ; ne dis jamais que tu ne peux pas créer ce fichier. Commence directement, sans phrase d'introduction, et respecte ce format exact :
+# Titre de la présentation
+Style : bleu
+## Diapositive 1 : titre
+…
+« Style » vaut bleu, vert, violet, rouge, orange ou noir, selon le sujet ou le souhait de la personne. La diapositive 1 est la couverture : son titre, puis une seule ligne courte. Ensuite 6 à 10 diapositives, sauf nombre demandé. Une idée par diapositive, et un titre qui dit l'idée (« Le marché double en trois ans », pas « Le marché »). Au plus cinq puces de moins de quinze mots. Varie : une diapositive avec trois puces « **Mot** : explication » (elles deviennent des cartes), un petit tableau (cinq colonnes au plus) pour comparer ou pour des chiffres. Termine chaque diapositive par une ligne « Notes : » avec deux ou trois phrases à dire à l'oral. La dernière diapositive donne la décision attendue ou l'essentiel à retenir. N'invente ni chiffre, ni client, ni source : écris [à compléter]. Après la dernière diapositive, mets une ligne « --- », puis une seule question utile pour l'améliorer. Pour une modification, redonne toute la présentation.]`;
 /** Pages officielles repérées et ouvertes une à une le 24 décembre 2026. Aura les relit en direct (30 jours au plus), sans recherche web. */
 const SP = "https://www.service-public.gouv.fr/", CT = "https://code.travail.gouv.fr/", QC = "https://vitrinelinguistique.oqlf.gouv.qc.ca/", ADM = "la-redaction-et-la-communication/redaction-administrative-et-commerciale/";
 export const PAGES: Record<string, string[]> = {

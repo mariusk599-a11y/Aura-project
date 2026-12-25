@@ -1,6 +1,7 @@
 // AURA — interface principale.
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
 import { versDocx, versPdf, versXlsx } from './creer/documents.js';
+import { estPresentation, versPptx } from './creer/diapos.js';
 import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
@@ -41,7 +42,7 @@ const MODES = [
   { id: 'courrier', label: 'Lettre pro', hint: 'Demande, réclamation, motivation', prompt: 'Rédige une lettre pour ' },
   { id: 'rapport', label: 'Rapport', hint: 'Compte rendu, rapport d’activité', prompt: 'Rédige un rapport sur ' },
   { id: 'reecriture', label: 'Réécrire', hint: 'Corriger et rendre professionnel', prompt: 'Corrige et améliore ce texte :\n' },
-  { id: 'presentation', label: 'Présentation', hint: 'Plan de diapositives', prompt: 'Prépare une présentation sur ' },
+  { id: 'presentation', label: 'Présentation', hint: 'Vrai fichier PowerPoint', prompt: 'Prépare une présentation sur ' },
   { id: 'panne', label: 'Panne', hint: 'Diagnostic pas à pas', prompt: 'Mon appareil a un problème : ' },
   { id: 'devis', label: 'Devis', hint: 'Vérifier un devis ligne par ligne', prompt: 'Analyse ce devis :\n' },
   { id: 'cours', label: 'Fiche de cours', hint: 'Préparation de leçon', prompt: 'Fais une fiche de cours sur ' },
@@ -494,6 +495,7 @@ async function donnerCreation(act, btn, li, block) {
     if (act === 'png') donner(await svgEnPng(block.code), nomFichier(block).replace(/\.svg$/i, '') + '.png');
     if (act === 'zip') donner(archive(li._blocks.filter((b) => !b.objet && !b.musique)), 'aura-projet.zip');
     if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li));
+    if (act === 'pptx') { const t = titreDe(li); donner(versPptx(li._text), `${nomSur(t.replace(/\//g, '-'))}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
     if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
     if (act === 'stl') donner(versStl(block.objet), `${nomSur(block.objet.titre)}.stl`, 'model/stl');
     if (act === 'obj') donner(versObj(block.objet), `${nomSur(block.objet.titre)}.obj`);
@@ -521,7 +523,7 @@ function fillAssistant(li, text, sources, final) {
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, SMS, e-mail…">Partager</button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, SMS, e-mail…">Partager</button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${estPresentation(li._text) ? '<button type="button" data-act="pptx" title="Télécharger la présentation, modifiable dans PowerPoint">PowerPoint</button>' : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
   }
 }
@@ -753,7 +755,7 @@ async function onMessageClick(e) {
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
   if (act === 'copy') { await copy(sansFilm(li._text)); return; }
   if (act === 'partager') { await partager(texteSimple(sansFilm(li._text))); return; }
-  if (['telecharger', 'png', 'zip', 'word', 'pdf', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
+  if (['telecharger', 'png', 'zip', 'word', 'pdf', 'pptx', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }

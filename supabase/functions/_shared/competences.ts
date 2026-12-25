@@ -21,6 +21,15 @@ export function composer(famille: string, d: Domaine, m: Methode): Fiche {
     fiche: [`Méthode — ${m[1]} (${d[1]}) :`, m[3], `Règles du domaine : ${d[3]}.`, `À éviter : ${d[4]}.`, d[5] ? `Limite : ${d[5]}` : "", `Contrôle avant de répondre : ${SAVOIR[famille].controle}.`].filter(Boolean).join("\n"),
   };
 }
+/** Niveau de travail ajouté à toute méthode : la rigueur d'un consultant ou d'un chercheur, dite simplement. Le texte validé des fiches n'est pas modifié. */
+const EXPERT: Record<string, string> = {
+  metiers: "constat chiffré avec les données de la personne, causes probables, priorités selon l'effet et l'effort, plan daté, indicateur de réussite",
+  etudes: "définition exacte, hypothèses, raisonnement justifié étape par étape, points encore débattus, limites de la méthode",
+  administration: "règle, exceptions, preuves à garder, risque en cas d'erreur, voie de recours, et ce qui dépend du pays",
+  creation: "intention, public, parti pris assumé, contraintes du support, critères pour juger le résultat",
+  quotidien: "cause probable, solution la plus simple d'abord, signe qui doit faire changer d'avis",
+};
+export const niveauExpert = (famille: string): string => `Niveau attendu : celui d'un consultant ou d'un chercheur confirmé, avec des mots simples. Avant d'écrire, sans le montrer : trouve le vrai problème, compare au moins deux options, cherche l'objection la plus forte. Pour une demande de fond, donne ta recommandation d'abord, puis pourquoi, dans quel cas elle ne tient plus et comment vérifier le résultat ; appuie-toi sur : ${EXPERT[famille] ?? EXPERT.metiers}. Sépare ce qui est établi de ce que tu supposes. Explique chaque terme technique en quelques mots. Ne cite aucune étude, norme, auteur ou chiffre absent des sources. Ne prétends jamais avoir un diplôme ou une expérience vécue. Une demande simple garde une réponse courte.`;
 export function* toutes(): Generator<Fiche> {
   for (const [f, s] of Object.entries(SAVOIR)) for (const d of s.d) for (const m of s.m) yield composer(f, d, m);
 }

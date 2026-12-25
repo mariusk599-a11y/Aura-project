@@ -111,7 +111,7 @@ Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez
 /** Ce que le modèle de conversation relit : ni le détail technique d'un film, ni l'adresse d'une image. */
 export const alleger = (t: string) => t.replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[(Photo existante[^\]]*)\]\(aura-file:[^)]*\)/g, "[$1]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
 
-export const CAPACITES = `L'application crée images, vidéos, musiques, objets 3D et documents ; ne le nie jamais. Si on en veut, propose « Crée une image de… » ou « Crée une vidéo sur… ».`;
+export const CAPACITES = `L'application crée images, vidéos, musiques, objets 3D, documents et PowerPoint ; ne le nie jamais. Si on en veut, propose « Crée une image de… » ou « Crée une vidéo sur… ».`;
 
 // ---------------------------------------------------------------- Demander avant de créer
 /** Ce qui reste d'une demande une fois retirés le verbe, « une vidéo », la politesse et les mots vides : son sujet. */
