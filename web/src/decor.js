@@ -1,6 +1,6 @@
 // Décor animé des apparences (ciel, galaxie, planètes), dessiné par la carte graphique.
 // Il ralentit seul sur un petit téléphone, s'arrête pendant la conversation et ne bloque jamais Aura : sans carte graphique, un dégradé fixe le remplace.
-const NUIT = ['galaxie', 'boule', 'planetes', 'obsidienne'];
+const NUIT = ['galaxie', 'boule', 'planetes', 'obsidienne', 'vocal'];
 export const estNuit = (scene) => NUIT.includes(scene);
 
 const PRECISION = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
@@ -52,20 +52,22 @@ vec3 t1=mix(vec3(.25,.6,1.),vec3(.66,.46,1.),v.x*.5+.5-v.y*.2);
 if(face<.5){gl_FragColor=vec4(t1*(grille(vec3(v,-z))*.1+.05*r)*bord,1.);return;}
 float f=pow(r,9.);float arc=exp(-pow((r-.93)*26.,2.))*smoothstep(.35,.95,dot(v/r,vec2(-.55,.83)))+.5*exp(-pow((r-.95)*30.,2.))*smoothstep(.6,1.,dot(v/r,vec2(.6,-.8)));
 gl_FragColor=vec4((t1*(f*.95+grille(vec3(v,z))*.2)+vec3(.85,.93,1.)*arc*.6)*bord,1.);}`;
-// Obsidienne : sphère de verre noir ; des filaments de lumière violette s'enroulent dedans.
-const FS_OBSIDIENNE = PRECISION + BRUIT + `varying vec2 v;uniform float t,asp,ya,ti,oy,R;
+// Violet : voiles de lumière pour l'accueil Obsidienne (R = 0) ; sphère de verre où la lumière s'enroule pour la conversation orale.
+const FS_OBSIDIENNE = PRECISION + BRUIT + `varying vec2 v;uniform float t,asp,ya,ti,oy,R,e0;
 float fil(vec2 q,float k){return pow(1.-abs(2.*fbm(q)-1.),k);}
-void main(){vec2 p=(v*2.-1.)*vec2(asp,1.)-vec2(0.,oy);p/=R;float r=length(p);
-vec3 V=vec3(.52,.2,1.),K=vec3(.95,.45,1.),B=vec3(.3,.42,1.);vec3 c=vec3(.028,.02,.052)+V*.10*exp(-r*.9);
+void main(){vec2 p=(v*2.-1.)*vec2(asp,1.)-vec2(0.,oy);p/=max(R,.2);float r=length(p);
+vec3 V=vec3(.52,.2,1.),K=vec3(.95,.45,1.),B=vec3(.3,.42,1.);vec3 c=vec3(.028,.02,.052);if(R>0.)c+=V*.10*exp(-r*.9);
 vec2 g=v*vec2(asp,1.)*46.,i=floor(g);float e=h(i);c+=mix(V,vec3(1.),.4)*step(.955,e)*(1.-smoothstep(0.,.13,length(fract(g)-.5)))*(.3+.3*sin(t*1.3+e*80.));
-c+=V*.55*exp(-max(r-1.,0.)*4.2)*step(1.,r);
-if(r<1.01){float z=sqrt(max(0.,1.-r*r));vec2 q=p/(.55+.6*z);q.y+=ti*.5*z;float a=2.6*(1.-r)*(1.-r)+t*.16+ya;mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a));q=m*q;
+if(R<=0.){vec2 q=vec2(v.x*asp*1.5+ya*.3,v.y*1.7);float w=fbm(q+vec2(t*.03,-t*.02)),f=fbm(q*1.2+w*1.6+vec2(0.,t*.035)),k=smoothstep(.12,.75,v.y);
+c+=k*(V*.42*smoothstep(.38,.85,f)+K*.30*pow(smoothstep(.45,.9,f*.6+w*.5),2.)+B*.10*w);}
+else{c+=V*.55*e0*exp(-max(r-1.,0.)*4.2)*step(1.,r);}
+if(R>0.&&r<1.01){float z=sqrt(max(0.,1.-r*r));vec2 q=p/(.55+.6*z);q.y+=ti*.5*z;float a=2.6*(1.-r)*(1.-r)+t*.16+ya;mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a));q=m*q;
 float w=fbm(q*1.3+t*.05);vec2 s=vec2(atan(q.y,q.x),0.);float o=r*3.2-s.x*1.2732-t*.35;
 float bras=.5+.5*cos(o*3.1416+w*3.);float f1=fil(q*1.9+w*1.4,7.),f2=fil(q*3.6-w*2.+9.,11.);
 vec3 d=vec3(.018,.01,.04)+V*.16*w*(1.-r*.5);d+=mix(V,K,w)*f1*(.45+1.1*bras)*smoothstep(.05,.5,r);d+=mix(B,vec3(1.,.85,1.),f2*.6)*f2*.8*bras*smoothstep(.1,.6,r);
 d+=K*.32*exp(-r*r*9.);float bord=pow(r,10.);d+=mix(B,K,.5+.5*p.x)*bord*1.15;
 vec2 n=p/max(r,.001);d+=vec3(.95,.88,1.)*(exp(-pow((r-.9)*24.,2.))*smoothstep(.45,.97,dot(n,vec2(-.55,.83)))*.75+exp(-pow((r-.94)*30.,2.))*smoothstep(.6,1.,dot(n,vec2(.6,-.8)))*.45);
-c=mix(d,c,smoothstep(.985,1.01,r));}
+c=mix(d*e0,c,smoothstep(.985,1.01,r));}
 c+=(h(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`;
 const VS_ORBITE = 'attribute vec2 p;uniform float r,rot,ti,ya,pers,oy;uniform vec2 ec;' + TOURNER + 'void main(){vec3 q=q3(vec3(p.x*r,0.,p.y*r));float d=1./(1.-q.z*pers);gl_Position=vec4(q.xy*ec*d+vec2(0.,oy),0,1);}';
 
@@ -90,8 +92,8 @@ export function cielA(heure) {
 export const heureDe = (scene, d = new Date()) => (scene === 'nuages' ? 12 : scene === 'aube' ? 7 : d.getHours() + d.getMinutes() / 60);
 
 export class Decor {
-  constructor(canvas, { scene, fixe = false, assets = '/assets/planetes/' }) {
-    Object.assign(this, { canvas, scene, fixe, assets, t: 6, yaw: 0, tilt: 0, elan: 0, qualite: 1, lent: 0, actif: true, dernier: 0, im: {}, B: {} });
+  constructor(canvas, { scene, cible = null, fixe = false, assets = '/assets/planetes/' }) {
+    Object.assign(this, { canvas, scene, cible, niveau: 0, eclat: 1, allure: 1, fixe, assets, t: 6, yaw: 0, tilt: 0, elan: 0, qualite: 1, lent: 0, actif: true, dernier: 0, im: {}, B: {} });
     const gl = this.gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power' });
     this.pret = Boolean(gl);
     if (!gl) return;
@@ -143,7 +145,7 @@ export class Decor {
   preparer() {
     this.im = {}; this.B = { carre: this.tampon([-1, -1, 1, -1, -1, 1, 1, 1]) };
     if (!estNuit(this.scene)) { this.ciel = this.programme(PLEIN, FS_CIEL); return; }
-    if (this.scene === 'obsidienne') { this.obsi = this.programme(PLEIN, FS_OBSIDIENNE); return; }
+    if (this.scene === 'obsidienne' || this.scene === 'vocal') { this.obsi = this.programme(PLEIN, FS_OBSIDIENNE); return; }
     this.fond = this.programme(PLEIN, FS_FOND); this.points = this.programme(VS_POINTS, FS_POINTS);
     this.planete = this.programme(VS_CARRE, FS_PLANETE);
     let g = 4242; const al = () => (g = (g * 16807) % 2147483647) / 2147483647, cl = () => al() + al() + al() + al() - 2;
@@ -174,7 +176,7 @@ export class Decor {
 
   dessiner() {
     const { gl, canvas } = this; if (!this.pret) return;
-    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, this.obsi ? 1.4 : nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
+    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, this.cible ? 1.2 : this.obsi ? 1 : nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
     if (!L || !H) return;
     if (canvas.width !== L || canvas.height !== H) { canvas.width = L; canvas.height = H; }
     gl.viewport(0, 0, L, H);
@@ -187,9 +189,10 @@ export class Decor {
       sy: scene === 'ciel' ? Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) : scene === 'nuages' ? .92 : .3 });
   }
   nuit(L, H, dp) {
-    if (this.obsi) { // la sphère prend la place libre entre la barre du haut et la phrase d'accueil
-      const l = this.canvas.clientWidth, h = this.canvas.clientHeight, libre = Math.max(150, h - 60 - (h > 620 ? 375 : 235)), R = Math.min(l * .36, libre / 2 - 8, 230);
-      this.gl.disable(this.gl.BLEND); this.carre(this.obsi, { t: this.t, asp: L / H, ya: this.yaw, ti: this.tilt, oy: 1 - 2 * (60 + libre / 2) / h, R: 2 * R / h }); return; }
+    if (this.obsi) {   // conversation orale : la sphère suit la place du cercle, sa taille et son éclat suivent la voix
+      const z = this.cible?.getBoundingClientRect(), h = this.canvas.clientHeight, v = this.doux ?? 0;
+      this.gl.disable(this.gl.BLEND); this.carre(this.obsi, { t: this.t, asp: L / H, ya: this.yaw, ti: this.tilt, oy: z ? 1 - 2 * (z.top + z.height / 2) / h : 0, R: z ? z.width / h * (.84 + .16 * v) : 0, e0: this.eclat * (1 + .5 * v) }); return;
+    }
     const { gl, scene, t, yaw, tilt } = this, asp = L / H, u = Math.min(L, H * (scene === 'boule' ? .68 : .62)) / L, add = () => gl.blendFunc(gl.ONE, gl.ONE), nor = () => gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const boule = scene === 'boule', gal = scene === 'galaxie', oy = boule ? .1 : gal ? .2 : .24, ti = (boule ? .85 : gal ? .98 : 1.05) + tilt, ya = boule ? -.3 : gal ? -.42 : -.16;
     const ec = (k) => [k * u, k * u * asp], echelle = boule ? 1.16 : gal ? 1.12 : .9, pers = boule ? .42 : .22, E = ec(echelle), px = dp * u * L / dp / 390;
@@ -223,7 +226,7 @@ export class Decor {
     if (!this.pret || !this.actif || this.fixe || document.hidden) return;
     // Téléphone lent : l'image devient moins fine, puis reste fixe plutôt que de gêner la personne.
     if (e < 400) { this.lent = this.lent * .92 + (e > (nuit ? 75 : 110) ? .08 : 0); if (this.lent > .7) { this.lent = 0; if (this.qualite > .5) this.qualite *= .7; else this.fixe = true; } }
-    this.t += Math.min(e, 100) / 1000; this.yaw += this.elan; this.elan *= .94;
+    this.t += Math.min(e, 100) / 1000 * this.allure; this.doux = (this.doux ?? 0) + (this.niveau - (this.doux ?? 0)) * .35; this.yaw += this.elan; this.elan *= .94;
     this.dessiner();
   }
   tourner(dx, dy) { this.elan = -dx * .0015; this.yaw -= dx * .008; this.tilt = Math.max(-.6, Math.min(.5, this.tilt + dy * .004)); if (this.fixe) this.dessiner(); }

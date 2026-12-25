@@ -10,7 +10,7 @@ let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; c
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' }, B = '```';
 const film = (o = {}) => `**Léo et la mangue**\n\nUn lionceau apprend à partager.\n\n${B}film\n${JSON.stringify({ style: 'dessin-anime-3d', duree: 7, format: '9:16', langue: 'français', auto: true, titre: 'Léo et la mangue', personnages: ['Léo'], scenes: [{ lieu: 'Savane', action: 'Léo trouve une mangue', narration: 'Léo trouve une belle mangue.', image_en: 'a lion cub' }, { lieu: 'Arbre', action: 'Il partage', narration: 'Il la partage <b>avec</b> son amie.', image_en: 'sharing' }], ...o })}\n${B}`;
 const dialogue = film({ musique: 'joyeuse', narrateur: { type: 'homme', ton: 'grave', debit: 'normal' }, personnages: [{ nom: 'Léo', voix: { type: 'garcon', ton: 'normal', debit: 'normal' } }, { nom: 'Awa', voix: { type: 'femme', ton: 'normal', debit: 'lent' } }], scenes: [{ narration: 'a b c', image_en: 'a lion cub', repliques: [{ qui: 'Narrateur', texte: 'a' }, { qui: 'Léo', texte: 'b' }, { qui: 'Awa', texte: 'c' }] }] });
-srv.listen(4231, async () => {
+srv.listen(4233, async () => {
   const b = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1, acceptDownloads: true }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -23,7 +23,7 @@ srv.listen(4231, async () => {
         if (refus) return r.fulfill({ status: 429, json: { error: 'Vous avez atteint la limite d’images pour aujourd’hui.' } }); images++; return r.fulfill({ json: { image: `data:image/png;base64,${png(images * 60, 90, 160).toString('base64')}` } }); }
       return r.fulfill({ json: {} }); });
     await p.addInitScript(() => { window.dits = []; const pm = Worker.prototype.postMessage; Worker.prototype.postMessage = function (d, ...r) { if (d?.voiceId) window.dits.push(d); return pm.call(this, d, ...r); }; });
-    await p.goto('http://localhost:4231/'); await p.waitForTimeout(1000);
+    await p.goto('http://localhost:4233/'); await p.waitForTimeout(1000);
     check(await p.locator('[data-panel="studio"],[data-panel="production"],[data-cap="studio"]').count() === 0, 'les studios ne sont plus dans le menu ni sur l’accueil');
     await p.locator('[data-cap="film"]').click(); check(/dessin animé/.test(await p.inputValue('#input')) && await p.isHidden('#sheet'), 'la carte « Film » prépare une demande dans la conversation');
     const demander = async (t) => { reponse = t; const k = await p.locator('.msg-actions:not([hidden]) [data-act="copy"]').count(); await p.fill('#input', 'crée un film'); await p.click('#sendBtn'); await p.waitForFunction((x) => document.querySelectorAll('.msg-actions:not([hidden]) [data-act="copy"]').length > x, k); return p.locator('.msg-actions:not([hidden])').last().locator('xpath=ancestor::li[1]'); };

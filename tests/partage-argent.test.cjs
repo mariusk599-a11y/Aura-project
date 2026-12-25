@@ -5,7 +5,7 @@ const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'te
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated', user_metadata: {} };
 const REP = '## Recette\n\nLe **riz** cuit en *20 minutes* [1].\n\n| Quoi | Combien |\n|---|---|\n| Riz | 200 g |\n\n```python\n# commentaire\nx = 2 ** 3\n```\n\nBon appétit.';
-srv.listen(4247, async () => {
+srv.listen(4248, async () => {
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1, acceptDownloads: true }), p = await ctx.newPage(), errors = [], corps = []; p.setDefaultTimeout(8000); p.on('pageerror', (e) => errors.push(e.message)); p.on('dialog', (d) => d.accept());
@@ -15,7 +15,7 @@ srv.listen(4247, async () => {
     await ctx.route('**/rest/v1/**', (r) => { const u = r.request().url(), m = r.request().method(); if (m === 'DELETE') { efface++; return r.fulfill({ status: 204 }); } return r.fulfill({ json: /\/conversations/.test(u) ? [{ id: 'c1', title: 'Recette de riz', project_id: null }] : /\/messages/.test(u) ? [{ id: 'm1', role: 'user', content: 'Ancienne question', status: 'complete', message_sources: [] }, { id: 'm2', role: 'assistant', content: 'Ancienne **réponse**', status: 'complete', message_sources: [] }] : [] }); });
     await ctx.route('**/auth/v1/**', (r) => { if (r.request().method() === 'PUT') { reglage = r.request().postDataJSON().data; return r.fulfill({ json: { ...user, user_metadata: reglage } }); } return r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }); });
     await ctx.route('**/functions/v1/**', (r) => { if (r.request().method() === 'GET') return r.fulfill({ status: 204 }); const j = r.request().postDataJSON(); if (j.message) corps.push(j); return r.fulfill({ contentType: 'text/event-stream', body: `event: delta\ndata: ${JSON.stringify({ text: REP })}\n\nevent: done\ndata: ${JSON.stringify({ message_id: '11111111-1111-4111-8111-111111111111', conversation_id: 'c1', suggestions: {} })}\n\n` }); });
-    await p.goto('http://localhost:4247/'); await p.waitForTimeout(900);
+    await p.goto('http://localhost:4248/'); await p.waitForTimeout(900);
     const photo = async (n) => { if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/${n}.png` }); };
     const large = () => p.evaluate(() => { const s = document.querySelector('#sheetBody'), d = document.querySelector('dialog[open] .feuille-corps'); return document.documentElement.scrollWidth > innerWidth || s.scrollWidth > s.clientWidth + 1 || Boolean(d && d.scrollWidth > d.clientWidth + 1); });
     const derniere = () => p.evaluate(() => window.copies.at(-1)), n = () => p.evaluate(() => window.copies.length);

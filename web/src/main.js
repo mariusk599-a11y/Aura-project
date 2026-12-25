@@ -34,6 +34,8 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, ' ');
 const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', }).format(new Date(iso));
 const ICON = {
+  bas: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></svg>',
+  points: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
@@ -81,7 +83,7 @@ async function boot() {
   engine.start();
 
   speaker = new Speaker({
-    onState: (st, id) => { setAura(st === 'speaking' ? 'speaking' : 'idle'); document.querySelectorAll('[data-act="listen"]').forEach((b) => { const on = st === 'speaking' && b.closest('.msg')?.dataset.id === id; b.setAttribute('aria-pressed', String(on)); b.innerHTML = `${on ? ICON.stop : ICON.play}<span>${on ? 'Arrêter' : 'Écouter'}</span>`; }); },
+    onState: (st, id) => { setAura(st === 'speaking' ? 'speaking' : 'idle'); document.querySelectorAll('[data-act="listen"]').forEach((b) => { const on = st === 'speaking' && b.closest('.msg')?.dataset.id === id; b.setAttribute('aria-pressed', String(on)); b.innerHTML = `${on ? ICON.stop : ICON.play}<span class="sr-only">${on ? 'Arrêter' : 'Écouter'}</span>`; }); },
     onBeat: () => engine.speechBeat(),
   });
   dictation = new Dictation({
@@ -106,7 +108,8 @@ async function boot() {
   setTimeout(announceOffers, 2500);
   if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
-  new ResizeObserver(([e]) => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`)).observe($('.dock'));
+  // La zone d'écriture grandit : si on était en bas de la conversation, on y reste.
+  new ResizeObserver(([e]) => { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if (bas && !$('#messages').hidden) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
   try {
     S.backend = cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
@@ -292,7 +295,6 @@ function bindUi() {
   $('#input').addEventListener('focus', () => S.backend.reveiller?.('aura-fiches'));
   $('#newChatBtn').addEventListener('click', newConversation);
   $('#partagerConvBtn').addEventListener('click', partagerConversation);
-  $('#finFil').addEventListener('click', actionFil);
   $('#messages').addEventListener('focusin', (e) => { const z = e.target.closest('.replie'); if (z) plier(z.closest('.msg'), z, false); });
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
@@ -431,7 +433,7 @@ function newConversation() {
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
-  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; $('#finFil').hidden = true; document.body.classList.remove('en-conversation');
+  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; document.body.classList.remove('en-conversation');
   paintRole(null); renderContext(); setAura('idle'); $('#input').focus();
 }
 async function loadConversation(id) {
@@ -446,7 +448,7 @@ async function loadConversation(id) {
     }
     // Conversation rouverte : les longues réponses sont repliées, sauf la dernière.
     const reponses = [...document.querySelectorAll('#messages > .assistant')]; reponses.slice(0, -1).forEach((li) => { if (li._long) plier(li, li.querySelector('.body'), true); });
-    montrerFin(); $('#thread').scrollTop = $('#thread').scrollHeight;
+    $('#thread').scrollTop = $('#thread').scrollHeight;
   } catch (e) { toast(`Conversation introuvable : ${e.message}`, true); }
 }
 function addUser(text, pieces = null) {
@@ -454,7 +456,7 @@ function addUser(text, pieces = null) {
   // Conversation rouverte : le nom des fichiers envoyés suit le message.
   const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
   li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button></div>`;
-  $('#partagerConvBtn').hidden = false; $('#finFil').hidden = true; document.body.classList.add('en-conversation');
+  $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
   if (pieces?.length) li._fichiers = pieces.map((p) => p.original).filter(Boolean); else if (l.length) li._perdus = l.length;
   $('#messages').append(li); surveillerLongueur(li, li.querySelector('.bubble'), true); return li;
 }
@@ -550,7 +552,10 @@ function fillAssistant(li, text, sources, final) {
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
-    acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, PDF, Word, passages, toute la conversation…">${ICON.share}<span>Partager</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${estPresentation(li._text) ? '<button type="button" data-act="pptx" title="Télécharger la présentation, modifiable dans PowerPoint">PowerPoint</button>' : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
+const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act="${act}" aria-label="${nom}" title="${nom}"${plus}>${dessin}</button>`;
+    // Une seule ligne d'icônes ; le reste s'ouvre avec « ⋯ ». Une présentation montre tout de suite son fichier.
+    const suite = [aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique).length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
+    acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${bouton('partager', 'Partager', ICON.share)}${canListen ? `<button type="button" data-act="listen" aria-pressed="false" title="Écouter">${ICON.play}<span class="sr-only">Écouter</span></button>` : ''}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
     acts.hidden = false;
     surveillerLongueur(li, body, false);
   }
@@ -567,17 +572,9 @@ function plier(li, zone, ferme) {
   const b = li.querySelector('.plier'); if (!b) return;
   zone.classList.toggle('replie', ferme); b.setAttribute('aria-expanded', String(!ferme)); b.textContent = ferme ? 'Afficher plus' : 'Afficher moins';
 }
-/** Sous la conversation : tout copier ou tout télécharger, en une touche. */
-function montrerFin() { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 160; $('#finFil').hidden = !filAffiche().some((m) => m.role === 'assistant'); if (bas) t.scrollTop = t.scrollHeight; }
 async function telechargerTout(fil) {
   if (S.toutEnCours) return; S.toutEnCours = true;
   try { await toutTelecharger(fil, { image: (c) => S.backend.imageBlob(c), toast }); } catch (e) { toast(`Archive impossible : ${e.message}`, true); } finally { S.toutEnCours = false; }
-}
-async function actionFil(e) {
-  const a = e.target.closest('[data-fil]')?.dataset.fil; if (!a) return;
-  const fil = filAffiche(); if (!fil.length) return;
-  if (a === 'copier') return copy(filEnTexte(fil), htmlCopie(filEnDocument(fil)));
-  const b = e.target.closest('button'); b.disabled = true; await telechargerTout(fil); b.disabled = false;
 }
 
 async function send() {
@@ -628,7 +625,7 @@ async function send() {
   });
 }
 function resetSend() {
-  S.streaming = null; montrerFin();
+  S.streaming = null;
   $('#sendBtn').classList.remove('stop'); $('#sendBtn').setAttribute('aria-label', 'Envoyer');
   $('#sendBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 }
@@ -816,6 +813,9 @@ async function onMessageClick(e) {
   if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
   if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }
   if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast, tout: telechargerTout }); return; }
+  if (act === 'suite') { const z = li.querySelector('.msg-suite'); z.hidden = !z.hidden; btn.setAttribute('aria-expanded', String(!z.hidden)); if (!z.hidden) z.scrollIntoView({ block: 'nearest' }); return; }
+  if (act === 'copier-fil') { const fil = filAffiche(); await copy(filEnTexte(fil), htmlCopie(filEnDocument(fil))); return; }
+  if (act === 'tout-fil') { btn.disabled = true; await telechargerTout(filAffiche()); btn.disabled = false; return; }
   if (act === 'partager-tout') { partagerConversation(); return; }
   if (act === 'argent') { openPanel('argent'); return; }
   if (['telecharger', 'png', 'zip', 'word', 'pdf', 'pptx', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }

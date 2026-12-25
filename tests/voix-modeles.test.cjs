@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { if (q.url === '/voix/worker.js') { r.w
 const LISTE = [['nemotron-3-ultra', 'Nemotron 3 Ultra', 'Raisonnement, questions complexes', 'N’écrivez rien de personnel.'], ['panne', 'Nemotron 3.5 Super VL', 'Usage général', ''], ['x', '<img src=x>', 'Piège', '']].map(([id, nom, description, note]) => ({ id, nom, description, note, payant: false }));
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' };
-srv.listen(4232, async () => {
+srv.listen(4234, async () => {
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1 }), p = await ctx.newPage(), errors = [], envois = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -20,7 +20,7 @@ srv.listen(4232, async () => {
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await ctx.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
     await ctx.route('**/functions/v1/**', (r) => { if (r.request().method() === 'GET') return r.request().url().includes('modeles=1') ? r.fulfill({ json: { modeles: LISTE } }) : r.fulfill({ status: 204 }); if (r.request().url().includes('aura-fiches')) envois.push(r.request().postDataJSON()); return r.fulfill({ contentType: 'text/event-stream', body: 'event: delta\ndata: {"text":"Le ciel est bleu. Il est grand."}\n\nevent: done\ndata: ' + JSON.stringify({ message_id: 'm1', ...(envois.at(-1)?.modele ? { choix: { nom: 'Nemotron 3 Ultra', repondu: envois.at(-1).modele !== 'panne' } } : {}) }) + '\n\n' }); });
-    await p.goto('http://localhost:4232/'); await p.waitForTimeout(1000);
+    await p.goto('http://localhost:4234/'); await p.waitForTimeout(1000);
     const photo = async (n) => { if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/${n}.png` }); }, demander = async () => { const n = await p.locator('[data-act="listen"]').count(); await p.fill('#input', 'Pourquoi le ciel est bleu ?'); await p.click('#sendBtn'); await p.waitForFunction((k) => document.querySelectorAll('[data-act="listen"]').length > k, n); return envois.at(-1); };
     const modele = async (id) => { await p.click('#modelBtn'); await p.check(`.feuille input[value="${id}"]`); }, fermer = async () => { await p.click('.feuille [data-fin]'); await p.waitForSelector('.feuille', { state: 'detached' }); };
     check(await p.textContent('#modelBtn b') === 'Auto' && !(await p.locator('select#modelPick').count()), 'un vrai bouton « Modèle : Auto »'); await photo('accueil');

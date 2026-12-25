@@ -8,6 +8,7 @@
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
 import { acquiesce, demandeSilence, estEcho, ouvrirEcoute } from './ecoute.js';
 import { niveauVisible } from './micro.js';
+import { Decor } from './decor.js';
 import { amorce, inachevee, langueTexte, phrases, prononcer, recoller, voixTelephone } from './langues.js';
 export { recordingName, vadHeardSomething, vadInit, vadStep } from './vad.js';
 import { esc } from './markdown.js';
@@ -67,11 +68,15 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
     <div class="oral-meter" aria-hidden="true"><span></span></div>
     <p class="oral-hint small"></p>`;
   document.body.appendChild(el);
+  // Sphère violette de l'assistant vocal ; sans carte graphique, un cercle simple la remplace.
+  let sphere = null; const toile = Object.assign(document.createElement('canvas'), { className: 'oral-sphere' }); toile.setAttribute('aria-hidden', 'true'); el.prepend(toile);
+  try { sphere = new Decor(toile, { scene: 'vocal', cible: el.querySelector('.oral-orb'), fixe: matchMedia('(prefers-reduced-motion: reduce)').matches }); if (!sphere.pret) { sphere = null; toile.remove(); } } catch { toile.remove(); }
+  const ECLAT = { listening: [1, .9], hearing: [1.1, 1.3], thinking: [.95, 2.4], speaking: [1.15, 1.6], opening: [.75, .8] };   // éclat, allure
   const $ = (s) => el.querySelector(s);
   const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: '', speaking: '', paused: 'Touchez le cercle pour reprendre', error: '' };
   let ecoute = null;
-  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (p === 'speaking' && st.sobre) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
-  const level = (v) => el.style.setProperty('--lvl', String(Math.min(1, v * 6).toFixed(3)));
+  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } if (p === 'speaking' && st.sobre) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
+  const level = (v) => { const n = Math.min(1, v * 6); if (sphere) sphere.niveau = n; else el.style.setProperty('--lvl', n.toFixed(3)); };
   const meter = (x) => { const b = el.querySelector('.oral-meter span'); if (b) b.style.width = `${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`; };
 
   // ---------------------------------------------------------------- voix
@@ -269,7 +274,7 @@ export function openOral({ ask, transcribe, toast, name = '' }) {
   const close = () => {
     st.closed = true; st.gen++; stopSpeaking();
     fermerMicro(); sonner(); ac.close().catch(() => {});
-    el.remove(); document.removeEventListener('keydown', onKey);
+    sphere?.arreter(); el.remove(); document.removeEventListener('keydown', onKey);
   };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);

@@ -259,7 +259,7 @@ details.extraits summary { cursor: pointer; color: var(--muted); min-height: 32p
 .oral-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; width: 100%; max-width: 640px; }
 .oral-sel { width: auto; min-width: 0; font-size: .9rem; padding: 6px 10px; }
 .oral-close { margin-left: auto; }
-.oral-orb { --lvl: 0; position: relative; width: min(56vw, 240px); aspect-ratio: 1; margin: 6vh 0 2vh; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
+.oral-orb { position: relative; width: min(56vw, 240px); aspect-ratio: 1; margin: 6vh 0 2vh; border: 0; border-radius: 50%; background: none; cursor: pointer; padding: 0; }
 .oral-core { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #c7d7ff, #4f7cff 45%, #3b2bd6 75%, #1e1b4b);
   box-shadow: 0 0 calc(30px + var(--lvl) * 80px) color-mix(in srgb, #4f7cff 60%, transparent); transform: scale(calc(.9 + var(--lvl) * .32)); transition: transform .1s ease-out; }
 .oral-ring { position: absolute; inset: 4%; border-radius: 50%; border: 2px solid color-mix(in srgb, #4f7cff 50%, transparent); opacity: .0; }
@@ -691,9 +691,7 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 /* Message long : afficher plus ou moins */
 .replie { overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); } .bubble.replie { max-height: 200px; } .body.replie { max-height: 420px; }
 .plier { align-self: flex-end; width: fit-content; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; user-select: none; -webkit-user-select: none; } .assistant .plier { align-self: flex-start; margin-left: -8px; } .plier:hover { background: var(--surface-2); color: var(--text); }
-/* Toute la conversation en une touche */
-.fin-fil { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 760px; margin: 4px auto 12px; user-select: none; -webkit-user-select: none; } .fin-fil[hidden] { display: none; }
-.fin-fil button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 13px; border: 1px solid var(--line); border-radius: 21px; background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; } .fin-fil button:disabled { opacity: .55; } .fin-fil svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .pt-tout { width: 100%; margin-bottom: 8px; }
+.pt-tout { width: 100%; margin-bottom: 8px; }
 /* Cadre de la zone d'écriture bien visible (3:1 au moins) dans l'apparence d'origine */
 :root:not(.neuf) .composer:not(:focus-within) { border-color: color-mix(in srgb, var(--text) 54%, var(--bg)); }
 /* Lumière de présence : elle suit ce que fait Aura (état posé par aura-engine.js) */
@@ -705,12 +703,12 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 @media (prefers-reduced-motion: reduce) { .composer::after { animation: none !important; } }
 /* Contraste fort demandé par l'appareil */
 @media (prefers-contrast: more) { :root, :root[data-theme], :root[data-apparence][data-theme] { --line: color-mix(in srgb, var(--text) 60%, var(--bg)) !important; --muted: color-mix(in srgb, var(--text) 85%, var(--bg)) !important; } .composer, .neuf[data-theme] .composer { border: 2px solid var(--text) !important; } }
-@media (forced-colors: active) { .composer, .chip, .fin-fil button { border: 1px solid CanvasText; } .composer::after { background: Highlight; } }
+@media (forced-colors: active) { .composer, .chip{ border: 1px solid CanvasText; } .composer::after { background: Highlight; } }
 
 /* Obsidienne : noir profond, violet électrique, quatre raccourcis */
 :root.neuf[data-apparence="obsidienne"] { --bg: #08060f; --surface: #15101f; --surface-2: #21182f; --line: #3b2c50; --text: #f7f3ff; --muted: #bdafce; --accent: #b98aff; --accent-strong: #bd8fff; --accent-ink: #150a24; --user-bubble: #3a2358; --fond: #08060f; }
 [data-apparence="obsidienne"] .app::before { background: linear-gradient(to top, #08060f 40%, rgb(8 6 15 / .55) 72%, transparent) !important; }
-[data-apparence="obsidienne"] .welcome { text-shadow: none; } [data-apparence="obsidienne"] .welcome h1 { font-size: clamp(32px, 9vw, 42px); background: linear-gradient(92deg, #fff 25%, #c79bff); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .08em; } [data-apparence="obsidienne"] .accueil-sub { font-size: 18px; margin-top: 2px; }
+:root[data-apparence="obsidienne"] .welcome { text-shadow: none; justify-content: center; } [data-apparence="obsidienne"] .welcome h1 { font-size: clamp(32px, 9vw, 42px); background: linear-gradient(92deg, #fff 25%, #c79bff); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .08em; } [data-apparence="obsidienne"] .accueil-sub { font-size: 18px; margin-top: 2px; }
 [data-apparence="obsidienne"] .welcome .caps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: 620px; margin: 18px auto 0; }
 [data-apparence="obsidienne"] .caps .cap { display: none; } [data-apparence="obsidienne"] .caps .cap:is([data-cap="image"], [data-cap="ecrit"], [data-cap="apprendre"], [data-cap="document"]) { display: flex; flex-direction: row; align-items: center; gap: 11px; grid-column: auto; min-width: 0; min-height: 58px; padding: 9px 12px; border: 1px solid #4a3666; border-radius: 17px; background: linear-gradient(145deg, #221732, #120c1c); box-shadow: inset 0 1px 0 rgb(255 255 255 / .07); text-align: left; }
 [data-apparence="obsidienne"] .caps .cap:is(:hover, :focus-visible) { border-color: #b98aff; } [data-apparence="obsidienne"] .caps .cap small { display: none; } [data-apparence="obsidienne"] .caps .cap strong { font-size: 14.5px; line-height: 1.25; font-weight: 550; margin: 0; min-width: 0; }
@@ -722,3 +720,26 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 [data-apparence="obsidienne"] .msg.user .bubble { background: linear-gradient(140deg, #46296b, #311d4b); }
 [data-apparence="obsidienne"] #oralBtn, [data-apparence="obsidienne"] .send-btn { background: linear-gradient(140deg, #dcbcff, #a566ff) !important; color: #150a24 !important; }
 @media (max-height: 620px) { [data-apparence="obsidienne"] .welcome .caps { display: none; } }
+
+/* Assistant vocal : sphère violette sur fond noir, dans toutes les apparences */
+:root .oral { --lvl: 0; --bg: #08060f; --surface: #15101f; --surface-2: #2a1e3c; --line: #4a3666; --text: #f7f3ff; --muted: #bdafce; --accent: #b98aff; --cyan: #e29bff; background: #08060f; color: var(--text); color-scheme: dark; }
+.oral-sphere { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; } .oral > :not(.oral-sphere) { position: relative; z-index: 1; }
+.oral-orb { width: min(64vw, 38vh, 300px); margin: 7vh 0 5vh; } .oral-sphere ~ .oral-orb .oral-core { opacity: 0; } .oral-ring { inset: -2%; border-color: rgb(185 138 255 / .45); }
+.oral .oral-core { background: radial-gradient(circle at 35% 30%, #f0dcff, #a855f7 42%, #4c1d95 76%, #150a24); box-shadow: 0 0 calc(30px + var(--lvl) * 80px) rgb(168 85 247 / .6); }
+.oral-sel { background-color: var(--surface); color: var(--text); border-color: var(--line); } .oral .icon-btn { color: var(--text); } .oral .icon-btn svg { stroke: currentColor; }
+
+/* Sous un message : une ligne d'icônes ; « ⋯ » ouvre le reste */
+.msg { gap: 4px; } .msg .sources:not([hidden]) { margin-bottom: 6px; } .msg .body > :last-child, .msg .body > :last-child > :last-child { margin-bottom: 0; }
+.msg-actions { gap: 0; margin-left: -9px; } .msg-actions > button { justify-content: center; min-width: 40px; min-height: 38px; padding: 0 9px; }
+.msg.assistant:not(:last-child) .tout-fil { display: none; }
+.msg-suite { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 6px; padding: 4px 9px 8px; } .msg-suite[hidden] { display: none; }
+.msg-suite button { min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); color: var(--text); font-size: 13.5px; }
+/* Mon message : un appui le copie ; sur ordinateur, l'icône apparaît au survol */
+.user-actions { height: 30px; margin: 0; opacity: 0; transition: opacity .15s; } .user-actions button { min-height: 30px; } .msg.user:hover .user-actions, .user-actions:focus-within { opacity: 1; }
+@media (hover: none) { .user-actions { display: none; } }
+.neuf[data-famille="ciel"] .msg-actions:not(.user-actions) { padding: 0 2px; margin-left: 0; }
+/* Zone d'écriture : le texte a toute la largeur, les boutons sont dessous */
+.composer:not(.rec), .neuf[data-theme] .composer:not(.rec) { flex-wrap: wrap; align-items: center; padding: 6px 8px 8px; border-radius: 26px; }
+.composer:not(.rec) > textarea { order: -1; flex: 1 0 100%; min-height: 48px; padding: 12px 10px 6px; font-size: 17px; line-height: 1.5; }
+.composer:not(.rec) > #oralBtn { margin-left: auto; } .neuf .composer:not(.rec) > #micBtn { margin-left: auto; } .neuf .composer:not(.rec) > #oralBtn { margin-left: 0; }
+.code-bas { justify-content: flex-end; padding: 2px 6px 4px; border-top: 1px solid #1a2333; }
