@@ -10,7 +10,7 @@ BIBLIO=$(find "$ENTREE" -name '*.jsonl' -path '*ibliotheque*' | head -1)
 echo "1/4 Bibliothèque : $(grep -c . "$BIBLIO") passages"
 echo "2/4 Textes officiels et exemples de raisonnement…"
 python3 collecter.py --sortie "$TRAVAIL/textes.jsonl" --raisonnement "$TRAVAIL/raisonnement.jsonl"
-python3 preparer_donnees.py "$BIBLIO" --plus "$TRAVAIL/textes.jsonl" --raisonnement "$TRAVAIL/raisonnement.jsonl" --sortie "$TRAVAIL/donnees"
+python3 enrichir_donnees.py "$BIBLIO" --plus "$TRAVAIL/textes.jsonl" --raisonnement "$TRAVAIL/raisonnement.jsonl" --sortie "$TRAVAIL/donnees"
 if [ "${1:-}" = "preparer" ]; then echo "PRÉPARATION RÉUSSIE"; exit 0; fi
 command -v nvidia-smi >/dev/null && nvidia-smi -L || { echo "ARRÊT : aucune carte graphique. Settings → Accelerator → GPU T4 x2."; exit 1; }
 echo "3/4 Installation des outils…"

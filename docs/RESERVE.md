@@ -23,5 +23,8 @@ Textes officiels relevés chaque nuit (04 h 23 UTC) pour entraîner le modèle A
 ## Exemples de raisonnement
 `collecter.py --raisonnement` prend des réponses écrites par des personnes, jamais par une autre IA : [OASST2](https://huggingface.co/datasets/OpenAssistant/oasst2) (Apache 2.0, français, bien notées par leurs relecteurs), [Aya](https://huggingface.co/datasets/CohereLabs/aya_dataset) (Apache 2.0, français) et [GSM8K](https://github.com/openai/grade-school-math) (MIT, calculs expliqués pas à pas, anglais). Un tiers des exemples au plus, dont trois dixièmes en anglais. Une réponse de bénévole copiée d'une IA sans le dire ne peut pas être détectée à coup sûr.
 
+## Contrôle avant entraînement
+`modele/enrichir_donnees.py` (lancé par `kaggle.sh`) ajoute calculs, logique et pièges générés avec une réponse exacte, retire les doublons et toute question proche de l'examen (`eval/`), et sépare entraînement et validation par document. Les exemples d'urgence restent écartés tant qu'une personne compétente ne les a pas relus.
+
 ## Conversations
 Aucune conversation n'entre dans la réserve. L'accord existe dans les Réglages, mais le tri et l'anonymisation restent à construire ; une relecture humaine sera nécessaire.

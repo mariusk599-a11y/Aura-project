@@ -23,6 +23,8 @@ import html
 import io
 import json
 import re
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -42,8 +44,15 @@ MIN, MAX = 200, 1400
 
 
 def telecharger(url: str) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AuraReserve/1.0"}), timeout=120) as r:
-        return r.read()
+    for essai in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AuraReserve/1.0"}), timeout=120) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:      # « trop de demandes » ou panne passagère : on attend, puis on redemande
+            if e.code not in (429, 500, 502, 503) or essai == 3:
+                raise
+            time.sleep(15 * (essai + 1))
+    raise AssertionError
 
 
 def ligne(texte: str) -> str:
