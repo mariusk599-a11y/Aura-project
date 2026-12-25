@@ -153,6 +153,12 @@ ok('profil : préférences modifiables, rôle admin impossible à s\'attribuer')
 const pub = await as('anon', null, () => db.query('select key from public.app_settings order by key'));
 assert.deepEqual(pub.rows.map((r) => r.key), ['banner', 'free_per_day', 'maintenance']);
 ok('réglages : seuls bandeau, maintenance et quota gratuit sont lisibles par l\'application');
+await db.exec(read('../supabase/migrations/056_apparence.sql'));
+await db.exec(`insert into public.app_settings (key, value) values ('apparence', '"boule"'), ('apparences_precedentes', '[]')`);
+const vis = await as('anon', null, () => db.query(`select key from public.app_settings where key like 'apparence%'`));
+assert.deepEqual(vis.rows.map((r) => r.key), ['apparence']);
+await as('authenticated', A, () => fails(db.query(`update public.app_settings set value = '"x"' where key = 'apparence'`).then((r) => { if (!r.affectedRows) throw new Error('permission denied'); }), /permission denied/));
+ok('apparence : lisible par le site, historique privé, modifiable par la console seulement');
 await as('authenticated', B, () => fails(db.query('select public.aura_claim_admin()'), /Confirmez/));
 await as('authenticated', A, () => fails(db.query('select public.aura_claim_admin()'), /Confirmez/));
 await db.query(`update auth.users set email_confirmed_at = now() where id = $1`, [A]);

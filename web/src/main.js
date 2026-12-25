@@ -6,6 +6,7 @@ import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
+import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
@@ -73,11 +74,8 @@ const localAI = new LocalAI();
 // ------------------------------------------------------------------ Démarrage
 async function boot() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const savedTheme = localStorage.getItem('aura-theme');
   setTaille(localStorage.getItem('aura-taille'));
-  setTheme(savedTheme === 'light' ? 'light' : 'dark'); // thème « nuit » par défaut ; le clair reste au choix dans les réglages
   engine = new AuraEngine($('#aura'), { reducedMotion: reduced });
-  engine.setLight(document.documentElement.dataset.theme === 'light');
   engine.bindInputs($('#thread'));
   engine.start();
 
@@ -99,6 +97,11 @@ async function boot() {
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
+  preparerVisage({ setTheme, moteur: engine });
+  // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
+  const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
+  if (premiere && (window.AURA_CONFIG || {}).supabaseUrl) { document.documentElement.classList.add('visage-attente'); setTimeout(montrer, 900); }
+  demanderApparence(window.AURA_CONFIG || {}).then((v) => { if (v !== undefined) { appliquer(v); localStorage.setItem('aura-apparence-vue', '1'); } }).finally(montrer);
   setTimeout(announceOffers, 2500);
   if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
@@ -384,7 +387,7 @@ async function refreshDrawer() {
       .concat(S.projects.map((p) => `<li><button type="button" data-project="${p.id}" aria-current="${S.projectId === p.id}">${esc(p.name)}</button></li>`)).join('');
     $('#convList').innerHTML = convs.length ? convs.map((c) => `<li><button type="button" data-conv="${c.id}" aria-current="${S.conversationId === c.id}" title="${esc(c.title)}">${esc(c.title)}</button><button type="button" class="conv-plus" data-plus="${c.id}" data-titre="${esc(c.title)}" aria-label="Partager ou supprimer « ${esc(c.title)} »"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button></li>`).join('') : '<li class="empty">Aucune conversation pour l’instant.</li>';
     const p = S.projects.find((x) => x.id === S.projectId);
-    $('#projectLabel').textContent = p ? p.name : 'Personnel';
+    $('#projectLabel').textContent = p ? p.name : 'Personnel'; $('#projectChip').classList.toggle('actif', Boolean(p));
   } catch (e) { toast(`Chargement impossible : ${e.message}`, true); }
 }
 async function selectProject(id) { S.projectId = id; newConversation(); await refreshDrawer(); toast(id ? `Projet : ${S.projects.find((p) => p.id === id)?.name}` : 'Espace personnel'); }
@@ -1220,7 +1223,7 @@ function askCode(body, email) {
 function renderSettings(body) {
   const p = S.profile;
   const remote = S.backend.kind === 'remote';
-  body.innerHTML = `<label class="switch"><span><strong>Thème clair</strong><br><span class="s">Désactivé par défaut : Aura s’affiche en thème nuit. Activez-le pour un fond clair, plus lisible en plein soleil.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
+  body.innerHTML = `<label class="switch" ${themeLibre() ? '' : 'hidden'}><span><strong>Thème clair</strong><br><span class="s">Fond clair, plus lisible en plein soleil. Désactivez-le pour un fond sombre.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="zoneVoix"></div>
     <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Avec la voix choisie, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
@@ -1242,6 +1245,7 @@ function renderSettings(body) {
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
     <p><a href="/decouvrir">Découvrir Aura</a> · <a href="/confidentialite">Politique de confidentialité</a></p>
+    <p class="small muted">Photos des planètes et de la Voie lactée : <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, d’après la NASA (<a href="https://creativecommons.org/licenses/by/4.0/deed.fr" target="_blank" rel="noopener">CC BY 4.0</a>), réduites pour Aura.</p>
     <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>
     ${remote && !realAdmin() ? '<p><button type="button" class="linklike" data-compte-supprimer>Supprimer mon compte</button></p>' : ''}`;
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });

@@ -1,0 +1,120 @@
+// Visage d'Aura : applique l'apparence choisie dans la console. Les fonctions ne changent pas, seulement leur place à l'écran.
+import { apparence, choisie, estLaNuit, nomApparence } from './apparences.js';
+import { cielA, Decor, estNuit, heureDe } from './decor.js';
+import { esc } from './markdown.js';
+import { feuille } from './modeles.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const lire = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const garder = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* stockage fermé */ } };
+const racine = document.documentElement;
+let actuel = apparence(), valeur = 'actuelle', decor = null, minuterie, options = {};
+
+/** Essai lancé depuis la console : il ne se voit que dans ce navigateur, pendant 30 minutes. */
+function apercu() {
+  try { const a = JSON.parse(lire('aura-apercu')); return a && a.fin > Date.now() && typeof a.id === 'string' ? a : null; } catch { return null; }
+}
+export const themeLibre = () => actuel.theme === 'choix';
+export const apparenceSimple = () => actuel.id !== 'actuelle';
+
+function theme() {
+  if (actuel.theme === 'heure') return cielA(heureDe(actuel.scene)).clair ? 'light' : 'dark';
+  if (actuel.theme !== 'choix') return actuel.theme;
+  const v = lire('aura-theme'); return v === 'light' || v === 'dark' ? v : actuel.defaut;
+}
+function couleurs() {
+  const t = theme(); options.setTheme(t); garder('aura-apparence-theme', t);
+  if (actuel.scene && !estNuit(actuel.scene)) {
+    const s = cielA(heureDe(actuel.scene)), css = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(' ')})`;
+    racine.style.setProperty('--fond', css(s.bas)); racine.style.setProperty('--fond-haut', css(s.haut)); racine.style.setProperty('--fond-milieu', css(s.milieu));
+  } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
+  const h = new Date().getHours(), soir = h >= 18 || h < 4;
+  $('#accueilSub').textContent = actuel.id === 'epure' ? 'Comment puis-je vous aider ?' : estNuit(actuel.scene) ? 'Je vous écoute' : 'Que voulez-vous faire ?';
+  if (actuel.scene) $('#helloWord').textContent = estNuit(actuel.scene) || soir ? 'Bonsoir' : 'Bonjour';
+}
+function animer() {
+  decor?.arreter(); decor = null; $('#decor')?.remove();
+  if (!actuel.scene) return;
+  const c = Object.assign(document.createElement('canvas'), { id: 'decor', className: 'decor' }); c.setAttribute('aria-hidden', 'true'); document.body.prepend(c);
+  try { decor = new Decor(c, { scene: actuel.scene, fixe: matchMedia('(prefers-reduced-motion: reduce)').matches }); } catch { c.remove(); }   // le dégradé de fond reste
+}
+/** Le décor ne bouge que sur l'accueil, quand rien ne le cache : la batterie sert à la conversation. */
+const surveiller = () => { if (decor) decor.actif = !$('#welcome').hidden && $('#sheet').hidden && !$('dialog[open]') && !$('.oral'); };
+
+export function appliquer(id) {
+  valeur = typeof id === 'string' ? id : 'actuelle';
+  const essai = apercu(), a = choisie(essai?.id ?? valeur, essai?.nuit ?? estLaNuit());
+  if (!essai) { garder('aura-apparence', a.id); garder('aura-apparence-valeur', valeur); }
+  const change = a.id !== actuel.id || !racine.dataset.apparence; actuel = a;
+  racine.dataset.apparence = a.id; racine.dataset.famille = a.scene ? (estNuit(a.scene) ? 'nuit' : 'ciel') : 'simple'; racine.classList.toggle('neuf', a.id !== 'actuelle');
+  couleurs(); if (change) animer();
+  options.moteur?.taire(a.id !== 'actuelle');
+  if (essai && !$('#apercuBarre')) {
+    const b = document.createElement('div'); b.id = 'apercuBarre'; b.className = 'apercu-barre'; b.setAttribute('role', 'status');
+    b.innerHTML = `<span>Essai : <strong>${esc(nomApparence(essai.id))}</strong>. Vous seul le voyez.</span>${essai.id.includes('+') ? `<button type="button" class="btn small" data-moment>${(essai.nuit ?? estLaNuit()) ? 'Voir le jour' : 'Voir la nuit'}</button>` : ''}<button type="button" class="btn small" data-quitter>Quitter l’essai</button>`;
+    const m = b.querySelector('[data-moment]'); if (m) m.onclick = () => { garder('aura-apercu', JSON.stringify({ ...essai, nuit: !(essai.nuit ?? estLaNuit()) })); location.reload(); };
+    b.querySelector('[data-quitter]').onclick = () => { garder('aura-apercu', null); location.reload(); };
+    $('.topbar').after(b);
+  }
+}
+/** Apparence demandée au serveur dès l'ouverture, sans attendre la connexion : pas de changement visible en cours de route. */
+export async function demanderApparence(cfg) {
+  if (!cfg.supabaseUrl || !cfg.supabaseKey || navigator.onLine === false) return undefined;
+  try {
+    const r = await fetch(`${cfg.supabaseUrl}/rest/v1/app_settings?key=eq.apparence&select=value`, { headers: { apikey: cfg.supabaseKey }, signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return undefined;
+    const l = await r.json(); return Array.isArray(l) ? l[0]?.value ?? 'actuelle' : undefined;
+  } catch { return undefined; }
+}
+
+/** Bouton « + » : tout ce qui n'est pas à l'écran. Il relaie les vrais boutons d'Aura, donc aucune fonction ne peut manquer. */
+function ouvrirPlus() {
+  const fermer = (suite) => { d.close(); suite(); };
+  const ligne = (k, trait, nom, plus = '') => `<button type="button" class="plus-l" data-k="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${trait}"/></svg><span>${nom}</span>${plus}</button>`;
+  const bascule = (id, nom) => `<label class="plus-l"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${id === 'webToggle' ? 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18' : 'M3 7h6l2 2h10v11H3z'}"/></svg><span>${nom}</span><input type="checkbox" role="switch" data-pour="${id}" ${$(`#${id}`).checked ? 'checked' : ''}></label>`;
+  const choix = (id) => { const b = $(`#${id}`); return b.hidden ? '' : ligne(id, id === 'voixBtn' ? 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4' : 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z', id === 'voixBtn' ? 'Voix' : 'Modèle', `<em>${esc($('b', b).textContent)}</em>`); };
+  const d = feuille('Ajouter ou choisir', (z) => {
+    z.innerHTML = `<div class="plus-trio"><button type="button" data-k="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l1.500-2.500h5L16 8h4v11H4zM12 10.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Photo</button><button type="button" data-k="fichier"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Fichier</button><button type="button" data-k="outils"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>Outils</button></div>
+      ${ligne('cap:image', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 8.500h.01', 'Créer une image')}${ligne('cap:film', 'M4 6h16v12H4zM10 9.500v5l4-2.500z', 'Faire une vidéo')}${ligne('cap:document', 'M6 3h8l4 4v14H6zM9 12h6M9 16h6', 'Lire ou traduire un document')}${ligne('cap:ecrit', 'M4 20l1-4L16 5l3 3L8 19z', 'Rédiger un texte')}
+      ${bascule('webToggle', 'Chercher sur internet')}${bascule('filesToggle', 'Utiliser mes fichiers')}${choix('modelBtn')}${choix('voixBtn')}`;
+    z.onchange = (e) => { const c = e.target.closest('[data-pour]'); if (c) { const v = $(`#${c.dataset.pour}`); if (v.checked !== c.checked) v.click(); } };
+    z.onclick = (e) => {
+      const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+      if (k === 'photo') { const f = $('#fileInput'), tout = f.accept; f.accept = 'image/*'; fermer(() => $('#attachBtn').click()); setTimeout(() => { f.accept = tout; }, 1000); }
+      else if (k === 'fichier') fermer(() => $('#attachBtn').click());
+      else if (k === 'outils') fermer(ouvrirOutils);
+      else if (k.startsWith('cap:')) fermer(() => $(`#welcome [data-cap="${k.slice(4)}"]`).click());
+      else fermer(() => $(`#${k}`).click());
+    };
+  });
+  $('[data-fin]', d).textContent = 'Fermer';
+}
+/** Tous les outils, lus dans le menu et l'accueil d'origine : un outil ajouté plus tard y apparaît tout seul. */
+function ouvrirOutils() {
+  const d = feuille('Tous les outils', (z) => {
+    z.innerHTML = `<div class="plus-grille">${[...document.querySelectorAll('#drawer .drawer-actions [data-panel]')].map((b) => `<button type="button" data-p="${b.dataset.panel}">${$('svg', b).outerHTML}<span>${esc($('span', b).textContent)}</span></button>`).join('')}</div>
+      <p class="plus-titre">Écrire avec un modèle</p><div class="plus-modes">${[...document.querySelectorAll('#modes [data-mode]')].map((b) => `<button type="button" data-m="${b.dataset.mode}">${esc($('strong', b).textContent)}</button>`).join('')}</div>`;
+    z.onclick = (e) => {
+      const p = e.target.closest('[data-p]')?.dataset.p, m = e.target.closest('[data-m]')?.dataset.m;
+      if (p) { d.close(); $(`#drawer .drawer-actions [data-panel="${p}"]`).click(); } else if (m) { d.close(); $(`#modes [data-mode="${m}"]`).click(); }
+    };
+  });
+  $('[data-fin]', d).textContent = 'Fermer';
+}
+
+export function preparerVisage(o) {
+  options = o; appliquer(lire('aura-apparence-valeur') ?? 'actuelle');
+  $('#plusBtn').onclick = ouvrirPlus;
+  const b = $('#outilsBtn'), zone = $('#drawer .drawer-actions');
+  b.onclick = () => { const v = zone.classList.toggle('ouvert'); b.setAttribute('aria-expanded', String(v)); };
+  // Glisser sur l'accueil fait tourner l'espace ; faire défiler reste possible.
+  const w = $('#thread'); let g = null;
+  w.addEventListener('pointerdown', (e) => { if (decor && estNuit(actuel.scene) && !$('#welcome').hidden && !e.target.closest('button,a,input')) g = [e.clientX, e.clientY]; });
+  addEventListener('pointermove', (e) => { if (!g) return; decor?.tourner(e.clientX - g[0], e.clientY - g[1]); g = [e.clientX, e.clientY]; });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { g = null; });
+  setInterval(surveiller, 300);
+  clearInterval(minuterie); minuterie = setInterval(() => {
+    if (valeur.includes('+') && choisie(valeur).id !== actuel.id && !apercu() && !$('#welcome').hidden) appliquer(valeur);   // le jour se lève ou la nuit tombe : jamais au milieu d'une conversation
+    else if (actuel.theme === 'heure') couleurs();
+  }, 60_000);
+}

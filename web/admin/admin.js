@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { esc } from '../src/markdown.js';
 import { zip } from './zip.js';
 import { audit } from './audit.js';
+import { vueApparence } from './apparence.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const cfg = window.AURA_CONFIG || {};
@@ -13,7 +14,7 @@ const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fisca
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['competences', 'Compétences'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['audit', 'Audit'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['competences', 'Compétences'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['audit', 'Audit'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -292,6 +293,7 @@ async function renderRevue(el, apres) {
 }
 const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Administration', creation: 'Création', quotidien: 'Vie quotidienne' };
 const VIEWS = {
+  apparence: (el) => vueApparence(el, { api, toast }),
   audit: (el) => audit(el, { api, table, fmt, dt, toast }),
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');

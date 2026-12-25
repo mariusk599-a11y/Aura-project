@@ -57,7 +57,10 @@ export class AuraEngine {
     if (this.reduced) this.draw(0);
   }
 
+  /** Les apparences au décor propre n'utilisent pas le halo : il ne se dessine plus. */
+  taire(oui) { this.muet = oui; if (oui) { this.stop(); this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); } else if (!document.hidden) this.start(); }
   start() {
+    if (this.muet) return;
     if (this.running || this.reduced) { if (this.reduced) this.draw(0); return; }
     this.running = true;
     this.last = performance.now();
@@ -87,6 +90,7 @@ export class AuraEngine {
   }
 
   draw() {
+    if (this.muet) return;
     const { ctx, canvas } = this;
     const w = canvas.width, h = canvas.height;
     const e = this.reduced ? this.target : this.energy;

@@ -391,6 +391,24 @@ Deno.serve(async (req) => {
         return json({ ok: true, note: "Appliqué dans la minute qui suit." }, 200, cors);
       }
 
+      // ----- Apparence d'Aura : l'administrateur seul la choisit, quand il le souhaite -----
+      case "apparence_lire": {
+        const rows = must(await db.from("app_settings").select("key,value").in("key", ["apparence", "apparences_precedentes"])) as { key: string; value: unknown }[];
+        const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+        return json({ actuelle: typeof v.apparence === "string" ? v.apparence : "actuelle", precedentes: Array.isArray(v.apparences_precedentes) ? v.apparences_precedentes : [] }, 200, cors);
+      }
+      case "apparence_appliquer": {
+        const id = z.string().regex(/^[a-z0-9-]{1,30}(\+[a-z0-9-]{1,30})?$/).parse(body.id);
+        const rows = must(await db.from("app_settings").select("key,value").in("key", ["apparence", "apparences_precedentes"])) as { key: string; value: unknown }[];
+        const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+        const avant = typeof v.apparence === "string" ? v.apparence : "actuelle", now = new Date().toISOString();
+        const liste = Array.isArray(v.apparences_precedentes) ? v.apparences_precedentes : [];
+        const precedentes = avant === id ? liste : [{ id: avant, jusqu_au: now }, ...liste].slice(0, 20);
+        must(await db.from("app_settings").upsert([{ key: "apparence", value: id }, { key: "apparences_precedentes", value: precedentes }].map((r) => ({ ...r, updated_at: now, updated_by: user.id }))));
+        await log(user.id, "apparence", { avant, apres: id });
+        return json({ actuelle: id, precedentes }, 200, cors);
+      }
+
       // ----- Modèles du sélecteur du site -----
       case "modeles_ligne_lire": {
         const [r, { modeles: catalogue, services }] = await Promise.all([db.from("app_settings").select("value,updated_at").eq("key", CLE_MODELES).maybeSingle(), catalogueEnDirect()]);

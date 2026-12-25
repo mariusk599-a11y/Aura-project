@@ -2,7 +2,7 @@
 <html lang="fr" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<script>/* thème choisi appliqué avant le premier affichage : pas d’éclair blanc */try{if(localStorage.getItem("aura-theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
+<script>/* thème choisi appliqué avant le premier affichage : pas d’éclair blanc */try{var d=document.documentElement,a=localStorage.getItem("aura-apparence");if(a&&a!=="actuelle"){d.dataset.apparence=a;d.classList.add("neuf");d.dataset.theme=localStorage.getItem("aura-apparence-theme")||"dark"}else if(localStorage.getItem("aura-theme")==="light")d.dataset.theme="light"}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <!--CSP-->
 <title>Aura — assistant IA gratuit en français, avec ses sources</title>
@@ -42,6 +42,7 @@
       <div class="orb" aria-hidden="true"><i></i><i></i></div>
       <p class="hero-tag" aria-hidden="true"><span></span>[ ACTIF ]</p>
       <h1 id="hello"><span id="helloWord">Bonjour</span><span id="helloName"></span>.</h1>
+      <p id="accueilSub" class="accueil-sub"></p>
       <p class="lead">Je peux <span id="rotator" class="rotator" aria-live="off">discuter avec vous</span></p>
       <div class="hero-cta">
         <button type="button" class="btn primary big" data-cap="parler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>Parler avec Aura</button>
@@ -72,6 +73,7 @@
       <button id="voixBtn" class="choix-btn" type="button" aria-haspopup="dialog"><span>Voix :</span> <b>Automatique</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     </div>
     <form id="composer" class="composer" autocomplete="off">
+      <button id="plusBtn" class="icon-btn" type="button" aria-label="Ajouter un fichier, créer ou choisir un outil" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
       <button id="attachBtn" class="icon-btn" type="button" aria-label="Joindre un fichier : photo, document, audio ou vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12.4 19a5 5 0 0 1-7-7l7.6-7.6a3.3 3.3 0 0 1 4.7 4.7l-7.6 7.6a1.7 1.7 0 0 1-2.4-2.4L14.8 7.2"/></svg></button>
       <label for="input" class="sr-only">Votre question</label>
       <textarea id="input" rows="1" maxlength="8000" placeholder="Demandez à Aura…" enterkeyhint="send"></textarea>
@@ -101,7 +103,7 @@
   <button type="button" class="new-chat" data-action="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle conversation</span></button>
   <label class="drawer-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="convSearch" type="search" placeholder="Rechercher" aria-label="Rechercher une conversation" autocomplete="off"></label>
   <div class="drawer-scroll">
-    <div class="drawer-title"><span>Outils</span></div>
+    <div class="drawer-title"><span>Outils</span><button type="button" id="outilsBtn" aria-expanded="false" aria-label="Afficher les outils"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
     <div class="drawer-actions">
       <button type="button" class="nav-btn" data-panel="demarches"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM6 6h3M15 6h3v15H6V6M9 12l2 2 4-4M9 17h6"/></svg><span>Démarches</span></button>
       <button type="button" class="nav-btn" data-panel="emploi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5h6v2M3 12h18"/></svg><span>Emploi</span><span class="em-count" hidden></span></button>
