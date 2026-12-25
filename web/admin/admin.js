@@ -115,8 +115,9 @@ async function go(tab) {
   history.replaceState(null, '', `#${tab}`);
   document.querySelectorAll('#nav [data-tab]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === tab)));
   document.querySelector('#nav [aria-current="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });   // sur téléphone, l’onglet ouvert reste visible
-  $('#main').innerHTML = '<p class="muted">Chargement…</p>';
-  try { await VIEWS[tab]($('#main')); } catch (e) { $('#main').innerHTML = `<p class="notice error">${esc(e.message)}</p>`; }
+  // Un cadre neuf par ouverture : un écran quitté avant la fin de son chargement ne peut plus écrire dans le suivant.
+  const vue = document.createElement('div'); vue.className = 'vue'; vue.innerHTML = '<p class="muted">Chargement…</p>'; $('#main').replaceChildren(vue);
+  try { await VIEWS[tab](vue); } catch (e) { if (vue.isConnected) vue.innerHTML = `<p class="notice error">${esc(e.message)}</p>`; }
 }
 
 // ------------------------------------------------------------------ Écrans

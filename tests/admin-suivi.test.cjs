@@ -8,7 +8,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = M
 const quand = new Date().toISOString(), XSS = '<img src=x onerror=alert(1)>';
 const liste = [{ id: 'm1', created_at: quand, signal: 'contestee', position: 3, total: 8, a_moi: true, statut: null, titre: 'Mon passeport', question: 'Prix du passeport ? écrivez à awa@exemple.test ou 0701020304', reponse: 'Dix francs' },
   { id: 'm2', created_at: quand, signal: 'avis_negatif', reason: 'faux', position: 1, total: 2, a_moi: false, statut: null, titre: null, question: XSS, reponse: 'Réponse' }, { id: 'm3', created_at: quand, signal: 'avis_positif', position: 1, total: 1, a_moi: true, statut: null, titre: 'Merci', question: 'Q', reponse: 'R' }];
-let corrections = [];
+let corrections = [], lent = false;
 srv.listen(4274, async () => {
   const b = await chromium.launch();
   try {
@@ -19,7 +19,7 @@ srv.listen(4274, async () => {
       const c = r.request().postDataJSON(); appels.push(c); const rend = (json) => r.fulfill({ json });
       switch (c.action) {
         case 'me': return rend({ id: 'u1', role: 'admin', mfa: 'ok' });
-        case 'suivi': return rend({ signaux: { contestee: 1, avis_negatif: 1, avis_positif: 1, lente: 16 }, total: 50, a_moi: 9, liste, corrections });
+        case 'suivi': if (lent) return setTimeout(() => rend({ signaux: {}, total: 0, a_moi: 1, liste: [], corrections: [] }), 500); return rend({ signaux: { contestee: 1, avis_negatif: 1, avis_positif: 1, lente: 16 }, total: 50, a_moi: 9, liste, corrections });
         case 'unanswered_list': return rend([{ question: 'Prix du ciment ?', count: 4, last: quand }]);
         case 'quality_report': return rend({ days: [{ jour: '2026-12-25', reponses: 50, sourcees: 20, generees_modele: 45, abstentions: 2, echecs: 0, latence_mediane_ms: 1500, latence_p95_ms: 6000, avis_utiles: 1, avis_negatifs: 1 }], reasons: {} });
         case 'suivi_detail': return rend({ a_moi: true, titre: 'Mon passeport', position: 3, total: 8, latence_ms: 2100, modele: 'Aura (x)', competence: null, sources: [{ titre: 'Piège', url: 'javascript:alert(1)' }, { titre: 'Officiel', url: 'https://exemple.test/a' }], messages: [{ role: 'user', texte: 'Avant', le: quand }, { role: 'user', texte: XSS, le: quand }, { role: 'assistant', texte: 'Dix francs', le: quand, cible: true }, { role: 'user', texte: 'Non, c’est faux', le: quand }] });
@@ -45,7 +45,9 @@ srv.listen(4274, async () => {
     await p.click('[data-m="m2"] [data-su="rien"]'); await p.waitForFunction(() => /Rien à revoir/.test(document.querySelector('#suListe').textContent)); await p.click('[data-su="filtre"][data-v="traitees"]'); check(await p.locator('#suListe .su-rep').count() === 2, 'les réponses traitées restent consultables');
     await p.click('[data-c="c1"] [data-su="pause"]'); await p.waitForFunction(() => /En pause/.test(document.querySelector('#suCorrections').textContent)); await p.click('[data-c="c1"] [data-su="supprimer"]'); await p.waitForFunction(() => /Aucune correction/.test(document.querySelector('#suCorrections').textContent)); check(true, 'mettre en pause, supprimer');
     await p.click('[data-q="0"] [data-su="repondre"]'); check(await p.inputValue('[data-q="0"] [name="question"]') === 'Prix du ciment ?', 'une question sans réponse se corrige aussi'); await photo('3');
-    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'aucun débordement sur téléphone'); check(!errors.length, `aucune erreur (${errors.join(' | ')})`);
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'aucun débordement sur téléphone');
+    lent = true; await p.click('#nav [data-tab="feedback"]'); await p.waitForSelector('#suListe', { state: 'attached' }); await p.click('#nav [data-tab="plans"]'); await p.waitForTimeout(900);
+    check(!/Cannot|null|À améliorer/.test(await p.innerText('#main')), 'onglet quitté pendant son chargement : aucune erreur dans l’onglet suivant'); check(!errors.length, `aucune erreur (${errors.join(' | ')})`);
   } catch (e) { fails++; console.log('  ✗', e.message.slice(0, 400)); }
   await b.close(); srv.close(); console.log(`\n${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);
 });

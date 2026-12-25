@@ -81,7 +81,8 @@ def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--donnees", type=Path, required=True)
     a.add_argument("--sortie", type=Path, default=Path("aura-lora"))
-    a.add_argument("--epoques", type=float, default=1.0)
+    a.add_argument("--epoques", type=float, default=2.0, help="un plafond : l'entraînement s'arrête seul quand la validation ne progresse plus")
+    a.add_argument("--patience", type=int, default=3, help="nombre de contrôles sans progrès avant l'arrêt")
     args = a.parse_args()
 
     # Une seule carte graphique, choisie avant le chargement de torch : réparti sur deux cartes, le modèle fait échouer
@@ -92,7 +93,7 @@ def main() -> None:
     import torch
     from datasets import Dataset
     from peft import LoraConfig, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, EarlyStoppingCallback
     from trl import SFTConfig, SFTTrainer
 
     if not torch.cuda.is_available() and not os.environ.get("AURA_SANS_GPU"):   # AURA_SANS_GPU : essais avec un modèle miniature
@@ -120,24 +121,29 @@ def main() -> None:
 
     # Montée en douceur sur les 3 premiers pour cent des pas (en nombre de pas : accepté par toutes les versions).
     pas = math.ceil(len(entrainement) / (2 * 8) * args.epoques)
+    controle = max(1, pas // 8)                  # huit contrôles sur des documents jamais vus
     config = config_compatible(
         SFTConfig,
         output_dir=str(args.sortie / "travail"), num_train_epochs=args.epoques,
         per_device_train_batch_size=2, per_device_eval_batch_size=2, eval_on_start=True, gradient_accumulation_steps=8, learning_rate=2e-4, lr_scheduler_type="cosine",
         warmup_steps=max(1, round(pas * 0.03)), max_length=2048, fp16=True, gradient_checkpointing=True,
-        logging_steps=10, eval_strategy="steps", eval_steps=100, save_strategy="no", report_to="none",
+        logging_steps=10, eval_strategy="steps", eval_steps=controle, report_to="none",
+        # Le meilleur point est gardé, pas le dernier : trop d'entraînement fait réciter les exemples au lieu de comprendre.
+        save_strategy="steps", save_steps=controle, save_total_limit=2, load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False,
     )
     lora = LoraConfig(r=RANG, lora_alpha=16, lora_dropout=0.05, target_modules=CIBLES, task_type="CAUSAL_LM")
     import inspect
     # Le tokenizer s'appelle processing_class dans les versions récentes, tokenizer dans les anciennes.
     nom_tok = "processing_class" if "processing_class" in inspect.signature(SFTTrainer.__init__).parameters else "tokenizer"
-    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, **{nom_tok: tok})
+    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, callbacks=[EarlyStoppingCallback(early_stopping_patience=args.patience)], **{nom_tok: tok})
     entraineur.train()
 
     # La couche est enregistrée tout de suite : un problème dans la suite ne doit pas faire perdre des heures de calcul.
     args.sortie.mkdir(parents=True, exist_ok=True)
     entraineur.model.save_pretrained(str(args.sortie))
     preparer_pour_cloudflare(args.sortie)
+    notes = [(h["step"], round(h["eval_loss"], 4)) for h in entraineur.state.log_history if "eval_loss" in h]
+    print("Erreur sur des documents jamais vus (plus bas = mieux) :", notes, "→ meilleur point gardé :", entraineur.state.best_model_checkpoint)
 
     try:
         print("Évaluation finale :", entraineur.evaluate())
