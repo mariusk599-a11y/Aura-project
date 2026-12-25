@@ -1,6 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
+import { demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, parleDAura, parleDuPasse } from "../_shared/soi.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
@@ -619,8 +620,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const forteDemande = NEWS_QUESTION.test(body.message) || ADMIN_QUESTION.test(body.message) || faitPrecis(body.message) || oeuvreCitee(body.message) !== null || findLinks(body.message).length > 0;
   const passe = body.conversation_id && body.message.trim().split(/\s+/).length <= 2 ? (await historyP).slice(0, -1) : [];
   const deSoi = parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;
-  const titresP = deSoi && parleDuPasse(body.message) ? profileP.then((p) => p?.memory_enabled ? store.titres?.(user.id, conversationId) ?? [] : []).catch(() => [] as string[]) : Promise.resolve([] as string[]);
-  const chercher = !deSoi && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
+  const titresP = deSoi && parleDuPasse(body.message) ? profileP.then((p) => p?.memory_enabled ? store.passees?.(user.id, conversationId) ?? [] : []).catch(() => [] as string[]) : Promise.resolve([] as string[]);
+  // Météo : relevé en direct, aucune recherche par mots.
+  const deMeteo = !deSoi && demandeMeteo(body.message) && !body.attachment_text, ville = deMeteo ? villeDite(body.message) : null;
+  const meteoP = ville ? within(meteo(ville).catch(() => null), 6000, null) : Promise.resolve(null);
+  const chercher = !deSoi && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
   const compris = comprendre(body.message) ?? "", salutTape = salutRedresse(body.message);
@@ -922,7 +926,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const officielles = raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
     const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible) || officielles.length > 0) && !["detresse", "refus"].includes(used);
     // Même démarche, déjà répondue avec sa page officielle : la réponse est redonnée sans appeler d'IA (quotas préservés).
-    const seule = !body.voice && !choix && !body.conversation_id && !roleAura && !codeDemande && !body.attachment_text;
+    const seule = !deSoi && !deMeteo && !body.voice && !choix && !body.conversation_id && !roleAura && !codeDemande && !body.attachment_text;
     if (demarche && officielles.length && seule && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
     // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
     const generale = !cleReponse && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && questionGenerale(lisible);
@@ -1001,6 +1005,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${n}] Site officiel : ${d.titre} (${d.url}, relevé le ${RELEVE.texte}) : ${d.repere}${page ? `\nPage relue à l'instant, elle prime si un montant diffère : ${page.text.slice(0, 2500)}` : ""}\nN'ajoute AUCUN autre organisme, document, montant ni délai que ceux de cette source ; renvoie au guichet pour le reste.`;
       });
     }
+    const temps = await meteoP;
+    if (temps) {
+      const n = found.length + 1;
+      found.push({ n, type: "web", title: `Météo : ${temps.lieu}`, url: "https://open-meteo.com/", publisher: "Open-Meteo", snippet: temps.texte.slice(0, 240), date: null, trust: 3 });
+      webText += `\n[${n}] ${temps.texte}`;
+    }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
     const provided = new Set<number>(modeles);
@@ -1040,7 +1050,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await within(profileP, resteAide(), null);
     const memories = await within(memoriesP, resteAide(), [] as string[]);
-    const soi = deSoi || demandeAudio(body.message) ? consigneSoi(body.message, { memoire: Boolean(profile?.memory_enabled), titres: await within(titresP, 800, [] as string[]), oral: Boolean(body.voice) }) : "";
+    const soi = deSoi || demandeAudio(body.message) ? consigneSoi(body.message, { memoire: Boolean(profile?.memory_enabled), titres: await within(titresP, 800, [] as string[]), oral: Boolean(body.voice) })
+      : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     const about = [
       profile?.display_name ? `La personne s'appelle ${sanitizeSourceText(profile.display_name).slice(0, 60)} : utilise son prénom de temps en temps, sans excès.` : "",

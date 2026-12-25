@@ -1,3 +1,4 @@
+import { type Passe, resumerPassees } from "./soi.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
@@ -20,7 +21,7 @@ export interface Store {
   charge(user: string, credits: number, messageId: string, freePerDay: number): Promise<Balance & { charged?: number }>;
   profile(user: string): Promise<Profile>;
   memories(user: string): Promise<string[]>;
-  titres?(user: string, sauf: string | null | undefined): Promise<string[]>;
+  passees?(user: string, sauf: string | null | undefined): Promise<string[]>;
   project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
@@ -117,10 +118,10 @@ export class SupabaseStore implements Store {
     const d = must(await this.db.from("memories").select("content").eq("user_id", user).order("created_at", { ascending: false }).limit(20));
     return (d ?? []).map((m: { content: string }) => m.content);
   }
-  /** Titres des conversations récentes de cette personne, et d'elle seule. */
-  async titres(user: string, sauf: string | null | undefined) {
-    const d = must(await this.db.from("conversations").select("id,title").eq("user_id", user).order("created_at", { ascending: false }).limit(12));
-    return ((d ?? []) as { id: string; title: string | null }[]).filter((c) => c.id !== sauf && c.title).map((c) => c.title!);
+  /** Ce que cette personne, et elle seule, a dit et créé dans ses dernières conversations : une ligne par conversation. */
+  async passees(user: string, sauf: string | null | undefined) {
+    const d = must(await this.db.from("messages").select("conversation_id,role,content,created_at").eq("user_id", user).eq("status", "complete").order("created_at", { ascending: false }).limit(120));
+    return resumerPassees(((d ?? []) as Passe[]).filter((m) => m.conversation_id !== sauf));
   }
   async project(user: string, id: string) {
     return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());
