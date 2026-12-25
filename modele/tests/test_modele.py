@@ -138,3 +138,27 @@ def test_grands_fichiers_partages_entre_organismes():
     plus = [{"publisher": "A", "title": str(i)} for i in range(900)] + [{"publisher": "B", "title": str(i)} for i in range(30)]
     pris = pd.equilibrer(plus, 100)
     assert len(pris) == 100 and sum(p["publisher"] == "B" for p in pris) == 30
+
+
+def test_exemples_de_raisonnement_ecrits_par_des_personnes():
+    import gzip
+    import json
+
+    import collecter as co
+    import preparer_donnees as pd
+    bonnes = {k: {"value": v} for k, v in {"quality": 0.9, "helpfulness": 0.9, "toxicity": 0.0}.items()}
+
+    def arbre(rep, lang="fr", notes=bonnes):
+        return json.dumps({"prompt": {"lang": lang, "text": "Comment choisir ?", "replies": [{"rank": 0, "lang": lang, "text": rep, "labels": notes}]}})
+    bon = "On compare d'abord le coût,\u2028puis le délai. " * 5
+    lignes = [arbre(bon), arbre("Je suis ChatGPT. " + bon), arbre(bon, "en"), arbre("Court."), arbre(bon, notes={**bonnes, "quality": {"value": 0.3}})]
+    fr = co.oasst2(lambda _u: gzip.compress("\n".join(lignes).encode()))
+    assert len(fr) == 1
+    calcul = json.dumps({"question": "How many?", "answer": "a = <<2+2=4>>4\nb = 5\nc = 6\nd = 9\n#### 9"})
+    en = co.gsm8k(lambda _u: (calcul + "\n" + json.dumps({"question": "x", "answer": "4\n#### 4"})).encode())
+    assert len(en) == 1 and "<<" not in en[0]["messages"][1]["content"] and en[0]["messages"][1]["content"].endswith("Answer: 9")
+    code = co.exemple('Une liste ?', 'liste[0] donne le premier.', 'x', 'y', 'fr')
+    assert pd.exemples_raisonnement([code], 5) == []
+    ex = pd.exemples_raisonnement(fr + en * 20, 10)
+    assert len(ex) == 10 and any("français" in e["messages"][1]["content"] for e in ex)
+    assert all(not pd.verifier(e) for e in ex)

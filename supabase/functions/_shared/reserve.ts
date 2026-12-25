@@ -6,7 +6,7 @@ export interface Texte { url: string; titre: string; contenu: string; publie_le:
 export interface Source { id: string; nom: string; langue: string; licence: string; actif: boolean }
 type Lire = (url: string, hote: string) => Promise<string>;
 
-const HOTES: Record<string, string> = { "commission-ue": "ec.europa.eu", nasa: "www.nasa.gov", "gov-uk": "www.gov.uk" };
+const HOTES: Record<string, string> = { "commission-ue": "ec.europa.eu", nasa: "www.nasa.gov", "gov-uk": "www.gov.uk", elife: "elifesciences.org" };
 const PAR_RELEVE = 12, GARDES = 3000;
 
 const lireWeb: Lire = async (url, hote) => {
@@ -47,8 +47,18 @@ const surHote = (u: string, hote: string) => { try { const x = new URL(u); retur
 /** Messages et déclarations politiques : écartés, Aura doit rester neutre. */
 const POLITIQUE = /\bPMs?\b|prime minister|secretary of state|foreign secretary|\bstatement\b|\bspeech\b|\bremarks\b|christmas message|premier ministre|déclaration (?:commune|du|de la|des)|discours|allocution/i;
 
+/** Résumés grand public d'eLife : l'interface publique donne le texte complet. */
+function resumesElife(json: string) {
+  const d = JSON.parse(json) as { items?: { id?: string; title?: string; published?: string; content?: { type?: string; text?: string }[] }[] };
+  return (d.items ?? []).filter((x) => /^\d+$/.test(x.id ?? "")).map((x) => ({
+    url: `https://elifesciences.org/digests/${x.id}`, titre: ligne(x.title ?? "").slice(0, 300), publie_le: date(x.published ?? ""),
+    html: (x.content ?? []).filter((c) => c.type === "paragraph").map((c) => `<p>${c.text ?? ""}</p>`).join(""),
+  })).filter((a) => a.titre.length >= 5);
+}
+
 /** Annonces du fil d'une source : adresse, titre, date et, si le fil le donne, le texte complet. */
 export function annonces(id: string, xml: string): { url: string; titre: string; publie_le: string; html: string }[] {
+  if (id === "elife") return resumesElife(xml);
   const hote = HOTES[id];
   return blocs(xml).map((b) => ({
     url: (ligne(balise(b, "link")) || decoder(/<link[^>]*href="([^"]+)"/i.exec(b)?.[1] ?? "")).trim(),
@@ -58,15 +68,20 @@ export function annonces(id: string, xml: string): { url: string; titre: string;
   })).filter((a) => surHote(a.url, hote) && a.titre.length >= 5 && !POLITIQUE.test(a.titre));
 }
 
-const FILS: Record<string, string> = {
-  "commission-ue": "https://ec.europa.eu/commission/presscorner/api/rss?language=fr&pagesize=20",
-  nasa: "https://www.nasa.gov/news-release/feed/",
-  "gov-uk": "https://www.gov.uk/search/news-and-communications.atom",
+/** Liste des textes d'une source, page par page : la page 1 donne les nouveautés, les suivantes les archives. */
+const FILS: Record<string, (page: number) => string> = {
+  "commission-ue": (p) => `https://ec.europa.eu/commission/presscorner/api/rss?language=fr&pagesize=20&pagenumber=${p}`,
+  nasa: (p) => `https://www.nasa.gov/news-release/feed/${p > 1 ? `?paged=${p}` : ""}`,
+  "gov-uk": (p) => `https://www.gov.uk/search/news-and-communications.atom${p > 1 ? `?page=${p}` : ""}`,
+  elife: (p) => `https://api.elifesciences.org/digests?per-page=20&page=${p}`,
 };
+const hoteFil = (id: string) => id === "elife" ? "api.elifesciences.org" : HOTES[id];
+/** Page d'archives du jour : elle avance d'une page par nuit, sans rien à mémoriser. */
+export const pageArchives = (now = Date.now()) => 2 + Math.max(0, Math.floor((now - Date.UTC(2026, 11, 25)) / 86_400_000));
 
 /** Texte complet d'une annonce, par l'interface publique de la source. */
 async function corps(id: string, a: { url: string; html: string }, lire: Lire): Promise<string> {
-  if (id === "nasa") return a.html;
+  if (id === "nasa" || id === "elife") return a.html;
   const chemin = new URL(a.url).pathname;
   if (id === "gov-uk") {
     if (!/^\/government\/(news|publications)\/[a-z0-9-]+$/.test(chemin)) return "";
@@ -90,18 +105,21 @@ export function bonneLangue(t: string, langue: string): boolean {
 type Base = any;
 const ok = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
 
-/** Un relevé : au plus 12 nouveaux textes par source ; une source en panne n'arrête pas les autres. */
-export async function relever(db: Base, lire: Lire = lireWeb): Promise<{ ajoutes: number; erreurs: number; sources: { id: string; ajoutes: number; erreur: string | null }[] }> {
+/** Un relevé : au plus 12 nouveautés et 12 textes d'archives par source ; une source en panne n'arrête pas les autres. */
+export async function relever(db: Base, lire: Lire = lireWeb, page = pageArchives()): Promise<{ ajoutes: number; erreurs: number; sources: { id: string; ajoutes: number; erreur: string | null }[] }> {
   const sources = (ok(await db.from("reserve_sources").select("id,nom,langue,licence,actif").eq("actif", true)) ?? []) as Source[];
   const bilan = await Promise.all(sources.filter((s) => FILS[s.id]).map(async (s) => {
     let ajoutes = 0, erreur: string | null = null;
     try {
-      const liste = annonces(s.id, await lire(FILS[s.id], HOTES[s.id]));
-      if (!liste.length) throw new Error("fil vide ou illisible");
+      const recents = annonces(s.id, await lire(FILS[s.id](1), hoteFil(s.id)));
+      if (!recents.length) throw new Error("fil vide ou illisible");
+      const vues = new Set(recents.map((a) => a.url));   // archives épuisées ou en panne : les nouveautés suffisent
+      const archives = (await lire(FILS[s.id](page), hoteFil(s.id)).then((x) => annonces(s.id, x)).catch(() => [])).filter((a) => !vues.has(a.url));
+      const liste = [...recents, ...archives];
       const connus = new Set(((ok(await db.from("reserve_textes").select("url").in("url", liste.map((a) => a.url))) ?? []) as { url: string }[]).map((x) => x.url));
       const textes: Texte[] = [];
       let rates = 0;
-      const neufs = liste.filter((a) => !connus.has(a.url)).slice(0, PAR_RELEVE);
+      const neufs = [recents, archives].flatMap((l) => l.filter((a) => !connus.has(a.url)).slice(0, PAR_RELEVE));
       for (const a of neufs) {
         try {
           const contenu = paragraphes(await corps(s.id, a, lire));

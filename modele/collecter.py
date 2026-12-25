@@ -6,13 +6,18 @@ Les textes vont dans un fichier, pas dans la base d'Aura (son espace gratuit est
   service-public  fiches Particuliers, Entreprendre et Associations — Licence Ouverte 2.0 (DILA), français
   medlineplus     résumés de santé de la National Library of Medicine — domaine public, anglais
 
+Avec --raisonnement, il ajoute des exemples où des PERSONNES expliquent et raisonnent (jamais des réponses d'une autre IA) :
+  oasst2          questions et réponses de bénévoles, notées par d'autres bénévoles — Apache 2.0, français
+  gsm8k           problèmes de calcul résolus étape par étape — MIT, anglais
+
 Lancer (internet activé) :
-    python collecter.py --sortie textes_officiels.jsonl
-    python preparer_donnees.py bibliotheque.jsonl --plus textes_officiels.jsonl --sortie donnees/
+    python collecter.py --sortie textes_officiels.jsonl --raisonnement raisonnement.jsonl
+    python preparer_donnees.py bibliotheque.jsonl --plus textes_officiels.jsonl --raisonnement raisonnement.jsonl --sortie donnees/
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import html
 import io
 import json
@@ -24,6 +29,9 @@ from collections import Counter
 from pathlib import Path
 
 SERVICE_PUBLIC = {n: f"https://lecomarquage.service-public.gouv.fr/vdd/3.4/{n}/zip/vosdroits-latest.zip" for n in ("part", "pro", "asso")}
+OASST2 = "https://huggingface.co/datasets/OpenAssistant/oasst2/resolve/main/2023-11-05_oasst2_ready.trees.jsonl.gz"
+GSM8K = "https://raw.githubusercontent.com/openai/grade-school-math/master/grade_school_math/data/train.jsonl"
+AUTRE_IA = re.compile(r"chat\s?gpt|open\s?assistant|openai|laion|modèle de langage|language model|en tant qu['’](?:ia|intelligence|assistant)|\bbard\b|\bgpt\b", re.I)
 MEDLINEPLUS = "https://medlineplus.gov/xml.html"
 DC = "{http://purl.org/dc/elements/1.1/}"
 HORS_TEXTE = {"ServiceEnLigne", "OuSAdresser", "Tableau", "Image", "Video", "BlocCas", "ListeSituations", "RessourceWeb"}
@@ -126,10 +134,52 @@ def medlineplus(lire=telecharger) -> list[dict]:
     return sujets_medlineplus(z.read(z.namelist()[0]))
 
 
+def exemple(question: str, reponse: str, source: str, licence: str, langue: str) -> dict:
+    return {"messages": [{"role": "user", "content": question.strip()}, {"role": "assistant", "content": reponse.strip()}], "publisher": source, "license": licence, "langue": langue}
+
+
+def oasst2(lire=telecharger) -> list[dict]:
+    """La meilleure réponse française de chaque question, si ses relecteurs l'ont jugée bonne, utile et respectueuse."""
+    out = []
+    for brut in gzip.decompress(lire(OASST2)).decode("utf-8").strip().split("\n"):
+        p = json.loads(brut)["prompt"]
+        if p.get("lang") != "fr":
+            continue
+        r = next((x for x in p.get("replies", []) if x.get("rank") == 0 and x.get("lang") == "fr" and not x.get("synthetic")), None)
+        if not r:
+            continue
+        note = {k: v["value"] for k, v in (r.get("labels") or {}).items()}
+        bonne = note.get("quality", 0) >= 0.7 and note.get("helpfulness", 0) >= 0.7 and all(note.get(k, 0) <= 0.1 for k in ("toxicity", "fails_task", "pii", "sexual_content", "hate_speech", "not_appropriate"))
+        if bonne and 150 <= len(r["text"]) <= 2500 and len(p["text"]) <= 1000 and not AUTRE_IA.search(p["text"] + r["text"]):
+            out.append(exemple(p["text"], r["text"], "OpenAssistant (bénévoles)", "Apache 2.0", "fr"))
+    return out
+
+
+def gsm8k(lire=telecharger) -> list[dict]:
+    out = []
+    for brut in lire(GSM8K).decode("utf-8").strip().split("\n"):
+        d = json.loads(brut)
+        etapes, _, total = re.sub(r"<<[^>]*>>", "", d["answer"]).partition("####")
+        if etapes.count("\n") >= 3 and total.strip():      # au moins trois étapes écrites
+            out.append(exemple(d["question"], f"{etapes.strip()}\n\nAnswer: {total.strip()}", "GSM8K", "MIT", "en"))
+    return out
+
+
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--sortie", type=Path, default=Path("textes_officiels.jsonl"))
+    a.add_argument("--raisonnement", type=Path, help="fichier des exemples de raisonnement écrits par des personnes")
     args = a.parse_args()
+    if args.raisonnement:
+        exemples: list[dict] = []
+        for nom, source in (("oasst2", oasst2), ("gsm8k", gsm8k)):
+            try:
+                lot = source()
+                exemples += lot
+                print(f"{nom} : {len(lot)} exemples de raisonnement")
+            except Exception as e:
+                print(f"{nom} : indisponible ({e})")
+        args.raisonnement.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in exemples), encoding="utf-8")
     out: list[dict] = []
     for nom, source in (("service-public", service_public), ("medlineplus", medlineplus)):
         try:

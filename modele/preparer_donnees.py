@@ -8,7 +8,8 @@ Sortie : entrainement.jsonl et validation.jsonl, au format « messages » (une c
 Le modèle apprend trois choses :
   1. répondre à partir des extraits fournis et citer le bon numéro [n] ;
   2. dire honnêtement que les sources ne contiennent pas la réponse, sans inventer ;
-  3. le style d'Aura (exemples écrits à la main dans exemples_style.jsonl).
+  3. le style d'Aura (exemples écrits à la main dans exemples_style.jsonl) ;
+  4. raisonner étape par étape (exemples écrits par des personnes, --raisonnement).
 
 Les textes arrivés depuis le dernier entraînement passent en premier (--depuis 2026-12-25).
 
@@ -136,7 +137,7 @@ def exemple_sans_reponse(p: dict, autre: dict, hasard: random.Random) -> dict:
 
 def exemples_style(chemin: Path) -> list[dict]:
     out = []
-    for ligne in chemin.read_text(encoding="utf-8").splitlines():
+    for ligne in chemin.read_text(encoding="utf-8").split("\n"):
         if ligne.strip():
             e = json.loads(ligne)
             out.append({"messages": [{"role": "system", "content": SYSTEME}, *e["messages"]], "type": "style"})
@@ -145,7 +146,7 @@ def exemples_style(chemin: Path) -> list[dict]:
 
 def lire_bibliotheque(chemin: Path) -> list[dict]:
     passages = []
-    for ligne in chemin.read_text(encoding="utf-8").splitlines():
+    for ligne in chemin.read_text(encoding="utf-8").split("\n"):
         if not ligne.strip():
             continue
         p = json.loads(ligne)
@@ -194,6 +195,19 @@ def equilibrer(plus: list[dict], place: int, graine: int = 2027) -> list[dict]:
     return out
 
 
+def exemples_raisonnement(lignes: list[dict], place: int, graine: int = 2027) -> list[dict]:
+    """Place partagée entre les sources, avec la consigne de langue qu'Aura ajoute toujours."""
+    # « [0] » dans un bout de code passerait pour une citation de source : ces exemples sont écartés.
+    choisis = equilibrer([x for x in lignes if not re.search(r"\[\d+\]", x["messages"][1]["content"])], place, graine)
+    out = []
+    for x in choisis:
+        q, r = (m["content"] for m in x["messages"])
+        out.append({"messages": [{"role": "system", "content": SYSTEME},
+                                 {"role": "user", "content": f"{q}\n\n[Réponds en {'anglais' if x.get('langue') == 'en' else 'français'}.]"},
+                                 {"role": "assistant", "content": r}], "type": "raisonnement"})
+    return out
+
+
 def verifier(exemple: dict) -> list[str]:
     """Contrôles de qualité : rôles dans l'ordre, citations qui existent, aucun refus ne cite de source."""
     erreurs = []
@@ -220,14 +234,20 @@ def main() -> None:
     a.add_argument("--max", type=int, default=3000)
     a.add_argument("--depuis", default="", help="date du dernier entraînement (AAAA-MM-JJ) : les textes plus récents passent d'abord")
     a.add_argument("--plus", type=Path, action="append", default=[], help="autres textes (collecter.py) : la moitié des exemples au plus")
+    a.add_argument("--raisonnement", type=Path, help="exemples de raisonnement (collecter.py) : un cinquième des exemples au plus")
     args = a.parse_args()
+    raisonne: list[dict] = []
+    if args.raisonnement:
+        raisonne = exemples_raisonnement([json.loads(x) for x in args.raisonnement.read_text(encoding="utf-8").split("\n") if x.strip()], args.max // 5)
+        args.max -= len(raisonne)
     passages = lire_bibliotheque(args.bibliotheque)
     plus = equilibrer([p for f in args.plus for p in lire_bibliotheque(f)], args.max // 2)
     if plus:                                     # le reste de la place revient à la bibliothèque d'Aura et à sa réserve
         random.Random(2027).shuffle(passages)
         passages.sort(key=lambda p: not (args.depuis and str(p.get("ajoute_le", "")) >= args.depuis))
         passages = passages[: args.max - len(plus)] + plus
-    exemples = construire(passages, exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max, depuis=args.depuis)
+    exemples = construire(passages, exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max, depuis=args.depuis) + raisonne
+    random.Random(2027).shuffle(exemples)
     mauvais = [(i, e) for i, e in enumerate(exemples) if verifier(e)]
     if mauvais:
         raise SystemExit(f"{len(mauvais)} exemple(s) invalide(s), par exemple n°{mauvais[0][0]} : {verifier(mauvais[0][1])}")

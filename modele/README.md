@@ -28,7 +28,7 @@ Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : 
 2. **Préparer les exemples** (sur n'importe quel ordinateur avec Python 3.10+, ou directement dans Kaggle) :
    `python preparer_donnees.py bibliotheque.jsonl --sortie donnees/`
    Pour un nouvel entraînement, ajouter `--depuis AAAA-MM-JJ` (date du précédent) : les textes arrivés depuis passent d'abord.
-   Pour ajouter des milliers de textes officiels : `python collecter.py --sortie textes_officiels.jsonl` (internet activé), puis `--plus textes_officiels.jsonl` à la commande précédente. Ils occupent la moitié des exemples au plus, partagée entre les organismes.
+   Pour ajouter des milliers de textes officiels : `python collecter.py --sortie textes_officiels.jsonl --raisonnement raisonnement.jsonl` (internet activé), puis `--plus textes_officiels.jsonl --raisonnement raisonnement.jsonl` à la commande précédente. Ils occupent la moitié des exemples au plus, partagée entre les organismes.
 3. **Kaggle** (compte gratuit) : nouveau notebook → accélérateur **GPU T4 x2** → ajouter `donnees/` et `entrainer.py` comme données →
    accepter les conditions du modèle de base sur huggingface.co et mettre son jeton dans les **Secrets** Kaggle sous le nom `HF_TOKEN` → lancer les deux lignes indiquées en tête de `entrainer.py`. Quelques heures.
 4. **Cloudflare** : console `/admin` → carte « Modèle Aura » → déposer `adapter_config.json` et `adapter_model.safetensors` → **Envoyer à Cloudflare et tester**. La console crée la couche sur le modèle `@cf/mistral/mistral-7b-instruct-v0.2-lora`, envoie les deux fichiers et affiche une réponse d'essai. (La clé `CLOUDFLARE_API_TOKEN` doit avoir le droit « Workers AI : modifier ».)

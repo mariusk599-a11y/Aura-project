@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { annonces, bonneLangue, paragraphes, passages, relever } from "../_shared/reserve.ts";
+import { annonces, bonneLangue, pageArchives, paragraphes, passages, relever } from "../_shared/reserve.ts";
 
 const P = "The agency will launch a new telescope next year, and scientists say that the mission is on schedule with all of its partners.";
 const F = "La Commission présente aujourd'hui les règles pour les entreprises, dans une démarche qui est ouverte aux citoyens et sur des bases claires.";
@@ -49,4 +49,12 @@ Deno.test("réserve : relevé — nouveautés seulement, page non traduite écar
   assertEquals([r.ajoutes, r.erreurs], [2, 1]);
   assertEquals(journal.etats.find((x) => x.id === "gov-uk")?.erreur, "HTTP 503");
   assertEquals(journal.etats.find((x) => x.id === "nasa")?.erreur, null);
+});
+Deno.test("réserve : eLife lu par son interface, et les archives avancent d'une page par nuit", async () => {
+  const texte = [{ type: "image", text: "légende" }, { type: "paragraph", text: `${P} <i>Mus</i> is a mouse.` }];
+  assertEquals(annonces("elife", JSON.stringify({ items: [{ id: "12", title: "How <i>mice</i> see", published: "2026-12-15T00:00:00Z", content: texte }, { id: "../x", title: "Piège", content: texte }] })).map((x) => [x.url, x.titre]), [["https://elifesciences.org/digests/12", "How mice see"]]);
+  assertEquals([Date.UTC(2026, 11, 25, 9), Date.UTC(2026, 11, 28, 4)].map(pageArchives), [2, 5]);
+  const vus: string[] = [], { db, journal } = fausseBase();
+  await relever(db, (u) => { vus.push(u); return u.includes("paged=7") ? Promise.resolve(`<item><title>Ancienne mission</title><link>https://www.nasa.gov/z/</link><content:encoded><![CDATA[${long(P)}]]></content:encoded></item>`) : lire(u); }, 7);
+  assert(vus.some((u) => u.endsWith("?paged=7")) && journal.ajouts.some((x) => x.url === "https://www.nasa.gov/z/") && journal.ajouts.length === 4);
 });

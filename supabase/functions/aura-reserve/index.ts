@@ -16,6 +16,8 @@ Deno.serve(async (req) => {
   const service = memeSecret((req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, ""), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
   const cron = req.headers.get("x-cron-secret") ?? "";
   if (!service && !(cron.length === 64 && (await db.rpc("aura_cron_secret_ok", { p_given: cron })).data === true)) return json({ error: "Accès refusé." }, 401);
-  try { return json(await relever(db)); }
+  // Une page d'archives précise peut être demandée pour remplir la réserve plus vite.
+  const page = Number((await req.json().catch(() => null))?.page);
+  try { return json(await relever(db, undefined, Number.isInteger(page) && page >= 2 && page <= 500 ? page : undefined)); }
   catch (e) { console.error(`[reserve] ${(e as Error).message}`); return json({ error: "Relevé impossible." }, 500); }
 });
