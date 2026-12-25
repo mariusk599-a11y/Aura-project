@@ -24,6 +24,7 @@ import re
 import zlib
 from pathlib import Path
 
+import exemples_comportement as comportement
 import preparer_donnees as pd
 
 ICI = Path(__file__).resolve().parent
@@ -156,6 +157,7 @@ def dedoublonner(exemples: list[dict], seuil: float = 0.85, cle=None) -> tuple[l
     def cle_defaut(e: dict) -> str:
         rep = re.sub(r"\[\d+\]", "", e["messages"][-1]["content"])
         # Réponse tirée d'un passage : deux questions qui donnent la même réponse n'apprennent rien de plus (le numéro cité ne compte pas).
+        if e["type"] == "suivi": return " ".join(m["content"] for m in e["messages"][1:])   # « Et pour 5 ? » ne se comprend qu'avec le début
         return rep if e["type"] in ("appuye", "injection") else question_de(e) + " " + rep
     cle = cle or cle_defaut
     n_h, bandes = 32, 8
@@ -223,7 +225,7 @@ def lire_general(chemin: Path) -> tuple[list[dict], int]:
     return ok, refus
 
 def enrichir(passages: list[dict], style: list[dict], racine: Path = ICI.parent, general: list[dict] | None = None, urgences_relues: bool = False,
-             max_biblio: int = 2000, n_calculs: int = 200, n_logique: int = 120, n_injections: int = 100, graine: int = 2027, general_choisi: bool = False) -> tuple[dict, dict]:
+             max_biblio: int = 2000, n_calculs: int = 200, n_logique: int = 120, n_injections: int = 100, graine: int = 2027, general_choisi: bool = False, n_comportement: int = 0) -> tuple[dict, dict]:
     h = random.Random(graine); rapport: dict = {"avertissements": []}
     brut: list[dict] = []
     choisis = passages[:]; h.shuffle(choisis)
@@ -233,6 +235,7 @@ def enrichir(passages: list[dict], style: list[dict], racine: Path = ICI.parent,
         if e: e["source"] = p["title"]; brut.append(e)
     # Les pièges d'abord : si un passage sert deux fois, c'est l'exemple ordinaire qui part comme doublon.
     brut = generer_injections(passages, n_injections, graine) + brut + generer_calculs(n_calculs, graine) + generer_logique(n_logique, graine)
+    if n_comportement: brut += comportement.generer(pd.SYSTEME, n_comportement, n_comportement, n_comportement, graine)
     if urgences_relues: brut += generer_urgences()
     else: rapport["avertissements"].append("exemples « urgence » écartés : à faire relire par une personne compétente, puis relancer avec --urgences-relues")
     if general: brut += general if general_choisi else general[:max(1, int(len(brut) * 0.18))]
@@ -262,7 +265,8 @@ def main() -> None:
     a.add_argument("bibliotheque", type=Path); a.add_argument("--sortie", type=Path, default=ICI / "donnees"); a.add_argument("--racine", type=Path, default=ICI.parent)
     a.add_argument("--general", type=Path, help="exemples généraux (JSONL : messages, license, source), licence libre exigée")
     a.add_argument("--plus", type=Path, action="append", default=[], help="textes officiels (collecter.py) : la moitié des passages au plus")
-    a.add_argument("--raisonnement", type=Path, help="exemples écrits par des personnes (collecter.py --raisonnement)"); a.add_argument("--max-raisonnement", type=int, default=800)
+    a.add_argument("--raisonnement", type=Path, help="exemples écrits par des personnes (collecter.py --raisonnement)"); a.add_argument("--max-raisonnement", type=int, default=1000)
+    a.add_argument("--comportement", type=int, default=220, help="exemples de chaque sorte : consignes précises, logique, conversations suivies (exemples_comportement.py)")
     a.add_argument("--urgences-relues", action="store_true", help="inclure les exemples d'urgence APRÈS relecture par une personne compétente")
     a.add_argument("--max-biblio", type=int, default=2000); a.add_argument("--calculs", type=int, default=200); a.add_argument("--logique", type=int, default=120); a.add_argument("--injections", type=int, default=100)
     args = a.parse_args()
@@ -274,7 +278,7 @@ def main() -> None:
     if args.raisonnement:
         lignes = [json.loads(x) for x in args.raisonnement.read_text(encoding="utf-8").split("\n") if x.strip()]
         general += [{**e, "source": f"raisonnement:{zlib.crc32(e['messages'][1]['content'].encode())}"} for e in pd.exemples_raisonnement(lignes, args.max_raisonnement)]
-    jeux, rapport = enrichir(passages, pd.exemples_style(ICI / "exemples_style.jsonl"), args.racine, general or None, args.urgences_relues, args.max_biblio, args.calculs, args.logique, args.injections, general_choisi=bool(args.raisonnement))
+    jeux, rapport = enrichir(passages, pd.exemples_style(ICI / "exemples_style.jsonl"), args.racine, general or None, args.urgences_relues, args.max_biblio, args.calculs, args.logique, args.injections, general_choisi=bool(args.raisonnement), n_comportement=args.comportement)
     rapport["general_refuses_licence"] = refus
     args.sortie.mkdir(parents=True, exist_ok=True)
     for nom, lot in (("entrainement.jsonl", jeux["entrainement"]), ("validation.jsonl", jeux["validation"])):

@@ -26,5 +26,7 @@ Textes officiels relevés chaque nuit (04 h 23 UTC) pour entraîner le modèle A
 ## Contrôle avant entraînement
 `modele/enrichir_donnees.py` (lancé par `kaggle.sh`) ajoute calculs, logique et pièges générés avec une réponse exacte, retire les doublons et toute question proche de l'examen (`eval/`), et sépare entraînement et validation par document. Les exemples d'urgence restent écartés tant qu'une personne compétente ne les a pas relus.
 
+`modele/exemples_comportement.py` ajoute des consignes précises, des raisonnements et des conversations suivies, tous calculés par programme ; `collecter.py` y joint des réponses écrites par des bénévoles dans 12 autres langues (Aya, Apache 2.0). Les énigmes de l'examen ne sont pas reprises.
+
 ## Conversations
 Aucune conversation n'entre dans la réserve. L'accord existe dans les Réglages, mais le tri et l'anonymisation restent à construire ; une relecture humaine sera nécessaire.

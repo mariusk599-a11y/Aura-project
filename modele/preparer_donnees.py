@@ -200,12 +200,13 @@ def exemples_raisonnement(lignes: list[dict], place: int, graine: int = 2027) ->
     # « [0] » dans un bout de code passerait pour une citation de source : ces exemples sont écartés.
     bons = [x for x in lignes if not re.search(r"\[\d+\]", x["messages"][1]["content"])]
     anglais = equilibrer([x for x in bons if x.get("langue") == "en"], place * 3 // 10, graine)
-    choisis = equilibrer([x for x in bons if x.get("langue") != "en"], place - len(anglais), graine) + anglais
+    autres = equilibrer([x for x in bons if x.get("langue") not in ("fr", "en")], place * 3 // 10, graine)
+    choisis = equilibrer([x for x in bons if x.get("langue") == "fr"], place - len(anglais) - len(autres), graine) + anglais + autres
     out = []
     for x in choisis:
         q, r = (m["content"] for m in x["messages"])
         out.append({"messages": [{"role": "system", "content": SYSTEME},
-                                 {"role": "user", "content": f"{q}\n\n[Réponds en {'anglais' if x.get('langue') == 'en' else 'français'}.]"},
+                                 {"role": "user", "content": f"{q}\n\n[Réponds en {({'en': 'anglais', 'fr': 'français'}.get(x.get('langue'), x.get('langue')))}.]"},
                                  {"role": "assistant", "content": r}], "type": "raisonnement"})
     return out
 

@@ -189,6 +189,28 @@ def aya(lire=telecharger) -> list[dict]:
     return out
 
 
+# Code Aya → nom écrit comme Aura l'écrit dans sa consigne de langue (« [Réponds en espagnol.] »).
+LANGUES = {"eng": "anglais", "spa": "espagnol", "por": "portugais", "arb": "arabe", "deu": "allemand", "ita": "italien", "tur": "turc", "nld": "néerlandais", "swh": "swahili", "wol": "wolof", "vie": "vietnamien", "zho": "chinois"}
+
+
+def aya_langues(lire=telecharger, par_langue: int = 60) -> list[dict]:
+    """Réponses écrites directement par des personnes dans d'autres langues, pour qu'Aura réponde dans la langue du message."""
+    import io
+
+    import pyarrow.parquet as pq
+    t = pq.read_table(io.BytesIO(lire(AYA)), columns=["inputs", "targets", "language", "language_code", "annotation_type"], filters=[("language_code", "in", list(LANGUES)), ("annotation_type", "=", "original-annotations")])
+    vus, compte, out = set(), Counter(), []
+    for x in t.to_pylist():
+        q, rep, nom = x["inputs"].strip(), x["targets"].strip(), LANGUES[x["language_code"]]
+        court = 40 if nom == "chinois" else 120
+        if q in vus or compte[nom] >= par_langue or x["language"] == "Traditional Chinese" or not 8 <= len(q) <= 600 or not court <= len(rep) <= 1500 or AUTRE_IA.search(q + rep) or en_francais(rep):
+            continue
+        vus.add(q)
+        compte[nom] += 1
+        out.append(exemple(q, rep, f"Aya ({nom})", "Apache 2.0", nom))
+    return out
+
+
 def gsm8k(lire=telecharger) -> list[dict]:
     out = []
     for brut in lire(GSM8K).decode("utf-8").strip().split("\n"):
@@ -206,7 +228,7 @@ def main() -> None:
     args = a.parse_args()
     if args.raisonnement:
         exemples: list[dict] = []
-        for nom, source in (("oasst2", oasst2), ("aya", aya), ("gsm8k", gsm8k)):
+        for nom, source in (("oasst2", oasst2), ("aya", aya), ("aya, autres langues", aya_langues), ("gsm8k", gsm8k)):
             try:
                 lot = source()
                 exemples += lot

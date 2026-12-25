@@ -166,3 +166,53 @@ def test_raisonnement_et_textes_officiels_sans_question_d_examen(tmp_path, monke
     en2.main()
     tout = (tmp_path / "d/entrainement.jsonl").read_text() + (tmp_path / "d/validation.jsonl").read_text()
     assert "long voyage en train" in tout and json.dumps(examen, ensure_ascii=False)[1:-1] not in tout
+
+
+def test_comportement_reponses_justes_et_variees():
+    import exemples_comportement as co
+    lot = co.generer("S")
+    par = lambda t: [e for e in lot if e["type"] == t]
+    assert len(par("consigne")) == 220 and len(par("logique")) == 210 and len(par("suivi")) == 210
+    for e in lot:
+        roles = [m["role"] for m in e["messages"]]
+        assert roles[1:] == ["user", "assistant"] * ((len(roles) - 1) // 2) and e["messages"][-2]["content"].endswith("[Réponds en français.]")
+    for e in par("consigne"):          # chaque consigne est recontrôlée autrement que par le générateur
+        q, r = e["messages"][-2]["content"].split("\n\n[")[0], e["messages"][-1]["content"]
+        if q.startswith("Trie"):
+            assert sorted(map(int, r.split(", "))) == sorted(map(int, re.findall(r"\d+", q)))
+            assert list(map(int, r.split(", "))) == sorted(map(int, r.split(", ")), reverse="décroissant" in q)
+        elif "JSON" in q:
+            o = json.loads(r); assert set(o) == {"prenom", "age", "ville", "metier"} and all(str(v) in q for v in o.values())
+        elif "multiple" in q:
+            b, a = map(int, re.findall(r"\d+", q)); assert r == ("Vrai" if b % a == 0 else "Faux")
+        elif q.startswith("Donne exactement"):
+            assert len(r.split("\n")) == int(re.search(r"\d+", q)[0]) == len(set(r.split("\n")))
+        elif q.startswith("Garde uniquement"):
+            xs = re.findall(r"\d+", q); assert r == (", ".join(x for x in xs if (int(x) % 2 == 0) == (" pairs" in q)) or "Aucun")
+    for e in lot:                      # toutes les égalités écrites sont vraies
+        r = re.sub(r"(?<=\d) (?=\d{3})", "", e["messages"][-1]["content"])
+        for a, op, b, c in re.findall(r"(?<![\d×÷+−] )(?<!\d)(\d+) ([×÷+−]) (\d+) = (\d+)(?!\d| [×÷])", r):
+            a, b, c = int(a), int(b), int(c)
+            assert {"×": a * b, "+": a + b, "−": a - b, "÷": a / (b or 1)}[op] == c, r
+
+
+def test_comportement_melange_sans_reprendre_l_examen():
+    jeux, rapport = en2.enrichir(biblio(60), [], ICI.parent, n_comportement=60)
+    t = rapport["types_entrainement"]
+    assert t["consigne"] >= 30 and t["suivi"] >= 30 and rapport["invalides_retires"] == 0 and rapport["sources_en_commun"] == 0
+    ref = [en2.formes(q) for q in en2.questions_examen(ICI.parent)]
+    assert not any(en2.jaccard(en2.formes(en2.question_de(e)), r) >= 0.5 for lot in jeux.values() for e in lot for r in ref)
+
+
+def test_conversation_suivie_gardee_en_entier_a_l_entrainement():
+    import exemples_comportement as co
+    e = next(x for x in co.generer("CONSIGNES") if x["type"] == "suivi")
+    p = ent.vers_prompt_completion(e)
+    assert [m["role"] for m in p["prompt"]] == ["user", "assistant", "user"] and p["prompt"][0]["content"].startswith("CONSIGNES\n\n") and len(p["completion"]) == 1
+
+
+def test_autres_langues_avec_la_bonne_consigne():
+    lignes = [{"messages": [{"role": "user", "content": f"q{i}{l}"}, {"role": "assistant", "content": "r" * 90}], "publisher": f"Aya ({l})", "langue": l} for l in ("fr", "en", "espagnol", "wolof") for i in range(20)]
+    out = pd.exemples_raisonnement(lignes, 40)
+    fins = [e["messages"][1]["content"].split("\n\n")[1] for e in out]
+    assert fins.count("[Réponds en espagnol.]") == 6 and fins.count("[Réponds en wolof.]") == 6 and fins.count("[Réponds en français.]") == 16 and fins.count("[Réponds en anglais.]") == 12
