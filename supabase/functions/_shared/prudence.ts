@@ -19,7 +19,7 @@ export function titreConfirme(titre: string, extraits: string): boolean {
 }
 
 /** Question dont la réponse change avec le temps (version, titulaire d'un poste, prix, record…). */
-export const CHANGEANT = /\b(derni[eè]res? (version|mise [àa] jour|sortie|nouvelle|info)|version (actuelle|stable|r[ée]cente|majeure)|actuel(le)?(ment)?|en ce moment|aujourd['’]hui|cette (semaine|ann[ée]e)|ce mois|prix (de|du|d['’]un)|cours (de|du)|taux de change|latest|current(ly)?|right now)\b/i;
+export const CHANGEANT = /\b(derni[eè]res? (version|mise [àa] jour|sortie|nouvelle|info)|version (actuelle|stable|r[ée]cente|majeure)|actuel(le)?(ment)?|en ce moment|aujourd['’]hui|cette (semaine|ann[ée]e)|ce mois|prix (de|du|d['’]un)|cours (de|du)|taux de change|latest|current(ly)?|right now|qui (est|sont) (le |la |les |l['’])(nouve(au|lle) )?(pr[ée]sidente?|premi[eè]re? ministre|ministre|roi|reine|maire|pape|chanceli[eè]re?|gouverneure?|pdg|s[ée]lectionneur))\b/i;
 
 /** Créer, ouvrir ou immatriculer une entreprise : règles et montants propres à chaque pays, donc toujours vérifiés. */
 export const CREER_ENTREPRISE = /(?<!\p{L})(cr[ée]er?|cr[ée]ation|ouvrir|monter|immatriculer|enregistrer|d[ée]clarer|register|start)(?!\p{L})[^.?!\n]{0,40}(?<!\p{L})(entreprises?|soci[ée]t[ée]s?|sarlu?|sasu?|micro-?entreprise|commerce|association|business|company)(?!\p{L})/iu;

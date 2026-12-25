@@ -15,6 +15,8 @@ export const mots = (t: string) => {
   return sansEspaces ? Math.ceil(sansEspaces / 2) : (t.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu) ?? []).length;
 };
 
+/** Le service écrit parfois « t‡aider » ou « m‡s dit » : ce signe remplace toujours une apostrophe. */
+export const apostrophes = (t: string) => t.replace(/\u2021/g, "'");
 /** Résumé d'une transcription détaillée (verbose_json). */
 // deno-lint-ignore no-explicit-any
 export function lireEcoute(out: any): Ecoute {
@@ -23,7 +25,7 @@ export function lireEcoute(out: any): Ecoute {
   const seg: { avg_logprob?: number; no_speech_prob?: number; compression_ratio?: number; start?: number; end?: number }[] = Array.isArray(out?.segments) ? out.segments : [];
   const moyenne = (f: (s: typeof seg[number]) => number) => { let p = 0, t = 0; for (const s of seg) { const d = Math.max(0.1, (s.end ?? 0) - (s.start ?? 0)); p += d; t += f(s) * d; } return p ? t / p : 0; };
   const l = String(out?.language ?? info.language ?? "").toLowerCase().trim().slice(0, 30), code = CODES[l] ?? (NOMS[l] ? l : null);
-  return { text: String(out?.text ?? "").trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration ?? info.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
+  return { text: apostrophes(String(out?.text ?? "")).trim(), code, language: code ? NOMS[code] : l || null, confiance: moyenne((s) => s.avg_logprob ?? 0), silence: moyenne((s) => s.no_speech_prob ?? 0), duree: Number(out?.duration ?? info.duration) || 0, repetition: Math.max(0, ...seg.map((s) => s.compression_ratio ?? 0)) };
 }
 
 const INVENTE = /^[\s"«(\[]*(sous-titr|merci d['’]avoir regard|thanks? (you )?for watching|gracias por ver|subt[ií]tulos|untertitel|ご視聴ありがとう|amara\.org|♪|\.+$)/i;

@@ -1,6 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
+import { consigneSoi, demandeAudio, parleDAura, parleDuPasse } from "../_shared/soi.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, garder, MAX_CORRECTIONS, messagesCorrection, remplacer } from "../_shared/code.ts";
 import { comprendre } from "../_shared/comprendre.ts";
@@ -617,7 +618,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Décision unique : une conversation ne lance aucune recherche (bibliothèque, actualités, encyclopédie, web).
   const forteDemande = NEWS_QUESTION.test(body.message) || ADMIN_QUESTION.test(body.message) || faitPrecis(body.message) || oeuvreCitee(body.message) !== null || findLinks(body.message).length > 0;
   const passe = body.conversation_id && body.message.trim().split(/\s+/).length <= 2 ? (await historyP).slice(0, -1) : [];
-  const chercher = fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
+  const deSoi = parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;
+  const titresP = deSoi && parleDuPasse(body.message) ? profileP.then((p) => p?.memory_enabled ? store.titres?.(user.id, conversationId) ?? [] : []).catch(() => [] as string[]) : Promise.resolve([] as string[]);
+  const chercher = !deSoi && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
   const compris = comprendre(body.message) ?? "", salutTape = salutRedresse(body.message);
@@ -961,7 +964,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     const knowledgeQuestion = (chercher || demarche) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
-    if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(lisible) || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
+    if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (oeuvre || demarche || CHANGEANT.test(lisible) || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|recours|consulat|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(lisible) || CREER_ENTREPRISE.test(lisible);
@@ -1037,6 +1040,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await within(profileP, resteAide(), null);
     const memories = await within(memoriesP, resteAide(), [] as string[]);
+    const soi = deSoi || demandeAudio(body.message) ? consigneSoi(body.message, { memoire: Boolean(profile?.memory_enabled), titres: await within(titresP, 800, [] as string[]), oral: Boolean(body.voice) }) : "";
     lap("profil");
     const about = [
       profile?.display_name ? `La personne s'appelle ${sanitizeSourceText(profile.display_name).slice(0, 60)} : utilise son prénom de temps en temps, sans excès.` : "",
@@ -1046,7 +1050,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}${body.voice || used.startsWith("sante") || ["detresse", "refus"].includes(used) ? "" : `\n${niveauExpert(competence.id.split("-")[0])}${reperes(competence.id)}`}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(body.voice ? -10 : -12).map((m) => ({ role: m.role, content: m.content.slice(0, body.voice ? 500 : (codeDemande || presentation) && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${soi ? `\n\n${soi}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));
