@@ -59,7 +59,7 @@ export const demandeCreation = (m: string): Creation | null => /```/.test(m) || 
 /** « Un logo en SVG » : un dessin vectoriel est un fichier, pas une photo du générateur d'images. */
 export const DESSIN_VECTORIEL = /\b(svg|vectoriel(?:le)?s?|vector)\b/i;
 
-export const CONSIGNES_CREATION: Record<Creation, string> = {
+export const CONSIGNES_CREATION: Record<Exclude<Creation, "maquette">, string> = {
   scene3d: `L'application transforme ta description en objet 3D visible et en fichiers STL et OBJ. Réponds par une phrase, puis un seul bloc de code dont le langage est scene3d, puis les limites utiles en une ou deux phrases.
 Le bloc est un JSON strict (ni commentaire, ni calcul, ni virgule finale) : {"titre":"…","unite":"mm","objets":[…]}. Repère : X à droite, Y vers le fond, Z vers le haut. « position » [x,y,z] est le CENTRE de la forme ; « rotation » [x,y,z] est en degrés ; « couleur » est « #rrggbb » ; « nom » est facultatif.
 Formes : {"forme":"boite","taille":[x,y,z]} ; {"forme":"cylindre","rayon":r,"rayon_haut":r2 facultatif,"hauteur":h} ; {"forme":"cone","rayon":r,"hauteur":h} ; {"forme":"sphere","rayon":r} ; {"forme":"tube","rayon":r,"rayon_interieur":ri,"hauteur":h} ; {"forme":"tore","rayon":r,"epaisseur":e} ; {"forme":"extrusion","points":[[x,y],…],"hauteur":h} (contour sans croisement) ; {"forme":"revolution","points":[[rayon,z],…]} (profil de bas en haut).
@@ -68,13 +68,6 @@ Il n'y a pas de soustraction : pour un creux, utilise un tube, une extrusion ou 
 Le bloc est un JSON strict : {"titre":"…","tempo":100,"pistes":[{"instrument":"piano","volume":0.7,"repeter":1,"notes":"C4:1 E4:1 [C4 E4 G4]:2 -:1"}]}.
 Une note s'écrit nom+octave:durée en temps (C4:1, F#4:1/2, Bb3:2), un accord entre crochets, un silence « - ». Instruments : piano, guitare, basse, balafon, cloche, flute, orgue, cordes, voix, synthe, batterie. La batterie n'utilise que K (grosse caisse), S (caisse claire) et H (charleston).
 Durée en secondes = temps × 60 / tempo, trois minutes au plus. Toutes les pistes, répétitions comprises, ont exactement le même nombre de temps : compte-les. Fais une vraie mélodie (motif, variation, fin sur la tonique), avec une basse et des accords dans la même tonalité ; utilise « repeter » pour les parties qui reviennent. Crée une musique originale : ne recopie pas une œuvre protégée et ne prétends pas imiter un artiste vivant.`,
-  maquette: `La personne veut VOIR des écrans, pas lire leur description. L'application affiche ton code avec le bouton « Aperçu ». Réponds par une phrase, puis UN SEUL bloc html complet, puis une phrase : toucher « Aperçu », changer de style en haut, puis dire le numéro choisi.
-Tous les styles tiennent dans ce même fichier. Garde exactement cette charpente :
-<body data-style="1"><nav class="choix"><button data-s="1">1 · Nom</button><button data-s="2">2 · Nom</button></nav><main>…</main><script>document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{document.body.dataset.style=b.dataset.s;scrollTo(0,0)})</script></body>
-Un bouton data-s par style. Le CSS de chaque style s'écrit TOUJOURS body[data-style="1"]{…} et body[data-style="1"] .carte{…}, jamais :root ni html, sinon rien ne change.
-Le <main> est un vrai écran complet et réaliste, écrit une seule fois, sur le sujet de la conversation : en-tête avec titre et avatar en initiales, phrase d'accueil, trois cartes de chiffres, un petit graphique en SVG ou en barres CSS, une liste de quatre lignes avec étiquettes d'état, un champ et deux boutons, une barre de navigation en bas. Textes en français (ou dans la langue de la personne), données clairement fictives.
-Chaque style a un nom évocateur et au moins huit règles à lui : fond, surface, texte et accent, police (sans empattement, à empattement, arrondie ou à chasse fixe), arrondis, ombres ou filets, taille des titres, et une disposition différente (cartes en grille, en colonne ou en bande qui défile ; navigation pleine, flottante ou soulignée). Des couleurs douces et assorties, jamais criardes ; textes très lisibles.
-Écran de téléphone d'abord (360 px, sans débordement), puis ordinateur (1 000 px au plus, centré). Boutons d'au moins 44 px, appui visible. Rien ne vient d'Internet : ni image, ni police, ni bibliothèque. Entre 5 000 et 8 500 caractères, sans commentaire. Aucune vérification console.assert ici. Ne demande jamais d'ouvrir un autre site.`,
 };
 
 /** Demande de modification du code déjà donné. */

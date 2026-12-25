@@ -107,6 +107,7 @@ async function boot() {
   demanderApparence(window.AURA_CONFIG || {}).then((v) => { if (v !== undefined) { appliquer(v); localStorage.setItem('aura-apparence-vue', '1'); } }).finally(montrer);
   setTimeout(announceOffers, 2500);
   if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
+  surveillerDefilement();
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   // La zone d'écriture grandit : si on était en bas de la conversation, on y reste.
   new ResizeObserver(([e]) => { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if (bas && !$('#messages').hidden) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }).observe($('.dock'));
@@ -452,7 +453,7 @@ async function loadConversation(id) {
     }
     // Conversation rouverte : les longues réponses sont repliées, sauf la dernière.
     const reponses = [...document.querySelectorAll('#messages > .assistant')]; reponses.slice(0, -1).forEach((li) => { if (li._long) plier(li, li.querySelector('.body'), true); });
-    $('#thread').scrollTop = $('#thread').scrollHeight;
+    allerEnBas();
   } catch (e) { toast(`Conversation introuvable : ${e.message}`, true); }
 }
 function addUser(text, pieces = null) {
@@ -553,6 +554,7 @@ function fillAssistant(li, text, sources, final) {
   hydrateImages(body);
   if (final) hydraterCreations(li);
   if (li._essais) for (const i of Object.keys(li._essais)) peindreEssai(li, i);
+  li._codes?.forEach((i) => deplierCode(li.querySelector(`figure.code[data-block="${i}"]`), true));
   if (final) {
     const acts = li.querySelector('.msg-actions');
     const canListen = 'speechSynthesis' in window;
@@ -563,6 +565,24 @@ const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act=
     acts.hidden = false;
     surveillerLongueur(li, body, false);
   }
+}
+/** Un long code reste replié (12 lignes) ; ouvert, il s'affiche en entier : jamais de zone qui défile dans la page. */
+function deplierCode(fig, ouvert) {
+  const b = fig?.querySelector('[data-act="deplier-code"]'); if (!b) return;
+  fig.classList.toggle('ouvert', ouvert); b.setAttribute('aria-expanded', String(ouvert)); b.textContent = ouvert ? 'Replier le code' : `Afficher le code (${b.dataset.lignes} lignes)`;
+}
+// ------------------------------------------------------------------ Défilement : on suit la réponse, sauf si la personne remonte lire
+const defil = { suivre: true, haut: 0 };
+const resteEnBas = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight; };
+function allerEnBas(doux = false) { const t = $('#thread'); defil.suivre = true; t.scrollTo({ top: t.scrollHeight, behavior: doux ? 'smooth' : 'instant' }); defil.haut = t.scrollTop; majBasBtn(); }
+function majBasBtn() { $('#basBtn').hidden = $('#messages').childElementCount === 0 || resteEnBas() < 200; }
+function surveillerDefilement() {
+  const t = $('#thread');
+  t.addEventListener('scroll', () => { if (resteEnBas() < 40) defil.suivre = true; else if (t.scrollTop < defil.haut - 2) defil.suivre = false; defil.haut = t.scrollTop; majBasBtn(); }, { passive: true });
+  $('#basBtn').addEventListener('click', () => allerEnBas(!matchMedia('(prefers-reduced-motion: reduce)').matches));
+  // Clavier du téléphone ouvert ou fermé, image qui arrive, réponse terminée : si on suivait, on reste en bas.
+  new ResizeObserver(() => { if (defil.suivre && $('#messages').childElementCount) allerEnBas(); else majBasBtn(); }).observe(t);
+  new ResizeObserver(() => { if (defil.suivre && $('#messages').childElementCount) allerEnBas(); else majBasBtn(); }).observe($('#messages'));
 }
 /** Message trop long : « Afficher plus » / « Afficher moins ». Une réponse qui contient une création reste entière. */
 function surveillerLongueur(li, zone, replier) {
@@ -595,7 +615,7 @@ async function send() {
   $('#welcome').hidden = true; $('#suggestion').hidden = true;
   addUser(text, pieces); if (pieces.length) S.pieces = [];
   const li = addAssistant();
-  $('#thread').scrollTop = $('#thread').scrollHeight;
+  allerEnBas();   // d'où que l'on vienne, son message est à l'écran
   peindreVoix();
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
@@ -607,8 +627,7 @@ async function send() {
   S.streaming = st; setAura('thinking');
   $('#sendBtn').classList.add('stop'); $('#sendBtn').setAttribute('aria-label', 'Arrêter la réponse');
   $('#sendBtn').innerHTML = ICON.stop;
-  const nearBottom = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight < 160; };
-  const paint = () => { st.pending = false; if (S.streaming !== st) return; const stick = nearBottom(); fillAssistant(li, st.text, null, false); if (stick) $('#thread').scrollTop = $('#thread').scrollHeight; };
+  const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majBasBtn(); };
   // Long document : préparé avant l'envoi ; « Arrêter » reste possible.
   if (payload.attachment_text?.length > 8600) {
     const arret = new AbortController(); st.abort = () => arret.abort(); setAura('searching');
@@ -818,6 +837,11 @@ async function onMessageClick(e) {
     const z = li.querySelector('.bubble, .body'), ferme = !z.classList.contains('replie'); li._ouvert = !ferme; plier(li, z, ferme);
     if (ferme && li.getBoundingClientRect().top < $('#thread').getBoundingClientRect().top) li.scrollIntoView({ block: 'start' });
     return;
+  }
+  if (act === 'deplier-code') {
+    const ouvert = !fig.classList.contains('ouvert'), i = fig.dataset.block; (li._codes ??= new Set())[ouvert ? 'add' : 'delete'](i); defil.suivre = false; deplierCode(fig, ouvert);
+    if (!ouvert && fig.getBoundingClientRect().top < $('#thread').getBoundingClientRect().top) fig.scrollIntoView({ block: 'start', behavior: 'instant' });
+    return majBasBtn();
   }
   if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
   if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }

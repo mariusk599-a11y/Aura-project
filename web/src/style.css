@@ -86,7 +86,8 @@ figure.code figcaption { display: flex; align-items: center; justify-content: sp
 .code-actions { display: flex; gap: 2px; }
 .code-actions button { min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #cfe0ff; font-size: 13px; }
 .code-actions button:hover { background: #1a2333; }
-figure.code pre { margin: 0; padding: 12px; overflow-x: auto; max-height: 60vh; }
+figure.code pre { margin: 0; padding: 12px; overflow-x: auto; overflow-y: hidden; }
+figure.code.long:not(.ouvert) > pre { max-height: 190px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .essai { border-top: 1px solid #1f2a3a; padding: 8px 12px; font-size: 13px; color: #c5d0e0; background: #0d1219; }
 .essai p { margin: 0; } .essai p::before { margin-right: 6px; }
 .essai.ok p::before { content: '✓'; color: #4ade80; } .essai.ko p::before { content: '✕'; color: #ff8f82; } .essai.non p::before { content: 'ⓘ'; color: #9fb0c8; } .essai.cours p::before { content: '…'; }
@@ -753,3 +754,12 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 .dock:has(.oral.reduit) :is(#oralBtn, #micBtn) { display: none !important; } .neuf .dock:has(.oral.reduit) .composer .send-btn { display: inline-grid !important; margin-left: auto; }
 :root .oral.reduit.flottant { position: fixed; z-index: 24; left: 10px; right: 10px; bottom: calc(var(--tabbar-h, 0px) + 10px); max-width: 420px; margin: 0; box-shadow: 0 10px 34px rgb(0 0 0 / .45); }
 .vocal-devant :is(.sheet-body, .drawer) { padding-bottom: 150px; } .composer:not(.rec) > .send-btn { margin-left: 0; } .dock:has(.oral.reduit) .composer .send-btn.send-btn { margin-left: auto !important; }
+/* Respiration : la conversation et la zone de saisie ne touchent jamais les bords de l'écran. */
+.thread { padding-left: calc(22px + env(safe-area-inset-left, 0px)); padding-right: calc(22px + env(safe-area-inset-right, 0px)); }
+.dock { padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
+.bas-btn { position: absolute; z-index: 5; bottom: calc(var(--dock-h) + 14px); left: 50%; width: 44px; height: 44px; margin-left: -22px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / .28); cursor: pointer; }
+.bas-btn[hidden] { display: none; } .bas-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.app > .bas-btn { width: 44px; max-width: none; margin-right: 0; }
+body.pinned .app > .bas-btn { width: 44px; margin-left: -22px; margin-right: 0; }
+.code-bas { flex-wrap: wrap; justify-content: space-between; } .code-bas button { min-height: 40px; }
+.code-actions .apercu { background: #cfe0ff; color: #0d1219; font-weight: 600; } .code-actions .apercu:hover { background: #fff; }

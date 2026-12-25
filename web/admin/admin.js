@@ -126,6 +126,7 @@ const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${head
 async function renderReserve(el) {
   const zone = $('#reserveZone', el); if (!zone) return;
   let r; try { r = await api('reserve_lire'); } catch (e) { zone.innerHTML = `<p class="muted small">Réserve indisponible : ${esc(e.message)}</p>`; return; }
+  if (!r || !Array.isArray(r.sources) || !Array.isArray(r.textes)) { zone.innerHTML = '<p class="muted small">Réserve indisponible pour le moment.</p>'; return; }
   const jour = (d) => d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : 'jamais';
   const lien = (u, t) => /^https:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
   zone.innerHTML = `<h3>Réserve d’apprentissage</h3>

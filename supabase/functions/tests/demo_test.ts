@@ -129,11 +129,15 @@ Deno.test("démo : lien d'administration, maquettes, clés — la conversation d
     const vu = (await demander({ message, conversation_id: id }, { histoire })).envois.find((e) => e.includes("Tu as essayé d'ouvrir"));
     assert(vu && vu.includes("exemple.org/admin") && vu.includes("ne dis jamais que tu ne peux pas ouvrir de lien"), message);
   }
-  const m1 = await demander({ message: "Genere 3 maquettes visuels que je choisirais" });
-  assert(dernier(m1).includes("Nombre de styles : 3") && dernier(m1).includes("UN SEUL bloc html") && !m1.brut.includes("images du jour"));
+  const desc = "```maquette\n" + JSON.stringify({ titre: "Console", chiffres: [{ libelle: "Visites", valeur: 12 }], styles: [{ base: "nuit", nom: "Minuit" }] }) + "\n```";
+  const m1 = await demander({ message: "Genere 3 maquettes visuels que je choisirais" }, { reponse: desc });
+  assert(dernier(m1).includes("Exactement 3 styles") && !m1.texte.includes("```maquette") && m1.texte.includes("**1. Minuit**, **2. Clair**, **3. Éditorial**") && m1.texte.includes("</html>\n```"));
+  assert((await demander({ message: "Genere 3 maquettes" }, { reponse: "désolé" })).texte.includes("Je n'ai pas réussi à dessiner"));
+  const suite = await demander({ message: "change le titre", conversation_id: id }, { reponse: desc, histoire: [{ role: "user", content: "Genere 3 maquettes" }, { role: "assistant", content: m1.texte }] });
+  assert(dernier(suite).includes("Exactement 3 styles") && dernier(suite).includes('"titre":"Console"'));
   const donnee = "Voici.\n```html\n<!DOCTYPE html><title>Maquette</title><body data-style=\"1\"></body>\n```";
   const m2 = await demander({ message: "Le troizieme n’est pas visible", conversation_id: id }, { histoire: [{ role: "user", content: "Genere 3 maquettes visuels" }, { role: "assistant", content: donnee }] });
-  assert(dernier(m2).includes("Nombre de styles : 3") && dernier(m2).includes("redonne le fichier entier"));
+  assert(dernier(m2).includes("Exactement 3 styles"));
   assert((await demander({ message: "Le troizieme n’est pas visible", conversation_id: id }, { panne: true, histoire: [{ role: "assistant", content: donnee }] })).texte.includes("Beaucoup de personnes"));
   const c = await demander({ message: "donne moi le lien pour la clé api gemini" });
   assert(dernier(c).includes("https://aistudio.google.com/apikey"));
