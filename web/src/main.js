@@ -1203,7 +1203,7 @@ function renderSettings(body) {
     ${remote ? (S.user?.anonymous ? `<p class="small muted">Vous utilisez Aura en invité sur ce téléphone. Ajoutez votre e-mail pour sauvegarder conversations et crédits.</p><form id="acctForm" class="field"><label for="acctEmail">E-mail</label><input id="acctEmail" class="input" type="email" required autocomplete="email"><div class="row-gap"><button class="btn primary" type="submit">Créer mon compte</button><button class="btn" type="button" data-login>J’ai déjà un compte</button></div></form>` : `<p class="small">Connecté : ${esc(S.user?.email ?? '')}</p><button type="button" class="btn" data-logout>Se déconnecter</button>`) : '<p class="small muted">Mode hors ligne : aucune donnée ne quitte ce téléphone.</p>'}
     <h3>Vos données</h3>
     <p class="small muted">Aura ne vend pas vos données. Les contenus du web et de vos fichiers sont traités comme des informations à vérifier, jamais comme des ordres. Vous pouvez tout effacer à tout moment.</p>
-    <p><a href="/confidentialite">Politique de confidentialité</a></p>
+    <p><a href="/decouvrir">Découvrir Aura</a> · <a href="/confidentialite">Politique de confidentialité</a></p>
     <button type="button" class="btn danger" data-wipe>Effacer toutes mes données</button>
     ${remote && !realAdmin() ? '<p><button type="button" class="linklike" data-compte-supprimer>Supprimer mon compte</button></p>' : ''}`;
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });

@@ -70,7 +70,7 @@ if (!process.env.AURA_OUT) {
 }
 
 // Politique de confidentialité : page simple, sans script.
-if (!process.env.AURA_OUT) copyFileSync('web/confidentialite.html', 'dist/confidentialite.html');
+if (!process.env.AURA_OUT) for (const f of ['confidentialite.html', 'decouvrir.html', 'robots.txt', 'sitemap.xml']) copyFileSync(`web/${f}`, `dist/${f}`);   // les trois derniers : pour être trouvé par les moteurs de recherche
 
 // Audit : à qui appartient une plage d'adresses IP (domaine public, iptoasn.com), lu par le serveur morceau par morceau.
 if (!process.env.AURA_OUT) { mkdirSync('dist/reseaux', { recursive: true }); for (const f of readdirSync('web/reseaux')) copyFileSync(`web/reseaux/${f}`, `dist/reseaux/${f}`); }

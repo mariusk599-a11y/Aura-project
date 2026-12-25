@@ -7,7 +7,7 @@ const uid = '11111111-1111-4111-8111-111111111111', b = (o) => Buffer.from(JSON.
 const user = { id: uid, aud: 'authenticated', role: 'authenticated', is_anonymous: true, email: '', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
 const jwt = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, is_anonymous: true })}.c2ln`;
 (async () => {
-  const srv = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(q.url.startsWith('/confidentialite') ? path.join(ROOT, 'dist', 'confidentialite.html') : APP)); }).listen(0);
+  const srv = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(q.url.startsWith('/decouvrir') ? path.join(ROOT, 'dist', 'decouvrir.html') : q.url.startsWith('/confidentialite') ? path.join(ROOT, 'dist', 'confidentialite.html') : APP)); }).listen(0);
   const base = `http://127.0.0.1:${srv.address().port}`, nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage(), appels = [];
   await ctx.route('https://essai.supabase.co/**', async (route) => {
     const r = route.request(), u = new URL(r.url()), rep = (o) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, contentType: 'application/json', body: JSON.stringify(o) });
@@ -28,6 +28,13 @@ const jwt = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, role: 'authentic
     const x = await page.textContent('main');
     for (const m of ['adresse IP', 'Prestataires', 'améliorer leurs produits', 'États-Unis', 'supprimer votre compte', '30 jours', 'sauvegarde']) assert(x.includes(m), `manque : ${m}`);
     assert(!/ARTCI|Supabase|Groq|Gemini|Mistral|Cloudflare|audit/i.test(x), 'détail interne visible');
+  });
+  await t('moteurs de recherche : page de présentation, plan du site et adresses officielles', async () => {
+    await page.setViewportSize({ width: 320, height: 844 }); await page.goto(`${base}/decouvrir`); assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && await page.locator('h1').count() === 1, 'présentation');
+    if (process.env.CAPTURE_DECOUVRIR) await page.screenshot({ path: process.env.CAPTURE_DECOUVRIR }); await page.setViewportSize({ width: 390, height: 844 });
+    const lire = (f) => fs.readFileSync(path.join(ROOT, 'dist', f), 'utf8'), plan = lire('sitemap.xml'); assert(/Sitemap: https:/.test(lire('robots.txt')) && !/admin/.test(plan + lire('robots.txt')), 'robots');
+    for (const m of plan.matchAll(/vercel\.app(\/[a-z]*)</g)) assert(fs.existsSync(path.join(ROOT, 'dist', m[1] === '/' ? 'index.html' : `${m[1]}.html`)), `page absente : ${m[1]}`);
+    assert(/rel="canonical"/.test(lire('index.html')), 'adresse officielle');
   });
   await page.goto(base); await page.waitForTimeout(1200); await page.click('#tabbar [data-tab="settings"]'); await page.waitForSelector('[data-wipe]');
   await t('Réglages : lien vers la politique', async () => assert(await page.locator('#sheetBody a[href="/confidentialite"]').count() === 1, 'lien absent'));
