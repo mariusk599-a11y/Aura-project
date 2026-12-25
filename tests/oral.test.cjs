@@ -192,6 +192,14 @@ async function scenario(name, wav, check, prep, essai = 1) {
   await lancer('autre application ouverte : minuteries ralenties par le téléphone, Aura entend et répond toujours', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.media >= 1 && calls.fiches.length >= 1, 'elle n’entend plus');
   }, { page: () => { const lente = (f) => (g, ms, ...a) => f(g, document.querySelector('.oral') ? Math.max(1000, ms || 0) : ms, ...a); window.setInterval = lente(window.setInterval.bind(window)); window.setTimeout = lente(window.setTimeout.bind(window)); Object.defineProperty(document, 'hidden', { get: () => Boolean(document.querySelector('.oral')) }); } });
+  await lancer('autre application ouverte et réseau perdu : le micro reste ouvert, Aura se remet à écouter seule', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+    const r = await page.evaluate(() => ({ ...window.vu, vivant: window.vu.pistes.at(-1)?.readyState, pistes: window.vu.pistes.length, phase: document.querySelector('.oral')?.dataset.phase }));
+    assert(r.refus === 1, `panne non jouée (${r.refus})`); assert(r.pistes === 1 && r.vivant === 'live', `micro refermé (${r.pistes}, ${r.vivant})`); assert(['listening', 'hearing', 'opening', 'speaking', 'thinking'].includes(r.phase), `arrêtée : ${r.phase}`);
+    assert(!steps.some((s) => / (paused|error)\|/.test(s)), 'elle s’est mise en pause');
+  }, { dureeMs: 14000, page: () => { window.vu = { refus: 0, pistes: [] }; const f = window.fetch.bind(window), m = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.fetch = (u, o) => (/aura-fiches/.test(String(u?.url ?? u)) && o?.method === 'POST' && !window.vu.refus++ ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o));
+    navigator.mediaDevices.getUserMedia = async (c) => { const s = await m(c); window.vu.pistes.push(s.getAudioTracks()[0]); return s; };
+    Object.defineProperty(document, 'hidden', { get: () => Boolean(document.querySelector('.oral')) }); } });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   const seuls = file.filter((a) => a[3]?.echo), autres = file.filter((a) => !a[3]?.echo);   // l'écho dépend du temps exact : joué seul, à la fin
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = autres.shift());) await scenario(...a); }));

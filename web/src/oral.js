@@ -51,6 +51,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
   const AC = window.AudioContext || window.webkitAudioContext;
   const ac = new AC(); ac.resume().catch(() => {});
+  ac.onstatechange = () => { if (!st.closed && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); };   // appel reçu, autre son : la voix d'Aura revient ensuite
   const out = ac.createAnalyser(); out.fftSize = 256; out.connect(ac.destination);
   if ('speechSynthesis' in window) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* sans voix du téléphone */ } }
 
@@ -84,7 +85,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   };
   const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: '', speaking: '', paused: 'Touchez le cercle pour reprendre', error: '' };
   let ecoute = null;
-  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } if (p === 'speaking' && st.sobre) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
+  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } if (p === 'speaking' && st.sobre && !document.hidden) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
   const level = (v) => { const n = Math.min(1, v * 6); if (sphere) sphere.niveau = n; else el.style.setProperty('--lvl', n.toFixed(3)); };
   const meter = (x) => { const b = el.querySelector('.oral-meter span'); if (b) b.style.width = `${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`; };
 
@@ -168,7 +169,9 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
       onDebut: () => { if (st.phase === 'listening') { $('.oral-hint').textContent = ''; phase('hearing'); } sonner(); },
       onParole: sonner,
       onPhrase: (son) => { if (son) { st.muets = 0; recu.push(son); } sonner(); },
-      onMuet: () => {   // micro muet : l'autre réglage est essayé ; s'il se tait après qu'Aura a parlé, il sera rouvert à chaque fois
+      onMuet: (coupe) => {
+        if (document.hidden && !coupe) return;   // autre application au premier plan : un micro fermé ici pourrait ne plus se rouvrir, on le garde
+        // micro muet : l'autre réglage est essayé ; s'il se tait après qu'Aura a parlé, il sera rouvert à chaque fois
         console.info('aura-micro', ecoute?.niveau.toFixed(4), ecoute?.moteur);
         if (st.entendu) st.sobre = true;
         st.muets++; st.brut = !st.brut; fermerMicro(); sonner();
@@ -212,6 +215,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
     if (!st.sobre) ouvrir(gen).catch(() => {});
     try {
       while (alive() && !issue) {
+        if (st.sobre) recu.length = 0;   // ce téléphone fait entendre Aura à elle-même : rien n'est retenu pendant qu'elle parle
         if (recu.length) {
           const son = recu.shift(); if (!voix.tenu) voix.suspendre();
           const r = await comprendre(son, gen).catch(() => null), t = (r?.text ?? '').trim(); if (!alive()) break;
@@ -220,13 +224,13 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
           if (!t || echo || acquiesce(t)) { if (!ecoute?.confirme && !recu.length) { if (!voix.dit) phase('thinking'); voix.reprendre(); } continue; }
           return { dit: voix.dit, ...(demandeSilence(t) ? { silence: true } : { suite: { r, t } }) };
         }
-        if (ecoute?.confirme && !voix.tenu) { voix.suspendre(); phase('hearing'); }
+        if (ecoute?.confirme && !voix.tenu && !st.sobre) { voix.suspendre(); phase('hearing'); }
         else if (voix.tenu && !ecoute?.parle) { if (!voix.dit) phase('thinking'); voix.reprendre(); }
         await evenement(400);
       }
       if (issue?.erreur) throw issue.erreur;
       return { ...issue, dit: voix.dit };
-    } finally { voix.couper(); }
+    } finally { voix.couper(); if (st.sobre && ecoute) { ecoute.oublier(); recu.length = 0; } }
   };
 
   const loop = async () => {
@@ -240,7 +244,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
           if (!alive()) return;
           if (!son) {
             if (!st.greeted) { st.greeted = true; const s = await repondre(gen, st.lang, async () => greeting(st.lang, name)); if (!alive()) return; enMain = s.suite ?? null; continue; }
-            if (++quiet >= (document.hidden ? 67 : 20)) {   // trois minutes sans un mot (dix dans une autre application) : le micro se ferme de lui-même
+            if (++quiet >= (document.hidden ? 400 : 20)) {   // trois minutes sans un mot (une heure dans une autre application) : le micro se ferme de lui-même
               st.absent = document.hidden; fermerMicro(); veille?.release?.().catch(() => {}); phase('paused'); return; }
             continue;
           }
@@ -274,11 +278,17 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         const s = await repondre(gen, lang, (voix) => ask(heard, opts, (t, fin) => { if (alive()) voix.ajouter(t, fin); }));
         if (!alive()) return;
         st.dit = `${heard} ${s.dit}`.slice(-400); st.dernier = s.dit;
-        if (s.fini) continue;
+        st.fautes = 0; if (s.fini) continue;
         if (s.dit) interrompu = s.dit; else if (s.suite) debut = heard;   // rien n'avait été dit : c'est la suite de la même phrase
         enMain = s.suite ?? null;
       }
-    } catch (e) { if (alive()) { fermerMicro(); if (document.hidden) { st.absent = true; phase('paused'); } else { phase('error', e.message); toast?.(e.message, true); } } }
+    } catch (e) { if (alive()) {
+      // Page à l'arrière-plan : le micro reste ouvert et Aura réessaie toute seule (réseau perdu un instant, service occupé).
+      if (document.hidden) {
+        st.absent = true; st.fautes = (st.fautes ?? 0) + 1; console.info('aura-oral-reprise', st.fautes);
+        if (st.fautes <= 30) { phase('listening'); setTimeout(() => { if (alive() && document.hidden) loop(); }, Math.min(30_000, 1000 * 2 ** st.fautes)); return; }
+      }
+      fermerMicro(); if (document.hidden) phase('paused'); else { phase('error', e.message); toast?.(e.message, true); } } }
   };
   const close = () => {
     st.closed = true; st.gen++; stopSpeaking();
@@ -288,7 +298,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   };
   // Écran gardé allumé pendant la conversation ; au retour d'une autre application, ce que le téléphone a coupé reprend tout seul.
   let veille = null; const eveil = async () => { try { if (!document.hidden && !st.closed) veille = await navigator.wakeLock?.request('screen'); if (st.closed) veille?.release(); } catch { /* refusé : sans importance */ } };
-  const revenir = () => { if (document.hidden || st.closed) return; ac.resume().catch(() => {}); eveil(); if (st.absent && ['paused', 'error'].includes(st.phase)) loop(); st.absent = false; };
+  const revenir = () => { if (st.closed) return; if (document.hidden) { if (!ecoute && !['paused', 'error', 'idle'].includes(st.phase)) ouvrir(st.gen).catch(() => {}); return; } st.fautes = 0; ac.resume().catch(() => {}); eveil(); if (ecoute && !ecoute.parle && ecoute.niveau < 0.0002) { fermerMicro(); sonner(); } if (st.absent && ['paused', 'error', 'listening'].includes(st.phase)) loop(); st.absent = false; };
   document.addEventListener('visibilitychange', revenir); eveil();
   const onKey = (e) => { if (e.key === 'Escape' && !el.classList.contains('reduit')) close(); };
   document.addEventListener('keydown', onKey);

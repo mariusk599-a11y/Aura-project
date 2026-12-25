@@ -73,7 +73,8 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
 
   const arreter = horloge(() => {
     if (ferme) return;
-    tic++; an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
+    if (++tic % 20 === 0 && ac.state !== 'running') ac.resume().catch(() => {});   // appel, autre application : l'écoute repart d'elle-même
+    an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
     if (g && !prise) {   // Aura parle
       v.s = v.s * 0.5 + r * 0.5; const seuil = Math.max(0.003, v.floor * 2.2); onNiveau(0, 1);
       if (gardeStep(g, v.s, seuil) && estVoix()) { const s = v.s; dernierEcho = g.echo; v = neuf(v.floor); Object.assign(v, { s, haut: s, speaking: true, voiceMs: 240 }); commencer(); confirme = true; onParole(); }
@@ -91,7 +92,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     else if (!v.speaking && !prise.force) terminer(true);   // bruit constant (moteur, ventilateur) : on se recale dessus
     else if (t - prise.t0 > (prise.force && v.voiceMs < 200 ? 10000 : maxMs)) terminer();
   }, TIC);
-  stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!ferme) onMuet(); });
+  stream.getAudioTracks()[0]?.addEventListener('ended', () => { if (!ferme) onMuet(true); });
 
   return {
     /** Une prise de parole est en cours (ou en train d'être vérifiée). */
@@ -108,6 +109,8 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     apprendre() { dernierEcho = Math.max(dernierEcho, dernierHaut * 0.8); if (g) { g.echo = dernierEcho; g.connu = true; } },
     /** Toucher du bouton : « j'ai fini », ou « je parle tout bas » si rien n'était détecté. */
     toucher() { if (prise) { prise.demande = true; terminer(false, RETARD_MS); } else if (!g) commencer(true); },
+    /** Oublie le son en cours. */
+    oublier() { if (prise) terminer(true); },
     fermer() { if (ferme) return; ferme = true; arreter(); onNiveau(0, 1); terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
   };
 }
