@@ -65,6 +65,8 @@ export async function renderVideo(clips, { format = '16:9', music = null, musicV
   const stream = canvas.captureStream(30);
   const ac = new AudioContext(); const dest = ac.createMediaStreamDestination();
   let musicNode = null;
+  // Un silence continu : sans lui, une vidéo sans musique s'arrête d'enregistrer dès que personne ne parle.
+  const fond = ac.createConstantSource(), muet = ac.createGain(); muet.gain.value = 0; fond.connect(muet).connect(dest); fond.start();
   if (music) {
     const buf = await ac.decodeAudioData(await music.arrayBuffer());
     musicNode = ac.createBufferSource(); musicNode.buffer = buf; musicNode.loop = true;
