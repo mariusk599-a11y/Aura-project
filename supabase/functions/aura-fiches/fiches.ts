@@ -995,7 +995,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const cap = generale && body.allure !== "approfondi" && !body.tone ? capitale(lisible) : null;
     if (cap) return await redonner(cap.texte, [{ n: 1, type: "web", title: cap.titre, url: cap.url, publisher: "Banque mondiale", snippet: cap.texte.replace(/\*\*| \[1\]/g, ""), date: null, trust: 3 }], "bibliothèque");
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
-    const modele = codeDemande || presentation || body.voice || body.attachment_text || raisonne || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
+    const modele = codeDemande || presentation || body.voice || body.attachment_text || raisonne || decision || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
     if (modele) {
       sse.send({ event: "state", data: { state: "searching" } });
