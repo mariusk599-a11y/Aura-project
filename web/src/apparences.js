@@ -7,6 +7,7 @@ export const APPARENCES = [
   { id: 'galaxie', nom: 'Galaxie', famille: 'Nuit', detail: 'Une grande galaxie tourne, avec de vraies planètes devant.', theme: 'dark', scene: 'galaxie' },
   { id: 'boule', nom: 'Dans la sphère', famille: 'Nuit', detail: 'Une grande sphère de verre remplit l’écran : la galaxie et les planètes tournent dedans.', theme: 'dark', scene: 'boule' },
   { id: 'planetes', nom: 'Planètes', famille: 'Nuit', detail: 'Le Soleil et ses huit planètes en orbite.', theme: 'dark', scene: 'planetes' },
+  { id: 'obsidienne', nom: 'Obsidienne', famille: 'Nuit', detail: 'Noir profond et violet électrique : une sphère de verre où la lumière s’enroule, et quatre raccourcis.', theme: 'dark', scene: 'obsidienne' },
   { id: 'nuages', nom: 'Nuages', famille: 'Ciel', detail: 'Un ciel bleu de plein jour, avec des nuages qui passent.', theme: 'light', scene: 'nuages' },
   { id: 'aube', nom: 'Aube', famille: 'Ciel', detail: 'Bleu pâle, rose et pêche, avec un soleil doux.', theme: 'light', scene: 'aube' },
   { id: 'ciel', nom: 'Ciel vivant', famille: 'Ciel', detail: 'Le ciel suit l’heure : aube, midi, coucher de soleil, étoiles.', theme: 'heure', scene: 'ciel' },
@@ -19,6 +20,7 @@ export const nomApparence = (valeur) => (String(valeur).includes('+') ? `${chois
 
 // Une mise à jour apporte des fonctions, avec ou sans nouveau modèle. Elle ne change jamais l'apparence choisie.
 export const MISES_A_JOUR = [
+  { date: '2026-12-25', titre: 'Obsidienne', modeles: ['obsidienne'], fonctions: ['Un modèle noir et violet, avec quatre raccourcis sur l’accueil'] },
   { date: '2026-12-25', titre: 'Conversations plus pratiques', modeles: [],
     fonctions: ['Messages longs : « Afficher plus » et « Afficher moins »', 'Toute la conversation et ses fichiers téléchargés en une touche', 'Toute la conversation copiée en une touche', 'Zone d’écriture plus visible et contraste fort si l’appareil le demande', 'Petite lumière quand Aura écoute, réfléchit ou parle'] },
   { date: '2026-12-25', titre: 'Apparences d’Aura', modeles: ['epure', 'galaxie', 'boule', 'planetes', 'nuages', 'aube', 'ciel'],

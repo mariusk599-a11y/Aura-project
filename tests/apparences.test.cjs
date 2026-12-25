@@ -57,6 +57,7 @@ srv.listen(PORT, async () => {
       dire(!errors.length, `aucune erreur${errors.length ? ` (${errors[0]})` : ''}`);
     } catch (e) { check(false, `${a.nom} : ${e.message.split('\n').slice(0, 4).join(' ')}${errors[0] ? ` | ${errors[0]}` : ''}`); }
     await ctx.close();
+    if (a.id === 'obsidienne') for (const [w, h] of [[360, 640], [412, 915]]) { const q = await ouvrir(a.id, { width: w, height: h }), l = q.p.locator('#welcome .cap:visible'); check(await l.count() === 4 && !(await vus(q.p, ['#hello', ...['image', 'ecrit', 'apprendre', 'document'].map((k) => `#welcome [data-cap="${k}"]`)])).length, `${a.nom} : quatre raccourcis entiers en ${w} × ${h}`); await q.p.click('#welcome [data-cap="apprendre"]'); check(await q.p.isVisible('#sheet'), `${a.nom} : un raccourci ouvre le vrai outil`); await q.ctx.close(); }
     const o = await ouvrir(a.id, { width: 1280, height: 760 }); const abs = await vus(o.p, ['#newChatBtn', '#input', '#micBtn', '#oralBtn', '#drawer', neuf ? '#plusBtn' : '#attachBtn']); check(!abs.length && !(await large(o.p)) && !o.errors.length, `${a.nom} : ordinateur${abs.length ? ` (${abs})` : ''}`); await o.ctx.close();
   };
   try {

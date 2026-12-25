@@ -30,7 +30,7 @@ function couleurs() {
   } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
   const h = new Date().getHours(), soir = h >= 18 || h < 4;
   $('#accueilSub').textContent = actuel.id === 'epure' ? 'Comment puis-je vous aider ?' : estNuit(actuel.scene) ? 'Je vous écoute' : 'Que voulez-vous faire ?';
-  if (actuel.scene) $('#helloWord').textContent = estNuit(actuel.scene) || soir ? 'Bonsoir' : 'Bonjour';
+  if (actuel.scene) $('#helloWord').textContent = soir || (estNuit(actuel.scene) && actuel.id !== 'obsidienne') ? 'Bonsoir' : 'Bonjour';
 }
 function animer() {
   decor?.arreter(); decor = null; $('#decor')?.remove();

@@ -1,6 +1,6 @@
 // Décor animé des apparences (ciel, galaxie, planètes), dessiné par la carte graphique.
 // Il ralentit seul sur un petit téléphone, s'arrête pendant la conversation et ne bloque jamais Aura : sans carte graphique, un dégradé fixe le remplace.
-const NUIT = ['galaxie', 'boule', 'planetes'];
+const NUIT = ['galaxie', 'boule', 'planetes', 'obsidienne'];
 export const estNuit = (scene) => NUIT.includes(scene);
 
 const PRECISION = '#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n';
@@ -52,6 +52,21 @@ vec3 t1=mix(vec3(.25,.6,1.),vec3(.66,.46,1.),v.x*.5+.5-v.y*.2);
 if(face<.5){gl_FragColor=vec4(t1*(grille(vec3(v,-z))*.1+.05*r)*bord,1.);return;}
 float f=pow(r,9.);float arc=exp(-pow((r-.93)*26.,2.))*smoothstep(.35,.95,dot(v/r,vec2(-.55,.83)))+.5*exp(-pow((r-.95)*30.,2.))*smoothstep(.6,1.,dot(v/r,vec2(.6,-.8)));
 gl_FragColor=vec4((t1*(f*.95+grille(vec3(v,z))*.2)+vec3(.85,.93,1.)*arc*.6)*bord,1.);}`;
+// Obsidienne : sphère de verre noir ; des filaments de lumière violette s'enroulent dedans.
+const FS_OBSIDIENNE = PRECISION + BRUIT + `varying vec2 v;uniform float t,asp,ya,ti,oy,R;
+float fil(vec2 q,float k){return pow(1.-abs(2.*fbm(q)-1.),k);}
+void main(){vec2 p=(v*2.-1.)*vec2(asp,1.)-vec2(0.,oy);p/=R;float r=length(p);
+vec3 V=vec3(.52,.2,1.),K=vec3(.95,.45,1.),B=vec3(.3,.42,1.);vec3 c=vec3(.028,.02,.052)+V*.10*exp(-r*.9);
+vec2 g=v*vec2(asp,1.)*46.,i=floor(g);float e=h(i);c+=mix(V,vec3(1.),.4)*step(.955,e)*(1.-smoothstep(0.,.13,length(fract(g)-.5)))*(.3+.3*sin(t*1.3+e*80.));
+c+=V*.55*exp(-max(r-1.,0.)*4.2)*step(1.,r);
+if(r<1.01){float z=sqrt(max(0.,1.-r*r));vec2 q=p/(.55+.6*z);q.y+=ti*.5*z;float a=2.6*(1.-r)*(1.-r)+t*.16+ya;mat2 m=mat2(cos(a),-sin(a),sin(a),cos(a));q=m*q;
+float w=fbm(q*1.3+t*.05);vec2 s=vec2(atan(q.y,q.x),0.);float o=r*3.2-s.x*1.2732-t*.35;
+float bras=.5+.5*cos(o*3.1416+w*3.);float f1=fil(q*1.9+w*1.4,7.),f2=fil(q*3.6-w*2.+9.,11.);
+vec3 d=vec3(.018,.01,.04)+V*.16*w*(1.-r*.5);d+=mix(V,K,w)*f1*(.45+1.1*bras)*smoothstep(.05,.5,r);d+=mix(B,vec3(1.,.85,1.),f2*.6)*f2*.8*bras*smoothstep(.1,.6,r);
+d+=K*.32*exp(-r*r*9.);float bord=pow(r,10.);d+=mix(B,K,.5+.5*p.x)*bord*1.15;
+vec2 n=p/max(r,.001);d+=vec3(.95,.88,1.)*(exp(-pow((r-.9)*24.,2.))*smoothstep(.45,.97,dot(n,vec2(-.55,.83)))*.75+exp(-pow((r-.94)*30.,2.))*smoothstep(.6,1.,dot(n,vec2(.6,-.8)))*.45);
+c=mix(d,c,smoothstep(.985,1.01,r));}
+c+=(h(gl_FragCoord.xy)-.5)/255.;gl_FragColor=vec4(c,1);}`;
 const VS_ORBITE = 'attribute vec2 p;uniform float r,rot,ti,ya,pers,oy;uniform vec2 ec;' + TOURNER + 'void main(){vec3 q=q3(vec3(p.x*r,0.,p.y*r));float d=1./(1.-q.z*pers);gl_Position=vec4(q.xy*ec*d+vec2(0.,oy),0,1);}';
 
 // Place de chaque photo dans planche.webp (x, y, largeur, hauteur), et anneaux de Saturne (128 couleurs avec transparence).
@@ -128,6 +143,7 @@ export class Decor {
   preparer() {
     this.im = {}; this.B = { carre: this.tampon([-1, -1, 1, -1, -1, 1, 1, 1]) };
     if (!estNuit(this.scene)) { this.ciel = this.programme(PLEIN, FS_CIEL); return; }
+    if (this.scene === 'obsidienne') { this.obsi = this.programme(PLEIN, FS_OBSIDIENNE); return; }
     this.fond = this.programme(PLEIN, FS_FOND); this.points = this.programme(VS_POINTS, FS_POINTS);
     this.planete = this.programme(VS_CARRE, FS_PLANETE);
     let g = 4242; const al = () => (g = (g * 16807) % 2147483647) / 2147483647, cl = () => al() + al() + al() + al() - 2;
@@ -158,7 +174,7 @@ export class Decor {
 
   dessiner() {
     const { gl, canvas } = this; if (!this.pret) return;
-    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
+    const nuit = estNuit(this.scene), dp = Math.min(devicePixelRatio || 1, this.obsi ? 1.4 : nuit ? 2 : 1.1) * this.qualite, L = Math.round(canvas.clientWidth * dp), H = Math.round(canvas.clientHeight * dp);
     if (!L || !H) return;
     if (canvas.width !== L || canvas.height !== H) { canvas.width = L; canvas.height = H; }
     gl.viewport(0, 0, L, H);
@@ -171,6 +187,9 @@ export class Decor {
       sy: scene === 'ciel' ? Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) : scene === 'nuages' ? .92 : .3 });
   }
   nuit(L, H, dp) {
+    if (this.obsi) { // la sphère prend la place libre entre la barre du haut et la phrase d'accueil
+      const l = this.canvas.clientWidth, h = this.canvas.clientHeight, libre = Math.max(150, h - 60 - (h > 620 ? 375 : 235)), R = Math.min(l * .36, libre / 2 - 8, 230);
+      this.gl.disable(this.gl.BLEND); this.carre(this.obsi, { t: this.t, asp: L / H, ya: this.yaw, ti: this.tilt, oy: 1 - 2 * (60 + libre / 2) / h, R: 2 * R / h }); return; }
     const { gl, scene, t, yaw, tilt } = this, asp = L / H, u = Math.min(L, H * (scene === 'boule' ? .68 : .62)) / L, add = () => gl.blendFunc(gl.ONE, gl.ONE), nor = () => gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     const boule = scene === 'boule', gal = scene === 'galaxie', oy = boule ? .1 : gal ? .2 : .24, ti = (boule ? .85 : gal ? .98 : 1.05) + tilt, ya = boule ? -.3 : gal ? -.42 : -.16;
     const ec = (k) => [k * u, k * u * asp], echelle = boule ? 1.16 : gal ? 1.12 : .9, pers = boule ? .42 : .22, E = ec(echelle), px = dp * u * L / dp / 390;

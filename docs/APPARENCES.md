@@ -8,4 +8,5 @@
 - **Batterie** : 30 images/s au plus, arrêt hors de l'accueil et en arrière-plan, finesse réduite puis image fixe si l'appareil est lent, dégradé si pas de carte graphique, immobile si l'appareil demande moins d'animations.
 - **Ajouter un modèle** : une ligne dans `APPARENCES`, sa scène, sa miniature `web/assets/apparences/<id>.webp`, une entrée dans `MISES_A_JOUR`, puis `tests/apparences.test.cjs` (il essaie toutes les fonctions dans chaque modèle).
 - **Images** : planètes et Voie lactée de Solar System Scope (CC BY 4.0, d'après la NASA), réduites ; crédit dans les réglages.
+- **Obsidienne** : dessin original (`FS_OBSIDIENNE` dans `decor.js`), aucune image extérieure. Quatre raccourcis de l'accueil d'origine restent visibles, en deux colonnes ; tout le reste est dans « + » et le menu. Toujours sombre.
 - **Tests en parallèle** : `PORT=4301 node tests/apparences.test.cjs boule` (un port par modèle).
