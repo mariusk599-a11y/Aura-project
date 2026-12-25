@@ -162,3 +162,10 @@ def test_exemples_de_raisonnement_ecrits_par_des_personnes():
     ex = pd.exemples_raisonnement(fr + en * 20, 10)
     assert len(ex) == 10 and any("français" in e["messages"][1]["content"] for e in ex)
     assert all(not pd.verifier(e) for e in ex)
+
+
+def test_lecture_avec_saut_de_ligne_special(tmp_path):
+    import entrainer as en
+    f = tmp_path / "e.jsonl"
+    f.write_text('{"messages": [{"role": "user", "content": "a\u2028b"}, {"role": "assistant", "content": "c"}]}\n', encoding="utf-8")
+    assert len(en.lire(f)) == 1

@@ -24,6 +24,8 @@ Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : 
 
 ## Pas à pas
 
+Le plus simple : `kaggle.sh` enchaîne les étapes 2 et 3 en une seule commande (indiquée en tête du fichier).
+
 1. **Console `/admin`** → carte « Modèle Aura » → **Télécharger la bibliothèque pour l'entraînement** → `bibliotheque.jsonl`.
 2. **Préparer les exemples** (sur n'importe quel ordinateur avec Python 3.10+, ou directement dans Kaggle) :
    `python preparer_donnees.py bibliotheque.jsonl --sortie donnees/`

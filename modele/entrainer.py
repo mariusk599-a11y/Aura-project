@@ -38,7 +38,7 @@ def vers_prompt_completion(exemple: dict) -> dict:
 
 
 def lire(chemin: Path) -> list[dict]:
-    return [vers_prompt_completion(json.loads(l)) for l in chemin.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [vers_prompt_completion(json.loads(l)) for l in chemin.read_text(encoding="utf-8").split("\n") if l.strip()]
 
 
 def config_compatible(classe, **voulu):
