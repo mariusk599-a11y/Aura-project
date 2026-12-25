@@ -1,6 +1,8 @@
 // Quotas : limites par personne et par jour, réglées dans la console (« Réglages »), et alertes avant qu'elles soient atteintes.
 import { type Limit, LIMITS, type LimitKind, limitFor } from "./premium.ts";
 
+/** Réponses plus légères données une fois la limite du jour atteinte. */
+export const RESERVE_ECO: Limit = { free: 50, premium: 200, site: 600, sitePremium: 1000 };
 export const SEUIL = 0.8;   // l'alerte part à 80 % : il reste le temps d'agir
 export const NOMS: Partial<Record<LimitKind, string>> = { conversation: "Questions", oral: "Phrases à voix haute", image: "Images", prodimage: "Images de vidéos", scenario: "Scénarios et vidéos", vision: "Photos regardées", media: "Fichiers audio et vidéo", document: "Pages de documents traduites ou corrigées", web: "Recherches web" };
 export type Regles = { minute?: number; limites?: Partial<Record<LimitKind, Partial<Limit>>> };

@@ -1,5 +1,5 @@
 import type { Comportement } from "./comportement.ts";
-import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, SEUIL } from "./quotas.ts";
+import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
 import type { Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
@@ -7,7 +7,7 @@ import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
-import { limitKeys, type LimitKind } from "./premium.ts";
+import { type Limit, limitKeys, type LimitKind } from "./premium.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WebResult } from "./search.ts";
 
@@ -55,7 +55,7 @@ export interface Store {
   /** Quota de générations par le modèle : par utilisateur et global, à la minute (absent dans les tests). */
   modelQuota?(userId: string): Promise<boolean>;
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
-  hostedQuota?(userId: string): Promise<boolean>;
+  hostedQuota?(userId: string, oral?: boolean): Promise<boolean | "eco">;
   /** Identifiant du modèle Aura chez Cloudflare (roue de secours), ou null. */
   modeleSecours?(): Promise<string | null>;
   /** Modèles du sélecteur, réglés dans la console (gardés une minute). */
@@ -329,16 +329,24 @@ export class SupabaseStore implements Store {
     const r = must(await this.db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;
     return r?.value?.id || null;
   }
-  async hostedQuota(userId: string) {
+  async hostedQuota(userId: string, oral = false): Promise<boolean | "eco"> {
     if (await this.isAdmin(userId)) return this.dailyLimit("conversation", userId);
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null));
     const regles = await this.regles().catch(() => SupabaseStore.regles);
     // Une discussion à voix haute enchaîne vite les phrases : 8 par minute la coupait.
     const [minute, jour] = await Promise.all([
       this.db.rpc("hit_rate", { p_key: `heberge:user:${userId}`, p_limit: Number(Deno.env.get("AURA_HOSTED_PER_USER_MIN") ?? Math.max(premium ? 25 : 0, regles.v.minute ?? 15)), p_window_seconds: 60 }).then((r) => r.data === true),
-      this.dailyLimit("conversation", userId),
+      // La voix a son propre compteur : parler avec Aura ne prend plus rien sur les questions écrites.
+      oral ? this.compteur("voix", userId, limiteEnVigueur("oral", regles.v), premium) : this.dailyLimit("conversation", userId),
     ]);
-    return minute && jour;
+    if (!minute) return false;
+    // Limite du jour atteinte : Aura continue de raisonner avec un modèle plus léger, dans une réserve à part.
+    return jour || (await this.compteur("eco", userId, RESERVE_ECO, premium) && "eco");
+  }
+  private async compteur(nom: string, userId: string, lim: Limit, premium: boolean) {
+    const jour = new Date().toISOString().slice(0, 10);
+    const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 86400 })).data === true;
+    return await hit(`${nom}:user:${userId}:${jour}`, premium ? lim.premium : lim.free) && await hit(`${nom}:jour:${jour}`, premium ? lim.sitePremium : lim.site);
   }
   async modelQuota(userId: string) {
     const hit = async (key: string, max: number) => (await this.db.rpc("hit_rate", { p_key: key, p_limit: max, p_window_seconds: 60 })).data === true;

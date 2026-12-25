@@ -134,7 +134,7 @@ export const fournisseurPret = (id: string, env: (k: string) => string = realEnv
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
+type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ /** Limite du jour atteinte : les petits modèles passent en premier, les grands restent disponibles ensuite. */ eco?: boolean; leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
   choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
@@ -291,6 +291,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const habituel = (m: string) => /gpt-oss/i.test(m);
   const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
   const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
+  if (opts.eco) suite.sort((a, b) => Number(!a.noms.some(petit)) - Number(!b.noms.some(petit))).forEach((e) => e.noms.sort((a, b) => Number(!petit(a)) - Number(!petit(b))));
   // À l'oral : grands modèles des services qui ne réutilisent pas les conversations, puis le petit modèle rapide, puis Mistral et Gemini.
   if (opts.oral) { const reserve = (e: { p: Provider }) => e.p.id === "mistral" || e.p.id === "gemini"; suite.splice(0, suite.length, ...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)); }
   const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);

@@ -359,9 +359,19 @@ export function greetingAnswer(message = "Bonjour"): { text: string; sources: Pu
   const hello = /bonsoir|bonne soir/.test(m) ? "Bonsoir" : /salut|slt|coucou/.test(m) ? "Salut" : /hello|hi\b|hey/.test(m) ? "Hello" : "Bonjour";
   return { text: `${hello} ! Comment puis-je vous aider ?`, sources: [] };
 }
+/** Sans IA pour raisonner, des passages trouvés par mots ne sont montrés que s'ils traitent vraiment de la question. */
+export function traiteLeSujet(message: string, a: { text: string; sources: PublicSource[] }): boolean {
+  const net = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const mots = [...new Set(net(message).match(/[\p{L}\d]{4,}/gu) ?? [])].filter((m) => !VIDES.test(m));
+  if (NEWS_QUESTION.test(message) || !mots.length) return true;
+  const texte = net(`${a.text} ${a.sources.map((s) => `${s.title} ${s.snippet ?? ""}`).join(" ")}`);
+  return mots.filter((m) => texte.includes(m.slice(0, Math.max(4, m.length - 2)))).length / mots.length >= 0.5;
+}
+const VIDES = /^(est.?ce|quel(le)?s?|comment|pourquoi|quand|combien|dans|avec|pour|sans|mais|donc|elle|elles|nous|vous|ils|leur|leurs|cette|cela|sont|etre|avoir|fait|fais|faire|faut|veux|peux|peut|puis|dois|doit|plus|moins|tres|bien|aussi|deja|avant|apres|explique.*|dis|donne.*|parle.*|what|when|where|which|does|have|that|this|with|about)$/;
 /** Les modèles sont momentanément indisponibles : on dit la vraie raison, dans la bonne langue, jamais « rien trouvé ». */
 export function sansModele<T extends { text: string; sources: PublicSource[] }>(a: T, used: string, message: string, langue: string | null): T {
   if (used === "accueil" && (GREETING.test(message) || politesse(message))) return { ...a, text: politesseSimple(salutRedresse(message) ?? message, langue), sources: [] };
+  if (/fiches|encyclopedie|actualites/.test(used) && !traiteLeSujet(message, a)) return { ...a, text: messageAttente(langue), sources: [] };
   if (/^fr/i.test(langue ?? "fr") && definitionDirecte(message, a.text, a.sources)) return { ...a, text: presenterDefinition(a.text, a.sources[0].title) };
   return a.text === noFicheAnswer().text ? { ...a, text: messageAttente(langue), sources: [] } : a;
 }
@@ -634,7 +644,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   let prevQuery: string | null = null;
   let used = "outil";
   // Contrôle du quota lancé pendant les recherches (environ 0,4 s de gagné) ; compté une seule fois.
-  let quotaP: Promise<boolean> | null = null;
+  let quotaP: Promise<boolean | "eco"> | null = null;
   // Décision unique : une conversation ne lance aucune recherche (bibliothèque, actualités, encyclopédie, web).
   const forteDemande = NEWS_QUESTION.test(body.message) || ADMIN_QUESTION.test(body.message) || faitPrecis(body.message) || oeuvreCitee(body.message) !== null || findLinks(body.message).length > 0;
   const passe = body.conversation_id && body.message.trim().split(/\s+/).length <= 2 ? (await historyP).slice(0, -1) : [];
@@ -651,8 +661,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const meteoP = ville ? within(meteo(ville).catch(() => null), 6000, null) : Promise.resolve(null);
   const chercher = !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   // Alerte à l'approche de la limite du jour ; une lecture lente ou en panne ne retarde jamais la réponse.
-  const resteDuJour = async () => { const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
-  const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
+  const resteDuJour = async () => { if (body.voice) return {}; const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
+  const quota = () => quotaP ??= (store.hostedQuota?.(user.id, Boolean(body.voice)) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
   const compris = comprendre(body.message) ?? "", salutTape = salutRedresse(body.message);
   // Photos jointes : regardées d'abord ; leur description suit ensuite le même chemin qu'un document.
@@ -1136,7 +1146,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           held = i === -1 ? "" : held.slice(i);
         };
         const degre = temperature(comportement, codeDemande || demarche || used.startsWith("sante") || raisonne);
-        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(body.voice ? { oral: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: creation === "maquette" ? 0.5 : codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : degre ?? 0.6, maxTokens: codeDemande || modele || allure === "approfondi" && !choix ? 4000 : choix?.reflexion ? 2800 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
+        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(body.voice ? { oral: true } : {}), ...(await quota() === "eco" ? { eco: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele } } : {}), leger: (allure === "rapide" && !codeDemande && !used.startsWith("sante") && reasoningEffort(body.message) === "low") && !faitPrecis(body.message) && !ADMIN_QUESTION.test(body.message) && !NEWS_QUESTION.test(body.message) && reasoningEffort(body.message, true) === "low", autre: allure === "autre", effort: allure === "approfondi" ? "high" : codeDemande ? "medium" : reasoningEffort(body.message, Boolean(body.voice)), temperature: creation === "maquette" ? 0.5 : codeDemande ? 0.2 : COMPUTATION.test(body.message) ? 0.1 : degre ?? 0.6, maxTokens: codeDemande || modele || allure === "approfondi" && !choix ? 4000 : choix?.reflexion ? 2800 : reasoningEffort(body.message, Boolean(body.voice)) === "low" ? 1200 : 2000, 
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
           secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null };
         // Un fichier à écrire (code, maquette) mérite d'attendre une fois que les services gratuits se libèrent, 25 secondes au plus.
@@ -1282,6 +1292,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
   if (used === "aucune_source" && (demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
   else if (!model && hostedAvailable()) answer = sansModele(answer, used, body.message, langueReponse(body.message, (await historyP).slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang));
+  // Limite du jour et réserve épuisées : on ne prétend pas qu'il suffit de réessayer tout de suite.
+  if (quotaP && answer.text === messageAttente("français") && await quota() === false && (await resteDuJour() as { quota?: { reste: number } }).quota?.reste === 0) answer = { ...answer, text: "Cette question demande que j'y réfléchisse vraiment, et je ne peux plus le faire aujourd'hui. Je préfère vous le dire plutôt que de vous répondre à côté. Elle est gardée ici : reposez-la dès que le compteur repart." };
   const messageId = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");
   (async () => {
     sse.send({ event: "state", data: { state: "searching" } });
