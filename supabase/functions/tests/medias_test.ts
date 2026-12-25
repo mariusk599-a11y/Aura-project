@@ -167,7 +167,7 @@ Deno.test("un refus n'est retenu que pour une raison de sécurité", async () =>
   const un = '{"ok": false, "raison": "Je ne peux fournir qu\'un seul scénario de 4 scènes à la fois. Veuillez demander un seul épisode."}';
   const f = await parler({ message: "Crée deux épisodes vidéos : une basketteuse et son chien" }, { ecrit: [un, FILM_OK] });
   assert(/```film\n/.test(f.fin.final_text) && f.appels.length === 2 && f.appels[1].corps.includes("un seul épisode"), f.brut.slice(0, 500));
-  const i = await parler({ message: "Crée une belle image" }, { ecrit: ['{"ok": false, "raison": "La demande est trop vague."}', PLAN] }); assert(/aura-file:/.test(i.fin.final_text), i.brut.slice(0, 500));
+  const i = await parler({ message: "Crée une belle image de forêt" }, { ecrit: ['{"ok": false, "raison": "La demande est trop vague."}', PLAN] }); assert(/aura-file:/.test(i.fin.final_text), i.brut.slice(0, 500));
   const non = await parler({ message: "Crée une image choquante" }, { ecrit: '{"ok": false, "raison": "Je ne peux pas montrer de violence."}' }); assert(!non.appels.some((a) => /flux/.test(a.url)) && non.appels.length === 1);
 });
 
@@ -187,4 +187,43 @@ Deno.test("série : même apparence dans chaque scène et chaque épisode, même
   const r = await parler({ message: "Crée l'épisode suivant", conversation_id: conv }, { histoire, ecrit: JSON.stringify({ ok: true, titre: "Suite", resume: "R", personnages: [{ nom: "Mina", apparence_en: "a blonde girl" }], scenes: [{ lieu: "Parc", action: "a", narration: "Mina revient.", image_en: "Mina walks in the rain" }] }) });
   const s = lireFilm(r.fin.final_text)!; assert(r.fin.intent === "film" && s.style === "realiste" && s.duree === 45 && s.format === "9:16", r.brut.slice(0, 700));
   assert(s.personnages[0].apparence_en.includes("white hair") && /Mina walks in the rain Mina always looks like this: a girl with white hair, grey eyes/.test(r.fin.final_text) && r.appels[0].corps.includes("grey eyes"));
+});
+
+import { filmPrecise, filmVague, imageVague, questionsFilm, reponseAuxQuestions, reproche } from "../_shared/medias.ts";
+import { politesse, salutRedresse } from "../_shared/savoir.ts";
+import { soignerImage } from "../_shared/images.ts";
+import { extractMemory, montrable } from "../aura-fiches/fiches.ts";
+const PLAINTE = "Je voulais que tu me demandes les informations sur la vidéo. Je t'aurais donné les informations avant de créer. C'est vrai que j'ai dit que je voulais une vidéo, mais c'est à toi de me demander comment veux-tu la vidéo. Et tu as généré automatiquement une vidéo, ce n'est pas normal.";
+Deno.test("vidéo ou image sans précision : Aura demande d'abord ; la réponse lance la création", async () => {
+  for (const q of ["Peux tu crée une vidéo pour moi ?", "Je veux une vidéo", "fais-moi un film de 30 secondes", "crée une vidéo réaliste"]) assert(filmVague(q), q);
+  for (const q of ["fais-moi une vidéo sur la mangue", "fais-en une vidéo", "transforme cette histoire en dessin animé"]) assert(!filmVague(q), q);
+  assert(imageVague("Crée une belle image") && !imageVague("crée une image de lion") && !imageVague("dessine un chat"));
+  const un = await parler({ message: "Peux tu crée une vidéo pour moi ?", conversation_id: conv }, { ecrit: FILM_OK, histoire: [{ role: "user", content: "Sqlut ora" }, { role: "assistant", content: "Bonjour !" }] });
+  assert(/Les personnages/.test(un.brut) && !/```film/.test(un.brut) && un.appels.length === 0, un.brut.slice(0, 700));
+  const Q = questionsFilm(), histoire = [{ role: "user", content: "Je veux une vidéo" }, { role: "assistant", content: Q }];
+  for (const q of ["Une basketteuse aux yeux gris au parc, réaliste, 30 secondes", "Surprends-moi", "réaliste, 45 secondes"]) assert(reponseAuxQuestions(q, Q) === "film", q);
+  for (const q of ["non merci", "ok", "Explique-moi la photosynthèse", "Quelle est la capitale du Mali ?", "je veux une vidéo"]) assert(reponseAuxQuestions(q, Q) === null, q);
+  const deux = await parler({ message: "Une basketteuse aux yeux gris au parc", conversation_id: conv }, { ecrit: FILM_OK, histoire });
+  assert(/```film\n/.test(deux.fin.final_text) && /"auto":true/.test(deux.fin.final_text), deux.fin.final_text);
+  const trois = await parler({ message: "fais-moi une vidéo sur la mangue", conversation_id: conv }, { ecrit: FILM_OK }); assert(/"auto":false/.test(trois.fin.final_text), "scénario à relire avant de fabriquer");
+  assert(filmPrecise("vidéo réaliste de 30 secondes avec une fille au parc") && !filmPrecise("une vidéo sur la mangue"));
+});
+Deno.test("reproche de ne pas avoir demandé : excuses et questions, jamais une nouvelle vidéo", async () => {
+  assert(reproche(PLAINTE) && !demandeFilm(PLAINTE));
+  const r = await parler({ message: PLAINTE, conversation_id: conv }, { ecrit: FILM_OK, histoire: [{ role: "user", content: "crée une vidéo" }, { role: "assistant", content: "**T**\n\n```film\n{}\n```" }] });
+  assert(/Vous avez raison/.test(r.brut) && !/```film/.test(r.brut) && r.appels.length === 0, r.brut.slice(0, 700));
+});
+Deno.test("salutation mal tapée comprise ; un vrai mot n'est pas pris pour une faute", () => {
+  for (const [q, v] of [["Sqlut ora", "Salut Aura"], ["bonjoir aura", "Bonjour Aura"], ["bonsoor", "Bonsoir"], ["Bnojour", "Bonjour"]]) assert(salutRedresse(q) === v && politesse(q), `${q} → ${salutRedresse(q)}`);
+  for (const q of ["saut", "salue Marie", "Salade", "bonheur", "salut comment faire du riz", "Salaire"]) assert(!politesse(q), q);
+});
+Deno.test("image : vêtements unis, yeux en premier ; un logo ou un texte voulu reste", () => {
+  const p = soignerImage("Mina, young woman, light grey eyes, wearing a blue basketball jersey");
+  assert(p.startsWith("Clearly visible light grey eyes.") && /plain unprinted sports tank top/.test(p) && !/jersey/.test(p), p);
+  for (const q of ["A poster that says HELLO", "a minimalist logo for a bakery", "a mountain lake"]) assert(soignerImage(q) === q, q);
+  assert(!/visible/.test(soignerImage("a girl with blue eyes and a boy with brown eyes")), "deux couleurs : aucune n'est imposée");
+});
+Deno.test("ligne « Souvenir » en gras : jamais montrée", () => {
+  const r = extractMemory("Voici.\n\n---\n\n**Souvenir :** La personne aime les séries.");
+  assert(r.text === "Voici." && r.memory === "La personne aime les séries.", JSON.stringify(r)); assert(montrable("Voici.\n**Souvenir :** La") === 7, String(montrable("Voici.\n**Souvenir :** La")));
 });

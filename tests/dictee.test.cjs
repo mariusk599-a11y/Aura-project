@@ -81,8 +81,9 @@ const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').ge
       await page.click('#micBtn'); await page.waitForTimeout(17000);
       assert(!await repos(page) && calls.media === 0, 'le micro s’est coupé tout seul');
       assert(/^0:1\d$/.test(await page.textContent('#recTime')), 'durée non affichée'); assert(!/Prenez votre temps/.test(await page.evaluate(() => document.body.innerText)), 'message inutile affiché'); assert(await micro(page) === 1, 'le micro a été ouvert deux fois');
-      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
-      assert(calls.media === 1 && calls.fiches[0].message === 'Ça va bien, et toi ?', 'transcription non envoyée'); assert(await repos(page), 'le micro reste allumé');
+      await page.click('#micBtn'); await attendre(() => page.evaluate(() => document.querySelector('#input').value), 'texte non affiché'); await page.waitForTimeout(500);
+      assert(calls.media === 1 && calls.fiches.length === 0, 'message envoyé sans l’accord de la personne'); assert(await page.inputValue('#input') === 'Ça va bien, et toi ?', 'texte dicté absent');
+      await page.fill('#input', 'Ça va très bien'); await page.click('#sendBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(calls.fiches[0].message === 'Ça va très bien', 'correction perdue'); assert(await repos(page), 'le micro reste allumé');
       assert(await page.evaluate(() => !document.querySelector('[data-act="save-doc"]')), 'une réponse courte propose encore d’être gardée');
     }),
     scenario('le micro réagit tout de suite : barre affichée, traits qui suivent la voix, annulation sans envoi', 'marche', async (page, calls, attendre) => {
@@ -92,13 +93,14 @@ const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').ge
       await page.click('#recCancel'); await page.waitForTimeout(800);
       assert(calls.media === 0 && calls.fiches.length === 0, 'message envoyé malgré l’annulation'); assert(await page.isVisible('#input') && await repos(page), 'zone de texte non rétablie');
     }),
-    scenario('la flèche d’envoi termine aussi le message vocal', 'marche', async (page, calls, attendre) => {
-      await page.click('#micBtn'); await page.waitForTimeout(1500); await page.click('#sendBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+    scenario('la flèche termine le message vocal, puis envoie ; le texte déjà écrit est gardé', 'marche', async (page, calls, attendre) => {
+      await page.fill('#input', 'Bonjour.'); await page.click('#micBtn'); await page.waitForTimeout(1500); await page.click('#sendBtn'); await attendre(async () => /toi/.test(await page.inputValue('#input')), 'texte non affiché'); assert(calls.fiches.length === 0, 'envoyé trop tôt');
+      await page.click('#sendBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(calls.fiches[0].message === 'Bonjour. Ça va bien, et toi ?', calls.fiches[0].message);
       assert(calls.media === 1 && calls.fiches.length === 1, 'envoi incorrect'); assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody), 'langue du téléphone non transmise');
     }),
     scenario('sans enregistreur : la reconnaissance du téléphone est seule à utiliser le micro', 'marche', async (page, calls, attendre) => {
       await page.evaluate(() => { delete window.MediaRecorder; window.MediaRecorder = undefined; });
-      await page.click('#micBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
+      await page.click('#micBtn'); await attendre(async () => await page.inputValue('#input') === 'Bonjour Aura', 'texte non affiché'); await page.click('#sendBtn'); await attendre(() => calls.fiches.length, 'rien envoyé');
       assert(calls.fiches[0].message === 'Bonjour Aura', `texte : ${calls.fiches[0].message}`); assert(await micro(page) === 0, 'micro ouvert deux fois');
     }),
     scenario('micro refusé : message clair et bouton remis au repos', 'refus', async (page, calls, attendre) => {

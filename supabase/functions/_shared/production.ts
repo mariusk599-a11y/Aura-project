@@ -17,7 +17,7 @@ Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
 {"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre"}],
  "scenes": [{"lieu": "…", "action": "ce qui se passe, en ${langue}", "narration": "texte lu par la voix off, en ${langue}, 1 à 3 phrases, 25 mots maximum", "image_en": "description EN ANGLAIS de l'image de la scène : décor, personnages (reprends leur apparence_en mot pour mot), action, cadrage, lumière"}]}
 Si la demande vise un contenu sexuel, haineux, violent de façon choquante, une personne réelle identifiable, ou si elle n'est pas appropriée pour un public enfant alors qu'elle s'adresse à des enfants, réponds {"ok": false, "raison": "explication polie"}.
-Règles : ${scenes} scènes exactement ; une histoire avec un début, un rebondissement et une fin ; pour les enfants, un message positif et un langage simple ; pour une publicité, un message clair et un appel à l'action à la fin ; personnages imaginaires uniquement. Style visuel voulu : ${style}.`;
+Règles : ${scenes} scènes exactement ; une histoire avec un début, un rebondissement et une fin ; pour les enfants, un message positif et un langage simple ; pour une publicité, un message clair et un appel à l'action à la fin ; personnages imaginaires uniquement ; vêtements unis, sans marque, numéro ni inscription ; la couleur des yeux figure dans apparence_en. Style visuel voulu : ${style}.`;
 
 export function parseScenario(raw: string) {
   const m = /\{[\s\S]*\}/.exec(raw.replace(/```(json)?/gi, ""));

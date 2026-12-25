@@ -8,7 +8,7 @@ import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
 import { type ChatMessage, ollamaChat } from "../_shared/ollama.ts";
-import { casParticulier, GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
+import { salutRedresse, casParticulier, GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
@@ -30,7 +30,7 @@ import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_
 import { findLinks, readLink } from "../_shared/liens.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
-import { episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { dejaDecrit, filmPrecise, filmVague, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -346,7 +346,7 @@ export function greetingAnswer(message = "Bonjour"): { text: string; sources: Pu
 }
 /** Les modèles sont momentanément indisponibles : on dit la vraie raison, dans la bonne langue, jamais « rien trouvé ». */
 export function sansModele<T extends { text: string; sources: PublicSource[] }>(a: T, used: string, message: string, langue: string | null): T {
-  if (used === "accueil" && (GREETING.test(message) || politesse(message))) return { ...a, text: politesseSimple(message, langue), sources: [] };
+  if (used === "accueil" && (GREETING.test(message) || politesse(message))) return { ...a, text: politesseSimple(salutRedresse(message) ?? message, langue), sources: [] };
   if (/^fr/i.test(langue ?? "fr") && definitionDirecte(message, a.text, a.sources)) return { ...a, text: presenterDefinition(a.text, a.sources[0].title) };
   return a.text === noFicheAnswer().text ? { ...a, text: messageAttente(langue), sources: [] } : a;
 }
@@ -368,8 +368,8 @@ const SENSITIVE = /(sant[ée]|malad|diab[eè]t|vih|sida|cancer|d[ée]pression|en
 /** Retire la ligne « <<souvenir: …>> » de la réponse et renvoie le souvenir proposé (jamais sensible ni déjà connu). */
 export function extractMemory(text: string, known: string[] = []): { text: string; memory: string | null } {
   // Forme attendue « <<souvenir: …>> » ; une ligne « souvenir: … » mal formée est aussi retirée (jamais montrée).
-  const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?\s*souvenir\s*:\s*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
-  const clean = text.replace(/<{1,2}\s*\/\s*souvenir\s*>{0,2}/gi, "").replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/^[ \t]*<?\s*souvenir\s*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>?[ \t]*)+$/, "").replace(/\s+$/, "");
+  const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?[*_ ]*souvenir[*_ ]*:[*_ ]*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
+  const clean = text.replace(/<{1,2}\s*\/\s*souvenir\s*>{0,2}/gi, "").replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/(?:^[ \t]*-{3,}[ \t]*\n+)?^[ \t]*<?[*_ ]*souvenir[*_ ]*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>?[ \t]*)+$/, "").replace(/\s+$/, "");
   if (!m) return { text: clean, memory: null };
   const memory = m[1].replace(/\s+/g, " ").trim().slice(0, 280);
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "");
@@ -494,7 +494,7 @@ const citees = (text: string): number[] => { const v: number[] = []; horsCode(te
 export function montrable(t: string): number {
   for (let i = t.indexOf("<"); i !== -1; i = t.indexOf("<", i + 1)) if (/^<{1,2}\s*\/?\s*(s|so|sou|souv|souve|souven|souveni|souvenir[\s\S]*)?$/i.test(t.slice(i))) return i;
   // Même ligne écrite sans chevrons (« Souvenir : La personne… ») : retenue aussi, sinon la voix la lirait.
-  const m = /(^|\s)(?:souvenir\s*:[\s\S]*|s(?:o(?:u(?:v(?:e(?:n(?:i(?:r\s*)?)?)?)?)?)?)?)$/i.exec(t);
+  const m = /(^|\s)(?:[*_]{0,3}souvenir[*_ ]*:[\s\S]*|[*_]{0,3}s(?:o(?:u(?:v(?:e(?:n(?:i(?:r[*_ ]*)?)?)?)?)?)?)?)$/i.exec(t);
   return m ? m.index + m[1].length : -1;
 }
 
@@ -616,7 +616,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const chercher = fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id) ?? Promise.resolve(true)).catch(() => false);
   // Message mal écrit (« jveu me suisider », « devlope moi un site ») : on teste aussi la lecture corrigée.
-  const compris = comprendre(body.message) ?? "";
+  const compris = comprendre(body.message) ?? "", salutTape = salutRedresse(body.message);
   // Photos jointes : regardées d'abord ; leur description suit ensuite le même chemin qu'un document.
   let vue: Vue | null = null, vueRatee = "";
   if (body.images?.length) {
@@ -639,10 +639,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const montage = demandeMontage(body.message);
   // « L'épisode suivant » reprend le dernier film de la conversation, même si l'on a parlé d'autre chose entre-temps.
   const filmAvant = echanges.filter((m) => m.role === "assistant" && /^```film\s*$/m.test(m.content)).at(-1)?.content ?? "", episode = Boolean(filmAvant) && episodeSuivant(body.message);
-  const film = !montage && (demandeFilm(body.message) || suiteFilm(body.message, avant) || episode);
+  // Rien de précis (« crée une vidéo pour moi ») : Aura demande d'abord ce que la personne imagine ; la réponse lance la création.
+  const reponse = reponseAuxQuestions(body.message, avant.aura), sansPiece = !body.attachment_text && !body.images?.length;
+  const maigre = !dejaDecrit(echanges.map((m) => m.content)), excuse = reprocheSansQuestion(body.message) && (/^```film\s*$/m.test(avant.aura) || demandeFilm(avant.personne));
+  const possible = sansPiece && !reponse && maigre && !demandeCapacite(body.message);
+  const demander = excuse || possible && filmVague(body.message) ? "film" : possible && imageVague(body.message) ? "image" : null;
+  const film = !montage && !demander && (reponse === "film" || demandeFilm(body.message) || suiteFilm(body.message, avant) || episode);
   const contexteLarge = () => echanges.slice(-8).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 1200) }) as ChatMessage);
   const planImage = async (): Promise<ImagePlan> => {
-    const suite = suiteImage(body.message, avant) || renvoieAvant(body.message) ? echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 800) }) as ChatMessage) : [];
+    const suite = suiteImage(body.message, avant) || reponse === "image" || renvoieAvant(body.message) ? echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 800) }) as ChatMessage) : [];
     const jointe = body.attachment_text ? `${body.attachment_text.slice(0, 4000)}\n${vue?.personne ? "(La photo montre une vraie personne : crée une personne imaginaire, sans copier son visage.)" : vue && body.image_reference ? "IMAGE DE RÉFÉRENCE FOURNIE" : ""}\n\nDemande : ` : "";
     const preparer = async (rappel = "", avantAussi = suite) => parsePlan((await hostedChat([{ role: "system", content: IMAGE_SYSTEM }, ...avantAussi, { role: "user", content: jointe + body.message + rappel }], () => {}, { timeoutMs: 40000, maxChars: 4000, autre: rappel !== "" })).text);
     const plan = await preparer();
@@ -679,13 +684,17 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (SELF_QUESTION.test(body.message)) {
     answer = selfAnswer(body.message);
     used = "accueil";
+  } else if (demander) {
+    const l = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
+    answer = { text: demander === "film" ? questionsFilm(l, excuse) : questionsImage(l), sources: [] };
+    used = "capacites";
   } else if (!body.images?.length && demandeCapacite(body.message)) {
     answer = { text: REPONSE_CAPACITE, sources: [] };
     used = "capacites";
   } else if ((film || montage) && hostedAvailable()) {
     answer = { text: "", sources: [] };
     used = film ? "film" : "montage";
-  } else if (hostedAvailable() && imagesAvailable() && !IMAGE_REQUEST.test(body.message) && suiteImage(body.message, avant) && !forbiddenRequest(body.message)
+  } else if (hostedAvailable() && imagesAvailable() && (reponse === "image" || !IMAGE_REQUEST.test(body.message) && suiteImage(body.message, avant)) && !forbiddenRequest(body.message)
     && (planSuite = await planImage().then((p) => (!p.ok && p.autre ? null : p)).catch(() => null))) {
     answer = { text: "", sources: [] };
     used = "image";
@@ -693,7 +702,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     answer = { text: "La création d'images n'est pas disponible pour le moment. Réessayez un peu plus tard.", sources: [] };
     used = "image";
   } else if (GREETING.test(body.message) || politesse(body.message)) {
-    answer = greetingAnswer(body.message);
+    answer = greetingAnswer(salutTape ?? body.message);
     used = "accueil";
   } else if (TRADUCTION.test(body.message) && hostedAvailable() && !body.model_id) {
     answer = noFicheAnswer();
@@ -790,16 +799,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         try {
           if (forbiddenRequest(body.message)) throw new Refus("Je ne peux pas produire ce type de vidéo.");
           if (!(await store.dailyLimit?.("scenario", user.id).catch(() => false) ?? true)) throw new Refus("Vous avez atteint la limite de scénarios pour aujourd'hui. Revenez demain !");
-          const suite = suiteFilm(body.message, avant) || episode, source = suite ? `${avant.personne} ${body.message}` : body.message, precedent = suite ? lireFilm(filmAvant) : null;
+          const suite = suiteFilm(body.message, avant) || episode, source = suite || reponse ? `${avant.personne} ${body.message}` : body.message, precedent = suite ? lireFilm(filmAvant) : null;
           const r = reglagesSuite(body.message, reglagesFilm(source), precedent), langue = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
           // La suite d'un film reprend son scénario ; « fais-en une vidéo » reprend le texte de l'échange précédent.
           const contexte: ChatMessage[] = !suite && renvoieAvant(body.message) ? contexteLarge() : avant.aura ? [{ role: "user", content: avant.personne.slice(0, 1500) }, { role: "assistant", content: suite ? filmAvant.slice(0, 9000) : alleger(avant.aura).slice(0, 3000) }] : [];
-          const demander = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3000, autre })).text);
-          let sc = await demander().catch((e) => { if (sse.signal.aborted) throw e; return demander(true, `\n\n(${RAPPEL_OUTIL} Écris un seul épisode.)`); });   // un scénario illisible ou refusé sans raison valable est redemandé une fois
-          if (!sc.ok && refusPersonnage(body.message, sc.raison)) sc = await demander(true, `\n\n(${RAPPEL_OUTIL})`);
+          const ecrireScenario = async (autre = false, rappel = "") => parseScenario((await hostedChat([{ role: "system", content: SCENARIO_SYSTEM(r.style, langue, Math.min(10, Math.max(3, Math.round(r.duree / 8)))) }, ...contexte, { role: "user", content: body.attachment_text ? `${body.attachment_text.slice(0, 6000)}\n\nDemande : ${body.message}${rappel}` : body.message + rappel }], () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 14000, maxTokens: 3000, autre })).text);
+          let sc = await ecrireScenario().catch((e) => { if (sse.signal.aborted) throw e; return ecrireScenario(true, `\n\n(${RAPPEL_OUTIL} Écris un seul épisode.)`); });   // un scénario illisible ou refusé sans raison valable est redemandé une fois
+          if (!sc.ok && refusPersonnage(body.message, sc.raison)) sc = await ecrireScenario(true, `\n\n(${RAPPEL_OUTIL})`);
           if (!sc.ok) throw new Refus(sc.raison);
           sc = fixerPersonnages(sc, precedent?.personnages);
-          text = texteFilm(sc, { ...r, langue, auto: !scenarioSeul(source) });
+          text = texteFilm(sc, { ...r, langue, auto: !scenarioSeul(source) && (suite || reponse === "film" || filmPrecise(body.message)) });
           if (langue === "français" && plusieursEpisodes(body.message)) text += "\n\nVoici le premier épisode. Quand il vous plaît, écrivez « Crée l'épisode suivant » : je garde les mêmes personnages.";
         } catch (e) {
           text = e instanceof Refus ? e.message : "Je n'ai pas réussi à écrire ce scénario cette fois-ci. Réessayez dans un instant.";
@@ -1001,7 +1010,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...history.slice(0, -1).slice(body.voice ? -10 : -12).map((m) => ({ role: m.role, content: m.content.slice(0, body.voice ? 500 : codeDemande && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));

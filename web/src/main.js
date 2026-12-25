@@ -82,7 +82,8 @@ async function boot() {
     onBeat: () => engine.speechBeat(),
   });
   dictation = new Dictation({
-    onText: (text, final) => { const el = $('#input'); el.value = text; autosize(); if (final && text && localStorage.getItem('aura-voice-send') !== 'non') send(); },
+    // Le texte dicté s'affiche dans la zone de saisie, après ce qui y était déjà : la personne relit, corrige, puis envoie elle-même.
+    onText: (text, final) => { const el = $('#input'); el.value = [S.avantDictee, text].filter(Boolean).join(' '); autosize(); el.scrollTop = el.scrollHeight; if (final && text && localStorage.getItem('aura-voice-send') === 'oui') send(); },
     onLevel: (lvl) => { engine.setMicLevel(lvl / 3); vagueMicro(lvl); },
     onState: (st, msg) => {
       setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle');
@@ -265,7 +266,7 @@ function bindUi() {
   });
   $('#micBtn').addEventListener('click', async () => {
     if (dictation.active) return dictation.stop();
-    speaker.stop();
+    speaker.stop(); S.avantDictee = $('#input').value.trim();
     try { await dictation.start(); } catch (e) { toast(e.message, true); }
   });
   $('#recCancel').addEventListener('click', () => dictation.cancel());
@@ -526,7 +527,7 @@ function fillAssistant(li, text, sources, final) {
 }
 
 async function send() {
-  if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et envoie
+  if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et affiche le texte
   const input = $('#input');
   const pieces = S.oral ? [] : S.pieces ?? [];
   if (S.streaming) return;
@@ -1185,7 +1186,7 @@ function renderSettings(body) {
     <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="zoneVoix"></div>
     <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Avec la voix choisie, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
-    <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') !== 'non' ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') === 'oui' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}
     <label class="switch"><span><strong>Utiliser mes fichiers</strong><br><span class="s">Autorise Aura à chercher dans vos fichiers privés quand c’est utile.</span></span><input type="checkbox" id="setDocs" ${p.private_docs_enabled !== false ? 'checked' : ''}></label>

@@ -1,5 +1,6 @@
 // AURA — sources de savoir ouvertes : Wikipédia (encyclopédie libre, 300+ langues) et actualités recoupées.
 // Wikipédia est sous licence CC BY-SA : chaque extrait est cité avec son lien.
+import { ecart, motConnu } from "./comprendre.ts";
 type Fetch = typeof fetch;
 const UA = "AuraAssistant/1.0 (assistant francophone ; contact via le site Aura)";
 
@@ -84,12 +85,27 @@ export const NEWS_QUESTION = /\b(actualit|aujourd'hui|hier|cette semaine|ce mois
 export const GREETING = /^\s*(bonjour|bonsoir|salut|coucou|hello|hi|hey|bjr|slt|bonne (journ[ée]e|soir[ée]e))\b[\s!.,]*(aura)?[\s!.,]*$/i;
 // Formules de politesse : si le message n'est fait que de cela, aucune recherche (« Bonjour Aura, comment ça va ? » ouvrait une fiche d'actrice).
 const POLITESSE = new RegExp("(?<![\\p{L}\\p{N}])(?:" + [
-  "bonjour", "bonsoir", "salut", "coucou", "hello", "hi", "hey", "bjr", "slt", "hola", "aura", "bonne (?:journ[ée]e|soir[ée]e|nuit)", "[àa] (?:bient[ôo]t|demain|plus(?: tard)?)", "au revoir", "good (?:morning|evening|night)", "bye",
+  "bonjour", "bonsoir", "salut", "bsr", "coucou", "hello", "hi", "hey", "bjr", "slt", "hola", "aura", "bonne (?:journ[ée]e|soir[ée]e|nuit)", "[àa] (?:bient[ôo]t|demain|plus(?: tard)?)", "au revoir", "good (?:morning|evening|night)", "bye",
   "(?:et )?(?:comment )?(?:est-ce que )?(?:tu vas|vous allez|vas[- ]tu|allez[- ]vous|[çc]a va|[çc]a roule|tu te portes|te portes[- ]tu)(?: bien)?(?: aujourd['’]hui)?", "quoi de neuf", "(?:tu es|t['’]es|vous [êe]tes) l[àa]",
   "(?:et )?(?:toi|vous)(?: aussi)?", "(?:moi (?:aussi )?)?(?:je vais|[çc]a va) (?:tr[èe]s |plut[ôo]t )?bien", "tr[èe]s bien", "bien", "merci(?: beaucoup| bien)?", "d['’]accord", "ok", "super", "parfait", "enchant[ée]e?",
   "how are you(?: doing)?(?: today)?", "i['’]?m fine", "thank(?:s| you)(?: very much)?", "what['’]s up", "c[óo]mo est[áa]s", "gracias", "mon ami[e]?", "cher|ch[èe]re",
 ].join("|") + ")(?![\\p{L}\\p{N}])", "giu");
-export const politesse = (m: string) => m.length <= 120 && /\p{L}/u.test(m) && !/\p{L}|\p{N}/u.test(m.replace(POLITESSE, " "));
+const politesseExacte = (m: string) => m.length <= 120 && /\p{L}/u.test(m) && !/\p{L}|\p{N}/u.test(m.replace(POLITESSE, " "));
+const SALUTS = ["bonjour", "bonsoir", "salut", "coucou", "hello", "merci"], SUITES = [...SALUTS, "beaucoup", "bien", "comment", "tout", "monde"];
+const proche = (mot: string, liste: string[]) => liste.find((c) => c === mot) ?? [1, 2].map((n) => liste.find((c) => mot.length >= 4 && (n === 1 || c.length >= 6) && ecart(mot, c, n) <= n)).find(Boolean);
+const NOM_AURA = /^(?:h?[ao]u?r+a+h?|oura|auro|aira)$/;
+/** « Sqlut ora », « bonjoir aura », « slaut » : une salutation tapée trop vite, remise en ordre ; `null` si ce n'en est pas une. */
+export function salutRedresse(m: string): string | null {
+  const mots = m.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(.)\1{2,}/g, "$1").replace(/[^a-z]+/g, " ").trim().split(" ");
+  if (!mots[0] || mots.length > 4 || m.length > 40 || /\d|\?/.test(m)) return null;
+  const premier = proche(mots[0], SALUTS) ?? (["slt", "bjr", "bsr", "cc"].includes(mots[0]) ? mots[0].replace("cc", "coucou") : null);
+  if (!premier || (premier !== mots[0] && !SALUTS.includes(mots[0]) && motConnu(mots[0]))) return null;
+  const suite = mots.slice(1).map((w) => NOM_AURA.test(w) ? "aura" : proche(w, SUITES) ?? w);
+  const t = [premier, ...suite].join(" ");
+  if (t === mots.join(" ") || !politesseExacte(t)) return null;
+  return t[0].toUpperCase() + t.slice(1).replace(/\baura\b/g, "Aura");
+}
+export const politesse = (m: string) => politesseExacte(m) || salutRedresse(m) !== null;
 /** Demande de traduction d'un texte donné : le modèle suffit, une recherche ne ferait que retarder et brouiller la réponse. */
 export const TRADUCTION = /^\s*(?:aura[\s,]+)?(?:s['’]il (?:te|vous) pla[îi]t[\s,]+)?(?:(?:peux[- ]tu|tu peux|pouvez[- ]vous|vous pouvez|can you|could you|please)\s+)*(?:(?:me|nous)\s+)?(?:tradui\p{L}*|translate|traduce|traducir)(?![\p{L}])|^\s*(?:comment (?:dit[- ]on|on dit|dire|tu dis)|how do you say)(?![\p{L}])/iu;
 

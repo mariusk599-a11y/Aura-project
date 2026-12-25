@@ -85,6 +85,22 @@ async function echecImage(res: Response): Promise<Error> {
   return res.status === 429 && /daily|allocation|neuron/i.test(detail) ? new ImagesEpuisees() : new Error(`image : HTTP ${res.status}`);
 }
 
+const TEXTE_DEMANDE = /\b(logo|lettering|typography|text (?:that|saying|reading)|the (?:text|words?|letters?|title|name)|reads|saying|poster|flyer|signboard|slogan|caption)\b|["“«][^"”»]{1,60}["”»]/i;
+const YEUX = /\b((?:(?:pale|light|dark|bright|deep|striking|piercing|silver|steel|emerald|ice|golden|pearl)[- ])*(?:gr[ea]y|blue|green|hazel|amber|brown|violet|black|golden|silver))[- ]eye(?:s|d)\b/gi;
+/**
+ * Le générateur ajoute de faux textes et des marques aux vêtements de sport, et oublie la couleur des yeux citée tard dans la description
+ * (essais du 25/12/2026) : vêtements unis demandés avec des mots positifs, couleur des yeux rappelée en premier. Un texte ou un logo voulu est laissé tel quel.
+ */
+export function soignerImage(prompt: string): string {
+  if (TEXTE_DEMANDE.test(prompt)) return prompt;
+  const p = prompt.replace(/\b(?:(?:basketball|football|soccer|sports?|team|athletic|volleyball|handball)[- ])+(?:jersey|uniform|kit)\b|\bjersey\b/gi, "plain unprinted sports tank top")
+    .replace(/(?<!unprinted )\b(t-?shirt|hoodie|sweatshirt|sweater|tracksuit|baseball cap|sneakers|backpack)\b/gi, "plain unprinted $1");
+  const yeux = new Set([...prompt.matchAll(YEUX)].map((m) => m[1].toLowerCase()));
+  const couleurs = new Set([...yeux].map((y) => y.split(/[- ]/).at(-1)));
+  const tete = [couleurs.size === 1 ? `Clearly visible ${[...yeux].sort((a, b) => b.length - a.length)[0]} eyes.` : "", /unprinted|wearing|cloth|outfit|dress|shirt/i.test(p) ? "Plain solid-color clothing without any print, number or logo." : ""].filter(Boolean).join(" ");
+  return `${tete} ${p}`.trim().slice(0, 1700);
+}
+
 /** Produit l'image (JPEG) avec FLUX sur Cloudflare. */
 export async function generateImage(prompt: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${IMAGE_MODEL}`;
@@ -92,7 +108,7 @@ export async function generateImage(prompt: string, opts: { fetchImpl?: typeof f
   const res = await doFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${env("CLOUDFLARE_API_TOKEN")}` },
-    body: JSON.stringify({ prompt, steps: 8 }),   // 8 = qualité maximale de FLUX schnell
+    body: JSON.stringify({ prompt: soignerImage(prompt), steps: 8 }),   // 8 = qualité maximale de FLUX schnell
     signal: AbortSignal.timeout(55_000),
   });
   if (!res.ok) throw await echecImage(res);

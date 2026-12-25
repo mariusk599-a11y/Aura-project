@@ -54,6 +54,9 @@ function construire(): Index {
   return { connus, parLettre, parSon, rang };
 }
 
+/** Un vrai mot (« saut », « salue ») : à ne pas prendre pour une faute de frappe. */
+export const motConnu = (mot: string): boolean => (index ??= construire()).connus.has(mot);
+
 export function corrigerMot(mot: string): string {
   const ix = index ??= construire();
   if (mot.length < 4 || /\d/.test(mot)) return mot;
