@@ -87,7 +87,7 @@ const RAISONS: Record<Motif, string> = {
   panne: "le site n'a pas répondu ou refuse la lecture automatique. Dis-le, puis propose de réessayer ou de coller le texte",
 };
 /** Consigne jointe à un aperçu : utile et honnête, sans jargon. */
-export const CONSIGNE_APERCU = "(Tu as ouvert ce site. Tu as lu sa présentation, pas les produits, prix ou images affichés à l'écran. Dis d'abord ce qu'est le site et ce qu'on y trouve, puis propose une suite utile. Ne donne aucun avis sur son apparence ni aucun prix absent du texte ; pour cela, propose une capture d'écran. Pas de jargon technique.)";
+export const CONSIGNE_APERCU = "(Tu as ouvert ce site. Tu as lu sa présentation, pas les produits, prix ou images affichés à l'écran. Dis d'abord ce qu'est le site et ce qu'on y trouve, puis propose une suite utile. Ne donne aucun avis sur son apparence ni aucun prix absent du texte ; pour cela, demande à la personne de t'envoyer une capture d'écran (toi, tu ne peux pas en faire). Pas de jargon technique.)";
 export const consigneLien = (lien: string, motif: Motif) => `(Tu as essayé d'ouvrir ${lien} : ${RAISONS[motif]}. Tu sais ouvrir les pages publiques : ne dis jamais que tu ne peux pas ouvrir de lien ni aller sur le web. N'invente rien sur son contenu.)`;
 const CONNEXION = /\/(?:admin|login|signin|sign-in|connexion|auth|dashboard|wp-admin)(?:[/?#]|$)/i;
 
