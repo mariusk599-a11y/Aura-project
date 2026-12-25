@@ -9,6 +9,7 @@ import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
 import { renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
+import { controler as controlerFichier } from './securite.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
 import { oublierFacture, renderFacture } from './facture.js';
 import { oublierArgent, renderArgent } from './argent.js';
@@ -1124,6 +1125,7 @@ function joindreAuMessage(payload, pieces, text) {
 }
 /** Panneau « Mes fichiers » : import dans la bibliothèque personnelle. */
 async function uploadFile(file) {
+  try { controlerFichier(file.name, new Uint8Array(await file.slice(0, 4096).arrayBuffer())); } catch (e) { return toast(`« ${file.name} » : ${e.message}`, true); }
   // Audio ou vidéo : transcription, puis le texte accompagne la prochaine question.
   if (/^(audio|video)\//.test(file.type) || /\.(mp3|m4a|wav|ogg|oga|opus|flac|aac|mp4|webm|mov|mpeg)$/i.test(file.name)) {
     if (file.size > 25 * 1024 * 1024) return toast('Audio ou vidéo trop lourd : 25 Mo au maximum.', true);

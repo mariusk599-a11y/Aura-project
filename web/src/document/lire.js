@@ -1,10 +1,12 @@
 // Lecture d'un document sur l'appareil → Markdown. Word, Excel, PowerPoint, OpenDocument, EPUB, HTML, RTF, CSV, texte ; PDF et photos par le worker.
 import { lireCsv, separateur } from '../creer/fichiers.js';
+import { controler, nomsZip } from '../securite.js';
+import { lireCourriel } from './courriel.js';
 
 const dec = (o) => new TextDecoder().decode(o), MAX_DEPLIE = 60 * 1024 * 1024;
 export const ext = (nom) => /\.([a-z0-9]{1,8})$/i.exec(nom ?? '')?.[1].toLowerCase() ?? '';
 export const IMAGES = /^(png|jpe?g|webp|gif|bmp|avif)$/;
-export const LUS = '.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.epub,.html,.htm,.rtf,.csv,.tsv,.txt,.md,.json,.xml,.srt,.vtt,image/*';
+export const LUS = '.pdf,.docx,.xlsx,.pptx,.docm,.xlsm,.pptm,.eml,.zip,.odt,.ods,.odp,.epub,.html,.htm,.rtf,.csv,.tsv,.txt,.md,.json,.xml,.srt,.vtt,image/*';
 
 /** Fichiers d'une archive ZIP choisis par leur nom ; taille dépliée limitée. */
 export async function deplier(octets, garder) {
@@ -89,10 +91,20 @@ export function demander(quoi, donnees, dire = () => {}) {
   if (!worker) { worker = new Worker('/document/worker.js', { type: 'module' }); worker.onmessage = ({ data }) => { const a = attente.get(data.id); if (!a) return; if (data.etape) return a.dire(data.etape); attente.delete(data.id); data.erreur ? a.non(new Error(data.erreur)) : a.oui(data.ok); }; worker.onerror = () => { for (const a of attente.values()) a.non(new Error('Le lecteur de documents n’a pas pu démarrer. Vérifiez votre connexion et réessayez.')); attente.clear(); worker = null; }; }
   return new Promise((oui, non) => { const id = ++suite; attente.set(id, { oui, non, dire }); worker.postMessage({ id, quoi, ...donnees }); });
 }
-/** @returns {Promise<{md: string, feuilles?: object[], pages?: number, scan?: boolean, image?: boolean}>} */
+/** @returns {Promise<{md: string, feuilles?: object[], pages?: number, scan?: boolean, image?: boolean, alertes?: string[]}>} */
 export async function lire(fichier) {
-  const e = ext(fichier.name), o = new Uint8Array(await fichier.arrayBuffer());
-  if (!o.length) throw new Error('Ce fichier est vide.');
+  const o = new Uint8Array(await fichier.arrayBuffer()); if (!o.length) throw new Error('Ce fichier est vide.');
+  const alertes = controler(fichier.name, o), d = await lireOctets(fichier, o);   // contrôlé avant toute lecture
+  return { ...d, alertes: [...alertes, ...(d.alertes ?? [])] };
+}
+async function lireOctets(fichier, o) {
+  const e = ext(fichier.name).replace(/^(doc|xls|ppt)m$/, '$1x');
+  if (e === 'msg') throw new Error('Ce format d’e-mail n’est pas lu. Enregistrez le message en .eml, ou envoyez une capture.');
+  if (e === 'eml') return lireCourriel(o, html);
+  if (e === 'zip') {
+    const z = nomsZip(o); if (!z) throw new Error('Cette archive est abîmée ou incomplète.');
+    return { md: `# Contenu de l’archive (rien n’a été ouvert)\n\n${z.noms.slice(0, 200).map((n) => `- ${n}`).join('\n')}`, alertes: z.secret ? ['Cette archive est protégée par un mot de passe : son contenu n’a pas pu être contrôlé. C’est une méthode fréquente pour cacher un virus.'] : [] };
+  }
   if (/^(doc|xls|ppt)$/.test(e)) throw new Error(`L’ancien format .${e} n’est pas lu. Ouvrez-le puis enregistrez-le en .${e}x, ou en PDF.`);
   if (IMAGES.test(e) || (!e && fichier.type.startsWith('image/'))) return { md: '', image: true, scan: true, pages: 1 };
   if (e === 'pdf' || dec(o.subarray(0, 5)) === '%PDF-') return demander('pdf', { octets: o });

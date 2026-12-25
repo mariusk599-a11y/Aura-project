@@ -12,6 +12,8 @@ export function pisteDiscrete(secondes = 12, hz = 8000) {
 /** À appeler pendant un toucher. `onTerminer` : la personne arrête depuis la notification. */
 export function resterPresent({ onTerminer = () => {} } = {}) {
   const url = URL.createObjectURL(pisteDiscrete()), son = new Audio(url), ms = navigator.mediaSession; son.loop = true;
+  // iPhone et Mac (Safari) : dire que la page écoute ET parle, sinon l'un peut couper l'autre.
+  const session = navigator.audioSession, regler = (t) => { try { if (session) session.type = t; } catch { /* réglage inconnu */ } }; regler('play-and-record');
   const jouer = () => son.play().catch(() => {});
   jouer();
   if (ms) try {
@@ -26,6 +28,6 @@ export function resterPresent({ onTerminer = () => {} } = {}) {
     get joue() { return !son.paused; },
     /** Au retour sur la page : relance la piste (une vidéo a pu la couper) et rend la durée de l'arrêt, en secondes. */
     revenir() { battre(); if (son.paused) jouer(); const s = Math.round(gel / 1000); gel = 0; return s; },
-    fermer() { clearInterval(iv); son.pause(); son.removeAttribute('src'); URL.revokeObjectURL(url); if (ms) try { ms.metadata = null; ms.playbackState = 'none'; for (const a of ['pause', 'stop', 'play']) ms.setActionHandler(a, null); } catch { /* sans importance */ } },
+    fermer() { clearInterval(iv); regler('auto'); son.pause(); son.removeAttribute('src'); URL.revokeObjectURL(url); if (ms) try { ms.metadata = null; ms.playbackState = 'none'; for (const a of ['pause', 'stop', 'play']) ms.setActionHandler(a, null); } catch { /* sans importance */ } },
   };
 }

@@ -1,6 +1,7 @@
 // Pièces jointes au message, comme dans une messagerie : le fichier est préparé sur l'appareil et part avec la demande.
 import { demander, ext, IMAGES, lire } from './document/lire.js';
 import { resumer } from './document/passages.js';
+import { controler } from './securite.js';
 
 export const MAX_PIECES = 5, MAX_IMAGES = 3, PLACE = 8600;
 export const estImage = (f) => IMAGES.test(ext(f.name)) || f.type?.startsWith('image/');
@@ -18,6 +19,7 @@ export const preparerImage = async (f) => ({ images: [await reduire(f, 1400, 0.8
 
 /** @returns {Promise<{texte?: string, images?: string[], reference?: string, note?: string}>} */
 export async function preparer(f, { transcrire }) {
+  if (estSon(f) || estImage(f)) controler(f.name, new Uint8Array(await f.slice(0, 4096).arrayBuffer()));   // un programme peut porter un nom de photo
   if (estSon(f)) {
     if (f.size > 25 * 1024 * 1024) throw new Error('Audio ou vidéo trop lourd : 25 Mo au maximum.');
     return { texte: (await transcrire(f)).text, son: true };
@@ -25,7 +27,8 @@ export async function preparer(f, { transcrire }) {
   if (f.size > 40 * 1024 * 1024) throw new Error('Fichier trop lourd : 40 Mo au maximum.');
   if (estImage(f)) return preparerImage(f);
   const d = await lire(f);
-  if (d.md.trim()) return { texte: d.md };
+  const alertes = d.alertes ?? [];
+  if (d.md.trim()) return { texte: alertes.length ? `(Contrôle de sécurité de ce fichier : ${alertes.join(' ')})\n\n${d.md}` : d.md, note: alertes[0] };
   if (!d.scan) throw new Error('Aucun texte lisible dans ce fichier.');
   // PDF scanné : Aura regarde ses premières pages.
   const r = await demander('images', { octets: new Uint8Array(await f.arrayBuffer()) }), pages = r.images.slice(0, MAX_IMAGES);

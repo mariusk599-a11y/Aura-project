@@ -2,13 +2,19 @@
 // Les citations [n] deviennent des pastilles cliquables reliées aux sources de la réponse.
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Un lien qui affiche le nom d'un site et mène à un autre montre sa vraie destination. */
+function honnete(label, url) {
+  const vu = /^(?:https?:\/\/)?(?:www\.)?((?:[\w-]+\.)+[a-z]{2,})(?:[/:?#]|$)/i.exec(label)?.[1]?.toLowerCase(), vrai = /^https?:\/\/(?:[^/?#@]*@)?(?:www\.)?([^/:?#]+)/i.exec(url)?.[1]?.toLowerCase();
+  return vu && vrai && vu !== vrai && !vrai.endsWith(`.${vu}`) && !vu.endsWith(`.${vrai}`) ? `${label} (${vrai})` : label;
+}
+
 function inline(text, sourceCount) {
   let s = esc(text);
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_m, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
   // Image créée par Aura, rangée dans l'espace privé de la personne : chargée ensuite par l'application (jamais d'URL externe).
   s = s.replace(/!\[([^\]\n]{0,200})\]\(aura-file:([\w\-/.]{10,200})\)/g, (_m, alt, path) => /\.\./.test(path) ? '' : `<figure class="gen-img"><img data-aura-file="${path}" alt="${alt}">${alt.startsWith('Photo existante') ? '' : `<figcaption><button type="button" class="btn small" data-dl-image="${path}">Télécharger l’image</button></figcaption>`}</figure>`);
-  s = s.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${label}</a>`);
+  s = s.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${honnete(label, url)}</a>`);
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
   s = s.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (m, list) => {
     const nums = list.split(',').map((x) => Number(x.trim())).filter((n) => n >= 1 && n <= sourceCount);

@@ -1,6 +1,7 @@
 // Lecture d'une page web dont la personne donne le lien dans la conversation.
 // Sécurité : HTTPS seulement, adresses internes refusées (assertPublicHttpsUrl, à chaque redirection),
-// 3 redirections au plus, 2 Mo lus au plus, HTML ou texte seulement. Le texte obtenu est une DONNÉE non fiable.
+// 3 redirections au plus, sites signalés et programmes jamais ouverts, 2 Mo lus au plus (3 Mo pour un PDF ou un Word). Le texte obtenu est une DONNÉE non fiable.
+import { estProgramme, sansInvisibles, siteSignale } from "./securite.ts";
 import { assertPublicHttpsUrl, type Resolver } from "./ssrf.ts";
 
 /** `apercu` : la page se construit dans le navigateur ; seul ce que le site publie sur lui-même a été lu. */
@@ -25,7 +26,9 @@ const decode = (s: string) => s.replace(/&([A-Za-z])(acute|grave|circ|uml|tilde|
 /** Texte lisible d'une page HTML : contenu principal si possible, sans scripts, menus ni pied de page. */
 export function htmlToText(html: string): { title: string; text: string } {
   const title = decode((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim()).slice(0, 200);
-  let h = html.replace(/<(script|style|noscript|svg|template|iframe|form)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  let h = html.replace(/<(script|style|noscript|svg|template|iframe|form)[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ")
+    // Texte invisible pour la personne : il sert surtout à glisser des ordres aux assistants.
+    .replace(/<(\w+)(?=[^>]*(?:\shidden(?=[\s>=])|style=["'][^"']*(?:display:\s*none|visibility:\s*hidden|font-size:\s*0(?![.\d])|opacity:\s*0(?![.\d]))))[^>]*>[^<]*<\/\1>/gi, " ");
   const main = /<(main|article)[\s>][\s\S]*?<\/\1>/i.exec(h)?.[0];
   if (main && main.replace(/<[^>]+>/g, "").trim().length > 400) h = main;
   else h = h.replace(/<(nav|header|footer|aside)[\s\S]*?<\/\1>/gi, " ");
@@ -78,12 +81,14 @@ export function liensUtiles(message: string, avant: { role: string; content: str
   return [];
 }
 
-export type Motif = "connexion" | "introuvable" | "format" | "vide" | "panne";
+export type Motif = "connexion" | "introuvable" | "format" | "vide" | "panne" | "dangereux" | "programme";
 const RAISONS: Record<Motif, string> = {
   connexion: "la page demande une connexion. Tu n'as pas le mot de passe de la personne et tu ne dois jamais le demander. Dis-le, puis propose qu'elle copie le texte ou joigne une capture d'écran de ce qu'elle voit",
   introuvable: "l'adresse n'existe pas ou plus. Dis-le et propose de vérifier l'adresse",
-  format: "le lien mène à un fichier ou à une vidéo que tu ne lis pas. Dis-le et propose de joindre le fichier ou de coller le texte",
+  format: "le lien mène à un fichier trop lourd, à une vidéo ou à un format que tu ne lis pas en ligne. Dis-le et propose de joindre le fichier ou de coller le texte",
   vide: "la page s'est ouverte mais n'a pas donné de texte lisible (elle se construit dans le navigateur ou demande une connexion). Dis-le, puis propose de copier le texte ou de joindre une capture d'écran",
+  dangereux: "ce site est signalé comme dangereux (vol de données ou logiciel malveillant). Tu as refusé de l'ouvrir pour protéger la personne. Dis-le clairement, conseille de ne pas y aller et de ne rien y saisir. Si elle y a déjà donné un mot de passe ou un code, conseille de le changer tout de suite sur le site officiel et de prévenir sa banque ou son opérateur",
+  programme: "le lien télécharge un programme ou une application, tu n'ouvres jamais ce genre de fichier. Dis-le, et conseille de ne l'installer que depuis la boutique officielle du téléphone ou le site officiel de l'éditeur",
   panne: "le site n'a pas répondu ou refuse la lecture automatique. Dis-le, puis propose de réessayer ou de coller le texte",
 };
 /** Consigne jointe à un aperçu : utile et honnête, sans jargon. */
@@ -102,8 +107,9 @@ export async function lireLien(raw: string, opts: Options = {}): Promise<{ page:
   let current = raw;
   for (let hop = 0; hop < 4; hop++) {
     const url = await assertPublicHttpsUrl(current, [new URL(current).hostname.toLowerCase()], opts.resolve);
+    if (await siteSignale(url.hostname, doFetch)) return non("dangereux");
     // En-tête sans accent : certains serveurs (celui du CEPICI) répondent « erreur 500 » à un caractère non ASCII.
-    const res = await doFetch(url, { redirect: "manual", headers: { "User-Agent": "AuraAssistant/1.0 (lecture d'un lien partage)", Accept: "text/html,text/plain;q=0.9" }, signal: AbortSignal.timeout(10_000) });
+    const res = await doFetch(url, { redirect: "manual", headers: { "User-Agent": "AuraAssistant/1.0 (lecture d'un lien partage)", Accept: "text/html,text/plain;q=0.9,application/pdf;q=0.8" }, signal: AbortSignal.timeout(10_000) });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get("location"); await res.body?.cancel().catch(() => {});
       if (!loc) return non("panne");
@@ -112,10 +118,22 @@ export async function lireLien(raw: string, opts: Options = {}): Promise<{ page:
     }
     if (!res.ok) { await res.body?.cancel().catch(() => {}); return non(res.status === 401 ? "connexion" : res.status === 404 || res.status === 410 ? "introuvable" : "panne"); }
     const type = res.headers.get("content-type") ?? "";
-    if (!/text\/html|text\/plain|application\/xhtml/i.test(type)) { await res.body?.cancel().catch(() => {}); return non("format"); }
+    if (estProgramme(url, type, res.headers.get("content-disposition") ?? "")) { await res.body?.cancel().catch(() => {}); return non("programme"); }
+    const doc = /application\/pdf/i.test(type) ? "pdf" : /wordprocessingml\.document/i.test(type) ? "docx" : "", limite = doc ? 3_000_000 : 2_000_000;
+    if (doc ? Number(res.headers.get("content-length") ?? 0) > limite : !/text\/html|text\/plain|application\/xhtml/i.test(type)) { await res.body?.cancel().catch(() => {}); return non("format"); }
     const reader = res.body!.getReader(); const parts: Uint8Array[] = []; let size = 0;
-    for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; parts.push(value); if (size > 2_000_000) { await reader.cancel().catch(() => {}); break; } }
-    const raw2 = new TextDecoder().decode(parts.reduce((a, b) => { const c = new Uint8Array(a.length + b.length); c.set(a); c.set(b, a.length); return c; }, new Uint8Array()));
+    for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; parts.push(value); if (size > limite) { await reader.cancel().catch(() => {}); break; } }
+    if (doc && size > limite) return non("format");
+    const octets = new Uint8Array(size); let k = 0; for (const x of parts) { octets.set(x, k); k += x.length; }
+    if (doc) {   // chargé seulement au besoin ; un fichier renommé est refusé
+      try {
+        const { debutPdf, docxToText } = await import("./extract.ts"), max = opts.maxChars ?? 8000;
+        if (doc === "pdf" ? new TextDecoder().decode(octets.subarray(0, 5)) !== "%PDF-" : octets[0] !== 0x50) return non("format");
+        const t = sansInvisibles(doc === "pdf" ? await debutPdf(octets, max) : docxToText(octets)).trim();
+        return t.length < 40 ? non("vide") : { motif: null, page: { url: url.toString(), title: decodeURIComponent(url.pathname.split("/").pop() || url.hostname).slice(0, 200), text: t.slice(0, max) } };
+      } catch { return non("format"); }
+    }
+    const raw2 = sansInvisibles(new TextDecoder().decode(octets));
     const page = /text\/plain/i.test(type) ? { title: url.hostname, text: raw2.trim() } : htmlToText(raw2);
     const protegee = CONNEXION.test(url.pathname + "/") || /type=["']?password/i.test(raw2);
     // Page presque vide, remplie ensuite par le navigateur (boutiques, applications) : on lit ce que le site publie sur lui-même.

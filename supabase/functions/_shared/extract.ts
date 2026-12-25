@@ -56,4 +56,14 @@ export async function extractFileText(bytes: Uint8Array, mime: string): Promise<
   return text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/[ \t]{2,}/g, " ").replace(/[ \t]*\n[ \t]*/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, MAX_CHARS);
 }
 
+/** Début d'un PDF trouvé en ligne : on s'arrête dès que la place est prise, pour rester léger. */
+export async function debutPdf(bytes: Uint8Array, maxChars: number, maxPages = 12): Promise<string> {
+  const pdf = await getDocumentProxy(bytes); let t = "";
+  for (let i = 1; i <= Math.min(maxPages, pdf.numPages) && t.length < maxChars; i++) {
+    const c = await (await pdf.getPage(i)).getTextContent();
+    t += `[Page ${i}]\n${c.items.map((x) => "str" in x ? x.str + (x.hasEOL ? "\n" : " ") : "").join("").replace(/[ \t]{2,}/g, " ").trim()}\n\n`;
+  }
+  return t.replace(/\[Page \d+\]\s*/g, "").trim() ? t.trim() : "";
+}
+
 export { chunkText } from "./chunk.ts";

@@ -36,6 +36,7 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
 import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
 import { CONSIGNE_APERCU, consigneLien, findLinks, liensUtiles, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
@@ -458,7 +459,7 @@ export function filOral(avant: { role: string; content: string }[], message: str
 
 /** Retire d'un texte venu d'une source les balises qui pourraient sortir de son cadre. */
 export function sanitizeSourceText(raw: string): string {
-  return String(raw ?? "").replace(/<\/?\s*(sources?|instructions?|system|systeme)\b[^>]*>/gi, "").trim();
+  return sansInvisibles(String(raw ?? "")).replace(/<\/?\s*(sources?|instructions?|system|systeme)\b[^>]*>/gi, "").trim();
 }
 
 /** Les extraits numérotés envoyés au modèle, enfermés dans des balises : ce sont des données, jamais des ordres. */
@@ -1045,7 +1046,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       webText += `\n[${n}] ${temps.texte}`;
     }
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
-    let ownText = "", noteLien = "";
+    let ownText = "", noteLien = "", pageLue = "";
     const provided = new Set<number>(modeles);
     for (const link of liensUtiles(body.message, (await historyP).slice(0, -1))) {
       const { page, motif } = await lireLien(link, { maxChars: 7000 }).catch(() => ({ page: null, motif: "panne" as const }));
@@ -1055,6 +1056,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 2 });
         provided.add(n);
         ownText += `\n\n[${n}] Page envoyée par la personne : ${page.title} (${page.url})\n${page.text}`;
+        pageLue += `\n${page.text}`;
         if (page.apercu) noteLien += `\n\n${CONSIGNE_APERCU}`;
       } else noteLien += `\n\n${consigneLien(link, motif)}`;   // à part : elle doit arriver même sans aucune source
     }
@@ -1074,6 +1076,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         ownText += `\n\n[${n}] Document importé par la personne : « ${doc.name} »\n${doc.text}`;
       }
     }
+    const recu = `${vue ? vue.texte : ""}\n${body.attachment_text ?? ""}\n${demandeSiArnaque(body.message) ? body.message : ""}`.trim();
+    const securite = consigneSecurite({ recu, page: pageLue, liens: findLinks(`${body.message}\n${(body.attachment_text ?? "").slice(0, 9000)}`) });
+    if (securite) { noteLien += `\n\n${securite}`; cleReponse = null; }
     const extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
     const services = body.voice || ownText ? "" : consigneServices(body.message);

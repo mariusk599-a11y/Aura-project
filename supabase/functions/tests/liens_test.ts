@@ -29,7 +29,7 @@ Deno.test("services : l'adresse exacte d'une clé ou d'un réglage, seulement qu
 });
 Deno.test("liens : une boutique remplie par le navigateur est lue par sa présentation publique", async () => {
   const demandes: string[] = [];
-  const lire = (html: string, md: Response | null, u = "https://boutique.org/") => lireLien(u, { resolve: () => Promise.resolve(["93.184.216.34"]), fetchImpl: ((x: URL) => { demandes.push(String(x)); return Promise.resolve(demandes.length === 1 ? new Response(html, { headers: { "content-type": "text/html" } }) : md ?? new Response("", { status: 404 })); }) as unknown as typeof fetch });
+  const lire = (html: string, md: Response | null, u = "https://boutique.org/") => lireLien(u, { resolve: () => Promise.resolve(["93.184.216.34"]), fetchImpl: ((x: URL) => { if (String(x).includes("cloudflare-dns")) return Promise.resolve(Response.json({})); demandes.push(String(x)); return Promise.resolve(demandes.length === 1 ? new Response(html, { headers: { "content-type": "text/html" } }) : md ?? new Response("", { status: 404 })); }) as unknown as typeof fetch });
   const tete = `<title>Boutique</title><meta name="description" content="Téléphones, maison et mode : achetez auprès de vendeurs approuvés, partout.">`, app = `<main id="main"></main>`;
   const md = new Response("# Boutique\n> Paiement à la livraison.", { headers: { "content-type": "text/plain" } });
   const a = await lire(`${tete}<link rel="alternate" type="text/markdown" href="/llms.txt">${app}`, md);
