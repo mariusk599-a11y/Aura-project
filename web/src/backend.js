@@ -248,7 +248,7 @@ export class RemoteBackend {
   async production(payload) {
     const res = await fetch(`${this.url}/functions/v1/aura-production`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify(payload) });
     const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error || 'Production impossible pour le moment.');
+    if (!res.ok) throw Object.assign(new Error(j.error || 'Production impossible pour le moment.'), { code: j.code, photos: j.photos === true });
     return j;
   }
   /** Passages d'un document : traduire, corriger ou prendre des notes (fonction aura-document) ; rien n'est conservé. */

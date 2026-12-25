@@ -50,6 +50,9 @@ async function parler(body: Record<string, unknown>, o: { histoire?: { role: str
     const url = String(u instanceof Request ? u.url : u), corps = init?.body instanceof FormData ? `[formulaire] ${[...init.body.keys()].join(",")} ${init.body.get("prompt")}` : String(init?.body);
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     appels.push({ url, corps });
+    if (o.reserveVide && /flux/.test(url)) return new Response('{"errors":[{"message":"daily free allocation of 10,000 neurons"}]}', { status: 429 });
+    if (url.startsWith("https://pixabay.com/api/")) return Response.json({ hits: [{ id: 7, user: "Awa", pageURL: "https://pixabay.com/photos/marche-7/", largeImageURL: "https://pixabay.com/get/7.jpg" }] });
+    if (url.startsWith("https://pixabay.com/get/")) { const b = new Uint8Array(2000); b[0] = 0xff; b[1] = 0xd8; return new Response(b); }
     if (/flux/.test(url)) return Response.json({ result: { image: btoa("i".repeat(2000)) } });
     if (corps.includes("image_url")) return o.visionEnPanne ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: o.vue } }] });
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: Array.isArray(o.ecrit) ? o.ecrit.length > 1 ? o.ecrit.shift() : o.ecrit[0] : o.ecrit } }] })}\n\ndata: [DONE]\n\n`);
@@ -228,4 +231,15 @@ Deno.test("image : vêtements unis, yeux en premier ; un logo ou un texte voulu 
 Deno.test("ligne « Souvenir » en gras : jamais montrée", () => {
   const r = extractMemory("Voici.\n\n---\n\n**Souvenir :** La personne aime les séries.");
   assert(r.text === "Voici." && r.memory === "La personne aime les séries.", JSON.stringify(r)); assert(montrable("Voici.\n**Souvenir :** La") === 7, String(montrable("Voici.\n**Souvenir :** La")));
+});
+
+Deno.test("réserve d'images vide : une vraie photo est montrée comme telle, avec son auteur ; jamais pour un logo", async () => {
+  Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef012345678");
+  try {
+    const r = await parler({ message: "crée une photo d'un marché à Abidjan" }, { ecrit: PLAN, reserveVide: true });
+    assert(/photo existante/.test(r.fin.final_text) && /Je ne l'ai pas créée/.test(r.fin.final_text) && /\[Pixabay\]\(https:\/\/pixabay\.com\/photos\/marche-7\/\)/.test(r.fin.final_text), r.brut.slice(0, 600));
+    const l = await parler({ message: "crée un logo de lion" }, { ecrit: '{"ok": true, "prompt": "Clean vector logo of a lion", "legende": "Un logo"}', reserveVide: true });
+    assert(/images du jour ont déjà été créées/.test(l.fin.final_text) && !l.appels.some((a) => /pixabay/.test(a.url)), l.brut.slice(0, 600));
+  } finally { Deno.env.delete("PIXABAY_API_KEY"); }
+  const s = await parler({ message: "crée une photo d'un marché à Abidjan" }, { ecrit: PLAN, reserveVide: true }); assert(/images du jour ont déjà été créées/.test(s.fin.final_text));
 });

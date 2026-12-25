@@ -7,7 +7,7 @@ function inline(text, sourceCount) {
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_m, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
   // Image créée par Aura, rangée dans l'espace privé de la personne : chargée ensuite par l'application (jamais d'URL externe).
-  s = s.replace(/!\[([^\]\n]{0,200})\]\(aura-file:([\w\-/.]{10,200})\)/g, (_m, alt, path) => /\.\./.test(path) ? '' : `<figure class="gen-img"><img data-aura-file="${path}" alt="${alt}"><figcaption><button type="button" class="btn small" data-dl-image="${path}">Télécharger l’image</button></figcaption></figure>`);
+  s = s.replace(/!\[([^\]\n]{0,200})\]\(aura-file:([\w\-/.]{10,200})\)/g, (_m, alt, path) => /\.\./.test(path) ? '' : `<figure class="gen-img"><img data-aura-file="${path}" alt="${alt}">${alt.startsWith('Photo existante') ? '' : `<figcaption><button type="button" class="btn small" data-dl-image="${path}">Télécharger l’image</button></figcaption>`}</figure>`);
   s = s.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${label}</a>`);
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<em>$2</em>');
   s = s.replace(/\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g, (m, list) => {

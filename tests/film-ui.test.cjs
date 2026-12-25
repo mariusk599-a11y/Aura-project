@@ -13,12 +13,13 @@ srv.listen(4231, async () => {
   const b = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, args: ['--autoplay-policy=no-user-gesture-required'] });
   try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1, acceptDownloads: true }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message));
-    let reponse = '', n = 0, images = 0, refus = 0;
+    let reponse = '', n = 0, images = 0, refus = 0; const photos = [];
     await ctx.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await ctx.route('**/functions/v1/**', (r) => { const u = r.request().url();
       if (u.includes('aura-fiches')) return r.fulfill({ contentType: 'text/event-stream', body: `event: done\ndata: ${JSON.stringify({ message_id: `m${++n}`, conversation_id: 'c1', cited: [], intent: 'film', suggestions: {}, final_text: reponse })}\n\n` });
-      if (u.includes('aura-production')) { if (refus) return r.fulfill({ status: 429, json: { error: 'Vous avez atteint la limite d’images pour aujourd’hui.' } }); images++; return r.fulfill({ json: { image: `data:image/png;base64,${png(images * 60, 90, 160).toString('base64')}` } }); }
+      if (u.includes('aura-production')) { if (refus === 2) { const c = r.request().postDataJSON(); if (c.action !== 'photo') return r.fulfill({ status: 429, json: { error: 'Limite atteinte : toutes les images du jour ont déjà été créées.', code: 'reserve', photos: true } }); photos.push(c); return photos.length > 1 ? r.fulfill({ status: 404, json: { error: 'Aucune', code: 'aucune' } }) : r.fulfill({ json: { image: `data:image/png;base64,${png(90, 160, 60).toString('base64')}`, id: '42', auteur: 'Awa <b>', page: 'https://pixabay.com/photos/lion-42/' } }); }
+        if (refus) return r.fulfill({ status: 429, json: { error: 'Vous avez atteint la limite d’images pour aujourd’hui.' } }); images++; return r.fulfill({ json: { image: `data:image/png;base64,${png(images * 60, 90, 160).toString('base64')}` } }); }
       return r.fulfill({ json: {} }); });
     await p.goto('http://localhost:4231/'); await p.waitForTimeout(1000);
     check(await p.locator('[data-panel="studio"],[data-panel="production"],[data-cap="studio"]').count() === 0, 'les studios ne sont plus dans le menu ni sur l’accueil');
@@ -34,6 +35,10 @@ srv.listen(4231, async () => {
     m = await demander(film({ auto: false })); await p.waitForTimeout(400); check(images === 2 && await m.locator('[data-film="creer"]').isVisible(), 'un scénario seul attend l’accord avant de fabriquer');
     await m.locator('summary').click(); check(await m.locator('textarea').count() === 2 && await m.locator('.prod-scenes b').count() === 0, 'le scénario se lit et se corrige, sans code injecté');
     refus = 1; await m.locator('[data-film="creer"]').click(); await m.locator('[role="alert"]').waitFor(); check(/limite/.test(await m.locator('[role="alert"]').textContent()) && await m.locator('[data-film="creer"]').isVisible(), 'une limite atteinte est expliquée et l’on peut recommencer'); refus = 0;
+    refus = 2; m = await demander(film()); await m.locator('[data-film="photos"]').waitFor(); check(/personnages inventés n’y seront pas/.test(await m.textContent()), 'réserve vide : de vraies photos sont proposées, honnêtement');
+    if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/film-photos.png` });
+    await m.locator('[data-film="photos"]').click(); await m.locator('video').waitFor({ timeout: 40000 }); check(photos.length === 2 && photos[0].format === '9:16' && photos[1].exclure[0] === '42', 'la vidéo se fait avec des photos, sans répéter la recherche');
+    check(await m.locator('a[href="https://pixabay.com/photos/lion-42/"]').count() === 1 && /Awa <b>/.test(await m.textContent()), 'auteur et source affichés, sans code injecté'); refus = 0;
     m = await demander(`Voici.\n\n${B}film\n{"titre":"x","scenes":[]}\n${B}`); check(/mal écrit/.test(await m.textContent()), 'un scénario incomplet est signalé');
     m = await demander(`Ajoutez vos photos.\n\n${B}montage\n{}\n${B}`); await m.locator('input[type="file"]').first().setInputFiles([{ name: 'a.png', mimeType: 'image/png', buffer: png(200, 40, 40) }, { name: 'b.png', mimeType: 'image/png', buffer: png(40, 200, 40) }]);
     await m.locator('.studio-clip').nth(1).waitFor(); check(true, 'le montage de ses propres photos s’ouvre dans la réponse');

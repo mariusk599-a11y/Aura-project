@@ -80,7 +80,7 @@ Prérequis : Node 20+, Deno 2, Supabase CLI, un projet Supabase et les clés de 
    - Dans Authentication, activez **Anonymous sign-ins** et un **captcha**, puis renseignez l'**URL du site**.
 2. **Secrets**, sur votre poste (jamais dans le code) :
    ```bash
-   supabase secrets set GROQ_API_KEY=… CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… TAVILY_API_KEY=… VOYAGE_API_KEY=… \
+   supabase secrets set GROQ_API_KEY=… CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… TAVILY_API_KEY=… VOYAGE_API_KEY=… PIXABAY_API_KEY=… \
      AURA_ALLOWED_ORIGIN=https://votre-domaine AURA_FREE_PER_DAY=2 AURA_DAILY_BUDGET_FREE_USD=8
    # facultatif : autres fournisseurs gratuits (voir docs/CONVERSATION-GROQ.md)
    # paiement :  CINETPAY_APIKEY=… CINETPAY_SITE_ID=… AURA_SITE_URL=https://votre-domaine

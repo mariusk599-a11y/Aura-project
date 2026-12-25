@@ -15,7 +15,7 @@ Tu écris seulement le scénario : un autre outil crée ensuite les images, la v
 Écris un scénario court, original et captivant, prêt à être produit en ${scenes} scènes, avec une narration en ${langue}.
 Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, de la forme :
 {"ok": true, "titre": "…", "resume": "une phrase", "personnages": [{"nom": "…", "apparence_en": "description visuelle précise EN ANGLAIS, identique d'une scène à l'autre"}],
- "scenes": [{"lieu": "…", "action": "ce qui se passe, en ${langue}", "narration": "texte lu par la voix off, en ${langue}, 1 à 3 phrases, 25 mots maximum", "image_en": "description EN ANGLAIS de l'image de la scène : décor, personnages (reprends leur apparence_en mot pour mot), action, cadrage, lumière"}]}
+ "scenes": [{"lieu": "…", "action": "ce qui se passe, en ${langue}", "narration": "texte lu par la voix off, en ${langue}, 1 à 3 phrases, 25 mots maximum", "image_en": "description EN ANGLAIS de l'image de la scène : décor, personnages (reprends leur apparence_en mot pour mot), action, cadrage, lumière", "recherche_en": "2 à 4 mots simples EN ANGLAIS pour retrouver une photo du même décor ou de la même action, sans nom propre"}]}
 Si la demande vise un contenu sexuel, haineux, violent de façon choquante, une personne réelle identifiable, ou si elle n'est pas appropriée pour un public enfant alors qu'elle s'adresse à des enfants, réponds {"ok": false, "raison": "explication polie"}.
 Règles : ${scenes} scènes exactement ; une histoire avec un début, un rebondissement et une fin ; pour les enfants, un message positif et un langage simple ; pour une publicité, un message clair et un appel à l'action à la fin ; personnages imaginaires uniquement ; vêtements unis, sans marque, numéro ni inscription ; la couleur des yeux figure dans apparence_en. Style visuel voulu : ${style}.`;
 
@@ -29,7 +29,7 @@ export function parseScenario(raw: string) {
   return {
     ok: true as const, titre: String(j.titre ?? "Sans titre").slice(0, 120), resume: String(j.resume ?? "").slice(0, 300),
     personnages: (Array.isArray(j.personnages) ? j.personnages : []).slice(0, 6).map((p: Record<string, unknown>) => ({ nom: String(p.nom ?? "").slice(0, 60), apparence_en: String(p.apparence_en ?? "").slice(0, 300) })),
-    scenes: scenes.map((s: Record<string, unknown>) => ({ lieu: String(s.lieu ?? "").slice(0, 120), action: String(s.action ?? "").slice(0, 400), narration: String(s.narration).slice(0, 400), image_en: String(s.image_en).slice(0, 900) })),
+    scenes: scenes.map((s: Record<string, unknown>) => ({ lieu: String(s.lieu ?? "").slice(0, 120), action: String(s.action ?? "").slice(0, 400), narration: String(s.narration).slice(0, 400), image_en: String(s.image_en).slice(0, 900), ...(typeof s.recherche_en === "string" && s.recherche_en.trim() ? { recherche_en: s.recherche_en.trim().slice(0, 80) } : {}) })),
   };
 }
 

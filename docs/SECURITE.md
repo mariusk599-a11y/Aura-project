@@ -17,7 +17,7 @@
 
 | Secret | Où il vit |
 |---|---|
-| Clés des fournisseurs de conversation (`GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN`…), `TAVILY_API_KEY`, `VOYAGE_API_KEY`, `CINETPAY_APIKEY`, `CINETPAY_SITE_ID` | **Secrets des fonctions Supabase uniquement** |
+| Clés des fournisseurs de conversation (`GROQ_API_KEY`, `CLOUDFLARE_API_TOKEN`…), `TAVILY_API_KEY`, `PIXABAY_API_KEY`, `VOYAGE_API_KEY`, `CINETPAY_APIKEY`, `CINETPAY_SITE_ID` | **Secrets des fonctions Supabase uniquement** |
 | `SUPABASE_SERVICE_ROLE_KEY` | Fourni automatiquement aux fonctions ; sur le poste de l'équipe pour `ingest-knowledge.ts` |
 | Clé publique Supabase (`sb_publishable_…`) | Seule clé présente dans `aura.html` : `build.mjs` refuse une clé de service |
 

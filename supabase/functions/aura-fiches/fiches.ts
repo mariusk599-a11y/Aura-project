@@ -28,6 +28,7 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { CONSIGNE_MODELE, corpsModele, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
 import { findLinks, readLink } from "../_shared/liens.ts";
+import { chercherPhoto, photoConvient } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
 import { dejaDecrit, filmPrecise, filmVague, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
@@ -835,11 +836,20 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (!plan.ok) throw new Refus(plan.raison || "Que voulez-vous voir sur l'image ? Décrivez-la en une phrase et je la crée.");
         sse.send({ event: "state", data: { state: "writing" } });
         const reference = vue && !vue.personne ? body.image_reference : undefined;
+        // Réserve du jour vide : une vraie photo proche, annoncée comme telle, plutôt que rien. Jamais à la place d'un dessin, d'un logo ou d'une image jointe.
+        const secours = async (e: unknown) => {
+          if (!(e instanceof ImagesEpuisees) || reference || !photoConvient(plan.prompt)) throw e;
+          const p = await chercherPhoto({ recherche: plan.recherche, prompt: plan.prompt, memoire: store }).catch(() => null);
+          if (!p) throw e;
+          const chemin = await store.saveImage!(user.id, p.octets);
+          return `Je ne peux plus créer de nouvelle image aujourd'hui : elles reviennent demain. En attendant, voici **une photo existante** proche de votre demande. Je ne l'ai pas créée, et elle peut différer de ce que vous avez décrit.\n\n![Photo existante de ${p.auteur}](aura-file:${chemin})\n\nPhoto de ${p.auteur}, sur [Pixabay](${p.page}). Demain, redites-moi « Crée l'image » et je la fais.`;
+        };
         const creer = async () => await store.saveImage!(user.id, await (reference ? imageDepuis(plan.prompt, reference) : generateImage(plan.prompt)));
-        const paths = [await creer()];
+        const premiere = await creer().then((p) => ({ p }), async (e) => ({ photo: await secours(e) }));
+        const paths = "p" in premiere ? [premiere.p] : [];
         // « Trois modèles » : chaque image compte dans la limite du jour ; une image de trop en échec n'efface pas les autres.
-        for (let i = combienImages(body.message); i > 1; i--) if (await store.imageQuota?.(user.id).catch(() => false) ?? true) { const p = await creer().catch(() => null); if (p) paths.push(p); }
-        text = `${plan.legende}\n\n${paths.map((p) => `![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${p})`).join("\n\n")}`;
+        if (paths.length) for (let i = combienImages(body.message); i > 1; i--) if (await store.imageQuota?.(user.id).catch(() => false) ?? true) { const p = await creer().catch(() => null); if (p) paths.push(p); }
+        text = "photo" in premiere ? premiere.photo : `${plan.legende}\n\n${paths.map((p) => `![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${p})`).join("\n\n")}`;
       } catch (e) {
         text = e instanceof Refus ? e.message : e instanceof ImagesEpuisees ? "Toutes les images du jour ont déjà été créées. Redemandez-la-moi demain : je la ferai. En attendant, je peux préparer avec vous sa description exacte." : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
         if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "image").catch(() => {});
