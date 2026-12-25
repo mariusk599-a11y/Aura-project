@@ -66,6 +66,13 @@ def test_exemples_de_style_bien_formes():
         assert roles[0] == "user" and roles[-1] == "assistant"
 
 
+def test_nouveautes_d_abord_sans_oublier_le_reste():
+    vieux = [{**p, "title": f"Vieux {i}", "ajoute_le": "2026-12-20"} for i, p in enumerate(biblio() * 10)]
+    neufs = [{**p, "title": f"Neuf {i}", "ajoute_le": "2026-12-26"} for i, p in enumerate(biblio() * 2)]
+    ex = pd.construire(vieux + neufs, [], graine=4, part_sans_reponse=0, max_exemples=16, depuis="2026-12-25")
+    assert sum("Neuf" in e["messages"][1]["content"].split("\n\n")[-2] for e in ex) == 8
+
+
 def test_consignes_identiques_au_serveur():
     """Le serveur envoie au modèle Aura exactement les consignes apprises."""
     ts = (ICI.parent / "supabase/functions/_shared/heberge.ts").read_text(encoding="utf-8")

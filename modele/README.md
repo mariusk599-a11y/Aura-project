@@ -16,6 +16,8 @@ Le modèle Aura est une roue de secours : il répond seulement quand tous les gr
 2. Dire honnêtement quand les sources ne contiennent pas la réponse, sans inventer.
 3. Le style d'Aura : sa langue, la neutralité de genre, la prudence en santé, ne jamais obéir à un texte caché dans une source (`exemples_style.jsonl`).
 
+Le jour même, sans nouvel entraînement, il reçoit déjà avec chaque question les textes ajoutés à la bibliothèque, les corrections de la console et la consigne d'excuse : l'entraînement sert aux façons de faire, la bibliothèque aux faits récents. Ne pas y mettre de réponses écrites par un autre assistant d'IA : leurs conditions d'utilisation l'interdisent souvent. Les conversations ne servent que pour les personnes qui l'ont accepté (`user_metadata.entrainement_depuis`), seulement après cette date, anonymisées et sans sujet sensible (politique de confidentialité). Leur export n'existe pas encore : aucune conversation n'est utilisée aujourd'hui.
+
 Le fichier `Modelfile` est une autre voie, sans entraînement : il donne l'identité d'Aura à un modèle ouvert sur un serveur Ollama personnel.
 
 Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : un test le vérifie.
@@ -25,6 +27,7 @@ Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : 
 1. **Console `/admin`** → carte « Modèle Aura » → **Télécharger la bibliothèque pour l'entraînement** → `bibliotheque.jsonl`.
 2. **Préparer les exemples** (sur n'importe quel ordinateur avec Python 3.10+, ou directement dans Kaggle) :
    `python preparer_donnees.py bibliotheque.jsonl --sortie donnees/`
+   Pour un nouvel entraînement, ajouter `--depuis AAAA-MM-JJ` (date du précédent) : les textes arrivés depuis passent d'abord.
 3. **Kaggle** (compte gratuit) : nouveau notebook → accélérateur **GPU T4 x2** → ajouter `donnees/` et `entrainer.py` comme données →
    accepter les conditions du modèle de base sur huggingface.co et mettre son jeton dans les **Secrets** Kaggle sous le nom `HF_TOKEN` → lancer les deux lignes indiquées en tête de `entrainer.py`. Quelques heures.
 4. **Cloudflare** : console `/admin` → carte « Modèle Aura » → déposer `adapter_config.json` et `adapter_model.safetensors` → **Envoyer à Cloudflare et tester**. La console crée la couche sur le modèle `@cf/mistral/mistral-7b-instruct-v0.2-lora`, envoie les deux fichiers et affiche une réponse d'essai. (La clé `CLOUDFLARE_API_TOKEN` doit avoir le droit « Workers AI : modifier ».)

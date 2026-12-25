@@ -67,7 +67,8 @@ async function scenario(name, wav, check, prep, essai = 1) {
     // L'écho enregistré commence 4,4 s après la question. Machine trop lente : il sonnerait avant qu'Aura parle, comme une vraie personne. On rejoue, sans rien juger.
     if (prep?.echo && essai < 4) {
       const quand = (p) => parseFloat(steps.find((x) => x.includes(`s ${p}|`)) ?? 'NaN');
-      if (quand('speaking') - quand('hearing') > 4.8) { console.log(`  … machine trop lente (${steps.length} étapes), essai ${essai + 1} : ${name}`); await browser.close(); return await scenario(name, wav, check, prep, essai + 1); }
+      if (!(quand('speaking') - quand('hearing') <= 4.8)) {   // plus tard, ou pas encore : même relance (au 4e essai, on juge quand même)
+        console.log(`  … machine trop lente (${steps.length} étapes), essai ${essai + 1} : ${name}`); await browser.close(); return await scenario(name, wav, check, prep, essai + 1); }
     }
     await check(srv.calls, steps, page);
     const interne = [...ecran].filter((t) => /réfléchi|recherche|analyse|charge|préparation|transcription|écrit|note…|\d %|\d o\)/i.test(t));
@@ -192,7 +193,9 @@ async function scenario(name, wav, check, prep, essai = 1) {
     assert(calls.media >= 1 && calls.fiches.length >= 1, 'elle n’entend plus');
   }, { page: () => { const lente = (f) => (g, ms, ...a) => f(g, document.querySelector('.oral') ? Math.max(1000, ms || 0) : ms, ...a); window.setInterval = lente(window.setInterval.bind(window)); window.setTimeout = lente(window.setTimeout.bind(window)); Object.defineProperty(document, 'hidden', { get: () => Boolean(document.querySelector('.oral')) }); } });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
-  await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = file.shift());) await scenario(...a); }));
+  const seuls = file.filter((a) => a[3]?.echo), autres = file.filter((a) => !a[3]?.echo);   // l'écho dépend du temps exact : joué seul, à la fin
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = autres.shift());) await scenario(...a); }));
+  for (const a of seuls) await scenario(...a);
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
 })();

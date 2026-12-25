@@ -191,6 +191,9 @@ export class RemoteBackend {
   async renameConversation(id, title) { this.must(await this.db.from('conversations').update({ title }).eq('id', id)); }
   async moveConversation(id, projectId) { this.must(await this.db.from('conversations').update({ project_id: projectId }).eq('id', id)); }
   /** Aura peut-elle relire les autres conversations de cette personne ? Oui, sauf si elle l'a arrêté (réglage suivi sur tous ses appareils). */
+  /** Accord pour l'entraînement du modèle d'Aura : éteint au départ ; la date fixe ce qui peut servir (jamais ce qui a été écrit avant). */
+  get accordEntrainement() { return Boolean(this.user?.user_metadata?.entrainement_depuis); }
+  async setAccordEntrainement(oui) { const { data, error } = await this.db.auth.updateUser({ data: { entrainement_depuis: oui ? new Date().toISOString() : null } }); if (error) throw new Error('Réglage non enregistré : réessayez.'); this.user = data.user ?? this.user; }
   get rappel() { return this.user?.user_metadata?.rappel !== false; }
   async setRappel(oui) { const { data, error } = await this.db.auth.updateUser({ data: { rappel: oui } }); if (error) throw new Error('Réglage non enregistré : réessayez.'); this.user = data.user ?? this.user; }
   async deleteConversation(id) { this.must(await this.db.from('conversations').delete().eq('id', id)); }

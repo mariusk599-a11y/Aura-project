@@ -8,10 +8,11 @@ const user = { id: uid, aud: 'authenticated', role: 'authenticated', is_anonymou
 const jwt = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, is_anonymous: true })}.c2ln`;
 (async () => {
   const srv = http.createServer((q, r) => { r.setHeader('Content-Type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(q.url.startsWith('/decouvrir') ? path.join(ROOT, 'dist', 'decouvrir.html') : q.url.startsWith('/confidentialite') ? path.join(ROOT, 'dist', 'confidentialite.html') : APP)); }).listen(0);
-  const base = `http://127.0.0.1:${srv.address().port}`, nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage(), appels = [];
+  const base = `http://127.0.0.1:${srv.address().port}`, nav = await chromium.launch(), ctx = await nav.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), page = await ctx.newPage(), appels = [], accords = [];
   await ctx.route('https://essai.supabase.co/**', async (route) => {
     const r = route.request(), u = new URL(r.url()), rep = (o) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, contentType: 'application/json', body: JSON.stringify(o) });
     if (r.method() === 'OPTIONS') return rep({});
+    if (u.pathname.endsWith('/auth/v1/user') && r.method() === 'PUT') { const d = r.postDataJSON().data; accords.push(d); if (accords.length === 3) return route.fulfill({ status: 500, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{}' }); return rep({ ...user, user_metadata: d }); }
     if (u.pathname.endsWith('/signup')) return rep({ access_token: jwt, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user });
     if (u.pathname.includes('/object/list/')) { const p = r.postDataJSON().prefix; appels.push('liste ' + p); return rep(p === uid ? [{ name: 'images', id: null }, { name: 'f1', id: null }] : p.endsWith('images') ? [{ name: 'a.jpg', id: '1' }] : [{ name: 'cv.pdf', id: '2' }]); }
     if (r.method() === 'DELETE' && u.pathname.includes('/storage/')) { appels.push('retrait ' + r.postDataJSON().prefixes.join(',')); return rep([]); }
@@ -26,7 +27,7 @@ const jwt = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, role: 'authentic
   });
   await t('page : l’essentiel est dit, sans détail interne', async () => {
     const x = await page.textContent('main');
-    for (const m of ['adresse IP', 'Prestataires', 'améliorer leurs produits', 'États-Unis', 'supprimer votre compte', '30 jours', 'sauvegarde']) assert(x.includes(m), `manque : ${m}`);
+    for (const m of ['adresse IP', 'Prestataires', 'améliorer leurs produits', 'États-Unis', 'supprimer votre compte', '30 jours', 'sauvegarde', 'que si vous l’acceptez', 'désactivé par défaut', 'après votre accord']) assert(x.includes(m), `manque : ${m}`);
     assert(!/ARTCI|Supabase|Groq|Gemini|Mistral|Cloudflare|audit/i.test(x), 'détail interne visible');
   });
   await t('moteurs de recherche : page de présentation, plan du site et adresses officielles', async () => {
@@ -38,6 +39,13 @@ const jwt = `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: uid, role: 'authentic
   });
   await page.goto(base); await page.waitForTimeout(1200); await page.click('#tabbar [data-tab="settings"]'); await page.waitForSelector('[data-wipe]');
   await t('Réglages : lien vers la politique', async () => assert(await page.locator('#sheetBody a[href="/confidentialite"]').count() === 1, 'lien absent'));
+  await t('entraînement : éteint au départ, daté quand on accepte, retiré quand on refuse, inchangé en cas de panne', async () => {
+    const c = page.locator('#setEntrainement'); assert(!(await c.isChecked()), 'allumé au départ');
+    const fini = async (n) => { await page.waitForFunction(() => !document.querySelector('#setEntrainement').disabled); assert(accords.length >= n, `${accords.length} envoi(s)`); };
+    await c.check(); await fini(1); assert(Date.now() - Date.parse(accords[0].entrainement_depuis) < 60000, 'date absente');
+    await c.uncheck(); await fini(2); assert(accords[1].entrainement_depuis === null, 'accord gardé');
+    await c.click(); await fini(3); assert(!(await c.isChecked()), 'affiché allumé alors que rien n’est enregistré');
+  });
   await t('supprimer mon compte : refus de confirmation = rien', async () => { page.once('dialog', (d) => d.dismiss()); await page.click('[data-compte-supprimer]'); await page.waitForTimeout(200); assert(!appels.length, appels.join()); });
   await t('supprimer mon compte : fichiers et images, puis compte', async () => {
     page.once('dialog', (d) => d.accept()); await page.click('[data-compte-supprimer]'); await page.waitForFunction(() => /compte est supprimé/.test(document.querySelector('#toast').textContent));

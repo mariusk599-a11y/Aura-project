@@ -10,6 +10,8 @@ Le modèle apprend trois choses :
   2. dire honnêtement que les sources ne contiennent pas la réponse, sans inventer ;
   3. le style d'Aura (exemples écrits à la main dans exemples_style.jsonl).
 
+Les textes arrivés depuis le dernier entraînement passent en premier (--depuis 2026-12-25).
+
 Lancer : python preparer_donnees.py bibliotheque.jsonl --sortie donnees/
 """
 from __future__ import annotations
@@ -137,12 +139,16 @@ def lire_bibliotheque(chemin: Path) -> list[dict]:
     return passages
 
 
-def construire(passages: list[dict], style: list[dict], graine: int = 2027, part_sans_reponse: float = 0.2, max_exemples: int = 3000) -> list[dict]:
+def construire(passages: list[dict], style: list[dict], graine: int = 2027, part_sans_reponse: float = 0.2, max_exemples: int = 3000, depuis: str = "") -> list[dict]:
     hasard = random.Random(graine)
     if len(passages) < 2:
         raise ValueError("Il faut au moins deux passages de bibliothèque.")
     choisis = passages[:]
     hasard.shuffle(choisis)
+    if depuis:   # tri stable : les nouveautés d'abord (moitié au plus), le reste garde l'ordre au hasard pour ne rien désapprendre
+        neufs = [p for p in choisis if str(p.get("ajoute_le", "")) >= depuis][: max_exemples // 2]
+        pris = {id(p) for p in neufs}
+        choisis = neufs + [p for p in choisis if id(p) not in pris]
     out: list[dict] = []
     for p in choisis[:max_exemples]:
         autre = hasard.choice([q for q in (hasard.choice(passages) for _ in range(5)) if q["title"] != p["title"]] or [passages[0] if passages[0]["title"] != p["title"] else passages[1]])
@@ -182,8 +188,9 @@ def main() -> None:
     a.add_argument("bibliotheque", type=Path)
     a.add_argument("--sortie", type=Path, default=ICI / "donnees")
     a.add_argument("--max", type=int, default=3000)
+    a.add_argument("--depuis", default="", help="date du dernier entraînement (AAAA-MM-JJ) : les textes plus récents passent d'abord")
     args = a.parse_args()
-    exemples = construire(lire_bibliotheque(args.bibliotheque), exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max)
+    exemples = construire(lire_bibliotheque(args.bibliotheque), exemples_style(ICI / "exemples_style.jsonl"), max_exemples=args.max, depuis=args.depuis)
     mauvais = [(i, e) for i, e in enumerate(exemples) if verifier(e)]
     if mauvais:
         raise SystemExit(f"{len(mauvais)} exemple(s) invalide(s), par exemple n°{mauvais[0][0]} : {verifier(mauvais[0][1])}")
