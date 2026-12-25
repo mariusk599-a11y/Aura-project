@@ -1,6 +1,6 @@
-# Lot « audiovisuel et conception » : préparé, pas encore en service
+# Lot « audiovisuel et conception » : en service
 
-Règles d'expert pour des domaines qui existent déjà, chacune tirée d'un organisme reconnu, page ouverte le 25 décembre 2026. Rien n'est publié tant que l'administrateur n'a pas donné son avis (voir `SOURCES.md`).
+Règles d'expert pour des domaines qui existent déjà, chacune tirée d'un organisme reconnu, page ouverte le 25 décembre 2026. L'administrateur a donné son accord le même jour. Ces repères s'ajoutent aux fiches au moment de répondre (`reperes` dans `_shared/competences.ts`) : le texte des fiches déjà validées ne change pas, leurs avis restent donc valables.
 
 | Domaines | Règle proposée | Source |
 |---|---|---|

@@ -136,9 +136,16 @@ Deno.test("présentation : reconnue quand il faut la fabriquer, pas pour une que
   for (const m of ["Comment faire une transition dans PowerPoint ?", "fais un diaporama avec mes photos", "Crée une vidéo de présentation", "écris une lettre de présentation", "Bonjour"]) if (demandePresentation(m)) throw new Error(m);
 });
 
-import { niveauExpert, trouver } from "../_shared/competences.ts";
+import { niveauExpert, reperes, trouver } from "../_shared/competences.ts";
 Deno.test("niveau expert : propre à chaque famille, honnête, sans changer les fiches validées", () => {
   const n = ["metiers", "etudes", "administration", "creation", "quotidien"].map(niveauExpert);
   if (new Set(n).size !== 5 || n.some((t) => !t.includes("Ne prétends jamais avoir un diplôme") || !t.includes("absent des sources"))) throw new Error("niveau");
   if (trouver("creation-video-plan")!.fiche.includes("Niveau attendu")) throw new Error("fiche modifiée");
+});
+
+Deno.test("repères d'expert : au bon domaine, avec leur source ; chaque domaine existe", async () => {
+  if (reperes("creation-presentation-plan").split("\n- ").length !== 3 || reperes("quotidien-cuisine-liste") !== "") throw new Error("choix");
+  const src = await Deno.readTextFile(new URL("../_shared/competences.ts", import.meta.url)), ids = [...src.slice(src.indexOf("const REPERES"), src.indexOf("export const reperes")).matchAll(/"((?:creation|metiers)-[a-z]+)"/g)].map((x) => x[1]);
+  if (ids.length < 15) throw new Error("lecture");
+  for (const id of ids) if (!trouver(`${id}-${id.startsWith("creation") ? "plan" : "devis"}`) || !reperes(`${id}-x`).includes("Source : ")) throw new Error(id);
 });

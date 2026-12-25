@@ -30,6 +30,15 @@ const EXPERT: Record<string, string> = {
   quotidien: "cause probable, solution la plus simple d'abord, signe qui doit faire changer d'avis",
 };
 export const niveauExpert = (famille: string): string => `Niveau attendu : celui d'un consultant ou d'un chercheur confirmé, avec des mots simples. Avant d'écrire, sans le montrer : trouve le vrai problème, compare au moins deux options, cherche l'objection la plus forte. Pour une demande de fond, donne ta recommandation d'abord, puis pourquoi, dans quel cas elle ne tient plus et comment vérifier le résultat ; appuie-toi sur : ${EXPERT[famille] ?? EXPERT.metiers}. Sépare ce qui est établi de ce que tu supposes. Explique chaque terme technique en quelques mots. Ne cite aucune étude, norme, auteur ou chiffre absent des sources. Ne prétends jamais avoir un diplôme ou une expérience vécue. Une demande simple garde une réponse courte.`;
+/** Repères d'expert tirés d'organismes reconnus, ajoutés avec l'accord de l'administrateur le 25 décembre 2026 (docs/LOT_AUDIOVISUEL.md). */
+const REPERES: [domaines: string[], repere: string][] = [
+  [["creation-affiche", "creation-identite", "creation-infographie", "creation-siteweb", "creation-application", "creation-presentation", "metiers-graphiste", "metiers-uxdesigner"], "contraste entre texte et fond d'au moins 4,5 pour 1, ou 3 pour 1 pour un grand texte (18 points, ou 14 en gras). Source : W3C, https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"],
+  [["creation-video", "creation-podcast", "creation-podcastfiction", "creation-voixoff", "creation-documentaire", "metiers-monteur"], "pour la radio et la télévision en Europe, niveau sonore moyen de −23 LUFS (mesure du volume ressenti) ; les plateformes en ligne ont leurs propres valeurs, à vérifier chez elles. Source : UER, https://tech.ebu.ch/publications/r128"],
+  [["creation-presentation"], "un titre sur chaque diapositive, un en-tête aux tableaux, un texte de remplacement aux images, des sous-titres aux vidéos. Source : Microsoft, https://support.microsoft.com/en-us/accessibility/powerpoint/make-your-powerpoint-presentations-accessible-to-people-with-disabilities"],
+  [["creation-emballage", "creation-application", "metiers-uxdesigner", "metiers-chefproduit"], "quatre temps, découvrir, définir, développer, livrer : comprendre le problème avant de chercher des solutions. Source : Design Council, https://www.designcouncil.org.uk/resources/the-double-diamond/"],
+  [["creation-modelisation", "metiers-ingenieur"], "suivre un cycle, besoins, conception, réalisation, avec un contrôle à chaque étape. Source : NASA, https://www.nasa.gov/reference/systems-engineering-handbook/"],
+];
+export const reperes = (id: string): string => { const d = id.split("-").slice(0, 2).join("-"), r = REPERES.filter(([l]) => l.includes(d)).map(([, t]) => `- ${t}`); return r.length ? `\nRepères vérifiés du domaine : applique-les quand ils servent la demande ; si tu en cites un, donne sa source.\n${r.join("\n")}` : ""; };
 export function* toutes(): Generator<Fiche> {
   for (const [f, s] of Object.entries(SAVOIR)) for (const d of s.d) for (const m of s.m) yield composer(f, d, m);
 }
