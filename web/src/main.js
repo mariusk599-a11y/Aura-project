@@ -12,7 +12,8 @@ import { renderDocument } from './document/outil.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
 import { oublierFacture, renderFacture } from './facture.js';
 import { oublierArgent, renderArgent } from './argent.js';
-import { copierTexte, envoyer, htmlCopie, ouvrirPartage, texteCopie } from './partage.js';
+import { copierTexte, envoyer, filEnDocument, filEnTexte, htmlCopie, ouvrirPartage, texteCopie } from './partage.js';
+import { toutTelecharger } from './tout.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { nomVoix, renderVoix } from './voix-choix.js';
@@ -165,7 +166,7 @@ function banner(text) { const b = $('#banner'); b.textContent = text; b.hidden =
 let toastTimer;
 function toast(text, error = false) {
   const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3800);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(3800, text.length * 55));
 }
 function setAura(state) {
   engine.setState(state);
@@ -291,6 +292,8 @@ function bindUi() {
   $('#input').addEventListener('focus', () => S.backend.reveiller?.('aura-fiches'));
   $('#newChatBtn').addEventListener('click', newConversation);
   $('#partagerConvBtn').addEventListener('click', partagerConversation);
+  $('#finFil').addEventListener('click', actionFil);
+  $('#messages').addEventListener('focusin', (e) => { const z = e.target.closest('.replie'); if (z) plier(z.closest('.msg'), z, false); });
   $('#workshopBtn').addEventListener('click', () => openPanel('workshop'));
   $('#creditsPill').addEventListener('click', () => openPanel('credits'));
   $('#oralBtn').addEventListener('click', () => {
@@ -428,7 +431,7 @@ function newConversation() {
   document.querySelectorAll('.mode').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
-  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; document.body.classList.remove('en-conversation');
+  $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; $('#finFil').hidden = true; document.body.classList.remove('en-conversation');
   paintRole(null); renderContext(); setAura('idle'); $('#input').focus();
 }
 async function loadConversation(id) {
@@ -441,7 +444,9 @@ async function loadConversation(id) {
       if (m.role === 'user') addUser(m.content);
       else { const li = addAssistant(m.id); fillAssistant(li, m.content, m.sources ?? [], true); if (m.failed) li.querySelector('.body').insertAdjacentHTML('beforeend', '<p class="notice error">Réponse interrompue.</p>'); }
     }
-    $('#thread').scrollTop = $('#thread').scrollHeight;
+    // Conversation rouverte : les longues réponses sont repliées, sauf la dernière.
+    const reponses = [...document.querySelectorAll('#messages > .assistant')]; reponses.slice(0, -1).forEach((li) => { if (li._long) plier(li, li.querySelector('.body'), true); });
+    montrerFin(); $('#thread').scrollTop = $('#thread').scrollHeight;
   } catch (e) { toast(`Conversation introuvable : ${e.message}`, true); }
 }
 function addUser(text, pieces = null) {
@@ -449,8 +454,9 @@ function addUser(text, pieces = null) {
   // Conversation rouverte : le nom des fichiers envoyés suit le message.
   const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
   li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button></div>`;
-  $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
-  $('#messages').append(li); return li;
+  $('#partagerConvBtn').hidden = false; $('#finFil').hidden = true; document.body.classList.add('en-conversation');
+  if (pieces?.length) li._fichiers = pieces.map((p) => p.original).filter(Boolean); else if (l.length) li._perdus = l.length;
+  $('#messages').append(li); surveillerLongueur(li, li.querySelector('.bubble'), true); return li;
 }
 function addAssistant(id = '') {
   const li = document.createElement('li'); li.className = 'msg assistant'; li.dataset.id = id;
@@ -546,7 +552,32 @@ function fillAssistant(li, text, sources, final) {
     const canListen = 'speechSynthesis' in window;
     acts.innerHTML = `<button type="button" data-act="copy">${ICON.copy}<span>Copier</span></button><button type="button" data-act="partager" title="WhatsApp, PDF, Word, passages, toute la conversation…">${ICON.share}<span>Partager</span></button>${canListen ? `<button type="button" data-act="listen" aria-pressed="false">${ICON.play}<span>Écouter</span></button>` : ''}${aGarder(li._text) ? `<button type="button" data-act="save-doc" title="Garder cette réponse dans vos Fichiers. Vous seul pouvez la voir.">${ICON.doc}<span>Garder</span></button>` : ''}${estPresentation(li._text) ? '<button type="button" data-act="pptx" title="Télécharger la présentation, modifiable dans PowerPoint">PowerPoint</button>' : ''}${aGarder(sansCode(li._text)) ? '<button type="button" data-act="word" title="Télécharger en Word">Word</button><button type="button" data-act="pdf" title="Télécharger en PDF">PDF</button>' : ''}${li._blocks.filter((b) => !b.objet && !b.musique).length > 1 ? '<button type="button" data-act="zip" title="Tous les fichiers dans une archive">Tout en ZIP</button>' : ''}${li.dataset.id ? `<button type="button" data-act="up" aria-label="Réponse utile" aria-pressed="false">${ICON.up}</button><button type="button" data-act="down" aria-label="Réponse à améliorer" aria-pressed="false">${ICON.down}</button>` : ''}`;
     acts.hidden = false;
+    surveillerLongueur(li, body, false);
   }
+}
+/** Message trop long : « Afficher plus » / « Afficher moins ». Une réponse qui contient une création reste entière. */
+function surveillerLongueur(li, zone, replier) {
+  li.querySelector('.plier')?.remove(); const ouvert = li._ouvert; zone.classList.remove('replie'); li._long = false;
+  if (zone.querySelector('.film, .creation, .gen-img') || zone.scrollHeight <= (li.classList.contains('user') ? 260 : 900)) return;
+  li._long = true;
+  zone.insertAdjacentHTML('afterend', '<button type="button" class="plier" data-act="plier"></button>');
+  plier(li, zone, replier && !ouvert);
+}
+function plier(li, zone, ferme) {
+  const b = li.querySelector('.plier'); if (!b) return;
+  zone.classList.toggle('replie', ferme); b.setAttribute('aria-expanded', String(!ferme)); b.textContent = ferme ? 'Afficher plus' : 'Afficher moins';
+}
+/** Sous la conversation : tout copier ou tout télécharger, en une touche. */
+function montrerFin() { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 160; $('#finFil').hidden = !filAffiche().some((m) => m.role === 'assistant'); if (bas) t.scrollTop = t.scrollHeight; }
+async function telechargerTout(fil) {
+  if (S.toutEnCours) return; S.toutEnCours = true;
+  try { await toutTelecharger(fil, { image: (c) => S.backend.imageBlob(c), toast }); } catch (e) { toast(`Archive impossible : ${e.message}`, true); } finally { S.toutEnCours = false; }
+}
+async function actionFil(e) {
+  const a = e.target.closest('[data-fil]')?.dataset.fil; if (!a) return;
+  const fil = filAffiche(); if (!fil.length) return;
+  if (a === 'copier') return copy(filEnTexte(fil), htmlCopie(filEnDocument(fil)));
+  const b = e.target.closest('button'); b.disabled = true; await telechargerTout(fil); b.disabled = false;
 }
 
 async function send() {
@@ -572,7 +603,7 @@ async function send() {
   renderContext();
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
-  S.streaming = st;
+  S.streaming = st; setAura('thinking');
   $('#sendBtn').classList.add('stop'); $('#sendBtn').setAttribute('aria-label', 'Arrêter la réponse');
   $('#sendBtn').innerHTML = ICON.stop;
   const nearBottom = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight < 160; };
@@ -597,7 +628,7 @@ async function send() {
   });
 }
 function resetSend() {
-  S.streaming = null;
+  S.streaming = null; montrerFin();
   $('#sendBtn').classList.remove('stop'); $('#sendBtn').setAttribute('aria-label', 'Envoyer');
   $('#sendBtn').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
 }
@@ -777,9 +808,14 @@ async function onMessageClick(e) {
   const act = btn.dataset.act;
   const fig = btn.closest('figure.code');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
+  if (act === 'plier') {
+    const z = li.querySelector('.bubble, .body'), ferme = !z.classList.contains('replie'); li._ouvert = !ferme; plier(li, z, ferme);
+    if (ferme && li.getBoundingClientRect().top < $('#thread').getBoundingClientRect().top) li.scrollIntoView({ block: 'start' });
+    return;
+  }
   if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
   if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }
-  if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast }); return; }
+  if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast, tout: telechargerTout }); return; }
   if (act === 'partager-tout') { partagerConversation(); return; }
   if (act === 'argent') { openPanel('argent'); return; }
   if (['telecharger', 'png', 'zip', 'word', 'pdf', 'pptx', 'excel', 'stl', 'obj', 'midi', 'wav', 'jouer'].includes(act)) { await donnerCreation(act, btn, li, block); return; }
@@ -816,8 +852,8 @@ async function copy(text, html = '') {
   const ok = await copierTexte(text, html); toast(ok ? 'Copié.' : 'Copie refusée par ce navigateur : touchez « Partager », puis « Texte ».', !ok);
 }
 /** La conversation affichée, dans l'ordre. */
-const filAffiche = () => [...document.querySelectorAll('#messages > .msg')].map((li) => li.classList.contains('user') ? { role: 'user', content: li.querySelector('.bubble')?.textContent ?? '' } : { role: 'assistant', content: li._text ?? '' }).filter((m) => m.content.trim());
-function partagerConversation() { const fil = filAffiche(); if (!fil.length) return toast('Rien à partager pour l’instant.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast }); }
+const filAffiche = () => [...document.querySelectorAll('#messages > .msg')].map((li) => li.classList.contains('user') ? { role: 'user', content: li.querySelector('.bubble')?.textContent ?? '', fichiers: li._fichiers, perdus: li._perdus ?? 0 } : { role: 'assistant', content: li._text ?? '', complet: li._text ? texteDocument(li) : '', videos: [...li.querySelectorAll('video.studio-result')].map((v) => v._blob).filter(Boolean) }).filter((m) => m.content.trim());
+function partagerConversation() { const fil = filAffiche(); if (!fil.length) return toast('Rien à partager pour l’instant.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast, tout: telechargerTout }); }
 /** « ⋯ » d'une conversation du menu : la partager sans l'ouvrir, ou la supprimer. */
 async function actionsConversation(id, titre) {
   const d = feuille(titre, (corps) => {
@@ -825,7 +861,7 @@ async function actionsConversation(id, titre) {
     corps.onclick = async (e) => {
       const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
       try {
-        if (a === 'partager') { const fil = (await S.backend.messages(id)).filter((m) => (m.content ?? '').trim()); d.close(); if (!fil.length) return toast('Cette conversation est vide.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast }); return; }
+        if (a === 'partager') { const fil = (await S.backend.messages(id)).filter((m) => (m.content ?? '').trim()); d.close(); if (!fil.length) return toast('Cette conversation est vide.'); ouvrirPartage({ fil, reponse: fil.length === 1 ? fil[0].content : '', depart: 'fil', toast, tout: telechargerTout }); return; }
         if (!confirm('Supprimer définitivement cette conversation ?')) return;
         await S.backend.deleteConversation(id); d.close(); if (S.conversationId === id) newConversation(); await refreshDrawer(); toast('Conversation supprimée.');
       } catch (err) { d.close(); toast(err.message, true); }
@@ -1032,7 +1068,7 @@ async function joindre(liste) {
     if (S.pieces.length >= MAX_PIECES) { toast(`${MAX_PIECES} fichiers au maximum par message.`, true); break; }
     if (estImage(f) && S.pieces.filter((p) => p.image).length >= MAX_IMAGES) { toast(`${MAX_IMAGES} images au maximum par message.`, true); continue; }
     if (/^(image|video)\//.test(f.type)) S.medias = [...(S.medias ?? []), f].slice(-20);   // repris si la personne demande un montage
-    const p = { nom: f.name || 'image.png', image: estImage(f), son: /^(audio|video)\//.test(f.type), pret: false };
+    const p = { nom: f.name || 'image.png', image: estImage(f), son: /^(audio|video)\//.test(f.type), pret: false, original: f };
     S.pieces.push(p); renderContext();
     preparer(f, { transcrire: (x) => S.backend.transcribe(x) }).then((r) => { Object.assign(p, r, { vignette: r.reference, pret: true }); if (r.note) toast(r.note); })
       .catch((e) => { S.pieces = S.pieces.filter((x) => x !== p); toast(`« ${p.nom} » : ${e.message}`, true); }).finally(renderContext);

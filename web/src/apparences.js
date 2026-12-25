@@ -19,6 +19,8 @@ export const nomApparence = (valeur) => (String(valeur).includes('+') ? `${chois
 
 // Une mise à jour apporte des fonctions, avec ou sans nouveau modèle. Elle ne change jamais l'apparence choisie.
 export const MISES_A_JOUR = [
+  { date: '2026-12-25', titre: 'Conversations plus pratiques', modeles: [],
+    fonctions: ['Messages longs : « Afficher plus » et « Afficher moins »', 'Toute la conversation et ses fichiers téléchargés en une touche', 'Toute la conversation copiée en une touche', 'Zone d’écriture plus visible et contraste fort si l’appareil le demande', 'Petite lumière quand Aura écoute, réfléchit ou parle'] },
   { date: '2026-12-25', titre: 'Apparences d’Aura', modeles: ['epure', 'galaxie', 'boule', 'planetes', 'nuages', 'aube', 'ciel'],
     fonctions: ['Alternance automatique : un modèle le jour, un autre la nuit', 'Choisir le visage d’Aura depuis la console, quand vous le voulez', 'Essayer un modèle avant de l’appliquer', 'Revenir au modèle précédent en un geste', 'Bouton « + » qui réunit fichiers, créations, recherche, modèle et voix'] },
   { date: '2026-12-25', titre: 'Mémoire, partage et argent', modeles: [],

@@ -69,6 +69,7 @@ export function renderFilm(zone, film, { backend, toast, auto = false }) {
       zone.innerHTML = `<video class="studio-result" preload="auto" src="${url}"${st.images[0] ? ` poster="${st.images[0]}"` : ''} controls playsinline></video>
         <div class="row-gap"><a class="btn primary" href="${url}" download="${esc(nom)}.${ext}">Télécharger la vidéo</a></div>
         <p class="small muted">Téléchargez-la pour la garder : la vidéo n’est pas enregistrée sur nos serveurs. Quelque chose à changer ? Dites-le-moi : une voix, la musique, le format, la fin…</p>${st.voix ? '' : '<p class="small muted">Aucune voix naturelle n’existe encore dans cette langue : la vidéo a des sous-titres.</p>'}${st.credits.some(Boolean) ? `<details class="small muted film-credits"><summary>Crédits</summary><p>Pixabay : ${st.credits.filter(Boolean).map((c) => `<a href="${esc(c.page)}" target="_blank" rel="noopener noreferrer nofollow">${esc(c.auteur)}</a>`).join(', ')}.</p></details>` : ''}`;
+      zone.querySelector('.studio-result')._blob = blob;   // repris par « Tout télécharger »
     } catch (e) { st.offre = e.code === 'reserve' && e.photos; if (zone.isConnected) scenario(e.arret ? '' : e.message); else if (!e.arret) toast(e.message, true); } finally { enCours = false; }
   };
 

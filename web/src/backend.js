@@ -276,11 +276,12 @@ export class RemoteBackend {
     return j;
   }
   /** Image privée (créée par Aura) : téléchargée avec la session de la personne, affichée en adresse locale (blob:). */
-  async imageUrl(path) {
+  async imageBlob(path) {
     const { data, error } = await this.db.storage.from('aura-files').download(path);
     if (error || !data) throw new Error('Image introuvable.');
-    return URL.createObjectURL(data);
+    return data;
   }
+  async imageUrl(path) { return URL.createObjectURL(await this.imageBlob(path)); }
   async deleteFile(f) {
     const path = this.must(await this.db.from('files').select('storage_path').eq('id', f.id).single()).storage_path;
     await this.db.storage.from('aura-files').remove([path]);

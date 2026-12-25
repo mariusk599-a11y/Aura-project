@@ -31,7 +31,7 @@ export async function copierTexte(texte, html = '') {
 }
 export const htmlCopie = (md) => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(sansTechnique(md).replace(/ ?\[\d{1,2}\](?!\()/g, '')).html; d.querySelectorAll('button, figcaption, svg').forEach((e) => e.remove()); return d.innerHTML; };
 
-const titreDuFil = (fil) => texteCopie(fil.find((m) => m.role === 'user')?.content ?? 'Conversation').replace(/\s+/g, ' ').slice(0, 60) || 'Conversation';
+export const titreDuFil = (fil) => texteCopie(fil.find((m) => m.role === 'user')?.content ?? 'Conversation').replace(/\s+/g, ' ').slice(0, 60) || 'Conversation';
 export const filEnTexte = (fil, o) => fil.map((m) => `${m.role === 'user' ? 'Vous' : 'Aura'} :\n${m.role === 'user' ? m.content.trim() : texteCopie(m.content, o)}`).join('\n\n');
 export const filEnDocument = (fil) => `# ${titreDuFil(fil)}\n\n${fil.map((m) => `### ${m.role === 'user' ? 'Vous' : 'Aura'}\n\n${m.role === 'user' ? m.content.trim() : sansTechnique(m.content).replace(/^#{1,3}\s/gm, '#### ')}`).join('\n\n')}`;
 /** Paragraphes à cocher. */
@@ -51,7 +51,7 @@ async function whatsapp(texte, toast) {
 /**
  * Volet « Copier ou partager ». `reponse` et `question` : le message touché (facultatif) ; `fil` : toute la conversation.
  */
-export function ouvrirPartage({ reponse = '', question = '', fil = [], depart = '', toast }) {
+export function ouvrirPartage({ reponse = '', question = '', fil = [], depart = '', toast, tout = null }) {
   const choix = [reponse && ['reponse', 'Cette réponse'], reponse && question && ['deux', 'Question et réponse'], fil.length > 1 && ['fil', 'Toute la conversation'], ['passages', 'Choisir des passages']].filter(Boolean);
   let vue = choix.some(([k]) => k === depart) ? depart : choix[0][0], source = vue === 'passages' ? 'fil' : vue, coches = new Set();
   const brut = () => source === 'fil' ? filEnDocument(fil) : source === 'deux' ? filEnDocument([{ role: 'user', content: question }, { role: 'assistant', content: reponse }]) : reponse;
@@ -65,7 +65,7 @@ export function ouvrirPartage({ reponse = '', question = '', fil = [], depart = 
       const liste = vue === 'passages' ? passages(texte0()) : [];
       corps.innerHTML = `<div class="pt-choix" role="group" aria-label="Que voulez-vous prendre ?">${choix.map(([k, t]) => `<button type="button" class="chip" data-vue="${k}" aria-pressed="${k === vue}">${t}</button>`).join('')}</div>
         ${vue === 'passages' ? `<p class="small muted">Touchez les passages à garder. <button type="button" class="link-btn" data-tout>Tout cocher</button></p><div class="pt-liste">${liste.map((p, i) => `<label class="pt-p"><input type="checkbox" value="${i}" ${coches.has(i) ? 'checked' : ''}><span>${esc(p)}</span></label>`).join('')}</div>` : `<div class="pt-apercu" tabindex="0" aria-label="Aperçu">${esc(texte().slice(0, 6000))}${texte().length > 6000 ? '\n…' : ''}</div>`}
-        <div class="pt-actions"><button type="button" class="btn primary" data-pt="copier">Copier</button><button type="button" class="btn" data-pt="envoyer">Envoyer…</button><button type="button" class="btn" data-pt="whatsapp">WhatsApp</button><button type="button" class="btn" data-pt="pdf">PDF</button><button type="button" class="btn" data-pt="word">Word</button><button type="button" class="btn" data-pt="txt">Texte</button></div>`;
+        ${vue === 'fil' && tout ? '<button type="button" class="btn pt-tout" data-pt="tout">Tout télécharger : conversation et fichiers</button>' : ''}<div class="pt-actions"><button type="button" class="btn primary" data-pt="copier">Copier</button><button type="button" class="btn" data-pt="envoyer">Envoyer…</button><button type="button" class="btn" data-pt="whatsapp">WhatsApp</button><button type="button" class="btn" data-pt="pdf">PDF</button><button type="button" class="btn" data-pt="word">Word</button><button type="button" class="btn" data-pt="txt">Texte</button></div>`;
       etat();
     };
     const texte0 = () => { const v = vue; vue = ''; const t = texte(); vue = v; return t; };
@@ -76,6 +76,7 @@ export function ouvrirPartage({ reponse = '', question = '', fil = [], depart = 
       if (v) { if (v === 'passages') source = vue === 'passages' ? source : vue; else source = v; vue = v; coches = new Set(); peindre(); corps.querySelector(`[data-vue="${v}"]`).focus(); return; }
       if (e.target.closest('[data-tout]')) { const c = [...corps.querySelectorAll('.pt-p input')], tous = c.every((x) => x.checked); c.forEach((x, i) => { x.checked = !tous; if (tous) coches.delete(i); else coches.add(i); }); etat(); return; }
       const a = e.target.closest('[data-pt]')?.dataset.pt; if (!a) return;
+      if (a === 'tout') { d.close(); await tout(fil); return; }
       const doc = vue === 'passages' ? texte() : brut(), nom = nomSur(source === 'reponse' ? titreDuFil([{ role: 'user', content: question || texteCopie(reponse).split('\n')[0] }]) : titreDuFil(fil.length ? fil : [{ role: 'user', content: question }])).replace(/\//g, '-') || 'Aura';
       if (a === 'copier') { const ok = await copierTexte(texte(), vue === 'passages' ? '' : htmlCopie(doc)); d.close(); toast(ok ? 'Copié. Restez appuyé là où vous voulez, puis « Coller ».' : 'Copie refusée par ce navigateur : choisissez « Texte ».', !ok); return; }
       if (a === 'envoyer') { await envoyer(texte(true), toast); return; }

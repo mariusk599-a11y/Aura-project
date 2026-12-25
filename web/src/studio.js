@@ -186,7 +186,7 @@ export function renderStudio(body, toast, fichiers = []) {
         const blob = await renderVideo(st.clips, { format: body.querySelector('#stFormat').value, music: st.music, keepSound: body.querySelector('#stSound').checked,
           onProgress: (p) => { const v = Math.round(p * 100); body.querySelector('#stPct').textContent = v; body.querySelector('#stBar').value = v; } });
         const url = URL.createObjectURL(blob); const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-        out.innerHTML = `<video class="studio-result" src="${url}" controls playsinline></video><div class="row-gap"><a class="btn primary" href="${url}" download="aura-video.${ext}">Télécharger la vidéo</a></div>`;
+        out.innerHTML = `<video class="studio-result" src="${url}" controls playsinline></video><div class="row-gap"><a class="btn primary" href="${url}" download="aura-video.${ext}">Télécharger la vidéo</a></div>`; out.querySelector('video')._blob = blob;
       } catch (err) { out.innerHTML = `<p class="small" style="color:var(--danger)">${esc(err.message)}</p>`; }
       t.disabled = false;
     }

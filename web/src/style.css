@@ -687,3 +687,22 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 [data-famille="ciel"] .accueil-sub { color: var(--text); }
 /* Copie par simple appui */
 .msg .body, .msg .bubble { transition: background-color .25s; -webkit-tap-highlight-color: transparent; } .msg .copie { background-color: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+
+/* Message long : afficher plus ou moins */
+.replie { overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); } .bubble.replie { max-height: 200px; } .body.replie { max-height: 420px; }
+.plier { align-self: flex-end; width: fit-content; min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; user-select: none; -webkit-user-select: none; } .assistant .plier { align-self: flex-start; margin-left: -8px; } .plier:hover { background: var(--surface-2); color: var(--text); }
+/* Toute la conversation en une touche */
+.fin-fil { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 760px; margin: 4px auto 12px; user-select: none; -webkit-user-select: none; } .fin-fil[hidden] { display: none; }
+.fin-fil button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 13px; border: 1px solid var(--line); border-radius: 21px; background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; } .fin-fil button:disabled { opacity: .55; } .fin-fil svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .pt-tout { width: 100%; margin-bottom: 8px; }
+/* Cadre de la zone d'écriture bien visible (3:1 au moins) dans l'apparence d'origine */
+:root:not(.neuf) .composer:not(:focus-within) { border-color: color-mix(in srgb, var(--text) 54%, var(--bg)); }
+/* Lumière de présence : elle suit ce que fait Aura (état posé par aura-engine.js) */
+.composer { position: relative; }
+.composer::after { content: ""; position: absolute; top: -4px; left: calc(50% - 14px); width: 28px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #67e8f9, #60a5fa, #a78bfa); box-shadow: 0 0 12px #60a5fa; opacity: 0; pointer-events: none; transition: opacity .3s; }
+body:has(#aura:is([data-state="listening"], [data-state="routing"], [data-state="searching"], [data-state="thinking"], [data-state="writing"], [data-state="speaking"])) .composer::after { opacity: 1; animation: presence 1.6s ease-in-out infinite; }
+body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer::after { animation-duration: .8s; }
+@keyframes presence { 50% { transform: scaleX(2.2); opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .composer::after { animation: none !important; } }
+/* Contraste fort demandé par l'appareil */
+@media (prefers-contrast: more) { :root, :root[data-theme], :root[data-apparence][data-theme] { --line: color-mix(in srgb, var(--text) 60%, var(--bg)) !important; --muted: color-mix(in srgb, var(--text) 85%, var(--bg)) !important; } .composer, .neuf[data-theme] .composer { border: 2px solid var(--text) !important; } }
+@media (forced-colors: active) { .composer, .chip, .fin-fil button { border: 1px solid CanvasText; } .composer::after { background: Highlight; } }
