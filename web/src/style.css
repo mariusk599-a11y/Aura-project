@@ -99,6 +99,8 @@ figure.code code { padding: 0; background: none; color: inherit; font-size: 13.5
 .sources { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .source-card { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; width: 210px; min-height: 64px; padding: 8px 10px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-decoration: none; color: var(--text); font-size: 13px; }
 .source-card .src-top { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.source-card .src-top > * { flex: none; }
+.source-card .src-top > :not(.num, .tag, .src-date) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source-card .num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--surface-2); color: var(--text); font-weight: 600; }
 .source-card .ttl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .source-card.flash { border-color: var(--cyan); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cyan) 40%, transparent); }

@@ -40,6 +40,25 @@ export function noteDePrudence(message: string, extraits: string, webTrouve: boo
   return "";
 }
 
+/**
+ * Une décision de vie qui engage la personne (emploi, crédit, contrat, départ, justice) : elle demande quoi faire ou ce qu'elle risque.
+ * Elle a besoin d'un raisonnement sur SA situation, pas d'un modèle de lettre ni d'une fiche générale.
+ */
+const ENJEU = /\b(demission\w*|demmission\w*|licenci\w*|preavis|pret|prets|credit|emprunt\w*|dettes?|rembours\w*|contrat|bail|loyer|proprietaire|caution|heritage|divorc\w*|poursui\w+|justice|tribunal|proces|huissier|plainte|immigr\w*|emigr\w*|expatri\w*|m'installer|quitter mon|quitter le pays|investir|economies|epargne|associe|resign\w*|loan|debt|lawsuit|sue|lease|quit my job)\b/;
+const AVIS = /\b(comment (je )?(fais|faire|dois|puis|proceder)|je (fais|dois faire) (comment|quoi)|que (faire|dois-je|me conseill\w+)|quoi faire|est[- ]?ce que|est-ce|dois-je|puis-je|je (peux|risque)|qu'en penses|tu en penses|ton avis|vaut-il mieux|should i|can they|can i|what should)\b/;
+const MOI = /\b(je|j'|me|m'|mon|ma|mes|moi|i|my|me)\b|\bj'/;
+export function decisionPersonnelle(message: string): boolean {
+  const m = plat(message);
+  return m.length >= 30 && ENJEU.test(m) && AVIS.test(m) && MOI.test(m) && !/\b(redige|ecris|corrige|traduis|reformule|modele de|lettre de|write|translate)\b/.test(m);
+}
+export const CONSIGNE_DECISION = `[Décision personnelle importante. Raisonne sur SA situation, en reprenant les faits de toute la conversation, comme un conseiller de confiance :
+- Commence par la réponse franche à sa question, en une ou deux phrases : ce qui est possible, et le point qui peut tout bloquer.
+- Montre comment ses projets agissent l'un sur l'autre et dans quel ORDRE les faire (exemple de réflexe : un prêt lié à l'emploi peut devenir exigible au départ, le préavis, l'épargne retenue, la caution d'un proche).
+- Tu n'as lu ni son contrat ni le règlement de l'organisme : n'affirme JAMAIS ce qu'ils permettent ou interdisent. Écris « souvent », « cela dépend du contrat » et dis quelle clause vérifier.
+- Si l'idée comporte un risque pour elle (cacher un départ au prêteur, partir avec une dette, quitter un emploi sans solution), dis-le calmement et donne une voie plus sûre.
+- Finis par les étapes concrètes de la semaine, puis UNE question, celle dont la réponse changerait le plus ton conseil.
+Pas de modèle de lettre (propose-le en une phrase), pas d'exemple imagé, pas de règle d'un autre pays. 250 mots environ.]`;
+
 /** Démarche sans aucune source : un organisme ou un site inventé enverrait la personne au mauvais endroit. */
 export const SANS_SOURCE_OFFICIELLE = "[Vérification : aucune source officielle n'a été trouvée. Explique les étapes générales, mais n'écris AUCUNE adresse de site, aucun nom ou sigle d'organisme dont tu n'es pas certain pour CE pays, aucun montant ni délai, et n'emploie pas les termes d'un autre pays (Kbis, SIRET…). Dis simplement de confirmer auprès du guichet officiel des entreprises ou de l'administration du pays.]";
 

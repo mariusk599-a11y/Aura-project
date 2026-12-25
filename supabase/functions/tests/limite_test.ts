@@ -49,3 +49,9 @@ Deno.test("réserve légère : le petit modèle répond d'abord, un grand prend 
     appels.length = 1; await hostedChat([{ role: "user", content: "a" }], () => {}, { env, fetchImpl: f, eco: true } as never); assert(/120b/.test(appels.at(-1)!), appels.join());
   } finally { resetCatalog(); }
 });
+
+Deno.test("décision personnelle : la situation est raisonnée, sans lettre toute faite ; les demandes ordinaires ne changent pas", async () => {
+  const { decisionPersonnelle } = await import("../_shared/prudence.ts");
+  for (const q of ["Je veux demissionné, deja je travail a Atinkou, j’aimerais prendre un pret a MA2E et aller au canada avec mais je fais comment ?", "Estce que MA2E NE VAS PAS ME POURSUIVRE A LA JUSTICE OU NE VONT PAS DEMANDER que je finisse de rembourser le credit avant de parti ?", "Mon propriétaire veut me faire partir, est-ce que je peux refuser ? j'ai un bail", "Should I quit my job before I pay my loan?"]) assert(decisionPersonnelle(q), q);
+  for (const q of ["Rédige une lettre de démission pour mon employeur, je fais comment ?", "Qu'est-ce qu'un crédit ?", "Comment faire un gâteau au chocolat pour mon fils ?", "Bonjour, tu vas bien ?", "Quelle est la capitale du Canada ?"]) assert(!decisionPersonnelle(q), q);
+});
