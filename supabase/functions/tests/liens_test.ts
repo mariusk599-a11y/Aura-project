@@ -27,3 +27,17 @@ Deno.test("services : l'adresse exacte d'une clé ou d'un réglage, seulement qu
   assert(consigneServices("How do I get a Gemini API key?").includes("aistudio.google.com/apikey"));
   for (const m of ["Qui a créé Supabase ?", "Claude Monet, où trouver ses tableaux ?", "Comment ouvrir une clé de voiture ?", "raconte-moi l'histoire de GitHub"]) assertEquals(consigneServices(m), "", m);
 });
+Deno.test("liens : une boutique remplie par le navigateur est lue par sa présentation publique", async () => {
+  const demandes: string[] = [];
+  const lire = (html: string, md: Response | null, u = "https://boutique.org/") => lireLien(u, { resolve: () => Promise.resolve(["93.184.216.34"]), fetchImpl: ((x: URL) => { demandes.push(String(x)); return Promise.resolve(demandes.length === 1 ? new Response(html, { headers: { "content-type": "text/html" } }) : md ?? new Response("", { status: 404 })); }) as unknown as typeof fetch });
+  const tete = `<title>Boutique</title><meta name="description" content="Téléphones, maison et mode : achetez auprès de vendeurs approuvés, partout.">`, app = `<main id="main"></main>`;
+  const md = new Response("# Boutique\n> Paiement à la livraison.", { headers: { "content-type": "text/plain" } });
+  const a = await lire(`${tete}<link rel="alternate" type="text/markdown" href="/llms.txt">${app}`, md);
+  assert(a.page?.apercu && /vendeurs approuvés/.test(a.page.text) && /Paiement à la livraison/.test(a.page.text)); assertEquals(demandes[1], "https://boutique.org/llms.txt");
+  demandes.length = 0; const b = await lire(`${tete}<link rel="alternate" type="text/markdown" href="https://ailleurs.org/x.md">${app}`, md);
+  assert(b.page?.apercu); assertEquals(demandes.length, 1);   // jamais un autre site
+  demandes.length = 0; const c = await lire(`<title>Sac</title><script type="application/ld+json">{"@type":"Product","name":"Sac à main fleuri","description":"Un grand sac en cuir avec des fleurs, fermeture dorée et poche.","offers":{"price":"25000","priceCurrency":"XOF"}}</script>${app}`, null);
+  assert(/Sac à main fleuri — 25000 XOF — Un grand sac/.test(c.page?.text ?? ""));
+  demandes.length = 0; assertEquals((await lire(`${tete}${app}`, null, "https://boutique.org/admin")).motif, "connexion");   // un espace privé reste annoncé comme tel
+  demandes.length = 0; assertEquals((await lire(app, new Response("<!doctype html><p>accueil</p>", { headers: { "content-type": "text/plain" } }))).motif, "vide");
+});

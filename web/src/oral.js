@@ -6,6 +6,7 @@
 //  - la réponse est lue phrase par phrase, pendant qu'elle s'écrit ;
 //  - si personne ne parle au début, Aura salue la première ;
 //  - la voix passe par le moteur audio du navigateur, débloqué au moment où l'on ouvre la conversation (iPhone compris).
+import { resterPresent } from './presence.js';
 import { acquiesce, demandeSilence, estEcho, ouvrirEcoute } from './ecoute.js';
 import { niveauVisible } from './micro.js';
 import { Decor } from './decor.js';
@@ -42,7 +43,7 @@ const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
  * Ouvre la conversation (à appeler pendant un toucher : c'est ce qui autorise le son et le micro).
  * ask(text, opts, onPartiel) → promesse du texte de la réponse ; transcribe(file, langue, contexte) → { text, language, code, sure, incertaine }.
  */
-export function openOral({ ask, transcribe, toast, name = '', dock = null, reduit = false, onClose }) {
+export function openOral({ ask, transcribe, toast, name = '', dock = null, reduit = false, onClose, onRetour }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
   // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
   const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: false, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
@@ -55,6 +56,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   const out = ac.createAnalyser(); out.fftSize = 256; out.connect(ac.destination);
   if ('speechSynthesis' in window) { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* sans voix du téléphone */ } }
 
+  const presence = resterPresent({ onTerminer: () => close() });
   const el = document.createElement('div');
   el.className = 'oral'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Conversation orale avec Aura');
   el.innerHTML = `
@@ -85,7 +87,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   };
   const TXT = { opening: '', listening: 'Je vous écoute', hearing: 'Je vous écoute', thinking: '', speaking: '', paused: 'Touchez le cercle pour reprendre', error: '' };
   let ecoute = null;
-  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } if (p === 'speaking' && st.sobre && !document.hidden) fermerMicro(); ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
+  const phase = (p, msg) => { st.phase = p; el.dataset.phase = p; if (sphere) { [sphere.eclat, sphere.allure] = ECLAT[p] ?? [.45, .35]; if (sphere.fixe) sphere.dessiner(); } ecoute?.garde(p === 'speaking'); $('.oral-state').textContent = msg ?? TXT[p] ?? ''; $('[data-o="orb"]').disabled = !['paused', 'error', 'idle'].includes(p); };
   const level = (v) => { const n = Math.min(1, v * 6); if (sphere) sphere.niveau = n; else el.style.setProperty('--lvl', n.toFixed(3)); };
   const meter = (x) => { const b = el.querySelector('.oral-meter span'); if (b) b.style.width = `${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`; };
 
@@ -230,7 +232,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
       }
       if (issue?.erreur) throw issue.erreur;
       return { ...issue, dit: voix.dit };
-    } finally { voix.couper(); if (st.sobre && ecoute) { ecoute.oublier(); recu.length = 0; } }
+    } finally { voix.couper(); if (st.sobre && ecoute) { recu.length = 0; if (document.hidden) ecoute.oublier(); else fermerMicro(); } }   // micro neuf après avoir parlé ; jamais refermé en arrière-plan, le téléphone refuserait de le rouvrir
   };
 
   const loop = async () => {
@@ -292,13 +294,15 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   };
   const close = () => {
     st.closed = true; st.gen++; stopSpeaking();
-    fermerMicro(); sonner(); ac.close().catch(() => {});
+    fermerMicro(); sonner(); presence.fermer(); ac.close().catch(() => {});
     veille?.release?.().catch(() => {}); document.removeEventListener('visibilitychange', revenir); onClose?.();
     sphere?.arreter(); el.remove(); document.removeEventListener('keydown', onKey);
   };
   // Écran gardé allumé pendant la conversation ; au retour d'une autre application, ce que le téléphone a coupé reprend tout seul.
   let veille = null; const eveil = async () => { try { if (!document.hidden && !st.closed) veille = await navigator.wakeLock?.request('screen'); if (st.closed) veille?.release(); } catch { /* refusé : sans importance */ } };
-  const revenir = () => { if (st.closed) return; if (document.hidden) { if (!ecoute && !['paused', 'error', 'idle'].includes(st.phase)) ouvrir(st.gen).catch(() => {}); return; } st.fautes = 0; ac.resume().catch(() => {}); eveil(); if (ecoute && !ecoute.parle && ecoute.niveau < 0.0002) { fermerMicro(); sonner(); } if (st.absent && ['paused', 'error', 'listening'].includes(st.phase)) loop(); st.absent = false; };
+  const revenir = () => { if (st.closed) return; if (document.hidden) { if (!ecoute && !['paused', 'error', 'idle'].includes(st.phase)) ouvrir(st.gen).catch(() => {}); return; } const piste = presence.joue, gel = presence.revenir(); onRetour?.({ gel, micro: ecoute ? (ecoute.niveau < 0.0002 ? 'muet' : 'ouvert') : 'ferme', piste: piste ? 'oui' : 'non' });
+    if (gel) $('.oral-hint').textContent = 'Votre téléphone avait mis Aura en pause. Elle vous écoute de nouveau.';
+    st.fautes = 0; ac.resume().catch(() => {}); eveil(); if (ecoute && !ecoute.parle && ecoute.niveau < 0.0002) { fermerMicro(); sonner(); } if (st.absent && ['paused', 'error', 'listening'].includes(st.phase)) loop(); st.absent = false; };
   document.addEventListener('visibilitychange', revenir); eveil();
   const onKey = (e) => { if (e.key === 'Escape' && !el.classList.contains('reduit')) close(); };
   document.addEventListener('keydown', onKey);

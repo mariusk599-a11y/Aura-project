@@ -200,6 +200,15 @@ async function scenario(name, wav, check, prep, essai = 1) {
     window.fetch = (u, o) => (/aura-fiches/.test(String(u?.url ?? u)) && o?.method === 'POST' && !window.vu.refus++ ? Promise.reject(new TypeError('Failed to fetch')) : f(u, o));
     navigator.mediaDevices.getUserMedia = async (c) => { const s = await m(c); window.vu.pistes.push(s.getAudioTracks()[0]); return s; };
     Object.defineProperty(document, 'hidden', { get: () => Boolean(document.querySelector('.oral')) }); } });
+  await lancer('téléphone qui gèle la page : une piste discrète la garde active, et le retour est dit et signalé', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+    const p = () => page.evaluate(() => ({ joue: window.sons.filter((x) => x.loop && !x.paused && x.volume > 0 && !x.muted).length, titre: navigator.mediaSession.metadata?.title, etat: navigator.mediaSession.playbackState }));
+    const avant = await p(); assert(avant.joue === 1 && avant.titre === 'Conversation avec Aura' && avant.etat === 'playing', JSON.stringify(avant));
+    await page.evaluate(() => { window.cache = true; document.dispatchEvent(new Event('visibilitychange')); window.sons.find((x) => x.loop).pause(); const t = Date.now.bind(Date); Date.now = () => t() + 45000; });
+    const vu = page.waitForRequest((r) => /aura-media.*oral=gel4\d-micro\.(ouvert|muet)-piste\.non/.test(r.url()), { timeout: 5000 });
+    await page.evaluate(() => { window.cache = false; document.dispatchEvent(new Event('visibilitychange')); }); await vu;
+    assert(/mis Aura en pause/.test(await page.textContent('.oral-hint')), 'arrêt passé sous silence'); assert((await p()).joue === 1, 'la piste n’est pas relancée');
+    await page.click('[data-o="close"]'); const apres = await p(); assert(apres.joue === 0 && !apres.titre && apres.etat === 'none', `reste après la fin : ${JSON.stringify(apres)}`);
+  }, { dureeMs: 9000, page: () => { window.sons = []; const A = window.Audio; window.Audio = function (u) { const x = new A(u); window.sons.push(x); return x; }; Object.defineProperty(document, 'hidden', { get: () => Boolean(window.cache) }); } });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   const seuls = file.filter((a) => a[3]?.echo), autres = file.filter((a) => !a[3]?.echo);   // l'écho dépend du temps exact : joué seul, à la fin
   await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = autres.shift());) await scenario(...a); }));

@@ -36,7 +36,7 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
 import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
-import { consigneLien, findLinks, liensUtiles, lireLien, readLink } from "../_shared/liens.ts";
+import { CONSIGNE_APERCU, consigneLien, findLinks, liensUtiles, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
@@ -1055,6 +1055,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 2 });
         provided.add(n);
         ownText += `\n\n[${n}] Page envoyée par la personne : ${page.title} (${page.url})\n${page.text}`;
+        if (page.apercu) noteLien += `\n\n${CONSIGNE_APERCU}`;
       } else noteLien += `\n\n${consigneLien(link, motif)}`;   // à part : elle doit arriver même sans aucune source
     }
     if (body.attachment_text) {

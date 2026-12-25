@@ -83,6 +83,10 @@ export class RemoteBackend {
       try { const r = await fetch(`${this.url}/functions/v1/${f}${this.region}`, { headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key } }); if (r.status === 502 || r.status === 504) this.region = ''; } catch { this.reveils[f] = 0; }
     }));
   }
+  /** Retour sur la conversation orale après une autre application : ce que le téléphone a coupé (durée, micro, piste). Aucun mot, aucun contenu. */
+  async etatOral({ gel, micro, piste }) {
+    try { await fetch(`${this.url}/functions/v1/aura-media${this.region ? `${this.region}&` : '?'}oral=gel${gel}-micro.${micro}-piste.${piste}`, { headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key } }); } catch { /* sans importance */ }
+  }
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
   // Profil et consentements
