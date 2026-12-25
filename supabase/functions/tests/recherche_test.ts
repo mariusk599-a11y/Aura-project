@@ -1,6 +1,7 @@
 // Une conversation ne lance aucune recherche ; une vraie question garde ses sources (erreur vue le 24/12/2026).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
+import { wikipediaLookup } from "../_shared/savoir.ts";
+import { actualiteUtile, fautChercher, sourcesUtiles, sujetNomme } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
 
 const CONVERSATION = ["peux tu relevé un defis ?", "Peux-tu relever un défi ?", "J'ai un défi pour toi", "On joue ?", "tu aimes la musique ?", "Tu m'entends ?", "Est-ce que tu es là ?", "Peux-tu m'aider ?", "Tu connais une blague ?", "raconte une blague", "Raconte-moi une blague", "je suis fatigué ce soir", "tu peux garder un secret ?", "on parle de mon projet", "je cherche une idée de cadeau", "tu as une bonne mémoire", "je suis en colère contre mon patron", "tu préfères quel plat ?", "Je m'appelle Marius", "Moi c'est Marius Kone", "Aura, tu fais quoi ce soir ?", "tu penses quoi de l'amour ?", "Donne-moi ton avis", "je m'ennuie", "Ça te dit de discuter ?", "Pouvez-vous m'aider ?", "Tu dors parfois ?", "J'ai une question", "mon fils ne m'écoute plus", "tu peux être plus gentille ?"];
@@ -21,4 +22,14 @@ Deno.test("sources : montrées seulement quand elles servent", () => {
   for (const q of ["Explique la photosynthèse", "https://exemple.com/", "Donne-moi des idées de repas", "Pourquoi la mer est salée ?"]) assert(!sourcesUtiles(q, false), q);
   for (const q of ["Donne-moi tes sources", "Prépare un exposé sur le climat", "D'où tu tiens ça ?"]) assert(sourcesUtiles(q, false), q);
   assert(sourcesUtiles("Renouveler mon passeport", true));
+});
+
+Deno.test("un sujet nommé sans majuscule est cherché (« Connais tu eranov ? », 25/12/2026)", () => {
+  for (const m of ["Connais tu eranov ?", "tu connais atinkou", "as-tu entendu parler de ma2e ?", "c'est quoi la mutuelle ma2e", "qui est drogba"]) assert(sujetNomme(m) && fautChercher(m), m);
+  for (const m of ["tu me connais ?", "tu connais mon nom ?", "Tu connais une blague ?", "c'est qui moi ?", "tu connais bien", "Connais-tu quelqu'un ?", "salut", "c'est quoi ton nom ?"]) assertEquals(sujetNomme(m), null, m);
+});
+Deno.test("nom mal tapé : l'article au titre voisin est retrouvé, un titre éloigné est refusé", async () => {
+  const faux = (titres: string[]) => ((u: string | URL | Request) => Promise.resolve(Response.json(String(u).includes("opensearch") ? ["eranov", titres] : String(u).includes("/summary/") ? { title: titres[0], extract: "Groupe industriel panafricain." } : { query: { search: [] } }))) as typeof fetch;
+  assertEquals((await wikipediaLookup("Connais tu eranov ?", ["eranov"], { fetchImpl: faux(["Eranove", "Eran Zahavi"]) }))?.title, "Eranove");
+  assertEquals(await wikipediaLookup("Connais tu eranov ?", ["eranov"], { fetchImpl: faux(["Eran Zahavi"]) }), null);
 });

@@ -25,7 +25,16 @@ export function fautChercher(message: string, o: { forte?: boolean; avant?: { au
   if (o.avant && mots(message) <= 2 && !/\?/.test(message) && /\?\s*$/.test(o.avant.aura)) return Boolean(o.avant.personne) && fautChercher(o.avant.personne);
   if (nomsPropres(message).length) return true;
   if (ECHANGE.test(message) && mots(message) <= 12 && !INTERROGATIF.test(message)) return false;
+  if (sujetNomme(message)) return true;
   return !ENTRE_NOUS.test(message) || RENSEIGNEMENT.test(message);
+}
+
+const PAS_UN_SUJET = /^(moi|toi|lui|elle|eux|nous|vous|[çc]a|cela|rien|tout|quoi|qui|que|comment|pourquoi|bien|mal|mon|ma|mes|ton|ta|tes|notre|nos|votre|vos|un|une|des|quelqu|quelque|d['’]autres|aura|beaucoup|pas|plus|vraiment|la (r[ée]ponse|v[ée]rit[ée]|suite))(?![\p{L}\d])/iu;
+/** « Connais tu eranov ? », « c'est quoi atinkou », « qui est drogba » : le sujet nommé, même sans majuscule ; `null` si la phrase n'en nomme pas. */
+export function sujetNomme(message: string): string | null {
+  const m = /(?<!\p{L})(?:(?:tu |vous )?connai(?:s|ssez)(?:[- ](?:tu|vous))?|entendu parler (?:de |du |des |d['’])|c['’]?est (?:quoi|qui)|qui (?:est|sont)|qu['’]est[- ]ce que (?:c['’]est que )?)\s*(?:l['’]|la |le |les )?([^\n?!.,;:]{3,60})/iu.exec(message);
+  const s = m?.[1].trim().replace(/\s+(stp|svp|s['’]il (te|vous) pla[iî]t|d[ée]j[àa]|au juste|exactement)$/i, "") ?? "";
+  return s.length >= 3 && mots(s) <= 5 && !PAS_UN_SUJET.test(s) ? s : null;
 }
 
 const nu = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -39,3 +48,6 @@ const VEUT_SOURCES = /(?<!\p{L})(sources?|r[ée]f[ée]rences?|bibliographi\p{L}*
  * Une conversation, une explication générale ou une question sur le lien ou le fichier que la personne vient d'envoyer n'en montre aucune.
  */
 export const sourcesUtiles = (message: string, forte: boolean): boolean => forte || VEUT_SOURCES.test(message);
+
+/** Limite de recherches du jour atteinte et rien trouvé ailleurs : Aura le dit au lieu de prétendre que le sujet n'existe pas. */
+export const CONSIGNE_WEB_COUPE = "(Tu n'as pas pu chercher sur internet pour cette question : la limite de recherches du jour est atteinte. Si tu connais bien la réponse, donne-la. Sinon, dis en une phrase que ta recherche en ligne reprend demain, sans prétendre que le sujet est inconnu, et demande une précision utile.)";

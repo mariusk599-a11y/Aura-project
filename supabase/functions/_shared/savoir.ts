@@ -1,6 +1,7 @@
 // AURA — sources de savoir ouvertes : Wikipédia (encyclopédie libre, 300+ langues) et actualités recoupées.
 // Wikipédia est sous licence CC BY-SA : chaque extrait est cité avec son lien.
 import { ecart, motConnu } from "./comprendre.ts";
+import { sujetNomme } from "./recherche.ts";
 type Fetch = typeof fetch;
 const UA = "AuraAssistant/1.0 (assistant francophone ; contact via le site Aura)";
 
@@ -34,13 +35,21 @@ export async function wikipediaLookup(question: string, keywords: string[], opts
   const f = opts.fetchImpl ?? fetch;
   const lang = opts.lang ?? guessLang(question);
   // On cherche le sujet, sans la formule de question (« Qui est… », « Qu'est-ce que… ») qui fausse le classement.
-  const q = question.replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim()
+  const nomme = sujetNomme(question);
+  const q = (nomme ?? question).replace(/[?!.;:«»"]/g, " ").replace(/\s+/g, " ").trim()
     .replace(/^(qui (est|était|etait|sont|fut)|qu['’]est[- ]ce qu['’e]?|c['’]est quoi|que (signifie|veut dire)|d[ée]finition( de| du| des)?|parle[- ]moi (de|du|des|d['’])|comment (fonctionne|marche|se forme|se fait|agit)( le| la| les| l['’]| un| une)?|explique[- ]moi( le| la| les| l['’])?)\s*/i, "").slice(0, 200);
   if (q.length < 3) return null;
   const sp = new URLSearchParams({ action: "query", list: "search", srsearch: q, srlimit: "5", format: "json", utf8: "1", origin: "*" });
   const r = await f(`https://${lang}.wikipedia.org/w/api.php?${sp}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(6000) });
   if (!r.ok) return null;
-  const hits = ((await r.json())?.query?.search ?? []) as { title: string; snippet: string }[];
+  let hits = ((await r.json())?.query?.search ?? []) as { title: string; snippet: string }[];
+  // Nom mal tapé (« eranov » pour Eranove) : on demande le titre le plus proche, et on ne le garde que s'il l'est vraiment.
+  if (nomme && nomme.length >= 5 && !hits.some((h) => norm(h.title).includes(norm(q)))) {
+    const p = new URLSearchParams({ action: "opensearch", search: q, limit: "3", profile: "fuzzy", format: "json", origin: "*" });
+    const o = await f(`https://${lang}.wikipedia.org/w/api.php?${p}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+    const titre = (Array.isArray(o?.[1]) ? o[1] as string[] : []).find((t) => { const max = q.length >= 8 ? 2 : 1; return ecart(norm(t), norm(q), max) <= max; });
+    if (titre) { hits = [{ title: titre, snippet: "" }]; question = titre; keywords = [titre]; }
+  }
   const stems = keywords.map((k) => norm(k).slice(0, 6)).filter((k) => k.length >= 3);
   // Pertinence : le titre ou l'extrait doit contenir au moins un mot important de la question.
   // Priorité à l'article dont le titre figure tel quel dans la question (« Qui est Félix Houphouët-Boigny ? » → l'article sur la personne, pas le stade).

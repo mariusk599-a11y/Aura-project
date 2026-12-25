@@ -11,7 +11,7 @@ export const LIMITS: Record<LimitKind, Limit> = {
   media: { free: 15, premium: 60, site: 150, sitePremium: 600 },            // transcriptions audio / vidéo
   scenario: { free: 10, premium: 40, site: 300, sitePremium: 2000 },        // scénarios de la productrice
   prodimage: { free: 40, premium: 200, site: 400, sitePremium: 3000 },      // images des scènes
-  web: { free: 5, premium: 40, site: 30, sitePremium: 300 },                // recherches web
+  web: { free: 20, premium: 40, site: 30, sitePremium: 300 },                // recherches web
   lecon: { free: 10, premium: 60, site: 400, sitePremium: 3000 },           // leçons et révisions du mode Apprendre
   emploi: { free: 3, premium: 20, site: 500, sitePremium: 3000 },           // recherches d'offres lancées à la main
   emploiweb: { free: 2, premium: 6, site: 20, sitePremium: 60 },            // recherches web d'offres locales (quota web limité)
