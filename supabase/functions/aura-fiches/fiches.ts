@@ -371,8 +371,8 @@ const SENSITIVE = /(sant[ée]|malad|diab[eè]t|vih|sida|cancer|d[ée]pression|en
 /** Retire la ligne « <<souvenir: …>> » de la réponse et renvoie le souvenir proposé (jamais sensible ni déjà connu). */
 export function extractMemory(text: string, known: string[] = []): { text: string; memory: string | null } {
   // Forme attendue « <<souvenir: …>> » ; une ligne « souvenir: … » mal formée est aussi retirée (jamais montrée).
-  const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?[*_ ]*souvenir[*_ ]*:[*_ ]*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
-  const clean = text.replace(/<{1,2}\s*\/\s*souvenir\s*>{0,2}/gi, "").replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/(?:^[ \t]*-{3,}[ \t]*\n+)?^[ \t]*<?[*_ ]*souvenir[*_ ]*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>?[ \t]*)+$/, "").replace(/\s+$/, "");
+  const m = /<<\s*souvenir\s*:\s*([^<>]{3,200})>>?/i.exec(text) ?? /^[ \t]*<?[*_ ]*souvenir[*_ \u00a0\u202f]*:[*_ ]*([^<>\n]{3,200})>?[ \t]*$/im.exec(text);
+  const clean = text.replace(/<{1,2}\s*\/\s*souvenir\s*>{0,2}/gi, "").replace(/^[ \t>*-]*<{1,2}\s*souvenir\s*:[^<>\n]*>{0,2}[ \t]*$/gim, "").replace(/<{1,2}\s*souvenir\s*:[^<>\n]*>{1,2}/gi, "").replace(/(?:^[ \t]*-{3,}[ \t]*\n+)?^[ \t]*<?[*_ ]*souvenir[*_ \u00a0\u202f]*:[^\n]*$/gim, "").replace(/(?<=\S)[ \t]+souvenir\s*:\s*[^\n]*$/gim, "").replace(/\n{3,}/g, "\n\n").replace(/(\n[ \t]*>?[ \t]*)+$/, "").replace(/\s+$/, "");
   if (!m) return { text: clean, memory: null };
   const memory = m[1].replace(/\s+/g, " ").trim().slice(0, 280);
   const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, "");
@@ -497,7 +497,7 @@ const citees = (text: string): number[] => { const v: number[] = []; horsCode(te
 export function montrable(t: string): number {
   for (let i = t.indexOf("<"); i !== -1; i = t.indexOf("<", i + 1)) if (/^<{1,2}\s*\/?\s*(s|so|sou|souv|souve|souven|souveni|souvenir[\s\S]*)?$/i.test(t.slice(i))) return i;
   // Même ligne écrite sans chevrons (« Souvenir : La personne… ») : retenue aussi, sinon la voix la lirait.
-  const m = /(^|\s)(?:[*_]{0,3}souvenir[*_ ]*:[\s\S]*|[*_]{0,3}s(?:o(?:u(?:v(?:e(?:n(?:i(?:r[*_ ]*)?)?)?)?)?)?)?)$/i.exec(t);
+  const m = /(^|\s)(?:[*_]{0,3}souvenir[*_ \u00a0\u202f]*:[\s\S]*|[*_]{0,3}s(?:o(?:u(?:v(?:e(?:n(?:i(?:r[*_ ]*)?)?)?)?)?)?)?)$/i.exec(t);
   return m ? m.index + m[1].length : -1;
 }
 

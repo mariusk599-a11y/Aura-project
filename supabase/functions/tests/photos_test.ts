@@ -37,9 +37,11 @@ Deno.test("photos : mots de recherche gardés dans le plan et le scénario, facu
 });
 
 import { chercherClip } from "../_shared/photos.ts";
-Deno.test("extraits filmés : fichier léger choisi, trop court ou trop lourd écarté, format vérifié", () => avecCle(async () => {
-  const vus: string[] = [], v = (id: number, duration: number, size: number) => ({ id, duration, user: "Awa", pageURL: `https://pixabay.com/videos/x-${id}/`, videos: { small: { url: `https://cdn.pixabay.com/${id}.mp4`, size } } });
+Deno.test("extraits filmés : le plus ressemblant d'abord ; trop court, trop lourd, dénudé ou hors sujet écarté", () => avecCle(async () => {
+  const vus: string[] = [], v = (id: number, duration: number, size: number, tags: string) => ({ id, duration, tags, user: "Awa", pageURL: `https://pixabay.com/videos/x-${id}/`, videos: { small: { url: `https://cdn.pixabay.com/${id}.mp4`, size } } });
   const mp4 = new Uint8Array(2000); mp4.set(new TextEncoder().encode("ftyp"), 4);
-  const fetchImpl = (async (u: string) => { vus.push(u); return u.includes("/api/") ? Response.json({ hits: [v(1, 2, 1e6), v(2, 9, 9e6), v(3, 9, 1e6)] }) : new Response(mp4); }) as unknown as typeof fetch;
-  const c = await chercherClip({ recherche: "market", prompt: "x", fetchImpl }); assertEquals([c?.id, vus.length], ["3", 2]); assert(vus[0].includes("safesearch=true"));
+  const hits = [v(1, 2, 1e6, "fruits, market, vendor"), v(2, 9, 9e6, "fruits, market, vendor"), v(4, 9, 1e6, "street, city, market"), v(5, 9, 1e6, "sexy, fruits, market, vendor"), v(3, 9, 1e6, "fruit, vendors, market")];
+  const fetchImpl = (async (u: string) => { vus.push(u); return u.includes("/api/") ? Response.json({ hits }) : new Response(mp4); }) as unknown as typeof fetch;
+  const c = await chercherClip({ recherche: "morning market vendor fruits", prompt: "x", fetchImpl }); assertEquals(c?.id, "3"); assert(vus[0].includes("safesearch=true") && !vus.some((u) => u.includes("morning")));
+  assertEquals(await chercherClip({ recherche: "snow mountain", prompt: "x", fetchImpl }), null);
 }));

@@ -61,25 +61,37 @@ export type Clip = { id: string; auteur: string; page: string; octets: Uint8Arra
 export async function chercherClip(o: { recherche?: string; prompt: string; exclure?: string[]; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Clip | null> {
   if (!photosDisponibles()) return null;
   const doFetch = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, HOTES, undefined, 20_000)) as typeof fetch;
-  let essais = 0;
-  for (const q of recherches(o.recherche, o.prompt)) {
-    const nom = `clip:${q}`, garde = await o.memoire?.webMemoire?.(nom, JOUR).catch(() => null);
-    let liste: Trouvee[] = (garde ?? []).map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
-    if (!garde) {
-      let j: { hits?: Record<string, any>[] };
-      try { const r = await doFetch(`https://pixabay.com/api/videos/?${new URLSearchParams({ key: cle(), q, lang: "en", video_type: "film", safesearch: "true", per_page: "20" })}`); if (!r.ok) throw 0; j = await r.json(); } catch { throw new Error("extraits : recherche impossible"); }
-      liste = (Array.isArray(j.hits) ? j.hits : []).filter((h) => Number(h.duration) >= 4).map((h) => {
-        const f = [h.videos?.small, h.videos?.tiny, h.videos?.medium].find((v) => v?.url && v.size > 50_000 && v.size < 6_000_000);
-        return { id: String(h.id ?? ""), auteur: String(h.user ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, 60) || "auteur Pixabay", page: String(h.pageURL ?? ""), image: String(f?.url ?? "") };
-      }).filter((h) => /^\d+$/.test(h.id) && /^https:\/\/pixabay\.com\/[^\s()<>"]+$/.test(h.page) && h.image.startsWith("https://"));
-      if (liste.length) await o.memoire?.retenirWeb?.(nom, liste.map((h) => ({ title: h.auteur, url: h.page, content: JSON.stringify({ id: h.id, image: h.image }), date: null }))).catch(() => {});
-    }
-    for (const h of liste) {
-      if (o.exclure?.includes(h.id)) continue;
-      if (++essais > 3) return null;
-      const octets = await doFetch(h.image).then(async (r) => r.ok ? new Uint8Array(await r.arrayBuffer()) : null).catch(() => null);
-      if (octets && octets.length > 1000 && octets.length < 8_000_000 && new TextDecoder().decode(octets.subarray(4, 8)) === "ftyp") return { id: h.id, auteur: h.auteur, page: h.page, octets };
-    }
+  const m = [...new Set((o.recherche ? mots(o.recherche) : mots(o.prompt)).filter((x) => !VIDES.has(x) && !HORS_SUJET.has(x)))].slice(0, 4);
+  // Plusieurs recherches à la fois, puis les extraits dont les mots-clés ressemblent le plus à la scène passent devant.
+  const cherche = async (q: string): Promise<ClipTrouve[]> => {
+    const nom = `extrait:${q}`, garde = await o.memoire?.webMemoire?.(nom, JOUR).catch(() => null);
+    if (garde) return garde.map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
+    let j: { hits?: Record<string, any>[] };
+    try { const r = await doFetch(`https://pixabay.com/api/videos/?${new URLSearchParams({ key: cle(), q, lang: "en", video_type: "film", safesearch: "true", per_page: "50" })}`); if (!r.ok) throw 0; j = await r.json(); } catch { throw new Error("extraits : recherche impossible"); }
+    const liste = (Array.isArray(j.hits) ? j.hits : []).filter((h) => Number(h.duration) >= 4).map((h) => {
+      const f = [h.videos?.small, h.videos?.tiny, h.videos?.medium].find((v) => v?.url && v.size > 50_000 && v.size < 6_000_000);
+      return { id: String(h.id ?? ""), auteur: String(h.user ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, 60) || "auteur Pixabay", page: String(h.pageURL ?? ""), image: String(f?.url ?? ""), tags: String(h.tags ?? "").toLowerCase().slice(0, 300) };
+    }).filter((h) => /^\d+$/.test(h.id) && /^https:\/\/pixabay\.com\/[^\s()<>"]+$/.test(h.page) && h.image.startsWith("https://") && !DENUDE.test(h.tags));
+    if (liste.length) await o.memoire?.retenirWeb?.(nom, liste.map((h) => ({ title: h.auteur, url: h.page, content: JSON.stringify({ id: h.id, image: h.image, tags: h.tags }), date: null }))).catch(() => {});
+    return liste;
+  };
+  const vues = new Map<string, ClipTrouve>(), cles = m.map(racine), autour = new Set(mots(o.prompt).filter((x) => !VIDES.has(x)).map(racine));
+  const points = (h: ClipTrouve) => { const t = new Set(mots(h.tags ?? "").map(racine)); return cles.reduce((n, c) => n + (t.has(c) ? 3 : 0), 0) + Math.min(4, [...t].filter((x) => autour.has(x)).length); };
+  const paires = [m.join(" "), ...m.flatMap((a, i) => m.slice(i + 1).map((b) => `${a} ${b}`))];
+  let erreur: unknown = null;
+  for (const lot of [[...new Set(paires)].slice(0, 5), m.slice(0, 3)]) {
+    for (const r of await Promise.allSettled(lot.filter((q) => q.length > 1).map((q) => cherche(q.slice(0, 100))))) if (r.status === "fulfilled") { for (const h of r.value) if (!vues.has(h.id)) vues.set(h.id, h); } else erreur = r.reason;
+    if ([...vues.values()].filter((h) => !o.exclure?.includes(h.id) && points(h) >= 6).length >= 2) break;
+  }
+  if (!vues.size && erreur) throw erreur;
+  for (const h of [...vues.values()].filter((h) => !o.exclure?.includes(h.id) && points(h) >= 3).sort((a, b) => points(b) - points(a)).slice(0, 3)) {
+    const octets = await doFetch(h.image).then(async (r) => r.ok ? new Uint8Array(await r.arrayBuffer()) : null).catch(() => null);
+    if (octets && octets.length > 1000 && octets.length < 8_000_000 && new TextDecoder().decode(octets.subarray(4, 8)) === "ftyp") return { id: h.id, auteur: h.auteur, page: h.page, octets };
   }
   return null;
 }
+type ClipTrouve = Trouvee & { tags?: string };
+const racine = (x: string) => x.replace(/(?:ies)$/, "y").replace(/(?:ing|es|s|e)$/, "");
+/** Moments et humeurs : ils mènent à un extrait sans rapport (« morning » → une ville quelconque). */
+const HORS_SUJET = new Set("morning evening sunset sunrise night day dawn dusk early late busy smiling happy sad joyful young old beautiful sunny".split(" "));
+const DENUDE = /\b(?:sexy|bikini|lingerie|underwear|nude|naked|erotic|sensual|topless|swimsuit)\b/;

@@ -295,3 +295,9 @@ Deno.test("l'histoire vient toujours de la personne : lancer, surprendre ou cont
   const b = await parler({ message: "Mina perd son chien", conversation_id: conv }, { ecrit: FILM_OK, histoire: [...serie, { role: "user", content: "Crée l'épisode suivant" }, { role: "assistant", content: a.fin.final_text }] });
   assert(/```film/.test(b.fin.final_text) && b.appels.length === 1 && /blonde girl/.test(b.appels[0].corps) && /perd son chien/.test(b.appels[0].corps), b.brut.slice(0, 500));
 });
+
+Deno.test("commande de vidéo sans verbe : Aura demande l'histoire au lieu de prétendre l'avoir créée", async () => {
+  for (const m of ["une vidéo dynamique, lance", "Bonjour, un dessin animé sur un lion", "une vidéo réaliste"]) assert(demandeFilm(m), m);
+  for (const m of ["une vidéo de 3 minutes pèse combien ?", "une vidéo sur le bac à regarder", "un film sur Napoléon", "une image de chat"]) assert(!demandeFilm(m), m);
+  const r = await parler({ message: "une vidéo dynamique, lance" }, { ecrit: FILM_OK }); assert(/question 1/.test(r.brut) && r.appels.length === 0, r.brut.slice(0, 400));
+});
