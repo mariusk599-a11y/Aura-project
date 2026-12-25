@@ -6,7 +6,7 @@ import { z } from "npm:zod@4.6.7";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
 import { hostedAvailable, hostedChat } from "../_shared/heberge.ts";
-import { forbiddenRequest, generateImage, imagesAvailable } from "../_shared/images.ts";
+import { ImagesEpuisees, forbiddenRequest, generateImage, imagesAvailable } from "../_shared/images.ts";
 import { parseScenario, SCENARIO_SYSTEM, STYLES } from "../_shared/production.ts";
 
 const store = new SupabaseStore(adminClient());
@@ -54,6 +54,7 @@ Deno.serve(async (req) => {
     return json({ image: `data:image/jpeg;base64,${btoa(bin)}` }, 200, cors);
   } catch (e) {
     console.error("aura-production image", e instanceof Error ? e.message : e);
+    if (e instanceof ImagesEpuisees) return json({ error: "Limite atteinte : toutes les images du jour ont déjà été créées. Votre scénario reste ici, revenez demain pour fabriquer la vidéo." }, 429, cors);
     return json({ error: "Cette image n'a pas pu être créée. Réessayez." }, 502, cors);
   }
 });

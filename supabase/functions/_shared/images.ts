@@ -94,8 +94,10 @@ const YEUX = /\b((?:(?:pale|light|dark|bright|deep|striking|piercing|silver|stee
 export function soignerImage(prompt: string): string {
   if (TEXTE_DEMANDE.test(prompt)) return prompt;
   const p = prompt.replace(/\b(?:(?:basketball|football|soccer|sports?|team|athletic|volleyball|handball)[- ])+(?:jersey|uniform|kit)\b|\bjersey\b/gi, "plain unprinted sports tank top")
-    .replace(/(?<!unprinted )\b(t-?shirt|hoodie|sweatshirt|sweater|tracksuit|baseball cap|sneakers|backpack)\b/gi, "plain unprinted $1");
-  const yeux = new Set([...prompt.matchAll(YEUX)].map((m) => m[1].toLowerCase()));
+    .replace(/(?<!unprinted )(?<!plain )\b(t-?shirt|hoodie|sweatshirt|sweater|tracksuit|baseball cap|sneakers|backpack)\b/gi, "plain unprinted $1");
+  // Seuls comptent les yeux d'une personne : ceux de son chien ne doivent pas annuler le rappel.
+  const animal = (i: number) => /^(?:dog|cat|puppy|kitten|horse|bird|rabbit|lion|fox|wolf|bear|animal|pet)$/i.test([...prompt.slice(0, i).matchAll(/\b(?:wom[ae]n|m[ae]n|girl|boy|teen\w*|child|person|lady|player|dog|cat|puppy|kitten|horse|bird|rabbit|lion|fox|wolf|bear|animal|pet)\b/gi)].at(-1)?.[0] ?? "");
+  const yeux = new Set([...prompt.matchAll(YEUX)].filter((m) => !animal(m.index)).map((m) => m[1].toLowerCase().replace("gray", "grey")));
   const couleurs = new Set([...yeux].map((y) => y.split(/[- ]/).at(-1)));
   const tete = [couleurs.size === 1 ? `Clearly visible ${[...yeux].sort((a, b) => b.length - a.length)[0]} eyes.` : "", /unprinted|wearing|cloth|outfit|dress|shirt/i.test(p) ? "Plain solid-color clothing without any print, number or logo." : ""].filter(Boolean).join(" ");
   return `${tete} ${p}`.trim().slice(0, 1700);

@@ -221,6 +221,8 @@ Deno.test("image : vêtements unis, yeux en premier ; un logo ou un texte voulu 
   const p = soignerImage("Mina, young woman, light grey eyes, wearing a blue basketball jersey");
   assert(p.startsWith("Clearly visible light grey eyes.") && /plain unprinted sports tank top/.test(p) && !/jersey/.test(p), p);
   for (const q of ["A poster that says HELLO", "a minimalist logo for a bakery", "a mountain lake"]) assert(soignerImage(q) === q, q);
+  assert(soignerImage("Mina: young woman, short white hair, gray eyes, plain blue t-shirt. Toto: small fluffy dog, brown eyes, red collar").startsWith("Clearly visible grey eyes."), "les yeux du chien ne comptent pas");
+  assert(!/visible/.test(soignerImage("a dog with brown eyes")), "un animal seul : rien d'ajouté");
   assert(!/visible/.test(soignerImage("a girl with blue eyes and a boy with brown eyes")), "deux couleurs : aucune n'est imposée");
 });
 Deno.test("ligne « Souvenir » en gras : jamais montrée", () => {
