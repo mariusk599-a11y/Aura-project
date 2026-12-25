@@ -54,6 +54,10 @@ float f=pow(r,9.);float arc=exp(-pow((r-.93)*26.,2.))*smoothstep(.35,.95,dot(v/r
 gl_FragColor=vec4((t1*(f*.95+grille(vec3(v,z))*.2)+vec3(.85,.93,1.)*arc*.6)*bord,1.);}`;
 const VS_ORBITE = 'attribute vec2 p;uniform float r,rot,ti,ya,pers,oy;uniform vec2 ec;' + TOURNER + 'void main(){vec3 q=q3(vec3(p.x*r,0.,p.y*r));float d=1./(1.-q.z*pers);gl_Position=vec4(q.xy*ec*d+vec2(0.,oy),0,1);}';
 
+// Place de chaque photo dans planche.webp (x, y, largeur, hauteur), et anneaux de Saturne (128 couleurs avec transparence).
+const PLACES = { 'voie-lactee': [0, 0, 2048, 1024], terre: [0, 1024, 1024, 512], jupiter: [1024, 1024, 1024, 512], mars: [0, 1536, 512, 256], soleil: [512, 1536, 512, 256], saturne: [1024, 1536, 512, 256], mercure: [1536, 1536, 256, 128], venus: [1792, 1536, 256, 128], uranus: [1536, 1664, 256, 128], neptune: [1792, 1664, 256, 128], lune: [0, 1792, 256, 128] };
+const ANNEAUX = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARUVKgwVFSoMHRUzIx4YNionHTU0KCg4PyomNzwqKjc8Lio5QjMtPFU1LztWNS89WzUvP2U0Mj5mNy89YDcwQG44Mz9oODY/bDcyPmY4Mz9sOzdDfTo1QW04Mz9oPDhEfjc1PWA1Lz1bODQ/cD45Qnc4M0BnPjhEf0VASJNHQUeMS0ZLn19VV8FnYF/UY1xay2ZeXM1mX13QYl1azWZfXdFjXVzPZ19d1GhhX9RnYF/UaGBf1W9lY958cm/te3Nv7X9zae6DeHLyfHNx7IJ4dfCBeHnxfHRz7nlvZ+l8b2brg3Zt74N4bfCBdWrwgHZq7oyCePSKgHbzfnRp7Ih/ePKMgn70gXhv7nhuZed6cGboenFp6Htza+iBeHLte3Jt6XtzbOh7cmzpd29q5n93cuyGf33ydXBy81tWWro1NTtWOTlAazU1PWA0MT5NNDQ7SUNDSppCQkmWSEhLpVlWWstfXF7VX1tb0FxZW85ZVVXBWldTtVhUU7VcVlK0WldRr1hWUrBZVVKwWVNSsVlTUrFZVFGwWFJRsFlWUrRXU1KxWlVRsltWVLZZVVK3S0hGcFtZVbZdWVnPXFhZyltcWstaWVzhUlBcaQAAAAA/P38EAABIBwAASAcAAGYFDBgwFRERMw8=';
+
 // nom, rayon d'orbite, taille, vitesse, atmosphère
 const SOLAIRE = [['mercure', .2, .03, 1.6, 0], ['venus', .29, .05, 1.17, 0], ['terre', .39, .056, 1, 1], ['mars', .49, .042, .8, 0], ['jupiter', .64, .12, .5, 0], ['saturne', .8, .21, .36, 0], ['uranus', .92, .07, .25, 0], ['neptune', 1.02, .068, .19, 0]];
 // rayon, taille, vitesse, départ
@@ -102,10 +106,24 @@ export class Decor {
     const gl = this.gl, t = this.im[nom] = gl.createTexture(), c = { terre: [40, 80, 140], mars: [170, 90, 55], jupiter: [190, 160, 130], saturne: [205, 180, 135], soleil: [255, 170, 70], uranus: [150, 210, 220], neptune: [60, 95, 200], 'voie-lactee': [8, 8, 14], anneaux: [200, 180, 150] }[nom] ?? [140, 135, 130];
     const regler = () => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); };
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...c, nom === 'anneaux' ? 120 : 255])); regler();
-    const i = new Image();
-    i.onload = () => { if (!this.gl || gl.isContextLost() || this.im[nom] !== t) return; gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i); regler(); this.dessiner(); };
-    i.src = `${this.assets}${nom}.webp`;
+    if (nom === 'anneaux') { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.from(atob(ANNEAUX), (x) => x.charCodeAt(0))); regler(); return t; }
+    this.planche().then((i) => {
+      if (!this.gl || gl.isContextLost() || this.im[nom] !== t) return;
+      const [x, y, w, h] = PLACES[nom], d = Object.assign(document.createElement('canvas'), { width: w, height: h }); d.getContext('2d').drawImage(i, x, y, w, h, 0, 0, w, h);
+      gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, d); regler(); this.dessiner();
+    }, () => { /* réseau absent : les couleurs unies restent */ });
     return t;
+  }
+  /** Toutes les photos dans un seul fichier : une seule demande au réseau, retentée si elle échoue. */
+  planche() {
+    return this.photos ??= (async () => {
+      for (const attente of [0, 3000, 12000]) {
+        if (attente) await new Promise((r) => setTimeout(r, attente));
+        const i = new Image(); i.src = `${this.assets}planche.webp`;
+        try { await i.decode(); return i; } catch { if (!this.gl) break; }
+      }
+      throw new Error('photos indisponibles');
+    })();
   }
   preparer() {
     this.im = {}; this.B = { carre: this.tampon([-1, -1, 1, -1, -1, 1, 1, 1]) };
