@@ -135,7 +135,7 @@ const modeEmploi = `<details class="mode-emploi" id="modeEmploi"><summary>Mode d
     <li>Dans « Add-ons », puis « Secrets », ajoutez votre jeton Hugging Face sous le nom <code>HF_TOKEN</code>. Ne le collez nulle part ailleurs.</li></ul></li>
   <li><strong>Lancer l’entraînement.</strong> Collez cette commande dans la première case du notebook, puis choisissez « Save Version » et « Save &amp; Run All ». Comptez quelques heures ; vous pouvez fermer la page.
     <textarea id="cmdKaggle" class="textarea" rows="4" readonly spellcheck="false" aria-label="Commande à copier dans Kaggle">${CMD_KAGGLE}</textarea>
-    <button type="button" class="btn small" id="copierKaggle">Copier la commande</button> <span class="muted small" id="copieEtat" role="status"></span></li>
+    <button type="button" class="btn small" id="copierKaggle">Copier la commande</button> <span class="muted small" id="kaggleEtat" role="status"></span></li>
   <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier <code>aura-lora</code>. Déposez-les plus bas, avec un nouveau nom comme <code>aura-v2</code>. Gardez la nouvelle version seulement si elle réussit mieux l’examen que l’ancienne (32 sur 45), sans recul en sécurité.</li></ol></details>`;
 
 /** Réserve d'apprentissage : textes officiels relevés chaque jour ; ils partent avec la bibliothèque vers l'entraînement du modèle Aura. */
@@ -432,7 +432,7 @@ const VIEWS = {
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
     renderSante(el, false); renderSauvegarde(el); renderReserve(el);
     $('#copierKaggle', el).onclick = async () => {
-      const champ = $('#cmdKaggle', el), dit = $('#copieEtat', el);
+      const champ = $('#cmdKaggle', el), dit = $('#kaggleEtat', el);
       try { await navigator.clipboard.writeText(champ.value); dit.textContent = 'Commande copiée.'; }
       catch { champ.focus(); champ.select(); dit.textContent = 'Copie refusée par le navigateur : la commande est sélectionnée, copiez-la à la main.'; }
     };
