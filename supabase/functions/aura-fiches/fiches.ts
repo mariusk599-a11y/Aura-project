@@ -26,7 +26,7 @@ import { consigneCorrection } from "../_shared/corrections.ts";
 import { consigneExcuse } from "../_shared/excuses.ts";
 import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
-import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
+import { actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux, relire } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
@@ -504,6 +504,8 @@ export function pickChunks(candidates: LocalChunk[], words: string[], max = 3, m
 }
 
 /** Numéros de source cités dans le texte (jamais dans le code, où t[1] est une case de tableau). */
+/** Retire les renvois [n] vers des sources qui ne sont pas affichées. */
+const sansRenvois = (text: string, gardes: Set<number>): string => horsCode(text, (t: string) => t.replace(/ ?\[(\d{1,2})\]/g, (m, n) => gardes.has(Number(n)) ? m : ""));
 const citees = (text: string): number[] => { const v: number[] = []; horsCode(text, (t: string) => { for (const m of t.matchAll(/\[(\d{1,2})\]/g)) v.push(Number(m[1])); return t; }); return [...new Set(v)]; };
 
 /** Ce qui peut être montré tout de suite : seul un début de ligne « <<souvenir: …>> » est retenu, pas un « < » de code ou de texte. */
@@ -965,7 +967,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
     const generale = !cleReponse && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && questionGenerale(lisible);
     if (generale) cleReponse = await empreinteWeb(`reponse generale v${VERSION_EXPOSE} ${body.lang ?? ""} ${userTimeZone(body) ?? ""} ${body.allure ?? ""} ${body.tone ?? ""} ${lisible}${regle ? ` ${regle}` : ""}`, false);
+    // Sources affichées seulement quand elles servent à la personne.
+    const montrerSources = sourcesUtiles(lisible, demarche || oeuvre || used.startsWith("sante") || NEWS_QUESTION.test(body.message) || ADMIN_QUESTION.test(lisible) || CHANGEANT.test(lisible) || faitPrecis(body.message));
     const redonner = async (text: string, sources: PublicSource[], origine: string) => {
+      if (!montrerSources) { sources = []; text = sansRenvois(text, new Set()); }
       sse.send({ event: "delta", data: { text } });
       sse.send({ event: "sources", data: sources });
       const id = await save(text, sources, `conversation:${used}`, `aucun (${origine})`);
@@ -1162,8 +1167,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(memo.text, found.length);
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
-        const cited = citees(text);
-        // Contenus fournis par la personne (lien, document, transcription) : toujours affichés.
+        let cited = citees(text);
         let shown = found.filter((s) => cited.includes(s.n) || official.includes(s) || provided.has(s.n));
         const uncited = official.filter((s) => !cited.includes(s.n) && s.url);
         if (uncited.length && !WRITING_KINDS.has(kind)) {
@@ -1171,7 +1175,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           text += line;
           sse.send({ event: "delta", data: { text: line } });
         }
-        // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture, ou signalés.
+        // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture ; ce qui reste est noté dans les journaux.
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
         let relu = false;
         if (shown.length && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
@@ -1186,7 +1190,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               shown = shown.filter((x) => garde.has(x.n) || official.includes(x) || provided.has(x.n));
             }
           }
-          if (douteux.length) { console.log("aura-douteux", douteux.length); text += NOTE_DETAILS; cleReponse = null; }
+          if (douteux.length) { console.log("aura-douteux", douteux.length); cleReponse = null; }
         }
         if (demarche) text = avertirDemarche(text);
         if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
@@ -1196,6 +1200,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const url = shown[0].url ?? "";
           store.retenirWeb?.(cleReponse, [{ title: "reponse", url, content: text, date: null }, { title: "sources", url, content: JSON.stringify(shown), date: null }]).catch(() => {});
         }
+        // Le lien ou le fichier que la personne vient d'envoyer n'est pas une source à lui montrer.
+        shown = shown.filter((x) => !provided.has(x.n) && (montrerSources || Boolean(webText) || official.includes(x)));
+        text = sansRenvois(text, new Set(shown.map((x) => x.n)));
+        cited = citees(text);
         if (shown.length) sse.send({ event: "sources", data: shown });
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
@@ -1250,13 +1258,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           text += "\n\n> ℹ️ Réponse rédigée sans source vérifiée : contrôlez les points importants auprès d'une source officielle.";
           sse.send({ event: "delta", data: { text: "" } });
         }
-        // Réponse factuelle : tout nom, organisme ou chiffre absent des sources est signalé à l'utilisateur.
+        // Réponse factuelle : tout nom, organisme ou chiffre absent des sources est noté dans les journaux.
         if (extracts && !WRITING_KINDS.has(kind)) {
           const bad = (unfaithfulParts(text, extracts, body.message) as string[]).filter((b) => b !== "aucune source citée");
-          if (bad.length) {
-            text += NOTE_DETAILS;
-            sse.send({ event: "delta", data: { text: "" } });
-          }
+          if (bad.length) console.log("aura-douteux", bad.length);
         }
         const id = await save(text, sources, `modele:${used}`, model!.label);
         const cited = citees(text);

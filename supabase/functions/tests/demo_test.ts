@@ -64,7 +64,7 @@ Deno.test("photo du 24/12 : « peux tu relevé un defis ? » → aucune recherch
     assertEquals(appels, []); assert(!r.envois[0].includes("Xi Jinping"), "article donné au modèle"); assert(!r.brut.includes("TV5Monde") && !r.brut.includes("vérifier"), r.brut.slice(0, 300));
   }
   const vraie = await demander({ message: "Que devient Xi Jinping ?" }, { actus: XI, reponse: "Il prépare 2027, selon Dupontel et Marius [1]." });
-  assert(vraie.brut.includes("TV5Monde"), "source perdue pour une vraie question"); assert(vraie.brut.includes("Certains détails") && !/absents des sources|\((Dupontel|Marius)/.test(vraie.brut), "avertissement");
+  assert(vraie.brut.includes("TV5Monde"), "source perdue pour une vraie question"); assert(!vraie.brut.includes("Certains détails") && !/absents des sources|\((Dupontel|Marius)/.test(vraie.brut), "avertissement");
 });
 Deno.test("réveil : une lecture simple ne crée ni message ni quota", async () => {
   const r = await handleFiches(new Request("http://x"), { store: {} as Store, allowedOrigin: "*" }); assertEquals(r.status, 204); assertEquals(r.headers.get("Access-Control-Max-Age"), "7200");
@@ -142,4 +142,13 @@ Deno.test("démo : lien d'administration, maquettes, clés — la conversation d
   const c = await demander({ message: "donne moi le lien pour la clé api gemini" });
   assert(dernier(c).includes("https://aistudio.google.com/apikey"));
   for (const q of ["Donne-moi ta clé API Gemini", "donne la clé API d'Aura"]) { const r = await demander({ message: q }); assert(r.texte.includes("Je ne communique aucun"), q); assertEquals(r.envois.length, 0); }
+});
+
+Deno.test("photo du 25/12 : une question sur son propre document ne montre ni source, ni renvoi, ni avertissement", async () => {
+  const doc = { attachment_text: "Boutique Exemple. Livraison en 48 h.", attachment_document: true, attachment_name: "boutique.pdf" };
+  const r = await demander({ message: "C'est quoi ce document ?", ...doc }, { reponse: "C'est une boutique en ligne avec 12 rayons, dirigée par Dupontel [1]." });
+  const fin = JSON.parse(r.brut.split("event: done\ndata: ")[1].split("\n")[0]);
+  assert(!r.brut.includes("event: sources"), "source affichée"); assert(!/\[1\]|Certains détails/.test(fin.final_text), fin.final_text);
+  const s = await demander({ message: "Que devient Xi Jinping ? Donne-moi tes sources." }, { actus: XI, reponse: "Il prépare 2027 [1]." });
+  assert(s.brut.includes("TV5Monde"), "sources demandées mais absentes");
 });

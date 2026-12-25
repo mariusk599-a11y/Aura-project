@@ -32,5 +32,10 @@ const nu = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u03
 /** Hors question d'actualité, un article n'accompagne la réponse que s'il porte dans son TITRE un nom cité par la personne. */
 export const actualiteUtile = (message: string, titre: string): boolean => nomsPropres(message).some((n) => new RegExp(`(^|[^\\p{L}])${nu(n).replace(/[^\p{L}\d]/gu, ".")}([^\\p{L}]|$)`, "u").test(nu(titre)));
 
-/** Avertissement neutre : jamais la liste des mots, qui pouvait contenir le prénom de la personne. */
-export const NOTE_DETAILS = "\n\n> ℹ️ Certains détails de cette réponse ne figurent pas dans les sources affichées. Vérifiez-les avant de vous y fier.";
+/** La personne veut voir d'où vient la réponse, ou prépare un travail qui doit citer ses sources. */
+const VEUT_SOURCES = /(?<!\p{L})(sources?|r[ée]f[ée]rences?|bibliographi\p{L}*|preuves?|d['’]o[uù] (tu|vous|[çc]a|vient)|citations?|expos[ée]s?|m[ée]moire de|dissertation|rapport sur)(?!\p{L})/iu;
+/**
+ * Les sources ne s'affichent que si elles servent : actualité, démarche, santé, fait précis, œuvre, recherche web, ou demande expresse.
+ * Une conversation, une explication générale ou une question sur le lien ou le fichier que la personne vient d'envoyer n'en montre aucune.
+ */
+export const sourcesUtiles = (message: string, forte: boolean): boolean => forte || VEUT_SOURCES.test(message);

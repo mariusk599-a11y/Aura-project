@@ -1311,7 +1311,7 @@ Deno.test("Question générale : redonnée sans IA ; la base est expliquée, pas
       return (e.find((x) => x.ev === "done")!.data.final_text ?? e.find((x) => x.ev === "replace")?.data.text) as string;
     };
     const a = await poser("Quelle est la langue officielle du Ghana ?"); assertEquals(appels, 1);
-    assertEquals(await poser("quelle est la langue officielle du ghana svp"), a); assertEquals(appels, 1, "redonnée sans IA");
+    assertEquals(await poser("quelle est la langue officielle du ghana svp"), a.replace(" [1]", "")); assertEquals(appels, 1, "redonnée sans IA");
     await poser("Quelle est la langue officielle du Ghana ?", { allure: "approfondi" }); assertEquals(appels, 2, "une réponse approfondie est refaite");
     // Correction de la console : l'IA est rappelée avec la consigne, à la place de la réponse gardée.
     const n0 = appels, g0 = gardees.size; correction = async () => ({ id: "c1", question: "x", formulations: "", consigne: "CONSIGNE-RELUE" });

@@ -547,7 +547,7 @@ async function donnerCreation(act, btn, li, block) {
 function fillAssistant(li, text, sources, final) {
   if (sources) renderSources(li, sources);
   // Anciennes réponses enregistrées : l'avertissement qui citait des mots (parfois le prénom) n'est plus montré.
-  text = String(text ?? '').replace(/\n*> ⚠️ \*\*À vérifier :\*\* cette réponse mentionne des éléments absents des sources[^\n]*/g, '');
+  text = String(text ?? '').replace(/\n*> ⚠️ \*\*À vérifier :\*\* cette réponse mentionne des éléments absents des sources[^\n]*/g, '').replace(/\n*> ℹ️ Certains détails de cette réponse ne figurent pas dans les sources affichées[^\n]*/g, '');
   const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
   li._text = text; li._blocks = blocks;
   const body = li.querySelector('.body');

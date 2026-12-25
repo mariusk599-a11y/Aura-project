@@ -1,6 +1,6 @@
 // Une conversation ne lance aucune recherche ; une vraie question garde ses sources (erreur vue le 24/12/2026).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { actualiteUtile, fautChercher, NOTE_DETAILS } from "../_shared/recherche.ts";
+import { actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
 
 const CONVERSATION = ["peux tu relevé un defis ?", "Peux-tu relever un défi ?", "J'ai un défi pour toi", "On joue ?", "tu aimes la musique ?", "Tu m'entends ?", "Est-ce que tu es là ?", "Peux-tu m'aider ?", "Tu connais une blague ?", "raconte une blague", "Raconte-moi une blague", "je suis fatigué ce soir", "tu peux garder un secret ?", "on parle de mon projet", "je cherche une idée de cadeau", "tu as une bonne mémoire", "je suis en colère contre mon patron", "tu préfères quel plat ?", "Je m'appelle Marius", "Moi c'est Marius Kone", "Aura, tu fais quoi ce soir ?", "tu penses quoi de l'amour ?", "Donne-moi ton avis", "je m'ennuie", "Ça te dit de discuter ?", "Pouvez-vous m'aider ?", "Tu dors parfois ?", "J'ai une question", "mon fils ne m'écoute plus", "tu peux être plus gentille ?"];
@@ -17,4 +17,8 @@ Deno.test("actualités : un mot banal en commun ne suffit plus", () => {
   assert(!actualiteUtile("Quels défis relever cette année ?", xi)); assert(!actualiteUtile("comment gérer un projet", "Projet Makoré : 63 % des activités réalisées"));
   assert(actualiteUtile("Que devient Xi Jinping ?", xi)); assert(actualiteUtile("Et pour la CEDEAO ?", "Sommet de la CEDEAO à Abuja"));
 });
-Deno.test("avertissement : jamais de nom ni de liste de mots", () => { assert(!/\(/.test(NOTE_DETAILS)); });
+Deno.test("sources : montrées seulement quand elles servent", () => {
+  for (const q of ["Explique la photosynthèse", "https://exemple.com/", "Donne-moi des idées de repas", "Pourquoi la mer est salée ?"]) assert(!sourcesUtiles(q, false), q);
+  for (const q of ["Donne-moi tes sources", "Prépare un exposé sur le climat", "D'où tu tiens ça ?"]) assert(sourcesUtiles(q, false), q);
+  assert(sourcesUtiles("Renouveler mon passeport", true));
+});
