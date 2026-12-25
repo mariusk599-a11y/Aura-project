@@ -35,7 +35,8 @@ import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
 import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
-import { findLinks, readLink } from "../_shared/liens.ts";
+import { consigneLien, findLinks, liensUtiles, lireLien, readLink } from "../_shared/liens.ts";
+import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
@@ -1042,14 +1043,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Contenus fournis par la personne : liens, transcription d'un audio ou d'une vidéo, documents importés.
     let ownText = "";
     const provided = new Set<number>(modeles);
-    for (const link of findLinks(body.message)) {
-      const page = await readLink(link, { maxChars: 7000 }).catch(() => null);
+    for (const link of liensUtiles(body.message, (await historyP).slice(0, -1))) {
+      const { page, motif } = await lireLien(link, { maxChars: 7000 }).catch(() => ({ page: null, motif: "panne" as const }));
+      cleReponse = null;   // le contenu d'un lien n'est jamais gardé pour quelqu'un d'autre
       const n = found.length + 1;
       if (page) {
         found.push({ n, type: "web", title: page.title, url: page.url, publisher: new URL(page.url).hostname.replace(/^www\./, ""), snippet: page.text.slice(0, 240), date: null, trust: 2 });
         provided.add(n);
         ownText += `\n\n[${n}] Page envoyée par la personne : ${page.title} (${page.url})\n${page.text}`;
-      } else ownText += `\n\n(Le lien ${link} n'a pas pu être lu : page inaccessible, vidéo ou format non lisible. Dis-le simplement.)`;
+      } else ownText += `\n\n${consigneLien(link, motif)}`;
     }
     if (body.attachment_text) {
       const n = found.length + 1;
@@ -1069,6 +1071,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     const extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
+    const services = body.voice || ownText ? "" : consigneServices(body.message);
     const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "";
     const history = (await historyP).map((m) => ({ ...m, content: alleger(m.content) }));
     lap("historique");
@@ -1095,7 +1098,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (regle ? `\n${regle}` : "") + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}${body.voice || used.startsWith("sante") || ["detresse", "refus"].includes(used) ? "" : `\n${niveauExpert(competence.id.split("-")[0])}${reperes(competence.id)}`}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...(resumer ? toutLeFil(history.slice(0, -1)) as ChatMessage[] : history.slice(0, -1).slice(body.voice ? -10 : -12)).map((m) => ({ role: m.role, content: m.content.slice(0, resumer ? 1500 : body.voice ? 500 : (codeDemande || presentation) && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${soi ? `\n\n${soi}` : ""}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${soi ? `\n\n${soi}` : ""}${services ? `\n\n${services}` : ""}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));

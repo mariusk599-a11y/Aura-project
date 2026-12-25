@@ -514,7 +514,8 @@ Deno.test("Proximité de sens : un passage de bibliothèque éloigné par le sen
 
 Deno.test("Liens, images : détection, lecture sûre, garde-fous", async () => {
   const { findLinks, htmlToText, readLink } = await import("../_shared/liens.ts");
-  assertEquals(findLinks("Lis ça https://exemple.org/page). Et http://pasSur.org"), ["https://exemple.org/page"]);
+  assertEquals(findLinks("Lis ça https://exemple.org/page). Et http://exemple.net"), ["https://exemple.org/page", "https://exemple.net"]);
+  assertEquals(findLinks("va sur www.exemple.org, écris à a@www.exemple.org"), ["https://www.exemple.org"]);
   const t = htmlToText("<html><title>Titre</title><nav>menu</nav><main><h2>Partie</h2><p>" + "Texte utile. ".repeat(40) + "</p><script>alert(1)</script></main></html>");
   assertEquals(t.title, "Titre"); assert(t.text.includes("## Partie") && !t.text.includes("alert") && !t.text.includes("menu"));
   let refused = false;
