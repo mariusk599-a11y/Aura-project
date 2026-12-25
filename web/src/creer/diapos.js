@@ -22,7 +22,9 @@ export function lirePresentation(md) {
         const s = /^\W*style\W*:\W*(\p{L}+)/iu.exec(l), n = /^\W*notes?(?: de l['’]orateur| orales?)?\W*:\W*(.+)$/iu.exec(l);
         if (s && STYLES[s[1].toLowerCase()]) p.style = s[1].toLowerCase(); else if (n && d) { d.notes.push(nu(n[1])); dansNotes = true; } else if (dansNotes && d) d.notes.push(nu(l)); else reste.push(l);
       }
-      if (d && reste.length) d.blocs.push({ type: 'p', lignes: reste });
+      // « **Mot** : explication » écrit sans tiret, ligne après ligne : c'est aussi une liste.
+      if (d && reste.length >= 2 && reste.every((l) => /^\s*\*\*[^*]+\*\*\s*:?\s*\S/.test(l))) d.blocs.push(...reste.map((l) => ({ type: 'liste', puce: '•', texte: l.trim() })));
+      else if (d && reste.length) d.blocs.push({ type: 'p', lignes: reste });
     } else if (d && b.type !== 'p') { if (dansNotes && b.type === 'liste') d.notes.push(nu(b.texte)); else d.blocs.push(b.type === 'titre' ? { type: 'p', lignes: [`**${nu(b.texte)}**`] } : b); }
   }
   p.titre ||= p.diapos[0]?.titre || 'Présentation'; return p;

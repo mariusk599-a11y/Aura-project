@@ -93,6 +93,7 @@ await t('PowerPoint : diapositives, notes, style, cartes, tableau, suite ; la qu
   const p = lirePresentation(DECK); assert.equal(p.style, 'vert'); assert.equal(p.diapos.length, 5); assert.deepEqual(p.diapos[0].notes, ['Saluer la salle.']);
   const f = versPptx(DECK), s = new TextDecoder().decode(new Uint8Array(await f.arrayBuffer())); await garder('a.pptx', f);
   assert(s.includes('Carte 3') && s.includes('<a:tbl>') && s.includes('(suite)') && s.includes('fermenter &amp; sécher')); assert(!s.includes('Voulez-vous une autre')); for (let i = 1; i <= 16; i++) assert(s.includes(`Point numéro ${i},`));
+  const sansTiret = new TextDecoder().decode(new Uint8Array(await versPptx('## Diapositive 1 : A\nB\n## Diapositive 2 : C\n**Un** : premier point.\n**Deux** : second point.\n\nNotes : Dire.').arrayBuffer())); assert(sansTiret.includes('Carte 2') && sansTiret.includes('Dire.'));
   const lum = (h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((t, c, i) => t + c * [0.2126, 0.7152, 0.0722][i], 0), cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const [k, [fonce, vif, pale]] of Object.entries(STYLES)) assert(cr('FFFFFF', fonce) >= 4.5 && cr('FFFFFF', vif) >= 4.5 && cr(vif, pale) >= 4.5, `contraste ${k}`);
   assert.throws(() => versPptx('Bonjour'), /diapositive/);
