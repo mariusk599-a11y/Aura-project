@@ -107,6 +107,7 @@ export interface Store {
   finirAction?(id: string, etat: "faite" | "echec" | "annulee", preuve: string | null): Promise<void>;
   /** Adresse e-mail du compte. */ adresse?(user: string): Promise<string | null>;
   courrielsDuJour?(user: string): Promise<number>;
+  /** Trace technique d'une demande, sans aucun texte. Rend son numéro. */ tracer?(conversation: string, message: string, detail: unknown): Promise<string>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
   webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
@@ -362,6 +363,9 @@ export class SupabaseStore implements Store {
   }
   async correctionUtilisee(id: string) { must(await this.db.rpc("aura_correction_utilisee", { p_id: id })); }
   /** Un second essai en cas de panne ; le même identifiant ne crée jamais deux lignes. */
+  async tracer(conversation: string, message: string, detail: unknown) {
+    return must(await this.db.rpc("aura_tracer", { p_conversation: conversation, p_message: message, p_detail: detail })) as string;
+  }
   async tracerReecriture(r: Record<string, unknown>) {
     const ecrire = async () => must(await this.db.from("reecritures").upsert(r, { onConflict: "rewrite_id", ignoreDuplicates: true }));
     try { await ecrire(); } catch { await new Promise((f) => setTimeout(f, 400)); await ecrire(); }

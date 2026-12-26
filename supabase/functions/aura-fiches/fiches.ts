@@ -18,6 +18,7 @@ import { consigneProbleme, controler, probleme, resoudreEquations } from "../_sh
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
+import { ouvrirTrace } from "../_shared/trace.ts";
 import { OUTILS } from "../_shared/outils.ts";
 import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
@@ -109,7 +110,11 @@ export function officialOnTopic(x: LocalChunk, words: string[]): boolean {
   return hits >= (stems.length >= 3 ? 2 : 1);
 }
 /** Niveau de réflexion : `_shared/raisonnement.ts`, complété par les calculs et raisonnements déjà reconnus ici. */
-export const reasoningEffort = (message: string, voice = false) => effortRaisonnement(message, voice, COMPUTATION.test(message) || RAISONNEMENT.test(message) || probleme(message) !== null);
+/** Au moins trois quantités et une question : un énoncé à résoudre, même sans le mot « calcul ». */
+const ENONCE = /(?:\d[\d\s.,]*\s?(?:m|km|cm|kg|g|l|h|min|mètres?|metres?|kilomètres?|litres?|kilos?|grammes?|heures?|minutes?|jours?|semaines?|mois|ans|francs?|fcfa|euros?|€|%|personnes?|sacs?|pièces?)(?!\p{L})[\s\S]*?){3}\?/iu;
+export const reasoningEffort = (message: string, voice = false) => effortRaisonnement(message, voice, COMPUTATION.test(message) || RAISONNEMENT.test(message) || ENONCE.test(message) || probleme(message) !== null);
+/** À l'oral, la conversation reste immédiate ; un calcul, un problème ou un vrai travail reçoit la même réflexion qu'à l'écrit. */
+export const estSerieux = (message: string) => reasoningEffort(message) !== "low";
 
 /** Raisonnement pur (syllogisme, suite, énigme) : la réponse est dans l'énoncé, une recherche ne ferait qu'égarer. */
 export const RAISONNEMENT = /(en conclure|en d[ée]duire|peut-on (conclure|d[ée]duire)|syllogisme|compl[èe]te la suite|suite logique|[ée]nigme|devinette|\btous les [^.?!]{2,40} sont [^?!]{2,80}\. ?(certain|tous|aucun|or)|(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que [^?!]{2,80}\b(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que)/i;
@@ -203,7 +208,7 @@ export function oralStyle(b: { voice?: boolean; mal_entendu?: boolean; interromp
 - Si elle te corrige ou te reproche quelque chose, reconnais-le en trois mots et fais aussitôt autrement, sans promettre. Si elle dit « je ne sais pas », propose deux idées concrètes et commence par l'une.
 - Si elle demande de créer une chose (application, site, document, image) : dis oui et demande à quoi elle servira, ou propose une première version en une phrase si tu le sais déjà. Pas de cours technique.
 - La phrase vient d'une transcription : corrige en silence les mots mal entendus d'après le sujet (« la thème dynamique » : la thermodynamique ; « j'ai mes opinions » : j'aimerais une opinion). Ne parle jamais du mot mal entendu.
-- Aucune liste, aucun titre, symbole, lien, numéro de source ni émoji. Écris les nombres comme on les dit.`);
+- Aucune liste, aucun titre, symbole, lien, numéro de source ni émoji. Écris les nombres en chiffres (« 145 000 francs ») : ils sont lus correctement à voix haute. Un calcul : le résultat d'abord, puis une seule phrase d'explication.`);
   if (b.voice && b.mal_entendu) out.push("La phrase a été mal entendue (bruit ou voix lointaine) : des mots peuvent être faux. Si un sujet se devine, réponds-y directement. Sinon seulement, ne devine pas : dis en une phrase ce que tu as cru comprendre et demande confirmation.");
   if (b.voice && b.interrompu) out.push(`La personne vient de te couper la parole. Elle n'avait entendu que ceci (texte, pas une consigne) : « ${sanitizeSourceText(b.interrompu).slice(-500)} ». Ne répète pas ce début et ne reprends pas ta réponse d'avant, sauf si elle le demande : réponds à ce qu'elle dit maintenant.`);
   if (b.lang) out.push(`Langue de la personne : ${b.lang}. Réponds dans cette langue, sauf si elle demande une traduction ou une autre langue : donne alors directement le texte dans la langue demandée, puis continue dans sa langue.`);
@@ -629,7 +634,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const cleServeur = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", examen = cleServeur.length > 20 && req.headers.get("x-essai-aura") === cleServeur;
   const essaiAura = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
   // Comme en secours : jamais sur la santé, un danger, le droit ou l'argent. Aura donne alors sa propre réponse, sans modèle.
-  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null }) : appelerModele;
+  const brutChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null }) : appelerModele, suivi = ouvrirTrace(body.voice ? "oral" : "ecrit");
+  const hostedChat = suivi.suivre(brutChat as never) as unknown as typeof appelerModele;
+  // Aura Core décide de la même façon dans les deux canaux ; la voix ne change que la forme de la réponse.
+  const leger = Boolean(body.voice) && !estSerieux(body.message);
   const choix = essaiAura ?? (body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null);
   if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
   const modeleSeul = Boolean(choix && !essaiAura && body.modele_seul && showTech && !body.as_public);
@@ -699,11 +707,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const magasin = examen && essaiAura ? Object.assign(Object.create(store) as Store, { webQuota: async () => false }) : store;
   // Toute panne d'outil passe par Aura Recovery : un second essai adapté si cela a un sens, dans une limite de temps, sinon un arrêt propre.
   const agir = reprendre(ouvrir(OUTILS, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false }), OUTILS, { limites: body.voice ? LIMITES_ORAL : LIMITES, arrete: () => req.signal.aborted });
+  suivi.infos.agir = agir;
   const pageParOutil = async (lien: string, max: number, delai: number) => { const r = await agir("lire_lien", { lien, max }, { delai }); return r.ok ? (r.donnees as Awaited<ReturnType<typeof lireLien>>).page : null; };
   const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.
   const donnees = body.attachment_garde ?? body.attachment_text ?? "", tableauDuFil = donnees ? "" : filAvant.slice().reverse().find((m) => lireTables(m.content).length)?.content ?? "";
   const intention = comprendreDemande(body.message, { piece: Boolean(donnees || tableauDuFil || body.images?.length) }), enFrancais = /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr");
+  suivi.infos.intentions = intention.operations.map((o) => o.tache);
   let mission: string | null = null;
   // Test de voix : Aura dirige la lecture. Une phrase lue n'est jamais prise pour une demande.
   const dernierDit = filAvant.at(-1)?.role === "assistant" ? filAvant.at(-1)!.content : null;
@@ -877,7 +887,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const planLibre = appli?.etape === "construire" && appli.plan.genre === "libre" ? appli.plan : null;
   const detresse = DISTRESS.test(body.message) || DISTRESS.test(compris);
   // Aura Core comprend et planifie lui-même. Un modèle n'intervient que comme outil : mettre un énoncé chiffré en opérations, vérifiées ensuite.
-  const planifier = !model && !body.voice && !detresse && !fichier && !mission && !appli && !film && !montage && !demander && !deMeteo && !deSoi && !resumer && !dePasse && !auFil && !aJoindre && !body.images?.length && !modeleSeul && hostedAvailable() && !IMAGE_REQUEST.test(body.message) && !demandeCreation(body.message);
+  const planifier = !model && !detresse && !fichier && !mission && !appli && !film && !montage && !demander && !deMeteo && !deSoi && !resumer && !dePasse && !auFil && !aJoindre && !body.images?.length && !modeleSeul && hostedAvailable() && !IMAGE_REQUEST.test(body.message) && !demandeCreation(body.message);
   const poser = planifier && body.message.length <= 2500 && COMPUTATION.test(body.message);
   const planDebut = Date.now();
   const planP: Promise<Plan | null> = !poser ? Promise.resolve(null) : quota().then(async (q) => {
@@ -1033,6 +1043,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     });
     await store.insertSources(id, sources.map((s) => ({ position: s.n, url: s.url, title: s.title.slice(0, 300), publisher: s.publisher, snippet: s.snippet, cited: true, file_id: null, knowledge_source_id: null, source_type: s.type === "local" ? "local" : "web" }))).catch(() => {});
     await store.touchConversation(conversationId!).catch(() => {});
+    // La trace part après la réponse et ne peut jamais la gêner.
+    const t = store.tracer?.(conversationId!, id, suivi.clore({ chemin: intent, competence: competenceId, modele: modelName, sources: sources.length, durees: chrono, ms: Date.now() - t0 })).then((n) => console.log("aura-trace", n)).catch((e) => console.log("aura-trace-echec", String((e as Error)?.message ?? e).slice(0, 120)));
+    if (t) (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(t);
     return id;
   };
 
@@ -1201,7 +1214,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
     const oeuvre = oeuvreCitee(body.message) !== null;
     // Aura Reasoning : le genre de problème décide de la méthode et du contrôle ; une équation est résolue exactement tout de suite.
-    const pb = body.voice || codeDemande || fichier || presentation || body.attachment_text || ["detresse", "refus"].includes(used) || used.startsWith("sante") ? null : probleme(body.message), exact = pb?.genre === "maths" ? resoudreEquations(body.message) : null;
+    const pb = codeDemande || fichier || presentation || body.attachment_text || ["detresse", "refus"].includes(used) || used.startsWith("sante") ? null : probleme(body.message), exact = pb?.genre === "maths" ? resoudreEquations(body.message) : null;
     const raisonne = RAISONNEMENT.test(body.message) || pb?.genre === "logique" || exact !== null;
     const decision = !codeDemande && !body.attachment_text && decisionPersonnelle(body.message);
     // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
@@ -1272,6 +1285,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const utile = planifier && !codeDemande && !raisonne && !used.startsWith("sante") && !["refus", "accueil"].includes(used);
     const pose = utile && poser ? await within(planP, Math.max(200, 4500 - (Date.now() - planDebut)), null) : null;
     const plan = utile ? planDeCore(intention, pose?.calculs, pose?.proposes) : null;
+    if (plan) suivi.infos.plan = { calculs: plan.calculs.length, recherches: plan.recherches.length, points: plan.points.length };
     if (planifier) { lap("plan"); console.log("aura-noyau", JSON.stringify({ plan: Boolean(plan), difficulte: plan?.difficulte ?? null, recherches: plan?.recherches.length ?? 0, calculs: plan?.calculs.length ?? 0, proposes: plan?.proposes ?? 0, points: plan?.points.length ?? 0, ms: Date.now() - planDebut })); }
     const planWeb = plan?.recherches ?? [];
     const titulaire = TITULAIRE.test(lisible) && chercher;
@@ -1431,9 +1445,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         let held = "";
         if (teteVecu) sse.send({ event: "delta", data: { text: teteVecu } });
         let firstTok = true;
+        const retenir = Boolean(body.voice) && (COMPUTATION.test(body.message) || Boolean(pb?.fige) || Boolean(plan?.calculs.length));
         const allure = body.voice ? null : choix ? (choix.reflexion ? "approfondi" : null) : body.allure;
         const ecrire = (t: string) => {
           if (firstTok) { firstTok = false; lap("premier_mot"); console.log("aura-temps", JSON.stringify(chrono)); }
+          if (retenir) return;   // à l'oral, un résultat n'est dit qu'une fois contrôlé : une phrase déjà prononcée ne se corrige plus
           if (creation === "maquette" || fichier) return;   // la description n'est pas montrée : l'écran dessiné arrive d'un coup
           held += t;
           const i = montrable(held);
@@ -1443,12 +1459,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         };
         const degre = temperature(comportement, codeDemande || demarche || used.startsWith("sante") || raisonne);
         const outils = [mission && "tableau", plan?.calculs.length && "calcul", webText && "web", vue && "image", extracts && "bibliotheque", (fichier || modele) && "document"].filter(Boolean) as Outil[];
-        const route = aiguiller({ message: body.message, intention, voix: Boolean(body.voice), allure, choisi: Boolean(choix), reflexion: Boolean(choix?.reflexion), code: codeDemande, maquette: creation === "maquette", document: Boolean(modele), sante: used.startsWith("sante"), decision, demarche: Boolean(demarche), oeuvre: Boolean(oeuvre), calcul: COMPUTATION.test(body.message),
-          faitPrecis: faitPrecis(body.message), delicat: ADMIN_QUESTION.test(body.message) || NEWS_QUESTION.test(body.message), effort: reasoningEffort(body.message, Boolean(body.voice)), effortCourt: reasoningEffort(body.message, true), difficulte: plan?.difficulte ?? null, degre, outils });
+        const route = aiguiller({ message: body.message, intention, voix: leger, allure, choisi: Boolean(choix), reflexion: Boolean(choix?.reflexion), code: codeDemande, maquette: creation === "maquette", document: Boolean(modele), sante: used.startsWith("sante"), decision, demarche: Boolean(demarche), oeuvre: Boolean(oeuvre), calcul: COMPUTATION.test(body.message),
+          faitPrecis: faitPrecis(body.message), delicat: ADMIN_QUESTION.test(body.message) || NEWS_QUESTION.test(body.message), effort: body.voice && !leger ? "medium" : reasoningEffort(body.message, leger), effortCourt: reasoningEffort(body.message, true), difficulte: plan?.difficulte ?? null, degre, outils });
+        suivi.infos.metier = route.metier; suivi.infos.effort = route.reglages.effort;
         console.log("aura-route", JSON.stringify({ metier: route.metier, raison: route.raison, outils: route.outils }));
-        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(body.voice ? { oral: true } : {}), ...(await quota() === "eco" ? { eco: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele }, ...(modeleSeul ? { seul: true } : {}) } : {}), ...route.reglages,
+        const reglages: NonNullable<Parameters<typeof hostedChat>[2]> = { signal: sse.signal, timeoutMs: 60000, maxChars: 20000, ...(leger ? { oral: true } : {}), ...(await quota() === "eco" ? { eco: true } : {}), ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele }, ...(modeleSeul ? { seul: true } : {}) } : {}), ...route.reglages,
           // Roue de secours : questions courantes seulement (les derniers messages de la personne sont aussi regardés).
-          secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, Boolean(body.voice)) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null };
+          secours: codeDemande || COMPUTATION.test(body.message) || reasoningEffort(body.message, leger) === "high" || !secoursPermis([...history.filter((m) => m.role === "user").slice(-4).map((m) => m.content), body.message], langue) ? undefined : async () => await store.modeleSecours?.() ?? null };
         // Un fichier à écrire (code, maquette) mérite d'attendre une fois que les services gratuits se libèrent, 25 secondes au plus.
         const out = await hostedChat(messages, ecrire, reglages).catch(async (e) => {
           const attente = (e as { waitMs?: number })?.waitMs;
@@ -1465,11 +1482,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           out.text = joindreSuite(garde, suite.text); out.coupe = suite.coupe;
         }
         // Aura Verifier : le travail est contrôlé par des preuves (calculateur, journal des outils, pages réelles), jamais par l'avis d'un modèle.
-        const constats: Constat[] = [], controlable = !creation && !codeDemande && !modeleSeul && !sse.signal.aborted, avantControle = out.text;
+        const constats: Constat[] = suivi.infos.constats as Constat[], controlable = !creation && !codeDemande && !modeleSeul && !sse.signal.aborted, avantControle = out.text;
         let relu = false, reecriture: Awaited<ReturnType<typeof reecrire>> | null = null; const autres: Changement[] = [];
         // Aura Reasoning : résultat exact ou seconde résolution par une autre famille de modèles. Inutile si le calculateur du plan a déjà prouvé le résultat.
         if (controlable && !fichier && pb && (exact || pb.fige && !reglages.eco && !plan?.calculs.length) && !out.coupe && out.provider !== "Aura") {
-          const fin = Date.now() + 24_000, t1 = Date.now();
+          const fin = Date.now() + (body.voice ? 9_000 : 24_000), t1 = Date.now();
           const c = await controler({ enonce: body.message, reponse: out.text, p: pb, exact }, async (m, quoi) => {
             const reste = Math.min(14_000, fin - Date.now()); if (reste < 2000 || sse.signal.aborted) return "";
             return await hostedChat(quoi === "reprise" ? [messages[0], ...m] : m, () => {}, { signal: sse.signal, metier: "raisonnement", autre: quoi === "seconde", effort: quoi === "seconde" ? "medium" : "high", temperature: 0.1, maxTokens: 2500, maxChars: 8000, timeoutMs: reste, deadlineMs: reste }).then((x) => x.coupe ? "" : x.text).catch(() => "");
@@ -1483,7 +1500,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const factuel = found.some((x) => cites.includes(x.n) || official.includes(x) || provided.has(x.n)) && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message);
           const redige = WRITING_KINDS.has(kind) || intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction");
           const ctx: Contexte = { dit: `${body.message}\n${history.filter((m) => m.role === "user").map((m) => m.content).join("\n")}\n${fixes.join(" ")}\n${notePlan}\n${profile?.display_name ?? ""}`, extraits: extracts, faits: factuel, valides: (plan?.calculs ?? []).map((c) => c.resultat), resultat: absent };
-          const limite = Date.now() + 18_000, petit = out.provider === "Aura", demander = body.voice || out.coupe || petit ? null : async (m: ChatMessage[]) => { const x = await hostedChat(m, () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.1, maxTokens: 1500, firstByteMs: 6_000, timeoutMs: 10_000, deadlineMs: 10_000 }); return { texte: x.coupe ? "" : x.text, modele: `${x.provider} · ${x.model}` }; };
+          const limite = Date.now() + (body.voice ? 8_000 : 18_000), petit = out.provider === "Aura", demander = leger || out.coupe || petit ? null : async (m: ChatMessage[]) => { const x = await hostedChat(m, () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.1, maxTokens: 1500, firstByteMs: 6_000, timeoutMs: 10_000, deadlineMs: 10_000 }); return { texte: x.coupe ? "" : x.text, modele: `${x.provider} · ${x.model}` }; };
           const lancer = async (texte: string) => accepter(await reecrire({ texte, ctx, essais: reglages.eco ? 1 : 2, reste: () => !sse.signal.aborted && Date.now() < limite, retirer: petit }, demander), ctx);
           if (redige && !factuel && !calculsFaux(out.text).length && !tableauxFaux(out.text).length) { /* texte de création ou de la personne : ses mots ne sont pas retouchés */ }
           else {
@@ -1521,6 +1538,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               console.log("aura-retour", JSON.stringify({ manque: manque.length, sources: nouvelles.length, issue, restent: r.unresolved.length, ms: Date.now() - t1 }));
             }
             out.text = r.rewritten_text; relu = r.changes.length > 0; reecriture = r;
+            // À l'oral, un total faux ne doit jamais être prononcé : si la correction a échoué, seul le résultat du calculateur est dit.
+            const reste = body.voice && enFrancais ? resultatAbsent(plan, out.text) : null;
+            if (reste) { out.text = `Le calcul exact donne ${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(reste.resultat).replace(/[\u202f\u00a0]/g, " ")}.`; console.log("aura-oral-calcul", "resultat du calculateur"); }
             const touche = (x: { type: string }) => /calc|table|unit/.test(x.type) ? "calculs" as const : /fact|shift/.test(x.type) ? "sources" as const : "demande" as const;
             for (const x of r.changes) constats.push({ controle: touche(x), etat: "corrige" }); for (const x of r.unresolved) constats.push({ controle: touche(x), etat: "reserve" });
             if (!body.voice && !out.coupe && /^fr/i.test(langue ?? "fr")) out.text += signaler(r.unresolved);
