@@ -1,3 +1,4 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
 import { consignePasse, delicat, journal, motsSujet, parleDuPasse, periodeDite, prevus, rappelCourt, surElle } from "../_shared/memoire.ts";
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { ecouter, sansEspagnol } from "../_shared/ecoute.ts";
@@ -85,4 +86,23 @@ Deno.test("mémoire : une décision ou un projet passé est reconnu, sans faux s
   for (const q of ["Qu’est-ce qu’on avait décidé pour ma boutique de riz ?","Quelle décision avons-nous prise pour la boutique ?","On avait choisi quel nom ?","Quel prix avait-on retenu ?","Reprends mon projet de boutique là où on s'est arrêtés","Où en est mon projet de boutique ?","Rappelle-moi ce que je t'ai dit sur mon élevage","Qu'avions-nous fixé comme budget ?","Tu as gardé mon idée de restaurant ?","Retrouve notre plan pour le restaurant","J'avais décidé quoi pour le format des sacs ?","De quoi avons-nous parlé hier ?","On s'était mis d'accord sur quoi ?"]) ok(parleDuPasse(q), q);
   for (const q of ["Qui a décidé de construire la basilique de Yamoussoukro ?","Comment prendre une bonne décision ?","J'ai décidé de vendre du riz","On a décidé de se marier en juin, aide-moi à écrire l'invitation","Quel est le prix du riz ?","Où en est le projet de métro d'Abidjan ?","Rappelle-moi la formule de l'aire du cercle","Explique le plan Marshall","Mon mari et moi avons choisi un prénom, qu'en penses-tu ?"]) ok(!parleDuPasse(q), q);
   ok(motsSujet("Qu’est-ce qu’on avait décidé pour ma boutique de riz ?")[0] === "boutique", "le sujet est cherché, pas le mot « décidé »");
+});
+
+Deno.test("mémoire : ce qui est déjà fixé sur un sujet revient, le plus récent d'abord, sans mélange ni sujet intime", async () => {
+  const { consigneDejaFixe, dejaFixe, sujetASoi } = await import("../_shared/memoire.ts");
+  const u = (c: string, j: string, t: string) => ({ conversation_id: c, role: "user", content: t, created_at: `2026-12-${j}T10:00:00Z` });
+  const o = { now: new Date("2026-12-26T12:00:00Z"), tz: "Africa/Abidjan" };
+  const m = [
+    u("a", "05", "Je veux ouvrir une boutique de riz à Bouaké. Mon budget est de 500 000 FCFA."), u("a", "05", "Quel fournisseur choisir ?"),
+    u("b", "20", "Pour la boutique de Bouaké, finalement mon budget sera de 800 000 FCFA."),
+    u("c", "21", "J'ai choisi un téléphone à 90 000 FCFA."), u("d", "22", "Ma boutique de Bouaké a 200 000 FCFA de dettes."),
+    ...[1, 2, 3, 4, 5].map((i) => u(`e${i}`, "25", "Explique la photosynthèse")),
+  ];
+  const f = dejaFixe(m, "Quelles démarches pour ma boutique à Bouaké ?", o);
+  assert(f.length === 3 && /800 000/.test(f[0]) && f.some((x) => /500 000/.test(x)) && f.some((x) => /ouvrir une boutique/.test(x)), f.join("\n"));
+  assert(!/téléphone|dettes|fournisseur|photosynth/.test(f.join(" ")));
+  assert(/ne redemande pas/.test(consigneDejaFixe(f)) && consigneDejaFixe([]) === "");
+  // Une question générale n'emporte rien ; un seul mot commun sur deux ne suffit pas.
+  assertEquals(sujetASoi("Comment ouvrir une boutique à Bouaké ?"), []);
+  assertEquals(dejaFixe(m, "Où réparer mon ordinateur à Bouaké ?", o), []);
 });

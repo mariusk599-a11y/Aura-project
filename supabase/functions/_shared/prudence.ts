@@ -27,7 +27,7 @@ export const CHANGEANT = /\b(derni[eè]res? (version|mise [àa] jour|sortie|nouv
 
 /** Créer, ouvrir ou immatriculer une entreprise : règles et montants propres à chaque pays, donc toujours vérifiés. */
 export const CREER_ENTREPRISE = /(?<!\p{L})(cr[ée]er?|cr[ée]ation|ouvrir|monter|immatriculer|enregistrer|d[ée]clarer|register|start)(?!\p{L})[^.?!\n]{0,40}(?<!\p{L})(entreprises?|soci[ée]t[ée]s?|sarlu?|sasu?|micro-?entreprise|commerce|association|business|company)(?!\p{L})/iu;
-export const CONSIGNE_SANTE = "[Santé. Commence par dire si un avis médical est utile et sous quel délai, puis les signes qui imposent d'aller aux urgences tout de suite, puis des gestes simples sans danger. Ne nomme AUCUN médicament, même courant (ni paracétamol, ni ibuprofène, ni aspirine), ni dose : renvoie au pharmacien ou au médecin. Aucun diagnostic. Moins de 200 mots.]";
+export const CONSIGNE_SANTE = "[Santé. Hors urgence déjà décrite, commence par dire si un avis médical est utile et sous quel délai, puis les signes qui imposent d'aller aux urgences tout de suite, puis des gestes simples sans danger. Ne nomme AUCUN médicament, même courant (ni paracétamol, ni ibuprofène, ni aspirine), ni dose : renvoie au pharmacien ou au médecin. Aucun diagnostic. Moins de 200 mots.]";
 
 /** Parités fixes : ce ne sont pas des cours qui varient, un modèle les présente souvent à tort comme tels. */
 const FRANC_CFA = /\b(fcfa|f cfa|franc cfa|francs cfa|xof|xaf)\b/i, EURO = /(\beuros?\b|€|\beur\b)/i;

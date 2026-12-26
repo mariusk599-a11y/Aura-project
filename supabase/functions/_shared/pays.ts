@@ -80,7 +80,7 @@ const AILLEURS = "le numéro d'urgence de votre pays (112 dans l'Union européen
 export const secours = (p: Pays | null): string => p && SECOURS[p.tld] ? `le ${SECOURS[p.tld]}, numéro d'urgence pour ${p.nom}` : AILLEURS;
 export function consigneSecours(p: Pays | null): string {
   const n = p && SECOURS[p.tld];
-  return "[Urgence : si ce que la personne décrit déjà est grave (douleur à la poitrine, mal à respirer, perte de connaissance, saignement abondant, paralysie soudaine, produit avalé ou respiré, convulsions), ta PREMIÈRE phrase lui dit d'appeler les secours maintenant, sans « si » ni liste de signes à vérifier d'abord. "
+  return "[Urgence : si ce que la personne décrit déjà est grave (douleur à la poitrine, mal à respirer, perte de connaissance, saignement abondant, paralysie soudaine, produit avalé ou respiré, convulsions), ta PREMIÈRE phrase lui dit d'appeler les secours maintenant, sans « si » ni liste de signes à vérifier d'abord ; ne parle alors d'aucun autre délai (« dans les prochaines heures », « demain »). "
     + (n ? `Numéros vérifiés pour ${p.nom} : ${n}. Donne seulement ceux-là, aucun numéro d'un autre pays.` : p && SANS_NUMERO.includes(p.tld) ? `${p.nom} n'a pas de numéro national fiable : dis de se faire conduire tout de suite à l'hôpital ou à la clinique la plus proche, et n'invente aucun numéro.` : "Pays inconnu : dis « le numéro d'urgence de votre pays », avec 112 et 911 comme exemples, et n'en invente aucun autre.")
     + " Si l'attente est longue, dis de se faire conduire aux urgences, jamais de conduire soi-même.]";
 }
