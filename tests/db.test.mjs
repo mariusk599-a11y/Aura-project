@@ -254,6 +254,7 @@ ok('documents envoyés : lus et effacés par leur seul propriétaire, écrits pa
 
 // Examen de nuit : résultats réservés au serveur, un seul examen à la fois (les tâches planifiées n'existent pas dans ce test)
 await db.exec(read('../supabase/migrations/063_examen_de_nuit.sql').split('select cron.')[0]);
+await db.exec(read('../supabase/migrations/064_reecritures.sql'));
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

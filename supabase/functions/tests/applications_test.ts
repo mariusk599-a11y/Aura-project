@@ -101,13 +101,14 @@ Deno.test("projet : les consignes écrites par la personne arrivent jusqu'au mod
   const tout = envois.join(""); assert(tout.includes("CONSIGNE-TEMOIN"), "consignes"); assert(tout.includes("800 000 FCFA"), "mémoire du projet"); assertEquals(demande.projet, ID);
 });
 
-Deno.test("noyau : comprendre, calculer, répondre, corriger — parcours complet", async () => {
+// Chiffre isolé : posé par le Rewriter, sans modèle. Raisonnement arrêté en route (« brut ») : la réponse entière est refaite, une fois.
+for (const [cas, premiere, appels] of [["chiffre isolé", "Votre bénéfice est de 37 500 FCFA. Conseil : négociez le transport.", 2], ["raisonnement incomplet", "Votre bénéfice brut est de 37 500 FCFA. Conseil : négociez le transport.", 3]] as const) Deno.test(`noyau : comprendre, calculer, répondre, corriger — parcours complet, ${cas}`, async () => {
   const plan = '{"but":"Calculer le bénéfice","difficulte":2,"recherches":[],"calculs":[{"nom":"bénéfice","operation":"25*(15000-13500)-20000"}],"points":[]}';
   const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "openai/gpt-oss-20b" }] });
     const b = String(init?.body); envois.push(b);
-    const t = b.includes("Tu prépares le travail") ? plan : b.includes("Un calculateur exact donne") ? "Votre bénéfice est de 17 500 FCFA. Conseil : négociez le transport." : "Votre bénéfice est de 37 500 FCFA. Conseil : négociez le transport.";
+    const t = b.includes("Tu prépares le travail") ? plan : b.includes("Un calculateur exact donne") ? "Votre bénéfice est de 17 500 FCFA. Conseil : négociez le transport." : premiere;
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const message = "J'achète 25 sacs à 13 500 FCFA, je les revends 15 000 FCFA et le transport coûte 20 000 FCFA. Combien de bénéfice, et quel conseil ?";
@@ -115,7 +116,7 @@ Deno.test("noyau : comprendre, calculer, répondre, corriger — parcours comple
   let brut = "";
   try { brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); }
   finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
-  assertEquals(envois.length, 3); assert(envois[0].includes("gpt-oss-20b"), "le plan utilise un petit modèle"); assert(envois[1].includes("= 17 500"), "calcul transmis");
+  assertEquals(envois.length, appels); assert(envois[0].includes("gpt-oss-20b"), "le plan utilise un petit modèle"); assert(envois[1].includes("= 17 500"), "calcul transmis");
   const fin = JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text; assert(fin.includes("17 500") && !fin.includes("37 500"), fin);
 });
 
@@ -157,8 +158,8 @@ Deno.test("vérificateur : parcours complet, calcul réparé sans modèle, actio
     return JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text as string; };
   try {
     const a = await poser("Je vends 40 sacs à 13500 francs, aide-moi à préparer ma journée", "Votre recette : 40 × 13500 = 530000 francs. J'ai créé votre fichier PDF. Voir [le guide](https://guide-invente-aura.ci/x).");
-    assert(a.includes("540 000 francs") && !a.includes("530000"), a); assert(!a.includes("J'ai créé") && a.includes("Les boutons **Word**"), a); assert(!a.includes("guide-invente") && a.includes("Voir le guide"), a); assertEquals(chats, 1);
-    // Nombre inventé par le modèle : une seule reprise ; toujours faux, la personne est prévenue.
-    const b = await poser("Aide-moi à préparer ma journée de vente au marché", "Votre recette : 40 × 14000 = 530000 francs."); assertEquals(chats, 2); assert(b.includes("À vérifier"), b);
+    assert(/540 ?000 francs/.test(a) && !a.includes("530000"), a); assert(!a.includes("J'ai créé") && a.includes("Les boutons **Word**"), a); assert(!a.includes("guide-invente") && a.includes("Voir le guide"), a); assertEquals(chats, 1);
+    // Nombre inventé par le modèle : deux essais au plus ; toujours faux, la personne est prévenue.
+    const b = await poser("Aide-moi à préparer ma journée de vente au marché", "Votre recette : 40 × 14000 = 530000 francs."); assertEquals(chats, 3); assert(b.includes("À vérifier"), b);
   } finally { globalThis.fetch = vrai; (Deno as unknown as { resolveDns: unknown }).resolveDns = dns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });

@@ -6,7 +6,8 @@ import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parl
 import { comprendreDemande } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { OUTILS } from "../_shared/outils.ts";
-import { actionsFausses, calculsFaux, consigneCalculs, type Constat, ecartsDemande, estIncomplet, liensInconnus, reparerCalculs, RESERVE_CALCUL, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { faitsTableau, menerTableau, missionTableau } from "../_shared/planificateur.ts";
 import { lireTables } from "../_shared/donnees.ts";
@@ -39,7 +40,7 @@ import { consigneExcuse } from "../_shared/excuses.ts";
 import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
-import { elementsDouteux, relire } from "../_shared/relecture.ts";
+import { elementsDouteux } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { MODELES_DEPART, modelesPublics, raisonEssai, trouverModele } from "../_shared/modeles_ligne.ts";
@@ -1347,41 +1348,49 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         // Aura Verifier : le travail est contrôlé par des preuves (calculateur, journal des outils, pages réelles), jamais par l'avis d'un modèle.
         const constats: Constat[] = [], controlable = !creation && !codeDemande && !modeleSeul && !sse.signal.aborted, avantControle = out.text;
+        let relu = false, reecriture: Awaited<ReturnType<typeof reecrire>> | null = null; const autres: Changement[] = [];
         if (controlable && !fichier) {
-          const dit = [body.message, ...history.filter((m) => m.role === "user").map((m) => m.content), ...(plan?.calculs ?? []).map((c) => String(c.resultat))].join("\n");
-          const repare = reparerCalculs(out.text, dit); out.text = repare.texte;
-          if (repare.repares) constats.push({ controle: "calculs", etat: "corrige" });
-          const erreurs = (t: string) => (notePlan && resultatAbsent(plan, t) ? 1 : 0) + calculsFaux(t).length + tableauxFaux(t).length;
-          const avant = estIncomplet(out.text, Boolean(out.coupe)) ? 0 : erreurs(out.text);
-          if (avant && !body.voice) {
-            // Le modèle refait sa réponse une fois, avec les résultats exacts ; elle n'est gardée que si le calculateur y trouve moins d'erreurs.
-            const absent = notePlan ? resultatAbsent(plan, out.text) : null, faux = calculsFaux(out.text), tableaux = tableauxFaux(out.text);
-            const mieux = await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 6000) }, { role: "user", content: [absent ? consigneRecalcul(absent) : "", faux.length || tableaux.length ? consigneCalculs(faux, tableaux) : ""].filter(Boolean).join("\n\n") }], () => {}, { ...reglages, epargne: false, eco: false, effort: "medium", temperature: 0.1, secours: undefined, timeoutMs: 15000, deadlineMs: 15000 }).catch(() => null);
-            const garde = Boolean(mieux && !mieux.coupe && mieux.text.length > out.text.length * 0.4 && erreurs(mieux.text) < avant);
-            console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
-            if (garde) out.text = mieux!.text;
+          // Aura Rewriter corrige ce que le Verifier a trouvé ; le Verifier repasse ensuite sur le texte entier et décide seul.
+          const absent = notePlan ? resultatAbsent(plan, out.text) : null, t0 = keepValidCitations(out.text, found.length), cites = citees(t0);
+          const factuel = found.some((x) => cites.includes(x.n) || official.includes(x) || provided.has(x.n)) && !modele && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message);
+          const redige = WRITING_KINDS.has(kind) || intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction");
+          const ctx: Contexte = { dit: `${body.message}\n${history.filter((m) => m.role === "user").map((m) => m.content).join("\n")}\n${fixes.join(" ")}\n${notePlan}\n${profile?.display_name ?? ""}`, extraits: extracts, faits: factuel, valides: (plan?.calculs ?? []).map((c) => c.resultat), resultat: absent };
+          const limite = Date.now() + 18_000, demander = body.voice || out.coupe ? null : async (m: ChatMessage[]) => { const x = await hostedChat(m, () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.1, maxTokens: 1500, firstByteMs: 6_000, timeoutMs: 10_000, deadlineMs: 10_000 }); return { texte: x.coupe ? "" : x.text, modele: `${x.provider} · ${x.model}` }; };
+          const lancer = async (texte: string) => accepter(await reecrire({ texte, ctx, essais: reglages.eco ? 1 : 2, reste: () => !sse.signal.aborted && Date.now() < limite }, demander), ctx);
+          if (redige && !factuel && !calculsFaux(out.text).length && !tableauxFaux(out.text).length) { /* texte de création ou de la personne : ses mots ne sont pas retouchés */ }
+          else {
+            let r = await lancer(factuel ? t0 : out.text);
+            // Le résultat attendu manque toujours : le raisonnement entier est à refaire, pas une phrase.
+            if (absent && resultatAbsent(plan, r.rewritten_text) && demander && !r.attempts) {
+              const mieux = await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 6000) }, { role: "user", content: consigneRecalcul(absent) }], () => {}, { ...reglages, epargne: false, eco: false, effort: "medium", temperature: 0.1, secours: undefined, timeoutMs: 15000, deadlineMs: 15000 }).catch(() => null);
+              const garde = Boolean(mieux && !mieux.coupe && !resultatAbsent(plan, mieux.text) && !calculsFaux(mieux.text).length); console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
+              if (garde) { r = { ...r, rewritten_text: mieux!.text, status: "rewritten", attempts: 1, model_used: `${mieux!.provider} · ${mieux!.model}`, unresolved: constater(mieux!.text, ctx).filter((i) => i.severity !== "low"), changes: [{ type: "calculation_error", old_value: out.text.slice(0, 3000), new_value: mieux!.text.slice(0, 3000), evidence_used: true, evidence: `${absent.operation} = ${absent.resultat}` }] }; }
+              else constats.push({ controle: "calculs", etat: "reserve" });
+            }
+            out.text = r.rewritten_text; relu = r.changes.length > 0; reecriture = r;
+            const touche = (x: { type: string }) => /calc|table|unit/.test(x.type) ? "calculs" as const : /fact|shift/.test(x.type) ? "sources" as const : "demande" as const;
+            for (const x of r.changes) constats.push({ controle: touche(x), etat: "corrige" }); for (const x of r.unresolved) constats.push({ controle: touche(x), etat: "reserve" });
+            if (!body.voice && !out.coupe && /^fr/i.test(langue ?? "fr")) out.text += signaler(r.unresolved);
           }
-          if (avant) constats.push({ controle: "calculs", etat: erreurs(out.text) ? "reserve" : "corrige" });
-          if (calculsFaux(out.text).length && !body.voice) out.text += RESERVE_CALCUL;
           // Points, nombre ou forme demandés et absents : le passage manquant n'est ajouté que s'il comble vraiment l'écart.
           const manques = (t: string) => body.voice || out.coupe ? [] : [...(notePlan ? pointsOublies(plan, t) : []), ...ecartsDemande(body.message, t)], oublies = manques(out.text);
           if (oublies.length) {
             const ajout = lireControle(await hostedChat(messagesControle(body.message, out.text, oublies, extracts), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.2, maxTokens: 700, maxChars: 3000, timeoutMs: 9000, deadlineMs: 9000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""));
             const comble = Boolean(ajout && manques(`${out.text}\n\n${ajout}`).length < oublies.length && !calculsFaux(ajout).length);
             console.log("aura-noyau-controle", JSON.stringify({ oublies: oublies.length, ajout: comble }));
-            if (comble) out.text += `\n\n${ajout}`;
+            if (comble) { out.text += `\n\n${ajout}`; autres.push({ type: "missing_part", old_value: "", new_value: ajout!, evidence_used: false, evidence: null }); }
             constats.push({ controle: "demande", etat: comble ? "corrige" : "reserve" });
           }
           if (!WRITING_KINDS.has(kind) && !intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction")) {
             const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice });
-            if (vrai.n) { out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
+            if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
           }
         }
         if (controlable) {
           // Une adresse qui ne vient ni d'une source, ni de la personne, ni d'Aura doit exister ; sinon elle est retirée.
           const inconnus = liensInconnus(out.text, `${messages.map((m) => m.content).join("\n")}\n${found.map((x) => x.url ?? "").join("\n")}`);
           const morts = (await Promise.all(inconnus.map(async (lien) => { const r = await agir("verifier_lien", { lien }); return r.ok && (r.donnees as { etat: string }).etat === "absent" ? lien : null; }))).filter((x) => x !== null);
-          for (const lien of morts) out.text = retirerLien(out.text, lien);
+          for (const lien of morts) { out.text = retirerLien(out.text, lien); autres.push({ type: "dead_link", old_value: lien, new_value: "", evidence_used: true, evidence: "adresse introuvable" }); }
           if (morts.length) constats.push({ controle: "sources", etat: "corrige" });
           if (estIncomplet(out.text, Boolean(out.coupe))) constats.push({ controle: "complet", etat: "reserve" });
         }
@@ -1405,6 +1414,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           constats.push({ controle: "fichier", etat: vu?.bloquants.length || !aUnFichier(out.text) ? "reserve" : "ok" });
           if (vu?.bloquants.length) out.text = demanderContenu(genre?.nom ?? "les renseignements nécessaires pour ce document", fichier.format, body.lang);
         }
+        if (reecriture && (reecriture.changes.length || autres.length || reecriture.unresolved.length)) {
+          const r = { ...reecriture, changes: [...reecriture.changes, ...autres] };   // le journal technique ne contient aucun texte
+          console.log("aura-reecrit", JSON.stringify({ id: r.rewrite_id, statut: r.status, types: [...new Set(r.changes.map((x) => x.type))], restent: r.unresolved.map((x) => x.type), essais: r.attempts, verifier: r.verification.status }));
+          store.tracerReecriture?.(trace(r, conversationId)).catch(() => {});
+        }
         if (controlable) console.log("aura-verif", JSON.stringify(constats.length ? Object.fromEntries(constats.map((x) => [x.controle, x.etat])) : { tout: "ok" }));
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
@@ -1422,21 +1436,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           text += line;
           sse.send({ event: "delta", data: { text: line } });
         }
-        // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés par une relecture ; ce qui reste est noté dans les journaux.
+        // Réponse tirée de sources : les noms et chiffres absents de ces sources sont corrigés plus haut par le Rewriter ; ce qui reste est noté dans les journaux.
         // Pas sur un calcul : les nombres obtenus en raisonnant ne figurent évidemment pas dans les sources.
-        let relu = false;
         if (shown.length && !modele && !modeleSeul && (oeuvre || !WRITING_KINDS.has(kind)) && !COMPUTATION.test(body.message)) {
           const connu = `${body.message} ${fixes.join(" ")} ${notePlan} ${profile?.display_name ?? ""} ${history.filter((m) => m.role === "user").map((m) => m.content).join(" ")}`;   // son prénom et ses propres mots ne sont pas douteux
-          let douteux = elementsDouteux(text, extracts, connu);
-          if (douteux.length && !body.voice && !sse.signal.aborted) {
-            const r = await relire({ texte: text, extraits: extracts, question: connu.slice(0, 1500), nbSources: found.length, douteux },
-              async (m) => (await hostedChat(m, () => {}, { signal: sse.signal, deadlineMs: 12_000, firstByteMs: 6_000, effort: "low", epargne: true, temperature: 0.1, maxTokens: 1500 })).text);
-            text = r.texte; relu = r.relu; douteux = r.restants;
-            if (relu) {   // une source qui n'est plus citée n'est plus affichée
-              const garde = new Set(citees(text));
-              shown = shown.filter((x) => garde.has(x.n) || official.includes(x) || provided.has(x.n));
-            }
-          }
+          const douteux = elementsDouteux(text, extracts, connu);
           if (douteux.length) { console.log("aura-douteux", douteux.length); cleReponse = null; }
         }
         if (demarche) text = avertirDemarche(text);

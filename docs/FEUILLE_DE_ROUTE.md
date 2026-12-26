@@ -41,6 +41,7 @@ Demande
 | Outils et leurs droits | `_shared/outils.ts` |
 | Fiche commune des fournisseurs | `_shared/fournisseurs.ts` |
 | Outils de tableau | `_shared/donnees.ts` |
+| Rewriter | `_shared/redacteur.ts` |
 | Verifier | `_shared/verificateur.ts` (et `noyau.ts` pour les points oubliés) |
 
 Nourrir l'Intent Engine : ajouter des phrases dans `modele/intention/donnees.mjs`, puis `npm run intention`. Les nouveaux poids ne remplacent les anciens que si l'épreuve (`epreuve.mjs`, phrases jamais apprises) donne 90 % ou plus. Aucune conversation d'utilisateur n'y sert.
@@ -92,6 +93,20 @@ Règles : l'identité vient du serveur, jamais de l'entrée ; un outil `modifie`
 | Étapes incomplètes | réponse coupée, bloc non fermé | noté au journal `aura-verif` |
 
 Un nouveau texte écrit par un modèle repasse les mêmes contrôles. Dans le doute, le Verifier ne reproche rien.
+
+**Le Rewriter corrige, le Verifier décide.** Le Verifier transmet des constats (`Issue` : type, gravité, valeur d'origine, valeur prouvée, preuve, place). Le Rewriter rend un `Resultat` en attente (`pending`) ; `accepter` fait repasser le texte entier devant le Verifier. Refusé, l'original est gardé.
+
+| Module | Fonction | Règle |
+|---|---|---|
+| RW-01 Error Analyzer | `analyser` | sépare ce qui est prouvé de ce qui demande une réécriture |
+| RW-02 Correction Planner | `planifier` | une correction par phrase, les défauts d'une phrase ensemble |
+| RW-03 Semantic Rewriter | `messagesReecriture`, `lirePassages` | un modèle ne reçoit que les phrases fautives |
+| RW-04 Fact & Calculation Corrector | `poser` | valeur du calculateur ou de la source, sans modèle |
+| RW-05 Context Preserver | `trahit` | refuse un chiffre, un lien ou une source ajoutés ou perdus |
+| RW-06 Response Rebuilder | `reconstruire` | seul le passage visé change |
+| RW-07 Rewrite Validator | dans `reecrire`, avec `valider` | chaque phrase est jugée seule ; aucun nouveau défaut |
+
+Deux essais au plus, 18 secondes au plus, un seul essai en mode économie, aucun appel pour le style seul ni à l'oral. Sans preuve, rien n'est remplacé : `signaler` prévient la personne. Journal : table `reecritures` (migration 064, passages modifiés seulement) ; `aura-reecrit` dans les journaux techniques, sans aucun texte.
 
 Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
 

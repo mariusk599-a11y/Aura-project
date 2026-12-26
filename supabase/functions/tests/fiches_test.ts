@@ -925,29 +925,6 @@ Deno.test("modèle Aura : envoi de la couche à Cloudflare (création, deux fich
   assertMatch(await echec(() => publierLora({ accountId: "a", token: "t", fetchImpl: refuse, nom: "aura-v1", config: JSON.stringify({ r: 8 }), poids: new Blob(["x"]) })), /Workers AI : modifier/);
 });
 
-Deno.test("relecture : corrige une réponse infidèle, garde l'original si la correction n'est pas meilleure ou impossible", async () => {
-  const { relire, elementsDouteux } = await import("../_shared/relecture.ts");
-  const extraits = "<sources><extraits>[1] Le royaume de Sosso est vaincu par Soundiata Keita vers 1235 .</extraits></sources>";
-  const question = "Qui a vaincu le Sosso ?", texte = "Le royaume de Sosso est vaincu par Soundiata Keita vers 1492 près de Tombouctou [1].";
-  const douteux = elementsDouteux(texte, extraits, question);
-  assert(douteux.includes("1492") && douteux.includes("Tombouctou"));
-  const base = { texte, extraits, question, nbSources: 1, douteux };
-  let vu = "";
-  const bon = await relire(base, async (m) => { vu = m[1].content; return "Le royaume de Sosso est vaincu par Soundiata Keita vers 1235 [1] [7]."; });
-  assertEquals(bon.relu, true); assertEquals(bon.restants, []);
-  assert(!bon.texte.includes("[7]") && bon.texte.includes("1235"));   // numéro de source inexistant retiré
-  assert(vu.includes("1492") && vu.includes(extraits));
-  assertEquals((await relire(base, async () => "Vaincu en 1500 par Alexandre, près de Carthage et de Rome [1].")).texte, texte);
-  assertEquals((await relire(base, async () => { throw new Error("quota"); })).texte, texte);
-  assertEquals((await relire(base, async () => "")).relu, false);
-  // Une relecture qui vide la réponse ou perd ses sources est refusée.
-  assertEquals((await relire(base, async () => "Les sources ne donnent pas cette information.")).texte, texte);
-  assertEquals((await relire(base, async () => "Le royaume de Sosso est vaincu par Soundiata Keita vers 1235.")).texte, texte);
-  let appels = 0;
-  await relire({ ...base, douteux: [] }, async () => { appels++; return ""; });
-  assertEquals(appels, 0);   // réponse déjà fidèle : aucun appel de plus
-});
-
 Deno.test("prudence : œuvre introuvable et information changeante reçoivent une consigne, les autres demandes non", async () => {
   const { oeuvreCitee, noteDePrudence } = await import("../_shared/prudence.ts");
   const faux = "Résume le roman « Les Mangues de Zoulabra » de l’écrivain Tibor Kassandé.";

@@ -79,6 +79,8 @@ export interface Store {
   /** Correction écrite dans la console pour une question semblable, ou null. */
   correction?(message: string): Promise<Correction | null>;
   correctionUtilisee?(id: string): Promise<void>;
+  /** Journal d'Aura Rewriter : passages corrigés, preuves et verdict du Verifier. */
+  tracerReecriture?(r: Record<string, unknown>): Promise<void>;
   /** Créativité, longueur et consignes de fond réglées dans la console. */
   comportement?(): Promise<Comportement>;
   /** Reste du quota du jour, seulement à l'approche de la limite. */
@@ -334,6 +336,7 @@ export class SupabaseStore implements Store {
     return choisirCorrection(message, this.corrections.liste);
   }
   async correctionUtilisee(id: string) { must(await this.db.rpc("aura_correction_utilisee", { p_id: id })); }
+  async tracerReecriture(r: Record<string, unknown>) { must(await this.db.from("reecritures").insert(r)); }
   async competence(message: string) {
     const c = reglagesCompetences;
     if (Date.now() > c.expire && !c.lecture) {

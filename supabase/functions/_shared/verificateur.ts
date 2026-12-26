@@ -5,6 +5,8 @@
  */
 import { evaluate } from "./calcul.ts";
 import { anomalies, lireTables } from "./donnees.ts";
+// @ts-ignore module partagé avec le navigateur
+import { unfaithfulParts } from "../../../web/src/local-ai.js";
 
 export type Controle = "execution" | "calculs" | "sources" | "fichier" | "demande" | "complet";
 export type Etat = "ok" | "corrige" | "reserve";
@@ -19,8 +21,8 @@ const TERME = `[(\\s\\u2060]{0,6}(?:${N})(?:${B}?(?:${U}))?[)\\s\\u2060]{0,6}`;
 const EGALITE = new RegExp(`(${TERME}(?:${O}${TERME}){1,8})(=|≈)${B}{0,4}([-−]?(?:${N}))(?:${B}?(${U}))?`, "gu");
 const JETON = new RegExp(`(${N})(?:${B}?(${U}))?|[()]|${O}`, "gu");
 /** « 13.500 » : milliers ou décimales ? Les deux lectures sont essayées, une seule suffit pour ne rien reprocher. */
-const lectures = (s: string): number[] => { const t = s.replace(/[\s\u00a0\u202f]/g, "").replace("−", "-"); return [...new Set([Number(t.replace(/\.(?=\d{3}(?!\d))/g, "").replace(",", ".")), Number(t.replace(/,(?=\d{3}(?!\d))/g, "").replace(",", "."))])].filter(Number.isFinite); };
-const unite = (u?: string) => (u ?? "").toLowerCase().replace(/[\s.\u00a0]/g, "").replace(/^(?:fcfa|cfa|xof|francs?|f)$/, "f").replace(/s$/, "");
+export const lectures = (s: string): number[] => { const t = s.replace(/[\s\u00a0\u202f]/g, "").replace("−", "-"); return [...new Set([Number(t.replace(/\.(?=\d{3}(?!\d))/g, "").replace(",", ".")), Number(t.replace(/,(?=\d{3}(?!\d))/g, "").replace(",", "."))])].filter(Number.isFinite); };
+const unite = (u?: string) => (u ?? "").toLowerCase().replace(/[\s.\u00a0]/g, "").replace(/^(?:fcfa|cfa|xof|francs?|f)$/, "f").replace(/(?<=.)s$/, "");
 export type Faux = { ecrit: string; expression: string; juste: string; debut: number; fin: number; nombres: number[] };
 
 export function calculsFaux(texte: string): Faux[] {
@@ -29,32 +31,34 @@ export function calculsFaux(texte: string): Faux[] {
     if (ligne.length <= 1500 && /[=≈]/.test(ligne)) for (const m of ligne.matchAll(EGALITE)) {
       const [tout, gauche, signe, droite, ur] = m, avant = ligne.slice(0, m.index).trimEnd().at(-1) ?? "", apres = ligne.slice(m.index + tout.length);
       // Morceau d'une formule plus longue, équation avec une inconnue, puissance : rien n'est affirmé.
-      if (/[\p{L}\d+−*×÷/^=(²³√_\\-]/u.test(avant) && !/[\p{L}]/u.test(avant) || /^[\p{L}\d]/u.test(tout) && /[\p{L}\d.,]/u.test(ligne[m.index - 1] ?? "") || /^[\s\u2060]*(?:[×*÷/^²³]|[+−-]\s*[\d(]|e\d)/u.test(apres) || /^[.,]?\d/.test(apres)) continue;
+      if (/[\p{L}\d+−*×÷/^=(²³√_\\-]/u.test(avant) && !/[\p{L}]/u.test(avant) || /^[\p{L}\d]/u.test(tout) && /[\p{L}\d.,]/u.test(ligne[m.index - 1] ?? "") || /^[\s\u2060]*(?:[×*÷/^²³]|x\s*\d|[+−–-]\s*[$€]?[\d(]|[+−–*×-]\s*\p{L}(?!\p{L})|-\p{L}|e\d)/u.test(apres) || /^[.,]?\d/.test(apres)) continue;
+      if (/[=+*×÷/−–-]\s*[$€£]\s*$|\d\s+(?:and|et)\s*$/.test(ligne.slice(0, m.index + (/^\s*/.exec(tout)?.[0].length ?? 0))) || /(?<![\d.,]|\d[ \u00a0\u202f])0\d/.test(tout)) continue;   // suite d'une formule, « 1 et 1/4 », heure « 0900 »
       const unites: string[] = [], nombres: string[] = []; let modele = "", plus = false;
       for (const j of gauche.matchAll(JETON)) {
         if (j[1]) { modele += `§${nombres.length}§`; nombres.push(j[1]); unites.push(unite(j[2])); }
         else { const o = j[0].replace(/[×xX]/, "*").replace("÷", "/").replace(/[−–]/, "-"); if (o === "+" || o === "-") plus = true; modele += o; }
       }
+      if ((modele.match(/\//g) ?? []).length > 1 && !modele.includes("(")) continue;   // « 25 / 1/3 » : deux lectures possibles
       const dites = [...new Set(unites.filter(Boolean))], res = unite(ur);
-      if (dites.some((u) => /^[a-z]$/.test(u) && u !== "f") || /^(?:million|milliard|millier|k|m)/.test(res) || dites.some((u) => /^(?:million|milliard|millier|k$)/.test(u))) continue;
+      if (/^cent/.test(res) || dites.some((u) => /^[a-z]$/.test(u) && u !== "f") || /^(?:million|milliard|millier|k|m)/.test(res) || dites.some((u) => /^(?:million|milliard|millier|k$)/.test(u))) continue;
       if (plus && (dites.length > 1 || dites.includes("%") && unites.some((u) => u !== "%"))) continue;
       const colle = gauche.trim();   // heures (« 9 h 30 + 45 min »), « étape 1/3 », « 2x3+17 » (équation aplatie), addition en binaire
       if (plus && res && dites.length && !dites.includes(res) || /^\d+\/\d+$/.test(colle) && /\p{L}/u.test(avant) || plus && /\d[xX]\d/.test(colle) || [...nombres, droite].every((x) => /^[01]+$/.test(x))) continue;
       const change = res !== "" && dites.length > 0 && !dites.includes(res) && res !== "f";   // « 500 g × 4 = 2 kg »
       const lit = nombres.map(lectures); let juste: number | null = null, bon = false;
       for (const k of [0, 1]) {
-        const v = evaluate(modele.replace(/§(\d+)§/g, (_, i) => `(${(lit[i][k] ?? lit[i][0]) / (unites[i] === "%" && res !== "%" ? 100 : 1)})`)); if (v === null) continue;
+        const v = evaluate(modele.replace(/§(\d+)§/g, (_, i) => `(${(lit[i][k] ?? lit[i][0]) / (unites[i] === "%" ? 100 : 1)})`)); if (v === null) continue;
         juste ??= v;
         for (const r of lectures(droite)) {
           const dec = /[.,](\d+)$/.exec(droite)?.[1].length ?? 0, marge = Math.max((dec ? 1 : 0.51) * 10 ** -dec, Math.abs(v) * (signe === "≈" ? 0.02 : 0.001));
-          const cibles = [v, ...(res === "%" ? [v * 100] : []), ...(change ? [1000, 100, 10, 60, 3600, 24, 7, 12].flatMap((f) => [v / f, v * f]) : [])];
+          const cibles = [v, ...(res === "%" || gauche.includes("100%") || gauche.includes("100 %") || /^\s*(?:\.{3}|…)/.test(apres) ? [v * 100] : []), ...(modele.includes("/") && res !== "" && !/^(?:f|€|\$|%|euro|dollar)$/.test(res) && v >= 2 && !/[.,]/.test(droite) ? [Math.floor(v), Math.ceil(v)] : []), ...(change ? [1000, 100, 10, 60, 3600, 24, 7, 12].flatMap((f) => [v / f, v * f]) : [])];
           if (cibles.some((c) => Math.abs(c - r) <= marge)) bon = true;
         }
       }
       if (bon || juste === null) continue;
       const place = tout.lastIndexOf(droite), debut = base + m.index + place;
       const dec = Math.max(0, ...nombres.map((x) => /[.,](\d{1,2})$/.exec(x)?.[1].length ?? 0), Number.isInteger(juste) ? 0 : 2);
-      const valeur = res === "%" && Math.abs(juste) <= 1 ? juste * 100 : juste;
+      const valeur = res === "%" ? juste * 100 : juste;
       out.push({ ecrit: droite, expression: gauche.replace(/\u2060/g, "").trim(), juste: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: Math.min(dec, 4) }).format(valeur).replace(/[\u202f\u00a0]/g, " "), debut, fin: debut + droite.length, nombres: lit.map((l) => l[0]) });
     }
     base += ligne.length + 1;
@@ -64,16 +68,6 @@ export function calculsFaux(texte: string): Faux[] {
 /** Total ou produit faux dans un tableau écrit par un modèle. */
 export const tableauxFaux = (texte: string): string[] => lireTables(texte.replace(/```(?!fichier)[\s\S]*?(?:```|$)/g, "")).slice(0, 4).flatMap((t) => anomalies(t)).filter((a) => a.type === "Calcul faux" || a.type === "Total faux").slice(0, 5).map((a) => `ligne ${a.ligne}, ${a.colonne} : ${a.raison}`);
 
-/** Un résultat isolé est remplacé sur place si tous ses nombres viennent de la personne : aucun modèle n'est utile. */
-export function reparerCalculs(texte: string, dit: string): { texte: string; restants: Faux[]; repares: number } {
-  const connus = new Set((dit.match(new RegExp(N, "g")) ?? []).flatMap(lectures)); let t = texte, repares = 0;
-  for (const f of calculsFaux(texte).reverse()) {
-    if (!f.nombres.every((n) => connus.has(n) || n === 100) || texte.split(new RegExp(`(?<![\\d.,])${f.ecrit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d])`)).length !== 2) continue;
-    t = t.slice(0, f.debut) + f.juste + t.slice(f.fin); repares++;
-  }
-  return { texte: t, restants: calculsFaux(t), repares };
-}
-export const consigneCalculs = (f: Faux[], tableaux: string[]) => `Le calculateur exact d'Aura trouve des erreurs dans ta réponse :\n${[...f.slice(0, 6).map((x) => `- ${x.expression} = ${x.juste}, et non ${x.ecrit}`), ...tableaux.map((x) => `- tableau, ${x}`)].join("\n")}\nRécris toute la réponse avec les résultats justes, et corrige aussi ce qui en dépend. Ne parle pas de cette correction.`;
 
 // ─── Exécution : une action annoncée doit figurer au journal des outils ───
 export type Preuves = { outils: string[]; fichier: boolean; boutons: boolean };
@@ -125,3 +119,109 @@ export function ecartsDemande(message: string, texte: string): string[] {
 // ─── Étapes incomplètes ───
 export const estIncomplet = (texte: string, coupe: boolean): boolean => coupe || (texte.match(/^```/gm) ?? []).length % 2 === 1 || /(?<!\p{L})(?:à compléter plus tard|suite au prochain message|je continue dans le prochain message)(?!\p{L})/iu.test(texte);
 export const RESERVE_CALCUL = "\n\n> ⚠️ **À vérifier :** un résultat de cette réponse ne correspond pas à mon calculateur. Refaites ce calcul avant de l'utiliser.";
+
+// ─── Constats : la forme normalisée que le Verifier transmet au Rewriter ───
+export type Type = "calculation_error" | "table_error" | "table_incomplete" | "unit_error" | "unsupported_fact" | "meaning_shift" | "contradiction" | "repetition" | "grammar" | "unclear";
+/** `at` : l'élément fautif ; `phrase` : le passage à corriger. Sans `verified_value`, aucune valeur juste n'est prouvée. */
+export type Issue = { type: Type; severity: "high" | "medium" | "low"; original_value: string; verified_value: string | null; evidence: { kind: "calculator" | "source" | "user" | "rule"; detail: string } | null; at: [number, number]; phrase: [number, number]; sure: boolean };
+export type Contexte = { dit: string; extraits?: string; faits?: boolean; valides?: number[]; resultat?: { nom: string; operation: string; resultat: number } | null };
+
+const plat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'");
+export const nombresDe = (t: string): number[] => (t.match(new RegExp(N, "g")) ?? []).flatMap(lectures);
+/** Même écriture que l'original : « 35500 » devient « 35150 », « 35 500 » devient « 35 150 ». */
+export const commeAvant = (juste: string, avant: string) => /[\s\u00a0\u202f]/.test(avant.trim()) || !/\d{4}/.test(avant) ? juste : juste.replace(/[\s\u00a0\u202f]/g, "");
+/** Bornes de la phrase autour d'une position, sans la puce ni le numéro de liste ; une ligne de tableau reste entière. */
+export function bornes(t: string, pos: number): [number, number] {
+  const a = t.lastIndexOf("\n", pos - 1) + 1, z0 = t.indexOf("\n", pos), z = z0 < 0 ? t.length : z0, l = t.slice(a, z); if (/^\s*\|/.test(l)) return [a, z];
+  let debut = a + (/^\s*(?:>\s*)?(?:#{1,6}\s+)?(?:[-*•]\s+|\d{1,2}[.)]\s+)?/.exec(l)?.[0].length ?? 0), fin = z;
+  for (const m of l.matchAll(/[.!?…]+(?:\*\*)?(?:\s*\[\d{1,2}\])*\s+(?=[\p{Lu}«*"“\d])/gu)) { const x = a + m.index + m[0].length; if (x <= pos && x > debut) debut = x; else if (x > pos) { fin = x; break; } }
+  while (fin > debut && /\s/.test(t[fin - 1])) fin--;
+  return [debut, fin];
+}
+
+const FAMILLES: Record<string, string[]> = { argent: ["f", "€", "$", "euro", "dollar"], masse: ["kg", "g", "tonne", "mg"], longueur: ["km", "m", "cm", "mm"] };
+const VALEUR = new RegExp(`(?<![\\d.,])(${N})[ \\u00a0]?(F ?CFA|FCFA|XOF|francs?|F|€|euros?|\\$|dollars?|kg|mg|g|tonnes?|km|cm|mm|m)(?![\\p{L}²³/])`, "giu");
+const memeU = (u: string) => { const x = unite(u); return x === "euro" ? "€" : x === "dollar" ? "$" : x; };
+const DOUTE = /environ|entre|au moins|a partir|jusqu|avant|apres|puis|pass[ea]|au lieu|ancien|nouve|option|sinon|parfois|selon|si |ou |par |en \d{4}|minimum|maximum|remise|promo/;
+const MONTANT = new RegExp(`(?<!\\p{L})(?:l[ea]s? |l['’]|votre |vos )([\\p{L}][\\p{L}'’ -]{3,60}?) (?:coûte(?:nt)?|est (?:fixée? à|de)|s['’]élève(?:nt)? à|dure(?:nt)?|vaut|valent) \\*{0,2}(${N})[ \\u00a0]?([\\p{L}€$]+)`, "giu");
+const GENERAL = /^(?:prix|cout|total|montant|duree|tarif|resultat|somme|valeur|reste|frais)$/;
+const SENS: [RegExp, RegExp, string][] = [
+  [/(?<!\p{L}|non )gratuite?s?(?!\p{L})/iu, /gratuit|sans frais|offert|free|no charge|gratis|0 f/, "gratuit"],
+  [/(?<!\p{L}|non |pas )obligatoires?(?!\p{L})/iu, /obligat|exig|requis|doi(?:t|vent)|necessaire|impos|must|require|mandatory/, "obligatoire"],
+  [/(?<!\p{L}|pas )interdite?s?(?!\p{L})/iu, /interdi|prohib|defen|ne peu|pas autoris|illegal|forbid|ban|not allowed/, "interdit"],
+  [/pour (?:tous|toutes|tout le monde)(?!\p{L})/iu, /tous|toute?s?|chaque|ensemble|all|every|any/, "pour tous"],
+];
+/** Fautes certaines, avec leur écriture juste. Le reste relève du jugement : rien n'est affirmé. */
+const FAUTES: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/(?<!\p{L})(le|les|des|un|une|du|de|et|à|est|dans|pour|avec|sur|que|qui|sont) \1(?!\p{L})/giu, (m) => m[1]],
+  [/(?<!\p{L})(si )(j['’]aurais|tu aurais|il aurait|elle aurait|on aurait|nous aurions|vous auriez|ils auraient|elles auraient)(?!\p{L})/giu, (m) => m[1] + m[2].replace(/aurais/i, m[2][0].toLowerCase() === "j" || /^tu/i.test(m[2]) ? "avais" : "avait").replace(/aurait/i, "avait").replace(/aurions/i, "avions").replace(/auriez/i, "aviez").replace(/auraient/i, "avaient")],
+  [/(?<!\p{L})malgré que(?!\p{L})/giu, (m) => m[0][0] === "M" ? "Bien que" : "bien que"],
+  [/(?<!\p{L})au jour d['’]aujourd['’]hui(?!\p{L})/giu, (m) => m[0][0] === "A" ? "Aujourd’hui" : "aujourd’hui"],
+  [/(?<!\p{L})comme même(?!\p{L})/giu, () => "quand même"],
+];
+
+/** Tableaux écrits « | a | b | » avec leur place dans le texte. */
+const blocsTableau = (t: string) => [...t.matchAll(/(?:^[ \t]*\|.*\|?[ \t]*(?:\n|$)){2,}/gm)].map((m) => ({ debut: m.index, lignes: m[0].replace(/\n$/, "").split("\n") }));
+const nbCases = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").length;
+
+/** Tout ce que le Verifier peut prouver ou mettre en doute dans un texte. Aucun modèle n'est appelé. */
+export function constater(texte: string, c: Contexte): Issue[] {
+  const out: Issue[] = [], net = masque(texte), connus = new Set([...nombresDe(c.dit), ...(c.valides ?? []), 100]), ref = plat(`${c.dit} ${c.extraits ?? ""}`);
+  const dire = (i: Omit<Issue, "phrase">) => out.push({ ...i, phrase: bornes(texte, i.at[0]) });
+  for (const f of calculsFaux(texte)) dire({ type: "calculation_error", severity: "high", original_value: f.ecrit, verified_value: commeAvant(f.juste, f.ecrit), evidence: { kind: "calculator", detail: `${f.expression} = ${f.juste}` }, at: [f.debut, f.fin], sure: f.nombres.every((n) => connus.has(n)) });
+  // Résultat attendu, calculé par Aura, remplacé dans la réponse par un autre nombre que rien ne justifie.
+  if (c.resultat && !/[=≈]/.test(net)) {
+    const r = c.resultat, pres = nombresDe(net).some((n) => Math.abs(n - Math.abs(r.resultat)) <= Math.max(0.005, Math.abs(r.resultat) * 0.005)), noms = (plat(r.nom).match(/[a-z]{5,}/g) ?? []);
+    const vus = pres ? [] : [...net.matchAll(new RegExp(`(?<![\\d.,])(?:${N})(?![\\d])`, "g"))].filter((m) => Math.max(...lectures(m[0])) >= 100 && !lectures(m[0]).some((n) => connus.has(n)) && noms.some((n) => { const [a, z] = bornes(texte, m.index), ph = plat(texte.slice(a, z)); return ph.includes(n) && !/\bbrut|avant|\bsans\b|\bhors\b|\bpar\b|chaque|unitaire|environ|presque/.test(ph); }));
+    if (vus.length === 1) { const m = vus[0], j = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(r.resultat).replace(/[\u202f\u00a0]/g, " "); dire({ type: "calculation_error", severity: "high", original_value: m[0], verified_value: commeAvant(j, m[0]), evidence: { kind: "calculator", detail: `${r.operation} = ${j}` }, at: [m.index, m.index + m[0].length], sure: true }); }
+  }
+  for (const b of blocsTableau(net)) {
+    const n = nbCases(b.lignes[0]), sep = /^[\s|:-]+$/.test(b.lignes[1]) && b.lignes[1].includes("-"), brut = texte.slice(b.debut, b.debut + b.lignes.join("\n").length);
+    if (n >= 2 && (!sep || b.lignes.some((l) => nbCases(l) < n))) {
+      const l = brut.split("\n"), refait = [l[0], ...(sep ? [] : [`|${"---|".repeat(n)}`]), ...l.slice(1)].map((x, i) => { const k = nbCases(x); return k >= n ? x : `${x.trim().replace(/\s*\|?$/, " |")}${(i === 1 ? "---|" : " — |").repeat(n - k)}`; }).join("\n");
+      out.push({ type: "table_incomplete", severity: "medium", original_value: brut, verified_value: refait, evidence: { kind: "rule", detail: "toutes les lignes ont le même nombre de cases" }, at: [b.debut, b.debut + brut.length], phrase: [b.debut, b.debut + brut.length], sure: true }); continue;
+    }
+    if (!sep || b.lignes.length < 4) continue;
+    for (const t of lireTables(brut)) for (const a of anomalies(t)) {
+      const juste = /donne ([\d ,]+)$/.exec(a.raison)?.[1].trim(), col = t.colonnes.indexOf(a.colonne); if (!juste || !a.ligne || col < 0 || !/^(?:Calcul|Total) faux$/.test(a.type)) continue;
+      const lignes = brut.split("\n"), l = lignes[a.ligne], debut = b.debut + lignes.slice(0, a.ligne).join("\n").length + 1, cases = l?.split("|") ?? [], dec = /^\s*\|/.test(l ?? "") ? 1 : 0; if (!cases[col + dec]) continue;
+      const v = new RegExp(N).exec(cases[col + dec]); if (!v) continue;
+      const at = debut + cases.slice(0, col + dec).join("|").length + (col + dec ? 1 : 0) + v.index;
+      dire({ type: "table_error", severity: "high", original_value: v[0], verified_value: commeAvant(juste, v[0]), evidence: { kind: "calculator", detail: a.raison }, at: [at, at + v[0].length], sure: true });
+    }
+  }
+  // Unité : le même nombre porte partout une autre unité dans la demande ou les sources.
+  const unites = new Map<number, Set<string>>(); for (const m of `${c.dit}\n${c.extraits ?? ""}`.matchAll(VALEUR)) for (const n of lectures(m[1])) unites.set(n, (unites.get(n) ?? new Set()).add(memeU(m[2])));
+  const dites = new Set([...`${c.dit}\n${c.extraits ?? ""}`.matchAll(VALEUR)].map((m) => memeU(m[2])));
+  for (const m of net.matchAll(VALEUR)) {
+    const u = memeU(m[2]), n = lectures(m[1])[0], s = unites.get(n), fam = Object.values(FAMILLES).find((f) => f.includes(u)); if (n < 10 || !s || s.size !== 1 || s.has(u) || !fam || dites.has(u)) continue;
+    const vraie = [...s][0]; if (!fam.includes(vraie)) continue;
+    const at = m.index + m[0].lastIndexOf(m[2]); dire({ type: "unit_error", severity: "high", original_value: m[2], verified_value: vraie === "f" ? "F" : vraie, evidence: { kind: "user", detail: `${m[1]} ${vraie === "f" ? "F" : vraie} dans la demande ou les sources` }, at: [at, at + m[2].length], sure: true });
+  }
+  if (c.faits && c.extraits) {
+    for (const x of (unfaithfulParts(texte, c.extraits, c.dit) as string[]).filter((x) => x !== "aucune source citée").slice(0, 12)) { const p = net.indexOf(x); if (p >= 0) dire({ type: "unsupported_fact", severity: /\d{3}|\d ?%/.test(x) ? "high" : "medium", original_value: x, verified_value: null, evidence: null, at: [p, p + x.length], sure: false }); }
+    for (const [dit, source, nom] of SENS) { const m = dit.exec(net); if (!m || source.test(ref)) continue; const [a, z] = bornes(texte, m.index); if (/\[\d{1,2}\]/.test(texte.slice(a, z + 6))) dire({ type: "meaning_shift", severity: "high", original_value: m[0], verified_value: null, evidence: { kind: "source", detail: `« ${nom} » n'est écrit dans aucune source` }, at: [m.index, m.index + m[0].length], sure: false }); }
+  }
+  // Contradiction : le même sujet reçoit deux valeurs, sans rien qui les distingue.
+  const sujets = new Map<string, { v: number; u: string; at: [number, number]; ecrit: string }>();
+  for (const m of net.matchAll(MONTANT)) {
+    const s = plat(m[1]).trim(), at0 = m.index + m[0].lastIndexOf(m[2]), [a, z] = bornes(texte, m.index); if (GENERAL.test(s) || DOUTE.test(plat(texte.slice(a, z)))) continue;
+    const v = lectures(m[2])[0], u = memeU(m[3]), autre = sujets.get(s), ici = { v, u, at: [at0, at0 + m[2].length] as [number, number], ecrit: m[2] };
+    if (!autre) { sujets.set(s, ici); continue; }
+    if (autre.u !== u || autre.v === v || /\n\s*(?:#|\*\*|[-*•]\s|\d+[.)]\s|\|)/.test(texte.slice(autre.at[1], m.index + 1))) continue;
+    const su = (x: typeof ici) => nombresDe(ref).includes(x.v), [bon, faux] = su(ici) && !su(autre) ? [ici, autre] : su(autre) && !su(ici) ? [autre, ici] : [null, ici];
+    dire({ type: "contradiction", severity: "high", original_value: faux.ecrit, verified_value: bon?.ecrit ?? null, evidence: bon ? { kind: "source", detail: `« ${m[1].trim()} » : ${bon.ecrit} dans la demande ou les sources` } : null, at: faux.at, sure: Boolean(bon) });
+  }
+  const paras = new Set<string>(); let pos = 0, dernier = "";
+  for (const p of texte.split("\n")) { const k = plat(p).trim(); if (k.length >= 60 && !/^[|>#`]/.test(k) && !net.slice(pos, pos + p.length).includes("\u0001")) { if (paras.has(k) && (k.length >= 120 || dernier === k)) out.push({ type: "repetition", severity: "medium", original_value: p, verified_value: "", evidence: { kind: "rule", detail: "paragraphe déjà écrit plus haut" }, at: [pos, pos + p.length], phrase: [pos, pos + p.length], sure: true }); paras.add(k); } if (k) dernier = k; pos += p.length + 1; }
+  for (const [r, juste] of FAUTES) for (const m of net.matchAll(r)) { if (/[«"“][^»"”\n]*$/.test(net.slice(Math.max(0, m.index - 120), m.index))) continue; dire({ type: "grammar", severity: "low", original_value: m[0], verified_value: juste(m as unknown as RegExpExecArray), evidence: { kind: "rule", detail: "faute certaine" }, at: [m.index, m.index + m[0].length], sure: true }); }
+  for (const l of net.matchAll(/^(?![ \t]*[|>#`]).{360,}$/gm)) { let p = l.index; while (p < l.index + l[0].length) { const [a, z] = bornes(texte, p + 1); const ph = texte.slice(a, z); if (ph.split(/\s+/).length > 60 && !net.slice(a, z).includes("\u0001")) out.push({ type: "unclear", severity: "low", original_value: ph, verified_value: null, evidence: { kind: "rule", detail: "phrase de plus de 60 mots" }, at: [a, z], phrase: [a, z], sure: false }); p = Math.max(z + 1, p + 1); } }
+  return out.sort((a, b) => a.at[0] - b.at[0]).filter((x, i, t) => !t.slice(0, i).some((y) => y.at[0] < x.at[1] && x.at[0] < y.at[1] && y.type !== "unclear" && y.type !== "table_incomplete"));
+}
+const cleDe = (i: Issue) => `${i.type}|${plat(i.original_value).replace(/\s+/g, " ")}`;
+/** Second passage : le texte réécrit est accepté seulement s'il a moins de défauts et aucun nouveau. */
+export function valider(avant: string, apres: string, c: Contexte): { status: "accepted" | "refused"; restants: Issue[] } {
+  const a = constater(avant, c), b = constater(apres, c), vus = new Map<string, number>(); for (const x of a) vus.set(cleDe(x), (vus.get(cleDe(x)) ?? 0) + 1);
+  const nouveau = b.some((x) => { const k = cleDe(x), n = vus.get(k) ?? 0; vus.set(k, n - 1); return n <= 0; });
+  return { status: b.length < a.length && !nouveau ? "accepted" : "refused", restants: b };
+}

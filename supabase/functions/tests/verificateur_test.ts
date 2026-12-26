@@ -1,14 +1,11 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { actionsFausses, calculsFaux, ecartsDemande, estIncomplet, liensInconnus, reparerCalculs, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, calculsFaux, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 
 Deno.test("vérificateur : les égalités justes ne sont jamais reprochées", () => {
   for (const t of ["40 × 13 500 = 540 000 FCFA", "**40 sacs × 13 500 FCFA = 540 000 FCFA**", "25 x 1.500 = 37.500 F CFA", "(15 000 − 13 500) × 40 = 60 000", "100 / 3 = 33,33", "100 ÷ 3 ≈ 33", "15 % × 200 000 = 30 000", "30 / 200 = 15 %", "500 g × 4 = 2 kg", "3 h × 60 = 180 minutes", "12.5 * 4 = 50", "1,234 + 1,000 = 2,234", "2x + 3 = 7", "y × 3 + 4 = 10", "5² + 3 = 28", "a = 3 × 4 + b", "2 × 3 = 6 × 1 = 6", "`2 + 2 = 5`", "```\n2+2 = 5\n```", "https://a.org/?q=2+2=5", "1 200 000 / 1 000 000 = 1,2 million", "200 000 + 18 % = 236 000", "Le 12/03/2026 = lundi", "10 m + 50 cm = 10,5 m", "60 000 - 25 000 = 35 000 - soit un bon mois", "3 + 4 × 2 = 11", "0,1 + 0,2 = 0,3", "2 + 2 = 4."]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
 });
 Deno.test("vérificateur : une égalité fausse est trouvée, puis réparée par le calculateur", () => {
   for (const [t, j] of [["40 × 13 500 = 530 000 FCFA", "540 000"], ["Bénéfice : **25 sacs × 1 500 FCFA = 35 500 FCFA**", "37 500"], ["(15 000 − 13 500) × 40 = 6 000", "60 000"], ["100 / 8 = 13,5", "12,5"], ["15 % × 200 000 = 3 000", "30 000"], ["2 + 2 = 5", "4"]]) assertEquals(calculsFaux(t).map((f) => f.juste), [j], t);
-  const r = reparerCalculs("Coût : 40 × 13 500 = 530 000 FCFA.\nBonne vente !", "J'achète 40 sacs à 13 500 FCFA"); assertEquals(r.texte, "Coût : 40 × 13 500 = 540 000 FCFA.\nBonne vente !"); assertEquals([r.repares, r.restants.length], [1, 0]);
-  // Résultat repris plus loin, ou nombre que la personne n'a pas donné : la réponse entière est à refaire, pas un seul chiffre.
-  assertEquals(reparerCalculs("40 × 13 500 = 530 000. Il faut donc 530 000 FCFA.", "40 sacs à 13 500").restants.length, 1); assertEquals(reparerCalculs("40 × 14 000 = 530 000", "40 sacs à 13 500").restants.length, 1);
   assertEquals(tableauxFaux("| Article | Montant |\n|---|---|\n| Riz | 1000 |\n| Huile | 2000 |\n| Savon | 500 |\n| Total | 4500 |").length, 1);
   assertEquals(tableauxFaux("| Article | Montant |\n|---|---|\n| Riz | 1000 |\n| Huile | 2000 |\n| Savon | 500 |\n| Total | 3500 |"), []);
 });
@@ -106,6 +103,17 @@ Deno.test("vérificateur : écritures réelles (articles libres, heures, unités
     "Score : 3 - 2 = victoire",
     "Étape 1/3 = 1 heure",
     "Dose : 500 mg x 3 = 1,5 g par jour",
+    "There are (300/3) x 2 = 100 x 2 = 200 cows",
+    "75% * 80% * 40% = 24%", "60% * 50% = 30%", "45 % + 55 % = 100 %",
+    "we get 9s + 13 = 130",
+    "9 teaspoons / 21 teaspoons * 100% = 42.857, which rounds down to 43%",
+    "$1 / 2 = 50 cents",
+    "3*30 = 30 + M trees", "38 -32 = 32 + x – 32",
+    "240 students – (40 + 84 + 100) = 240 students – 224 students = 16 students",
+    "$15/$10 x 100% = 150%", "$9 / $27 * 100% = 33.333%", "1/4 cup + 1 and 1/4 cup = 1.5 cups", "0900-0130 = 0730 hours",
+    "50 stickers / 3 friends = 16 stickers", "2400 / 200 = 12 200-kilobyte videos", "25 / 1/3 = 75 total",
+    "20 minutes / 240 minutes = 8.333...%",
+    "12 kittens / 18 cats * 100% = 66.666...%",
   ]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
 });
 
