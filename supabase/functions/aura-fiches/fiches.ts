@@ -7,7 +7,7 @@ import { consigneVecu, demandeVecu, direSouvenir, direVecu, estVecu, lireVecu, v
 import { degres, direCertitude, type Lue } from "../_shared/certitude.ts";
 import { consigneObjectif, CONSIGNE_PLAN_B, demandePlanB, suivreObjectif } from "../_shared/objectif.ts";
 import { avecContexte, CONSIGNE_COURRIEL, courrielAEcrire, demandeCourriel, montrer, rediger } from "../_shared/methode_courriel.ts";
-import { actionsDemandees } from "../_shared/actions_admin.ts";
+import { actionsDemandees, lireAccord } from "../_shared/actions_admin.ts";
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
@@ -725,8 +725,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const essentiel = mission || estCode || body.voice || !enFrancais ? null : questionEssentielle(body.message, { fil: filAvant.length > 0, piece: Boolean(donnees || body.images?.length || body.attachment_name) });
   if (essentiel) { mission = essentiel; fichier = null; }
   // Étape 7 : « chaque matin à 7 h, … » ou « une recherche approfondie sur… » : le serveur s'en charge, même téléphone éteint.
-  if (!mission && !deps.tache && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
-    const dit = await actionsDemandees(body.message, { store, user, conversation: conversationId, zone: fuseauSur(userTimeZone(body)), ici: new Date(), dernier: filAvant.at(-1)?.role === "assistant" ? filAvant.at(-1)!.content : null, prenom: null,
+  // À voix haute aussi : le fil n'est relu que pour un « oui » ou un « non », pour ne pas ralentir la conversation.
+  const precedent = (body.voice ? body.conversation_id && lireAccord(body.message) ? (await historyP).slice(0, -1) : [] : filAvant).at(-1);
+  if (!mission && !deps.tache && !estCode && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
+    const dit = await actionsDemandees(body.message, { store, user, conversation: conversationId, zone: fuseauSur(userTimeZone(body)), ici: new Date(), dernier: precedent?.role === "assistant" ? precedent.content : null, prenom: null, ...(body.voice ? { oral: body.mal_entendu ? "douteux" as const : "net" as const } : {}),
       ecrire: async (m) => (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.3, maxTokens: 1200, maxChars: 8_000, timeoutMs: 22_000, deadlineMs: 28_000 })).text });
     if (dit) { mission = dit; fichier = null; }
   }

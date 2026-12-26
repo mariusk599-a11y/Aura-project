@@ -47,7 +47,8 @@ export const direCourriel = (c: { a: string; objet: string; texte: string }, res
 
 /** Présente dans chaque proposition : un « oui » ne vaut que s'il répond juste après elle. */
 const ACCORD = "Rien n'est encore programmé. Vous confirmez ?";
-type Moyens = { store: Store; user: { id: string; is_anonymous: boolean }; conversation: string; zone: string; ici: Date; dernier: string | null; prenom: string | null; ecrire: (m: ChatMessage[]) => Promise<string> };
+const ECRIT_SEULEMENT = "Un e-mail se relit avant de partir. Demandez-le-moi par écrit dans la discussion : je vous le montrerai, puis vous confirmerez. Rien n'est envoyé.";
+type Moyens = { store: Store; user: { id: string; is_anonymous: boolean }; conversation: string; zone: string; ici: Date; dernier: string | null; prenom: string | null; ecrire: (m: ChatMessage[]) => Promise<string>; /** Demande dite à voix haute : « douteux » quand elle a été mal entendue. */ oral?: "net" | "douteux" };
 const quandDe = (l: Record<string, unknown>) => ({ cadence: l.cadence as Cadence, minutes: Number(l.minutes ?? 0), jour: (l.jour_semaine ?? null) as number | null });
 const dire = (l: Record<string, unknown>, premiere: Date) => (l.donnees as { rappel?: boolean })?.rappel ? direRappel(String(l.consigne), quandDe(l), premiere, String(l.fuseau), Boolean((l.donnees as { courriel?: boolean }).courriel)) : direProgramme({ ...quandDe(l), consigne: String(l.consigne), defaut: false, decalage: 0 }, String(l.fuseau), premiere);
 
@@ -65,6 +66,9 @@ export async function actionsDemandees(message: string, o: Moyens): Promise<stri
   };
   const rate = (e: unknown) => { console.error("aura-tache-creation", String((e as Error)?.message ?? e).slice(0, 160)); return { refus: "panne" } as { id?: string; refus?: string }; };
   const accord = o.dernier?.includes(ACCORD) || o.dernier?.includes(LETTRE) ? lireAccord(message) : null, reprise = !accord && Boolean(o.dernier?.includes(LETTRE)) && message.length < 1500 && REPRISE.test(plat(message.trim()));
+  // À voix haute, un e-mail ne part pas : il doit être relu. Et rien n'est programmé sur une phrase mal entendue.
+  if (o.oral && (o.dernier?.includes(LETTRE) && (accord || reprise) || lireCourriel(message)) && await estAdmin()) return ECRIT_SEULEMENT;
+  if (o.oral === "douteux" && accord) return "Je vous ai mal entendu. Rien n'est programmé pour l'instant. Vous confirmez, oui ou non ?";
   if ((accord || reprise) && store.actionEnAttente && store.prendreAction && store.finirAction && await estAdmin()) {
     const a = await store.actionEnAttente(user.id, o.conversation); if (!a) return "Cette demande n'attend plus de réponse. Redites-la-moi et je la prépare à nouveau.";
     if (reprise) { const v = a.contenu as { a: string; objet: string; texte: string }; return await preparer(lireAdresses(message)[0] ?? v.a, `Voici l'e-mail déjà écrit.\nOBJET : ${v.objet}\n\n${v.texte}\n\nChangement demandé : ${message.trim()}\nRends l'e-mail entier, en ne changeant que cela.`, a.id); }
@@ -84,6 +88,7 @@ export async function actionsDemandees(message: string, o: Moyens): Promise<stri
     return await preparer(c.a[0], c.demande);
   }
   const jour = jourLocal(ici, zone), rappel = lireRappel(message, ici, jour), h = rappel ? null : lireTache(message, jour), longue = rappel || h ? null : lireLongue(message);
+  if (o.oral === "douteux" && (longue || rappel || h)) return "Je vous ai mal entendu, alors je n'ai rien programmé. Pouvez-vous redire votre demande ?";
   if (longue) {
     const cree = await store.creerTache(user.id, { genre: "longue", conversation_id: o.conversation, titre: titreDe(message), consigne: message.slice(0, 4000), fuseau: zone, donnees: longue }).catch(rate);
     return cree.refus ? REFUS[cree.refus] ?? REFUS.panne : direLongue(longue);

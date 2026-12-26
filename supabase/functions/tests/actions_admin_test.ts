@@ -15,6 +15,10 @@ Deno.test("rappels : le moment est lu, ou demandé ; une question n'est pas un r
   assertEquals(l("Rappelle-moi d'appeler Awa à 15 h"), ["Appeler Awa", "une_fois 900"]);
   assertEquals(l("Rappelle-moi de prendre mon médicament chaque jour à 8 h"), ["Prendre mon médicament", "jour 480"]);
   assertEquals(l("Rappelle-moi d'acheter du pain"), ["Acheter du pain", null]);
+  // Comme on le dit à voix haute.
+  for (const [m, q] of [["demain à neuf heures", 540], ["demain à neuf heures et demie", 570], ["demain à huit heures du soir", 1200], ["demain à 8 h du matin", 480], ["demain à dix heures moins le quart", 585], ["demain à seize heures quarante-cinq", 1005], ["demain à midi et demi", 750], ["demain à vingt et une heures", 1260]] as const) assertEquals(l(`Rappelle-moi ${m} d'appeler Paul`), ["Appeler Paul", `une_fois ${q}`], m);
+  for (const [m, q] of [["dans vingt minutes", "10:20"], ["dans une demi-heure", "10:30"], ["dans un quart d'heure", "10:15"], ["dans deux heures", "12:00"], ["dans vingt-cinq minutes", "10:25"]]) assertEquals(l(`Rappelle-moi ${m} de sortir le gâteau`), ["Sortir le gâteau", `2026-12-26T${q}:00.000Z`], m);
+  assertEquals(l("Rappelle-moi demain à 9 h d'acheter deux pains et trente œufs"), ["Acheter deux pains et trente œufs", "une_fois 540"]);
   for (const m of ["Rappelle-moi la capitale du Ghana", "Rappelle-moi ce que tu as dit", "Tu te rappelles de moi ?", "Écris un rappel de cours sur les fractions"]) assertEquals(l(m), null, m);
   assertEquals(lireTache("Demain à 9 h, de payer"), null);
 });
@@ -100,4 +104,13 @@ Deno.test("dans une vraie conversation : la confirmation arrive jusqu'à l'actio
   // Un e-mail déjà proposé : « Non, annule » et une correction sont compris, sans autre intermédiaire.
   await w.store.proposerAction!(UID, CID, "courriel", { a: "a@b.fr", objet: "Réunion", texte: "Bonjour" }); fil.push({ role: "assistant", content: direCourriel({ a: "a@b.fr", objet: "Réunion", texte: "Bonjour" }) });
   assert(/n'est pas envoyé/.test(await dire("Non, annule")), fil.at(-1)!.content);
+});
+Deno.test("à voix haute : rappel confirmé par « oui », rien sur une phrase mal entendue, jamais d'e-mail", async () => {
+  const { handleFiches } = await import("../aura-fiches/fiches.ts"), UID = "11111111-1111-4111-8111-111111111111", fil: { role: string; content: string }[] = [], w = monde({ admin: true });
+  const store = Object.assign(w.store, { userFromJwt: async () => ({ id: UID, is_anonymous: false }), rateOk: async () => true, conversation: async () => ({ id: CID, project_id: null }), project: async () => null, history: async () => [...fil], insertMessage: async (r: { role: string; content: string }) => { fil.push({ role: r.role, content: r.content }); return "m"; }, updateMessage: async () => {}, insertSources: async () => {}, profile: async () => null, memories: async () => [], retrieve: async () => [], touchConversation: async () => {} }) as unknown as Store;
+  const dire = async (message: string, plus = {}) => { await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok", "Content-Type": "application/json" }, body: JSON.stringify({ message, conversation_id: CID, tz: "Africa/Abidjan", voice: true, lang: "français", ...plus }) }), { store, allowedOrigin: "*" })).text(); return fil.at(-1)!.content; };
+  assert(/mal entendu/.test(await dire("Rappelle-moi demain à 9 heures d'appeler Paul", { mal_entendu: true })), fil.at(-1)!.content); assertEquals(w.actions.length, 0);
+  assert(/Rappel à confirmer/.test(await dire("Rappelle-moi demain à neuf heures d'appeler Paul.")), fil.at(-1)!.content); assertEquals(w.crees.length, 0);
+  assert(/confirmé et enregistré/.test(await dire("Oui, je confirme.")), fil.at(-1)!.content); assertEquals([w.crees.length, new Date(String(w.crees[0].prochaine)).getUTCHours()], [1, 9]);
+  assert(/par écrit/.test(await dire("Envoie un e-mail à a@b.fr pour dire bonjour")), fil.at(-1)!.content); assertEquals(w.modele(), 0);
 });

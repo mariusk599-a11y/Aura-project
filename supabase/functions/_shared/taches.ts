@@ -18,9 +18,20 @@ const REGLES: [RegExp, Cadence][] = [
   [/(?<![a-z])(?:chaque|tous les|toutes les) (?:jours? )?(jour|matin|midi|soir|nuit)s?(?![a-z])/, "jour"], [/(?<![a-z])tous les jours(?: (matin|midi|soir))?(?![a-z])/, "jour"],
   [/(?<![a-z])(demain|apres-demain|ce soir|aujourd'hui)(?: (matin|midi|soir))?(?![a-z])/, "une_fois"],
 ];
+const NOMBRES: Record<string, number> = Object.fromEntries("un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize dix-sept dix-huit dix-neuf vingt".split(" ").map((m, i) => [m, i + 1]));
+Object.assign(NOMBRES, { une: 1, trente: 30, quarante: 40, cinquante: 50, soixante: 60, "vingt et un": 21, "vingt et une": 21 }); for (const [d, n] of [["vingt", 20], ["trente", 30], ["quarante", 40], ["cinquante", 50]] as const) for (const [u, i] of Object.entries(NOMBRES)) if (i < 10 && !/ /.test(u)) { NOMBRES[`${d}-${u}`] = n + i; NOMBRES[`${d} ${u}`] ??= n + i; }
+const MOT = `(?:${Object.keys(NOMBRES).sort((a, b) => b.length - a.length).join("|")})`, valeur = (x: string) => NOMBRES[x.toLowerCase()] ?? Number(x);
+/** L'heure telle qu'on la dit (« neuf heures et demie », « 8 h du soir », « dans une demi-heure ») écrite en chiffres. Le reste de la phrase n'est pas touché. */
+export const heureEnChiffres = (t: string) => t
+  .replace(/(?<!\p{L})dans (?:une demi[- ]heure|(?:un|trois) quarts? d['’]heure)(?!\p{L})/giu, (x) => `dans ${/demi/i.test(x) ? 30 : /trois/i.test(x) ? 45 : 15} minutes`)
+  .replace(new RegExp(`(?<!\\p{L})dans (${MOT}) (minutes?|heures?|jours?)(?!\\p{L})`, "giu"), (_, n, u) => `dans ${valeur(n)} ${u}`)
+  .replace(new RegExp(`(?<!\\p{L})(à|a|vers) (?:(\\d{1,2}|${MOT}) ?(?:h|heures?)|(midi|minuit))(?!\\p{L})(?: ?(?:(et demie?)|(et quart)|(moins le quart)|(\\d{1,2}|${MOT})(?![\\p{L}\\d])(?! (?:heures?|minutes?|fois|personnes?))))?(?: (du matin|du soir|de l['’]apr[èe]s-midi))?(?!\\p{L})`, "giu"), (tout, a, h, m, demie, quart, moins, min, moment) => {
+    let x = (m ? /midi/i.test(m) ? 12 : 0 : valeur(h)) * 60 + (demie ? 30 : quart ? 15 : moins ? -15 : min ? valeur(min) : 0); if (moment && !/matin/i.test(moment) && x < 720) x += 720; if (x < 0) x += 1440;
+    return x > 1439 || min && valeur(min) > 59 ? tout : `${a} ${Math.floor(x / 60)} h${x % 60 ? ` ${String(x % 60).padStart(2, "0")}` : ""}`;
+  });
 /** « Chaque matin à 7 h, résume-moi l'actualité » → horaire et consigne ; `null` si ce n'est pas une demande de tâche. */
 export function lireTache(message: string, jourCourant = 0, rappel = false): Horaire | null {
-  const brut = message.replace(/\s+/g, " ").trim(), p = plat(brut); if (brut.length < (rappel ? 6 : 12) || brut.length > 1500 || p.length !== brut.length) return null;
+  const brut = heureEnChiffres(message.replace(/\s+/g, " ").trim()), p = plat(brut); if (brut.length < (rappel ? 6 : 12) || brut.length > 1500 || p.length !== brut.length) return null;
   for (const [r, cadence] of REGLES) {
     const m = r.exec(p); if (!m) continue;
     const h = HEURE.exec(p), avant = p.slice(0, m.index).replace(/^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)+/, "").trim(), entete = avant.length === 0;
@@ -47,7 +58,7 @@ export function lireTache(message: string, jourCourant = 0, rappel = false): Hor
 export type Rappel = { quoi: string; quand: (Omit<Horaire, "consigne"> & { exact?: Date }) | null };
 /** « Rappelle-moi demain à 9 h d'appeler Paul » ; `quand` est `null` si le moment manque ou n'est pas compris : il est alors demandé. */
 export function lireRappel(message: string, maintenant = new Date(), jourCourant = 0): Rappel | null {
-  const brut = message.replace(/\s+/g, " ").trim(), m = /^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)*(?:(?:tu peux|peux-tu|pourrais-tu) me rappeler|rappelle[sz]?[- ]moi|(?:fais|cr[ée]e|mets|programme)[- ](?:moi )?un rappel)(?!\p{L})[ ,:]*/iu.exec(brut); if (!m || brut.length > 600) return null;
+  const brut = heureEnChiffres(message.replace(/\s+/g, " ").trim()), m = /^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)*(?:(?:tu peux|peux-tu|pourrais-tu) me rappeler|rappelle[sz]?[- ]moi|(?:fais|cr[ée]e|mets|programme)[- ](?:moi )?un rappel)(?!\p{L})[ ,:]*/iu.exec(brut); if (!m || brut.length > 600) return null;
   const suite = brut.slice(m[0].length).trim(), propre = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s,:;-]+/, "").trim().replace(/^(?:de |d['’]|que |pour |qu['’])/i, "").replace(/[\s,.!?;:-]+$/, "").trim();
   // « Rappelle-moi la capitale du Ghana », « rappelle-moi ce que tu as dit » : une question, pas un rappel.
   const dans = /(?<!\p{L})dans (\d{1,3}|une?) (minutes?|min|heures?|h|jours?)(?!\p{L})/iu.exec(suite);
