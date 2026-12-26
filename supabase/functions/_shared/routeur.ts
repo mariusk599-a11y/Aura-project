@@ -5,6 +5,7 @@
  */
 import type { Intention } from "./intention.ts";
 import { type Provider, SERVEUR } from "./fournisseurs.ts";
+import { type Bilan, meilleur } from "./mesures.ts";
 
 export type Metier = "rapide" | "redaction" | "raisonnement" | "code";
 export type Outil = "tableau" | "calcul" | "web" | "bibliotheque" | "image" | "document";
@@ -62,7 +63,8 @@ export type Commande = {
   metier?: Metier; oral?: boolean; eco?: boolean; leger?: boolean; epargne?: boolean; autre?: boolean; effort?: Effort;
   choisi?: { fournisseur: string; modele: string }; seul?: boolean;
   liste: (p: Provider) => string[]; /** Réponses gratuites encore possibles aujourd'hui, si le service l'a dit. */ reste?: (cle: string) => number | null;
-  metiersServeur?: string[];
+  metiersServeur?: string[]; /** Métiers confiés à un service payant. */ confies?: (id: string) => string[];
+  /** Mesures réelles d'un modèle pour ce travail ; absentes ou trop peu nombreuses, l'ordre fixe est gardé. */ mesure?: (cle: string) => Bilan | null;
 };
 /** Le même modèle porte un préfixe différent selon le service : « openai/gpt-oss-120b », « @cf/openai/gpt-oss-120b ». */
 const nomModele = (m: string) => m.split("/").at(-1)!.replace(/:free$/, "").toLowerCase();
@@ -78,6 +80,18 @@ function rang(metier: Metier | undefined, p: Provider, m: string, effort?: Effor
   return 0;
 }
 
+/** Les places que les mesures ne changent pas : petit modèle, service qui réutilise les conversations, modèle retenu pour les problèmes difficiles. */
+const place = (c: Commande, p: Provider, m: string) => `${petit(m)}${p.id === "mistral" || p.id === "gemini"}${p.id === SERVEUR || Boolean(p.payant)}${c.metier === "raisonnement" ? rang(c.metier, p, m, c.effort) : ""}`;
+/** Un modèle mesuré nettement meilleur remonte devant son voisin de même rang. */
+function selonMesures(suite: Etape[], c: Commande): Etape[] {
+  if (!c.mesure || c.eco) return suite;
+  const l = suite.flatMap((e) => e.noms.map((m) => ({ p: e.p, m, b: c.mesure!(`${e.p.id}/${m}`), k: place(c, e.p, m) }))); let bouge = false;
+  for (let i = 1; i < l.length; i++) for (let j = i; j > 0 && l[j].k === l[j - 1].k && meilleur(l[j].b, l[j - 1].b); j--) { [l[j - 1], l[j]] = [l[j], l[j - 1]]; bouge = true; }
+  if (!bouge) return suite;
+  const out: Etape[] = []; for (const { p, m } of l) if (out.at(-1)?.p === p) out.at(-1)!.noms.push(m); else out.push({ p, noms: [m] });
+  return out;
+}
+
 /** Qui exécute, et dans quel ordre. Chaque suivant est un remplaçant : quota vide ou panne, il prend le relais. */
 export function ordonner(actifs: Provider[], c: Commande): Etape[] {
   const parService = (garde: (m: string) => boolean, liste = c.liste) => actifs.map((p) => ({ p, noms: liste(p).filter(garde) }));
@@ -91,6 +105,7 @@ export function ordonner(actifs: Provider[], c: Commande): Etape[] {
     for (const { p, m } of plat) if (suite.at(-1)?.p === p) suite.at(-1)!.noms.push(m); else suite.push({ p, noms: [m] });
   }
   if (c.eco) suite.sort((a, b) => Number(!a.noms.some(petit)) - Number(!b.noms.some(petit))).forEach((e) => e.noms.sort((a, b) => Number(!petit(a)) - Number(!petit(b))));
+  suite = selonMesures(suite, c);
   // Demande simple : chez Groq, l'autre grand modèle répond d'abord. Presque épuisé, le plus fort passe après tous les autres services.
   if (c.epargne) for (const e of [...suite]) {
     const fort = e.p.id === "groq" ? e.noms.find((m) => FORT.test(m)) : undefined;
@@ -104,6 +119,8 @@ export function ordonner(actifs: Provider[], c: Commande): Etape[] {
   // Le serveur propre à Aura passe devant pour les seuls métiers que l'administrateur lui confie ; sinon il reste dernier.
   const alui = (e: Etape) => e.p.id === SERVEUR, confie = Boolean(c.metier && c.metiersServeur?.includes(c.metier));
   if (suite.some(alui)) suite = confie ? [...suite.filter(alui), ...suite.filter((e) => !alui(e))] : [...suite.filter((e) => !alui(e)), ...suite.filter(alui)];
+  // Un service payant ne sert qu'en dernier, sauf pour un métier que l'administrateur lui a confié.
+  if (suite.some((e) => e.p.payant)) { const devant = (e: Etape) => Boolean(e.p.payant && c.metier && c.confies?.(e.p.id).includes(c.metier)); suite = [...suite.filter(devant), ...suite.filter((e) => !e.p.payant), ...suite.filter((e) => e.p.payant && !devant(e))]; }
   const pc = c.choisi && actifs.find((p) => p.id === c.choisi!.fournisseur);
   const ailleurs = pc && !c.seul ? vides(actifs.filter((p) => p !== pc).map((p) => ({ p, noms: [...new Set([...c.liste(p), ...(p.aussi ?? [])])].filter((m) => memeModele(m, c.choisi!.modele)) }))) : [];
   return [...(pc ? [{ p: pc, noms: [c.choisi!.modele], voulu: "choix" as const }] : []), ...ailleurs.map((e) => ({ ...e, voulu: "ailleurs" as const })), ...(c.seul ? [] : [...avis, ...suite])];

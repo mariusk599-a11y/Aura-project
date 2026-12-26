@@ -6,7 +6,8 @@
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
 import { pourPetitModele, sansReponse } from "./petit.ts";
-import { configure as configured, envReel as realEnv, hoteDe, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
+import { configure as configured, envReel as realEnv, hoteDe, budgetJour, metiersConfies, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
+import { bilan, budgetLibre, coutDe, type Issue, jetons, lirePrix, noter, rafraichir } from "./mesures.ts";
 import { type Etape, type Metier, ordonner } from "./routeur.ts";
 export { type Provider, PROVIDERS };
 export { GARDE_FORT, memeModele } from "./routeur.ts";
@@ -116,11 +117,13 @@ const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [hoteDe(p, opts.env ?? realEnv)], undefined, timeoutMs));
 
 /** Modèles retenus par service (découverts une fois par instance). */
+/** Modèles spécialisés retirés par leur service. */
+const retires = new Set<string>();
 let catalog: Promise<Map<string, string[]>> | null = null;
-export function resetCatalog() { catalog = null; resetPauses(); }
+export function resetCatalog() { catalog = null; retires.clear(); resetPauses(); }
 
 /** Prépare la liste des modèles à l'ouverture de la page : la première question n'attend plus cette lecture. Sans quota. */
-export function prechauffer(): void { if (hostedAvailable()) (catalog ??= discover({})).catch(() => { catalog = null; }); }
+export function prechauffer(): void { if (hostedAvailable()) { (catalog ??= discover({})).catch(() => { catalog = null; }); rafraichir(); } }
 
 /** Liste brute publiée par un service. */
 export async function listeModeles(p: Provider, opts: Opts = {}): Promise<Record<string, unknown>[] | null> {
@@ -185,8 +188,9 @@ export function stripThinking(text: string): string {
   return text.replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/gi, "").replace(/^\s+/, "");
 }
 
+type Fin = { coupe?: boolean; /** Jetons comptés par le service. */ entree?: number; sortie?: number };
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
-async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number, fin: { coupe?: boolean } = {}): Promise<string> {
+async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number, fin: Fin = {}, lire?: Provider["lire"]): Promise<string> {
   const reader = res.body!.getReader();
   const dec = new TextDecoder();
   let buf = "", out = "", shown = 0;
@@ -203,7 +207,7 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       if (payload === "[DONE]") return out;
       let piece = "";
       // Cloudflare envoie un chiffre seul comme un nombre.
-      try { const j = JSON.parse(payload); if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
+      try { const j = JSON.parse(payload), u = j?.usage ?? j?.message?.usage; if (u) { fin.entree = u.prompt_tokens ?? u.input_tokens ?? fin.entree; fin.sortie = u.completion_tokens ?? u.output_tokens ?? fin.sortie; } const propre = lire?.(j); if (propre?.coupe) fin.coupe = true; if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = propre ? propre.texte : j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
       if (!piece) continue;
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
@@ -261,18 +265,23 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
     if (!r) throw new Error("le modèle Aura n'a pas répondu");
     return r;
   }
-  const active = PROVIDERS.filter((p) => configured(p, env));
+  // Un service payant ne compte que si son prix est lisible et s'il reste du budget aujourd'hui.
+  const max = budgetJour(env), prixDe = (p: Provider) => p.payant ? lirePrix(env(`${p.id.toUpperCase()}_PRIX`)) : null, avecPayant = PROVIDERS.some((p) => p.payant && configured(p, env));
+  if (avecPayant) await rafraichir(true); else rafraichir();
+  const active = PROVIDERS.filter((p) => configured(p, env) && (!p.payant || prixDe(p) !== null && budgetLibre(max)));
   if (!active.length) throw new Error("aucun service hébergé configuré");
   catalog ??= discover(opts);
   const models = await catalog;
   let quota = false, lastError = "";
+  const metier = opts.oral ? "oral" : opts.metier ?? "autre", entree = messages.reduce((n, m) => n + jetons(m.content ?? ""), 0);
   // Délai total (jamais plus de 40 s d'attente) et délai de démarrage par fournisseur : un service qui ne commence pas
   // à répondre en 7 s est abandonné pour le suivant, au lieu de faire attendre la personne.
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
   const firstByteMs = opts.firstByteMs ?? (opts.oral ? 3_500 : 7_000);
   const waits: number[] = [];
   const toutes: Etape[] = ordonner(active, {
-    ...opts, liste: (p) => models.get(p.id) ?? p.fallback, reste: resteConnu, metiersServeur: metiersDuServeur(env),
+    ...opts, liste: (p) => [...models.get(p.id) ?? p.fallback, ...(opts.metier === "code" ? (p.specialistes?.code ?? []).filter((m) => !retires.has(`${p.id}/${m}`)) : [])], reste: resteConnu, metiersServeur: metiersDuServeur(env),
+    confies: (id) => metiersConfies(id, env), mesure: (cle) => bilan(metier, cle),
   });
   const garder = (lent: boolean) => toutes.map((e) => ({ ...e, noms: e.noms.filter((m) => estLent(e.p.id, m) === lent) })).filter((e) => e.noms.length);
   const etapes = opts.seul ? toutes : [...garder(false), ...garder(true)];
@@ -287,6 +296,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       if (pauseLeft(`${p.id}/${model}`)) { waits.push(pauseLeft(`${p.id}/${model}`)); quota = true; lastError ||= `${p.id}/${model} : HTTP 429`; continue; }
       const left = deadline - Date.now();
       if (left < 1500) { lastError ||= "délai total dépassé"; break; }
+      const t0 = Date.now(); let t1: number | null = null; const fin: Fin = {};
+      const mesurer = (issue: Issue, texte = "") => { const e = fin.entree ?? (issue === "ok" || issue === "coupe" ? entree : 0), s = fin.sortie ?? jetons(texte); noter({ metier, fournisseur: p.id, modele: model, issue, premier: t1 === null ? null : t1 - t0, total: Date.now() - t0, entree: e, sortie: s, cout: coutDe(prixDe(p), e, s) }); };
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
       // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).
@@ -296,11 +307,11 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       try {
         res = await fetcherFor(p, opts, left + 5_000)(p.chat(env), {
           method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
+          headers: { "Content-Type": "application/json", ...(p.entetes?.(env(p.keyEnv)) ?? { Authorization: `Bearer ${env(p.keyEnv)}` }) },
           signal: AbortSignal.any([total, start.signal, ...(opts.signal ? [opts.signal] : [])]),
           body: JSON.stringify(bodyFor(p, env, model, messages, opts)),
         });
-      } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; noterLent(p.id); lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
+      } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; mesurer(start.signal.aborted || total.aborted ? "lent" : "panne"); noterLent(p.id); lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       clearTimeout(startTimer);
       const reste = res.headers.get("x-ratelimit-remaining-requests");   // quota gratuit restant, sans rien de la conversation
       if (reste !== null && reste !== "" && Number.isFinite(Number(reste))) restes.set(`${p.id}/${model}`, { n: Number(reste), vu: Date.now() });
@@ -315,7 +326,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
           try {
             const again = await fetcherFor(p, opts, deadline - Date.now() + 5_000)(p.chat(env), {
               method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(p.keyEnv)}` },
+              headers: { "Content-Type": "application/json", ...(p.entetes?.(env(p.keyEnv)) ?? { Authorization: `Bearer ${env(p.keyEnv)}` }) },
               signal: AbortSignal.any([AbortSignal.timeout(Math.max(1500, deadline - Date.now())), ...(opts.signal ? [opts.signal] : [])]),
               body: JSON.stringify(bodyFor(p, env, model, messages, opts)),
             });
@@ -323,37 +334,40 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
             else { await again.body?.cancel().catch(() => {}); if (again.status === 429) pause(`${p.id}/${model}`, parseWaitMs(again.headers) ?? 60_000); }
           } catch (e) { if (opts.signal?.aborted) throw e; }
         } else pause(`${p.id}/${model}`, wait);
-        if (!res.ok) { quota = true; waits.push(Math.max(wait, 1000)); lastError = `${p.id}/${model} : HTTP 429`; continue; }
+        if (!res.ok) { mesurer("quota"); quota = true; waits.push(Math.max(wait, 1000)); lastError = `${p.id}/${model} : HTTP 429`; continue; }
       }
       if (res.status === 402) {   // crédits épuisés : tout le fournisseur en pause 10 min (ou le seul modèle choisi, s'il est payant)
         await res.body?.cancel().catch(() => {});
-        pause(choisi ? `${p.id}/${model}` : p.id, 10 * 60_000); waits.push(10 * 60_000); quota = true; lastError = `${p.id} : HTTP 402`;
+        mesurer("quota"); pause(choisi ? `${p.id}/${model}` : p.id, 10 * 60_000); waits.push(10 * 60_000); quota = true; lastError = `${p.id} : HTTP 402`;
         break;
       }
       if (!res.ok) {
         await res.body?.cancel().catch(() => {});
-        lastError = `${p.id}/${model} : HTTP ${res.status}`;
+        lastError = `${p.id}/${model} : HTTP ${res.status}`; mesurer("panne");
         if (res.status >= 500) noterLent(`${p.id}/${model}`);
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
         // Modèle retiré par le service : il n'est plus proposé jusqu'à la prochaine lecture de la liste.
-        if (res.status === 404 || res.status === 410) models.set(p.id, (models.get(p.id) ?? p.fallback).filter((m) => m !== model));
+        if (res.status === 404 || res.status === 410) retires.add(`${p.id}/${model}`), models.set(p.id, (models.get(p.id) ?? p.fallback).filter((m) => m !== model));
         continue;                                               // modèle indisponible ou quota : modèle suivant
       }
-      let text = "", commence = false; const fin: { coupe?: boolean } = {};
+      let text = "", commence = false;
       // Connexion ouverte mais rien d'écrit (modèle gratuit en file d'attente) : on passe au suivant au lieu d'attendre 40 s.
       const muet = setTimeout(() => start.abort(new Error("aucun mot à temps")), Math.min(opts.premierMotMs ?? (opts.oral ? 4_000 : lastResort || opts.effort === "high" ? 25_000 : choisi ? 15_000 : 10_000), Math.max(1, deadline - Date.now())));
-      try { text = stripThinking(await readStream(res, (t) => { if (!commence) { commence = true; clearTimeout(muet); } onDelta(t); }, opts.maxChars ?? 20_000, fin)).trim(); }
+      try { text = stripThinking(await readStream(res, (t) => { if (!commence) { commence = true; t1 = Date.now(); clearTimeout(muet); } onDelta(t); }, opts.maxChars ?? 20_000, fin, p.lire)).trim(); }
       catch (e) {
         lastError = `${p.id}/${model} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`;
+        if (!opts.signal?.aborted) mesurer(start.signal.aborted || total.aborted ? "lent" : "panne");
         if (opts.signal?.aborted || commence) throw e;   // déjà commencée : un autre modèle ne peut pas reprendre la phrase
         noterLent(`${p.id}/${model}`); continue;
       } finally { clearTimeout(muet); }
-      if (!text) { lastError = `${p.id}/${model} : réponse vide`; continue; }
+      if (!text) { mesurer("vide"); lastError = `${p.id}/${model} : réponse vide`; continue; }
+      mesurer(fin.coupe ? "coupe" : "ok", text);
       return { text, model, provider: p.label, ...(fin.coupe ? { coupe: true } : {}) };
     }
   }
   console.log("aura-fournisseurs-echec", lastError);
-  const aide = await secoursAura(messages, onDelta, opts, env);
+  const tA = Date.now(), aide = await secoursAura(messages, onDelta, opts, env);
+  if (aide) noter({ metier, fournisseur: AURA.id, modele: aide.model, issue: "ok", premier: null, total: Date.now() - tA, entree, sortie: jetons(aide.text), cout: 0 });
   if (aide) return aide;
   throw quota ? new QuotaEpuise(waits.length ? Math.min(...waits) : undefined) : new Error(`aucun service hébergé disponible (${lastError})`);
 }

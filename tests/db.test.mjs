@@ -266,6 +266,16 @@ assert.equal((await as('service_role', null, () => db.query('select public.aura_
 await as('authenticated', A, () => db.query('delete from public.conversations where id = $1', [jA])); assert.deepEqual(await lignesJ(), ['rw_b']);
 await db.query('delete from public.conversations where id = $1', [jB]); assert.deepEqual(await lignesJ(), []);
 ok('journal des corrections : invisible aux comptes A et B, sans doublon, purgé à 90 jours, effacé avec la conversation');
+// Mesures des modèles : totaux par jour, sans rien d'une personne, hors de portée des comptes.
+await db.exec(read('../supabase/migrations/065_mesures_modeles.sql').split('select cron.')[0]); await db.exec(read('../supabase/migrations/065_mesures_modeles.sql').split('select cron.')[0]);
+const mes = (m) => as('service_role', null, () => db.query('select public.aura_mesurer($1::jsonb)', [JSON.stringify({ metier: 'code', fournisseur: 'groq', modele: 'openai/gpt-oss-120b', premier: 400, total: 2000, entree: 100, sortie: 50, cout: 0, ...m })]));
+await mes({ issue: 'ok' }); await mes({ issue: 'ok', premier: 600 }); await mes({ issue: 'quota', premier: null }); await mes({ issue: 'inconnu' }); await mes({ issue: 'ok', fournisseur: 'openai', cout: 0.25 });
+await db.query(`insert into public.examens (serie, etat, lignes) values (0, 'termine', '[{"modele":"Groq · openai/gpt-oss-120b","ok":true},{"modele":"Groq · openai/gpt-oss-120b","ok":false},{"modele":null,"ok":null}]')`);
+const lu = (await as('service_role', null, () => db.query('select public.aura_mesures(7) r'))).rows[0].r, g = lu.lignes.find((l) => l.fournisseur === 'groq');
+assert.deepEqual([g.ok, g.quota, g.premier_ms, lu.lignes.length, Number(lu.depense_jour)], [2, 1, 1000, 2, 0.25]); assert.deepEqual(lu.notes, [{ modele: 'openai/gpt-oss-120b', notees: 2, justes: 1 }]);
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.mesures_modeles', `select public.aura_mesurer('{}')`, 'select public.aura_mesures(7)', 'select public.aura_purge_mesures()']) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await db.query(`update public.mesures_modeles set jour = jour - 91 where fournisseur = 'openai'`); assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_mesures() n'))).rows[0].n, 1);
+await db.query('delete from public.examens'); ok('mesures des modèles : additionnées par jour, notes des examens jointes, purge à 90 jours, invisibles aux comptes');
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

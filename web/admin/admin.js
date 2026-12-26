@@ -6,6 +6,7 @@ import { zip } from './zip.js';
 import { audit } from './audit.js';
 import { suivi } from './suivi.js';
 import { examen } from './examen.js';
+import { mesures } from './mesures.js';
 import { vueApparence } from './apparence.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,7 +18,7 @@ const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' 
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
 const GROUPES = [
-  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
+  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
   ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
   ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
   ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
@@ -870,6 +871,7 @@ const VIEWS = {
   },
   feedback: (el) => suivi(el, { api, table, dt, toast }),
   examen: (el) => examen(el, { api, dt, toast }),
+  mesures: (el) => mesures(el, { api }),
   async safety(el) {
     const list = await api('safety_list');
     const k = { injection_suspectee: 'Injection suspectée', refus_modele: 'Refus du modèle', limite_debit: 'Limite de débit', contenu_bloque: 'Contenu bloqué', erreur_fournisseur: 'Erreur fournisseur' };

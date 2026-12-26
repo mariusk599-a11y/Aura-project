@@ -1,6 +1,8 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
+import { budgetJour, configure, envReel, PROVIDERS } from "../_shared/fournisseurs.ts";
+import { lirePrix } from "../_shared/mesures.ts";
 import { bilan, estQuota, type Regles } from "../_shared/quotas.ts";
 import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
@@ -269,6 +271,13 @@ Deno.serve(async (req) => {
       }
 
       case "examen_lire": return json({ examens: must(await db.from("examens").select("id,debut,fin,origine,serie,etat,position,justes,notees,lignes").order("debut", { ascending: false }).limit(40)) }, 200, cors);
+      case "mesures_lire": {
+        const jours = Math.min(90, Math.max(1, Math.round(Number(body.jours)) || 7)), { data, error } = await db.rpc("aura_mesures", { jours });
+        const payants = PROVIDERS.filter((p) => p.payant), presents = (k: string) => envReel(k) !== "";
+        return json({ pret: !error, ...(error ? { lignes: [], notes: [], depense_jour: 0 } : data as Record<string, unknown>), budget: budgetJour(envReel), services: Object.fromEntries(PROVIDERS.map((p) => [p.id, p.label])),
+          // Le nom des réglages absents, jamais leur valeur.
+          places: payants.map((p) => ({ id: p.id, nom: p.label, pret: configure(p) && lirePrix(envReel(`${p.id.toUpperCase()}_PRIX`)) !== null && budgetJour(envReel) > 0, manque: [p.keyEnv, ...(p.needEnv ?? [])].filter((k) => !presents(k)) })) }, 200, cors);
+      }
       case "examen_lancer": {
         const jour = must(await db.from("examens").select("etat,origine").gte("debut", new Date(Date.now() - 86400e3).toISOString())) as { etat: string; origine: string }[];
         if (jour.some((x) => x.etat === "en_cours")) return json({ error: "Un examen est déjà en cours." }, 409, cors);

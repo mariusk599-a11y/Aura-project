@@ -98,3 +98,7 @@ body.admin { --titre: 'Manrope Aura', system-ui, sans-serif; --muted: #b3bdce; f
 .ex-note strong { font-family: var(--titre); font-size: 30px; font-variant-numeric: tabular-nums; }
 .ex-ligne { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; } .ex-ligne summary { cursor: pointer; line-height: 1.7; min-height: 44px; } .ex-reponse { white-space: pre-wrap; }
 .ex-jour { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; border-top: 1px solid var(--line); padding: 10px 0; margin: 0; } .ex-jour progress { width: 100%; height: 8px; }
+
+/* Mesures des modèles */
+.mes-jours { width: auto; } .mes-liste { list-style: none; margin: 0; padding: 0; } .mes-ligne { border-top: 1px solid var(--line); padding: 14px 0; overflow-wrap: anywhere; } .mes-ligne:first-child { border-top: 0; }
+.mes-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px 14px; margin: 8px 0; } .mes-chiffres dt { font-size: 12px; color: var(--muted); } .mes-chiffres dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
