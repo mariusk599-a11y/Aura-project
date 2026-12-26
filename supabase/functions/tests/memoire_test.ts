@@ -102,6 +102,7 @@ Deno.test("mémoire : ce qui est déjà fixé sur un sujet revient, le plus réc
   assert(f.length === 3 && /800 000/.test(f[0]) && f.some((x) => /500 000/.test(x)) && f.some((x) => /ouvrir une boutique/.test(x)), f.join("\n"));
   assert(!/téléphone|dettes|fournisseur|photosynth/.test(f.join(" ")));
   assert(/ne redemande pas/.test(consigneDejaFixe(f)) && consigneDejaFixe([]) === "");
+  assert(dejaFixe(m, "Quelles démarches et quels frais prévoir pour ma boutique de riz à Bouaké avec mon budget ?", o).length === 3);
   // Une question générale n'emporte rien ; un seul mot commun sur deux ne suffit pas.
   assertEquals(sujetASoi("Comment ouvrir une boutique à Bouaké ?"), []);
   assertEquals(dejaFixe(m, "Où réparer mon ordinateur à Bouaké ?", o), []);

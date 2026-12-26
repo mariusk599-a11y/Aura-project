@@ -54,7 +54,7 @@ export const parleDuPasse = (m: string) => m.length < 600 && (PASSE.test(m) || R
 const VIDES = new Set("nous vous decide decidee decision decisions choisi choisie retenu retenue fixe fixee avions avait avais prise prises arrete arretes accord projet projets retrouve reprends garde dans avec pour sont etait etions etes suis sais sait leur plus moins sans chez dernierement parlait parlions faut autre autres rappelles rappelle souviens souvenir conversation conversations discussion discussions derniere dernieres dernier echange echanges parle parler parlee avons avait avions devait devrait aujourd hier avant matin soir semaine jour jours janvier fevrier mars avril juin juillet aout septembre octobre novembre decembre lundi mardi mercredi jeudi vendredi samedi dimanche ensemble quoi comment pourquoi quand quelle quelles quels sujet sujets chose choses premiere encore reprenons reprends continue continuons generer genere cree creer faire faite avais dites explique propose repondu demande informe raconte voulais voudrais veux peux besoin cette notre votre leurs elles aussi parce mais donc alors toutes tous tout tres bien fois commence commencer remember talk about discuss".split(" "));
 const nu = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 /** Mots du sujet, pour retrouver une conversation plus ancienne (« mon élevage de poulets »). */
-export const motsSujet = (m: string) => [...new Set(nu(m).match(/[a-z]{4,}/g) ?? [])].filter((x) => !VIDES.has(x)).sort((a, b) => b.length - a.length).slice(0, 3);
+export const motsSujet = (m: string, n = 3) => [...new Set(nu(m).match(/[a-z]{4,}/g) ?? [])].filter((x) => !VIDES.has(x)).sort((a, b) => b.length - a.length).slice(0, n);
 
 const propre = (t: string, n: number) => { const s = t.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/[<>\[\]*_#`|\s]+/g, " ").trim(); return s.length > n ? `${s.slice(0, n).replace(/\s\S*$/, "")}…` : s; };
 const DELICAT = mot("suicid\\p{L}*|me tuer|mourir|viol\\p{L}*|agress\\p{L}*|battue?|sida|vih|cancer|maladi?e?s?|malades?|enceinte|grossesse|avort\\p{L}*|d[ée]press\\p{L}*|d[ée]prim\\p{L}*|m[ée]dicaments?|h[ôo]pital|divorc\\p{L}*|prison|dettes?|sexu\\p{L}*|religi\\p{L}*|mot de passe|code secret");
@@ -142,7 +142,7 @@ const FAIT = new RegExp(`\\d[\\d\\s.,]*(?:f ?cfa|francs?|€|euros?|dollars?|\\$
   + `|(?:mon|ma|mes|notre|nos) (?:\\p{L}+ ){1,4}(?:est|sont|sera|seront|s['’]appelle(?:nt)?)|(?:elle|il|[çc]a) s['’]appell?era?|(?:situ[ée]e?|install[ée]e?) [àa])(?!\\p{L})`, "iu");
 const racine = (x: string) => x.replace(/[sx]$/, "");
 /** Sujet d'une demande qui parle de ses propres affaires (« ma boutique de riz ») ; vide si elle est générale. */
-export const sujetASoi = (m: string): string[] => m.length < 1500 && A_SOI.test(m) ? motsSujet(m) : [];
+export const sujetASoi = (m: string): string[] => m.length < 1500 && A_SOI.test(m) ? motsSujet(m, 8) : [];
 /**
  * Ce qu'elle a déjà fixé sur CE sujet dans d'autres conversations (budget, lieu, choix), le plus récent d'abord.
  * Une conversation compte si elle partage deux mots du sujet (un seul quand la demande n'en a qu'un) : un mot isolé ne suffit pas.

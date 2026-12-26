@@ -43,12 +43,13 @@ export function paysConcerne(texte: string, fuseau?: string | null): Pays | null
   const p = sur[0] ?? TOUS.find((x) => x.zones.includes(fuseau ?? "")); return p ? { nom: p.nom, tld: p.tld } : null;
 }
 /** Termes propres à l'administration française, souvent repris à tort pour d'autres pays. */
-const TERMES_FRANCAIS = /\b(kbis|siret|siren|urssaf|cerfa|micro-?entrepreneurs?|auto-?entrepreneurs?|code ape|inpi|cfe|cci france)\b/;
+const TERMES_FRANCAIS = /\b(kbis|siret|siren|urssaf|cerfa|micro.?entrepr(?:eneurs?|ises?)|rcs|auto-?entrepreneurs?|code ape|inpi|cfe|cci france)\b/;
 /** Source d'un autre pays : extension nationale différente, ou vocabulaire administratif français, sans que le bon pays y soit nommé. */
 export function autrePays(source: { url: string; title?: string; content?: string }, pays: Pays): boolean {
   let hote = ""; try { hote = new URL(source.url).hostname; } catch { return false; }
   const fin = hote.split(".").pop() ?? "", texte = nu(`${source.title ?? ""} ${source.content ?? ""}`);
   if (fin === pays.tld || TOUS.find((p) => p.tld === pays.tld)!.r.test(texte)) return false;
+  if (TOUS.some((p) => p.tld !== pays.tld && p.r.test(texte))) return true;   // page qui ne parle que d'un autre pays, même en « .com »
   return EXTENSIONS.has(fin) || fin === "eu" && !["fr", "be"].includes(pays.tld) || /\.gov$/.test(hote) || pays.tld !== "fr" && TERMES_FRANCAIS.test(texte);
 }
 /** Pays d'une démarche à faire chez soi ; `null` si elle vise l'étranger (visa, consulat, Europe) : les pages d'un autre pays y sont utiles. */
@@ -58,9 +59,11 @@ export const consignePays = (p: Pays) => `[Pays : ${p.nom}. Ne donne que les rè
 /** Ouvrir un commerce de proximité : mêmes formalités qu'une entreprise, mais on ne dit pas « entreprise ». */
 const COMMERCE = "boutiques?|magasins?|restaurants?|maquis|salons?|ateliers?|boulangeries?|pharmacies?|supérettes?|kiosques?|échoppes?|garages?|dépôts?|cabinets?|agences?|activités?|fermes?|écoles?|crèches?|bars?|hôtels?";
 const OUVRIR = new RegExp(`(?<!\\p{L})(?:ouvr\\p{L}*|cré\\p{L}*|lanc\\p{L}*|install\\p{L}*|mont(?:er|e)|tenir|exploiter)(?!\\p{L})[^.?!\\n]{0,50}(?<!\\p{L})(?:${COMMERCE})(?!\\p{L})(?! en ligne)`, "iu");
+/** « Quelles démarches pour ma boutique ? » : la même demande sans dire « ouvrir ». */
+const POUR_COMMERCE = new RegExp(`(?<!\\p{L})(?:formalit[ée]s?|d[ée]marches?|papiers|autorisations?|licences?|patentes?)(?!\\p{L})[^.?!\\n]{0,50}(?<!\\p{L})(?:mon|ma|mes|notre|nos|une?) (?:\\p{L}+ )?(?:${COMMERCE})(?!\\p{L})(?! en ligne)`, "iu");
 const PAPIERS = /(?<!\p{L})(formalit[ée]s?|d[ée]marches?|papiers?|autorisations?|licences?|patentes?|immatricul\p{L}*|enregistr\p{L}*|d[ée]clar\p{L}*|registre|en r[èe]gle|l[ée]gal\p{L}*|obligations?|administrati\p{L}*|documents?|dossier)(?!\p{L})/iu;
 /** « Quelles formalités pour ouvrir une petite boutique ? » : une démarche, à vérifier sur la page officielle. */
-export const formalitesCommerce = (m: string): boolean => OUVRIR.test(m) && PAPIERS.test(m);
+export const formalitesCommerce = (m: string): boolean => (OUVRIR.test(m) || POUR_COMMERCE.test(m)) && PAPIERS.test(m);
 /** « Mon projet : ouvrir une boutique » : un conseil, où les organismes ne doivent pas être inventés. */
 export const projetCommerce = (m: string): boolean => OUVRIR.test(m);
 
