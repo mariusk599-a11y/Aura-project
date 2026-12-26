@@ -1,7 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
-import { aUnFichier, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
+import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { consigneComportement, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
@@ -1295,7 +1295,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (fichier) {
           // Contrôle avant livraison : une seule reprise, puis les renseignements manquants sont demandés. Jamais un fichier vide.
           out.text = nomsExacts(rangerFichier(out.text, fichier), fichier.source);
-          const juger = () => { const d = documentsDesBlocs(out.text).map((x) => defautsFichier(x, fichier!.format, fichier!.modele)); return d.length ? { bloquants: d.flatMap((x) => x.bloquants), forme: d.flatMap((x) => x.forme) } : null; };
+          const juger = () => { const docs = documentsDesBlocs(out.text), d = docs.map((x) => defautsFichier(x, fichier!.format, fichier!.modele)); return d.length ? { bloquants: d.flatMap((x) => x.bloquants), forme: [...d.flatMap((x) => x.forme), ...faitsPerdus(docs.join("\n"), fichier!.source, body.message)] } : null; };
           let vu = juger();
           if (vu && (vu.bloquants.length || vu.forme.length) && !sse.signal.aborted) {
             console.log("aura-fichier-repris", [...vu.bloquants, ...vu.forme].join(" ; "));

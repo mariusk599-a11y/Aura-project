@@ -210,6 +210,14 @@ export function nomsExacts(texte: string, source: string | null | undefined): st
   const connus = new Set(plat(source).match(/[a-z0-9]+/g) ?? []), ecrits = new Set(plat(texte).match(/[a-z0-9]+/g) ?? []), absents = [...noms].filter((n) => !ecrits.has(plat(n)));
   return absents.length ? texte.replace(/(?<![\p{L}@.\/-])\p{Lu}\p{L}{4,}(?!\p{L}|@)/gu, (m) => connus.has(plat(m)) ? m : absents.find((n) => plat(n)[0] === plat(m)[0] && proche(plat(n), plat(m))) ?? m) : texte;
 }
+/** Ce que la réécriture a perdu (noms en capitales, sigles numérotés, e-mails, téléphones, années) ou ajouté (années) par rapport au document d'origine. Rien si la personne demande d'enlever ou de raccourcir. */
+export function faitsPerdus(doc: string, source: string | null | undefined, demande = ""): string[] {
+  if (!source || source.length > 9000 || /\b(?:enlev\w*|retir\w*|supprim\w*|raccourci\w*|resum\w*|court\w*|sans|anonym\w*|remplac\w*|chang\w*|ajout\w*|mets? a jour|une page|remove|shorter)\b/.test(plat(demande))) return [];
+  const nu = (x: string) => plat(x).replace(/[^a-z0-9]+/g, ""), d = nu(doc), phrases = source.split("\n").filter((l) => /\p{Ll}{3}/u.test(l) && !/^\s*#/.test(l)).join("\n").replace(/\*\*[^*]+\*\*/g, (m) => /\p{Ll}/u.test(m) ? m : " ");
+  const faits = [...(source.match(/[\w.+-]+@[\w-]+\.[\w.]+\w/g) ?? []), ...(source.match(/\+\d[\d ]{7,}\d/g) ?? []), ...(phrases.match(/(?<!\p{L})\p{Lu}{3,}(?: \d{1,3}(?!\d))/gu) ?? []), ...(phrases.match(/(?<!\p{L})\p{Lu}{6,}(?!\p{L})/gu) ?? []), ...(source.match(/\b(?:19|20)\d\d\b/g) ?? [])];
+  const perdus = [...new Set(faits)].filter((x) => !d.includes(nu(x))).slice(0, 8), annees = new Set(source.match(/\b(?:19|20)\d\d\b/g) ?? []), ajoutees = [...new Set(doc.match(/\b(?:19|20)\d\d\b/g) ?? [])].filter((a) => !annees.has(a) && !demande.includes(a));
+  return [...(perdus.length ? [`il manque des informations du document d'origine, à remettre à leur place : ${perdus.join(", ")}`] : []), ...(ajoutees.length ? [`des années ne sont pas dans le document d'origine, à enlever : ${ajoutees.join(", ")}`] : [])];
+}
 export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Interdit : années de début ou de fin déduites, langues, loisirs, formations ou qualités qu'elle n'a pas donnés ; écris [à compléter], ou n'écris pas la rubrique. Recopie les noms propres (entreprises, écoles, villes, sigles), téléphones et e-mails lettre pour lettre. Ne redemande jamais ce qui est déjà donné. Ne parle pas du modèle ni du guide suivi.]";
 
 const NOM: Record<Format, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" };
