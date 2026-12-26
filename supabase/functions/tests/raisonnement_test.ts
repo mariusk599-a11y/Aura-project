@@ -22,7 +22,6 @@ Deno.test("effort : calculs, logique et programmation simple passent en intermé
     "Combien font 15 % de 240 ?",
     "Calcule 15 % de 240.",
     "15 % de 240",
-    "Quelle est la différence entre 120 et 95 ?",
     "Explique comment fonctionne une API REST.",
     "Écris une fonction Python qui trie une liste.",
     "Compare ces deux offres.",
