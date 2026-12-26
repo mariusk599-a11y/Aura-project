@@ -83,7 +83,7 @@ export function reconstruire(texte: string, c: Correction, neuf: string): string
 }
 
 /** Le cycle complet. Le résultat reste « pending » : seul le second passage du Verifier l'accepte. */
-export async function reecrire(o: { texte: string; ctx: Contexte; essais: number; reste?: () => boolean; id?: string }, demander: Demander | null): Promise<Resultat> {
+export async function reecrire(o: { texte: string; ctx: Contexte; essais: number; reste?: () => boolean; id?: string; retirer?: boolean }, demander: Demander | null): Promise<Resultat> {
   const ctx: Contexte = { ...o.ctx, valides: [...(o.ctx.valides ?? [])] }, changes: Changement[] = [], refuses = new Set<string>(); let t = o.texte, attempts = 0, model_used: string | null = null;
   const cle = (i: Issue) => `${i.type}|${i.original_value}`, noter = (i: Issue, neuf: string) => changes.push({ type: i.type, old_value: i.original_value, new_value: neuf, evidence_used: i.evidence !== null, evidence: i.evidence?.detail ?? null });
   const prouver = () => {   // une à la fois : une correction peut en rendre une autre nécessaire (total qui dépend d'une ligne)
@@ -113,6 +113,14 @@ export async function reecrire(o: { texte: string; ctx: Contexte; essais: number
       t = essai; for (const i of c.issues) if (!v.restants.some((x) => cle(x) === cle(i))) noter(i, neuf);
     }
     prouver(); if (!retour.length) break;
+  }
+  // Petit modèle : un détail ajouté après la réponse et absent des sources est retiré, au lieu d'être laissé avec un doute. Jamais la première phrase, qui répond.
+  if (o.retirer) for (let k = 0; k < 4; k++) {
+    const reste = constater(t, ctx), c = planifier(t, analyser(reste).aReecrire.filter((i) => i.type === "unsupported_fact")).find((c) => c.debut > 0 && t.slice(0, c.debut).trim().length >= 12 && !reste.some((i) => i.severity !== "low" && i.at[0] < c.debut) && !/^\s*(?:[|#>]|```)/.test(c.original) && !refuses.has(`retrait|${c.original}`));
+    if (!c) break;
+    const essai = reconstruire(t, c, "");
+    if (valider(t, essai, ctx).status === "refused") { refuses.add(`retrait|${c.original}`); continue; }
+    t = essai; for (const i of c.issues) noter(i, "");
   }
   const unresolved = constater(t, ctx).filter((i) => i.severity !== "low");
   return { rewrite_id: o.id ?? `rw_${crypto.randomUUID()}`, status: unresolved.length ? "unresolved" : changes.length ? "rewritten" : "unchanged", original_text: o.texte, rewritten_text: t, changes, unresolved, attempts, model_used, verification: { required: true, status: "pending" } };

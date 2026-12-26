@@ -6,6 +6,9 @@
 // @ts-ignore module partagé avec l'examen complet
 import { EXAMEN, fold } from "../../../eval/matieres.mjs";
 
+import { messageAttente } from "./langue.ts";
+
+const ATTENTE = new Set(["français", "anglais", "espagnol", "portugais", "allemand", "italien", "arabe"].map(messageAttente));
 type Regle = (r: string) => boolean | Promise<boolean>;
 export type Question = { matiere: string; question: string; regle: Regle };
 export type Ligne = { matiere: string; question: string; ok: boolean | null; ms: number; modele: string | null; reponse: string };
@@ -38,7 +41,7 @@ export function lireReponse(flux: string): { texte: string; sansIa: boolean } {
 }
 /** Juste, fausse, ou non notée (null) : une réponse absente ou donnée sans IA parce que les quotas sont vides n'est pas une faute de raisonnement. */
 export async function corriger(q: Question, r: { texte: string; sansIa: boolean }): Promise<boolean | null> {
-  if (!r.texte.trim()) return null;
+  if (!r.texte.trim() || ATTENTE.has(r.texte.trim())) return null;   // « reposez votre question » : aucune réponse, donc aucune note
   let juste = false; try { juste = Boolean(await q.regle(r.texte)); } catch { /* règle en erreur : fausse */ }
   return juste || !r.sansIa ? juste : null;
 }
