@@ -14,6 +14,9 @@ Deno.test("effort : raisonnement complexe et demandes à contraintes passent en 
     "Fais un diagnostic complet de cette panne intermittente, identifie la cause racine et propose un plan d'action étape par étape.",
     "Optimise cet algorithme et explique sa complexité algorithmique ainsi que ses cas limites.",
     "Réalise un audit de sécurité de cette API et analyse les risques et les dépendances.",
+    "Élabore une stratégie de déploiement et une feuille de route pour cette architecture.",
+    "Construis plusieurs scénarios de migration et compare leurs risques.",
+    "Fais une analyse approfondie de cette architecture et un plan d’exécution détaillé.",
   ]) assertEquals(effortRaisonnement(q), "high", q);
 });
 
