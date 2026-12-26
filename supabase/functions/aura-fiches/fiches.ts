@@ -14,7 +14,7 @@ import { lireTables } from "../_shared/donnees.ts";
 import { chiffresLisibles, consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, messagesControle, messagesPlan, planDeCore, type Plan, pointsOublies } from "../_shared/noyau.ts";
 import { consigneComportement, CONSIGNE_FORME, formeImposee, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
-import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
+import { consigneSoi, demandeAudio, demandeSurMoi, parleDAura } from "../_shared/soi.ts";
 import { consigneDejaFixe, consigneProjet, consignePasse, dejaFixe, motsSujet, sujetASoi, parleDuPasse, type Passe, periodeDite, rappelCourt } from "../_shared/memoire.ts";
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
@@ -731,7 +731,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (fichier && refaire && !fichier.convertir && !fichier.modele && (!fichier.source || estCreux(fichier.source))) fichier = { ...fichier, source: null, modele: true };
   if (fichier?.convertir && !contenuManque && defautsFichier(isolerDocument(fichier.source!), fichier.format).bloquants.length) contenuManque = demanderContenu(genre?.nom ?? "le contenu complet de ce document", fichier.format, body.lang);
   const auFil = !fichier && !pieceNeuve && filAvant.length > 0 && renvoieAuFil(body.message);
-  const deSoi = !auFil && !fichier && parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;
+  const surMoi = demandeSurMoi(body.message), deSoi = !auFil && !fichier && (surMoi || parleDAura(body.message)) && !findLinks(body.message).length && !body.attachment_text;
   // Mémoire : les autres conversations de cette personne, lues pendant les recherches. Rien n'est lu si elle l'a arrêtée.
   const resumer = demandeResume(body.message) && Boolean(body.conversation_id), dePasse = !resumer && parleDuPasse(body.message) && !findLinks(body.message).length && !body.attachment_text;
   const rappelPermis = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false, fuseau = userTimeZone(body);
@@ -1288,14 +1288,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const profile = await within(profileP, resteAide(), null);
     const memories = await within(memoriesP, resteAide(), [] as string[]);
     // Rappel court pour les conversations courantes ; jamais dans une réponse gardée pour d'autres personnes.
-    const discute = !dePasse && !resumer && !cleReponse && !codeDemande && !body.attachment_text && !found.length && !used.startsWith("sante") && !["detresse", "refus"].includes(used);
+    const discute = !dePasse && !resumer && !cleReponse && !codeDemande && !body.attachment_text && (surMoi || !found.length) && !used.startsWith("sante") && !["detresse", "refus"].includes(used);
     // Ce qu'elle a déjà fixé sur ce sujet accompagne aussi une réponse tirée de sources : elle ne redonne pas son budget ou sa ville.
     const suivre = !dePasse && !resumer && !cleReponse && !codeDemande && !fichier?.source && !used.startsWith("sante") && !["detresse", "refus"].includes(used) && (projet !== null || sujetASoi(body.message).length > 0);
     const passees = dePasse || discute || suivre ? await within(passeesP, dePasse ? 2500 : resteAide(), [] as Passe[]) : [];
     const rappel = discute ? rappelCourt(passees, { tz: fuseau }).slice(0, 1400) : "";
     const fixes = suivre ? dejaFixe(passees, body.message, { tz: fuseau, budget: body.voice ? 500 : 900 }) : [], noteFixe = consigneDejaFixe(fixes);
     const notePasse = dePasse && rappelPermis ? consignePasse(passees, { tz: fuseau, periode, mots: motsPasse, budget: body.voice ? 1800 : 3600 }) : "";
-    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice) })].filter(Boolean).join("\n")
+    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel) })].filter(Boolean).join("\n")
       : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     const about = [

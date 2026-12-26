@@ -1,5 +1,5 @@
 import { demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
-import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
+import { consigneSoi, demandeAudio, demandeSurMoi, parleDAura } from "../_shared/soi.ts";
 import { apostrophes } from "../_shared/ecoute.ts";
 import { CHANGEANT } from "../_shared/prudence.ts";
 const ok = (c: unknown, m: string) => { if (!c) throw new Error(m); };
@@ -12,6 +12,13 @@ Deno.test("Aura reconnaît une question sur elle-même", () => {
 Deno.test("les faits donnés à Aura sont exacts, et la mémoire suit le réglage de la personne", () => {
   const non = consigneSoi("tu n'as pas de mémoire ?", { memoire: false }), oui = consigneSoi("tu n'as pas de mémoire ?", { memoire: true });
   ok(/recherches sur le web/.test(non) && /Voix/.test(non) && /l'a arrêtée/.test(non), "faits"); ok(/hier, avant-hier/.test(oui), oui);
+});
+Deno.test("« que sais-tu de moi ? » : Aura s'appuie sur sa mémoire, ne la nie jamais et n'invente rien", () => {
+  for (const m of ["Que sais-tu de moi ?", "Bonjour Aura, que sais-tu de moi ?", "Qu'est ce que tu as retenu sur moi", "Tu te souviens de moi ?", "Qui suis-je ?", "Comment je m'appelle ?", "tu sais quoi sur moi", "Quelles informations gardes-tu sur moi ?", "Que sais tu à mon sujet", "What do you know about me?"]) ok(demandeSurMoi(m), m);
+  for (const m of ["Que sais-tu de Napoléon ?", "Écris un poème sur moi", "Garde ça pour moi", "Tu sais de quoi souffre mon père ?", "J'ai quatre pattes le matin et deux à midi. Qui suis-je ?", "Que sais-tu de moi et de mon entreprise ? Fais un business plan"]) ok(!demandeSurMoi(m), m);
+  ok(parleDAura("As-tu une mémoire ?"), "mémoire");
+  const q = "Que sais-tu de moi ?", vide = consigneSoi(q, { memoire: true }), plein = consigneSoi(q, { memoire: true, connu: true }), arret = consigneSoi(q, { memoire: false });
+  ok(/Tu as une mémoire/.test(vide) && /ne sais encore rien/.test(vide), vide); ok(/Résume-le/.test(plein) && !/encore rien/.test(plein), plein); ok(/a arrêté ta mémoire/.test(arret), arret);
 });
 Deno.test("un message audio demandé n'est jamais annoncé comme envoyé", () => {
   for (const m of ["Envoie moi un message vicale", "En audio", "envoie une note vocale"]) ok(demandeAudio(m) && /N'annonce jamais un fichier/.test(consigneSoi(m, { memoire: false })), m);
