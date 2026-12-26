@@ -44,6 +44,10 @@ export function lireModeles(valeur: unknown): ModeleLigne[] { const r = ListeMod
 export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, description, note, payant, fournisseur }) => ({ id, nom, description, note: note || (fournisseur === "gemini" ? GOOGLE : ""), payant }));
 export const trouverModele = (l: ModeleLigne[], id: string, env?: Env) => l.find((m) => m.id === id && m.actif && fournisseurPret(m.fournisseur, env)) ?? null;
 
+/** Modèle Aura en essai : il rédige, Aura Core contrôle. Réservé à l'administrateur et à l'examen automatique ; absent de la liste publique. */
+const essaiAura = (id: string, nom: string): ModeleLigne => ({ id, nom, description: "", fournisseur: "cloudflare", modele: "mistral-7b-instruct-v0.2-lora", note: "", reflexion: false, payant: false, actif: true });
+export const MODELES_AURA: ModeleLigne[] = [essaiAura("modele-aura", "Modèle Aura"), essaiAura("modele-aura-essai", "Modèle Aura en essai")];
+
 /** Raison d'un essai manqué, en clair pour la console. */
 export function raisonEssai(m: string): string {
   const r = /429|402|quota|pause/i.test(m) ? "Limite gratuite atteinte pour ce modèle : réessayez plus tard, ou demain."

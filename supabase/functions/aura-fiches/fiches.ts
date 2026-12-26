@@ -43,8 +43,8 @@ import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUt
 import { elementsDouteux } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
-import { MODELES_DEPART, modelesPublics, raisonEssai, trouverModele } from "../_shared/modeles_ligne.ts";
-import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
+import { MODELES_DEPART, modelesPublics, raisonEssai, MODELES_AURA, trouverModele } from "../_shared/modeles_ligne.ts";
+import { hostedAvailable, hostedChat as appelerModele, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { empreinteWeb, needsWeb, type WebHit, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
@@ -552,7 +552,7 @@ async function corrigerCode(req: Request, donnees: unknown, user: { id: string; 
   if (!(await store.reserverCorrection!(user.id, p.data.message_id, m.corrections).catch(() => false))) return json({ code: "occupe", error: "Une correction est déjà en cours." }, 409, cors);
   let code: string | null = null;
   try {
-    const r = await hostedChat(messagesCorrection({ question: m.question, lang: b.lang, code: b.code, erreur: p.data.erreur }), () => {}, { signal: req.signal, timeoutMs: 45_000, maxChars: 24_000, effort: "medium", temperature: 0.1, maxTokens: 4000 });
+    const r = await appelerModele(messagesCorrection({ question: m.question, lang: b.lang, code: b.code, erreur: p.data.erreur }), () => {}, { signal: req.signal, timeoutMs: 45_000, maxChars: 24_000, effort: "medium", temperature: 0.1, maxTokens: 4000 });
     code = garder(b.code, r.text);
   } catch (e) { await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {}); }
   if (!code) return json({ code: "echec", error: "Aucune correction fiable trouvée." }, 502, cors);
@@ -607,9 +607,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   }
 
   // Modèle du sélecteur : seulement un modèle activé dans la console et dont le service a sa clé.
-  const choix = body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null;
+  // Mode d'essai : le modèle Aura rédige seul, Aura Core contrôle. L'administrateur, ou l'examen automatique du serveur.
+  const cleServeur = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", examen = cleServeur.length > 20 && req.headers.get("x-essai-aura") === cleServeur;
+  const essaiAura = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
+  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null }) : appelerModele;
+  const choix = essaiAura ?? (body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null);
   if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
-  const modeleSeul = Boolean(choix && body.modele_seul && showTech && !body.as_public);
+  const modeleSeul = Boolean(choix && !essaiAura && body.modele_seul && showTech && !body.as_public);
 
   let conversationId = body.conversation_id ?? null;
   let projectId = body.project_id ?? null;
@@ -672,7 +676,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const estCode = demandeCode(body.message) && !ecritPasCode(body.message);
   let fichier = body.voice || estCode || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
   // Aura Tool Executor : tous les outils passent par cette porte, qui contrôle droits, entrées, limites et résultats.
-  const agir = ouvrir(OUTILS, { user, store, admin: Boolean(showTech), fichiers: body.use_files !== false });
+  // L'examen automatique n'entame pas la limite de recherches web des visiteurs.
+  const magasin = examen && essaiAura ? Object.assign(Object.create(store) as Store, { webQuota: async () => false }) : store;
+  const agir = ouvrir(OUTILS, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false });
   const pageParOutil = async (lien: string, max: number, delai: number) => { const r = await agir("lire_lien", { lien, max }, { delai }); return r.ok ? (r.donnees as Awaited<ReturnType<typeof lireLien>>).page : null; };
   const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.

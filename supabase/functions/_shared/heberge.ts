@@ -108,7 +108,9 @@ type Opts = { /** Métier demandé par Aura Router : il décide de l'ordre des m
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
   choisi?: { fournisseur: string; modele: string }; seul?: boolean; /** Question simple : le modèle le plus fort (100 réponses gratuites par jour) est laissé aux questions difficiles. */ epargne?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
-  secours?: () => Promise<string | null> };
+  secours?: () => Promise<string | null>;
+  /** Mode d'essai « modèle Aura » : lui seul répond, aucun grand modèle n'est appelé. */
+  aura?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [hoteDe(p, opts.env ?? realEnv)], undefined, timeoutMs));
 
@@ -242,6 +244,11 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
 
 export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string; /** Arrêtée par la limite de longueur du service, avant la fin. */ coupe?: boolean }> {
   const env = opts.env ?? realEnv;
+  if (opts.aura) {
+    const r = await secoursAura(messages, onDelta, { ...opts, secours: opts.aura }, env);
+    if (!r) throw new Error("le modèle Aura n'a pas répondu");
+    return r;
+  }
   const active = PROVIDERS.filter((p) => configured(p, env));
   if (!active.length) throw new Error("aucun service hébergé configuré");
   catalog ??= discover(opts);

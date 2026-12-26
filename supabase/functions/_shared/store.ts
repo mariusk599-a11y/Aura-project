@@ -68,7 +68,7 @@ export interface Store {
   /** Quota du service hébergé gratuit : par personne (minute) et pour tout le site (jour). */
   hostedQuota?(userId: string, oral?: boolean): Promise<boolean | "eco">;
   /** Identifiant du modèle Aura chez Cloudflare (roue de secours), ou null. */
-  modeleSecours?(): Promise<string | null>;
+  modeleSecours?(essai?: boolean): Promise<string | null>;
   /** Modèles du sélecteur, réglés dans la console (gardés une minute). */
   modelesLigne?(): Promise<ModeleLigne[]>;
   /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
@@ -370,8 +370,8 @@ export class SupabaseStore implements Store {
     this.ligne = { at: Date.now(), liste: lireModeles(r?.value) };
     return this.ligne.liste;
   }
-  async modeleSecours() {
-    const r = must(await this.db.from("app_settings").select("value").eq("key", "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;
+  async modeleSecours(essai = false) {
+    const r = must(await this.db.from("app_settings").select("value").eq("key", essai ? "modele_aura_essai" : "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;
     return r?.value?.id || null;
   }
   async hostedQuota(userId: string, oral = false): Promise<boolean | "eco"> {

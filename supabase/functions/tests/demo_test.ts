@@ -5,7 +5,7 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[] } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
@@ -17,14 +17,14 @@ async function demander(body: Record<string, unknown>, o: { quota?: boolean; ret
     envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const r = o.retard ?? 0, s = {
-    isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
+    modeleSecours: o.secours, isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
     userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
     insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => { o.appels?.push("bibliothèque"); return lent([], r); }, matchNews: () => { o.appels?.push("actualités"); return lent(o.actus ?? [], r); }, competence: () => lent(null, r), hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
     history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: () => lent(null, r), memories: async () => [], safety: async () => {},
   } as unknown as Store;
   const t = performance.now();
   try {
-    const res = await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify(body) }), { store: s, allowedOrigin: "*", fetchImpl: (() => lent(Response.json({ query: { search: [] } }), r)) as unknown as typeof fetch });
+    const res = await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok", ...(o.cle ? { "x-essai-aura": o.cle } : {}) }, body: JSON.stringify(body) }), { store: s, allowedOrigin: "*", fetchImpl: (() => lent(Response.json({ query: { search: [] } }), r)) as unknown as typeof fetch });
     const brut = await res.text();
     return { brut, envois, ms: performance.now() - t, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
   } finally { globalThis.fetch = vrai; Deno.resolveDns = dns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
@@ -169,4 +169,21 @@ Deno.test("« Ce modèle uniquement » : pour l'administrateur, aucun autre mod�
     const r = await lancer(b, { admin, panne: true });
     assert(r.modeles.includes("modèle openai/gpt-oss-120b") && !r.texte.includes("Ce modèle uniquement"), JSON.stringify([b, admin, r.modeles]));
   }
+});
+
+Deno.test("essai du modèle Aura : lui seul rédige, Aura contrôle ; un visiteur n'y a pas accès", async () => {
+  Deno.env.set("CLOUDFLARE_API_TOKEN", "cle-test-cf-123456"); Deno.env.set("CLOUDFLARE_ACCOUNT_ID", "compte"); Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "cle-de-service-de-test-123456");
+  try {
+    const q = "Je vends 37 sacs de riz à 13 750 F et je les ai achetés 12 300 F pièce, transport 18 500 F. Fais le point sur ce commerce.", versions: boolean[] = [];
+    const o = { reponse: "Le transport de 18 500 F représente 13 % du chiffre d'affaires.", secours: async (essai?: boolean) => { versions.push(Boolean(essai)); return "couche-1"; } };
+    const r = await demander({ message: q, modele: "modele-aura" }, { ...o, admin: true });
+    assert(r.envois.length > 0 && r.envois.every((x) => JSON.parse(x).lora === "couche-1"), "un autre modèle a été appelé");
+    assert(/3,6 %/.test(r.texte), r.texte); assert(!versions.includes(true));
+    await demander({ message: q, modele: "modele-aura-essai" }, { ...o, admin: true }); assert(versions.includes(true));
+    const visiteur = await demander({ message: q, modele: "modele-aura" }, o); assert(/n'est plus proposé/.test(visiteur.brut) && !visiteur.envois.length, visiteur.brut);
+    const public_ = await demander({ message: q, modele: "modele-aura", as_public: true }, { ...o, admin: true }); assert(!public_.envois.length);
+    const faux = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "autre-cle" }); assert(!faux.envois.length, "mauvaise clé de service acceptée");
+    const examen = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456" }); assert(examen.envois.length && examen.envois.every((x) => JSON.parse(x).lora), examen.brut);
+    const muet = await demander({ message: q, modele: "modele-aura" }, { admin: true, secours: async () => null }); assert(!muet.envois.length, "aucun remplaçant");
+  } finally { Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID"); Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); }
 });

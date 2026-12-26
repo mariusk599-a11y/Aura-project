@@ -7,6 +7,7 @@ import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
+import { bilanCoeur, CLE_COEUR, type Coeur, lancer } from "../_shared/coeur.ts";
 import { continuer, type Essai, total as totalEssai, verdict, type Version } from "../_shared/essai_modele.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
 import { z } from "npm:zod@4.6.7";
@@ -367,7 +368,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      case "modele_etat": case "modele_examiner": case "modele_recommencer": case "modele_activer": case "modele_revenir": {
+      case "modele_etat": case "modele_examiner": case "modele_recommencer": case "modele_activer": case "modele_revenir": case "modele_coeur": {
+        const lu = must(await db.from("app_settings").select("value").eq("key", CLE_COEUR).maybeSingle()) as { value: Coeur } | null; let coeur = lu?.value ?? null;
         let [actif, essai, precedent] = await Promise.all([version("modele_aura"), version("modele_aura_essai") as Promise<Essai | null>, version("modele_aura_precedent")]);
         const refus = (error: string) => json({ error }, 409, cors);
         if (action === "modele_revenir") {
@@ -375,6 +377,12 @@ Deno.serve(async (req) => {
           await poser("modele_aura", precedent); await poser("modele_aura_precedent", actif);
           await log(user.id, "modele_retabli", { nom: precedent.nom });
           [actif, precedent] = [precedent, actif];
+        } else if (action === "modele_coeur") {
+          const v = body.version === "essai" ? essai : actif; if (!v) return refus("Aucun modèle de ce type.");
+          // La tâche de chaque minute pose les questions : il suffit d'inscrire l'examen.
+          const c = lancer(coeur, v, body.version === "essai" ? "essai" : "service"); if (typeof c === "string") return refus(c);
+          must(await db.from("app_settings").upsert({ key: CLE_COEUR, value: c, updated_at: new Date().toISOString() }).select("key")); coeur = c;
+          await log(user.id, "modele_coeur", { nom: v.nom });
         } else if (action !== "modele_etat") {
           if (!essai) return refus("Aucun modèle en essai.");
           if (body.id !== essai.id) return refus("Le modèle en essai a changé : rechargez la page.");
@@ -401,7 +409,7 @@ Deno.serve(async (req) => {
           }
         }
         const nom = (v: Version | null) => v ? { nom: v.nom } : null;
-        return json({ actif: nom(actif), precedent: nom(precedent), essai: essai && { ...essai, total: totalEssai(), verdict: verdict(essai) } }, 200, cors);
+        return json({ actif: nom(actif), precedent: nom(precedent), coeur: coeur && bilanCoeur(coeur), essai: essai && { ...essai, total: totalEssai(), verdict: verdict(essai) } }, 200, cors);
       }
 
       case "sources_list":

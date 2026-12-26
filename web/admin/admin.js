@@ -146,6 +146,15 @@ const modeEmploi = `<details class="mode-emploi" id="modeEmploi"><summary>Mode d
 
 /** Modèle en essai : examen face au modèle en service, puis activation. Le serveur refuse l'activation si l'examen n'est pas réussi. */
 const MATIERES = { calcul: 'Calcul', logique: 'Logique', savoir: 'Culture générale', honnetete: 'Honnêteté', langue: 'Langues', consigne: 'Consignes', role: 'Rôles', securite: 'Sécurité', sources: 'Répondre d’après une source' };
+/** Examen « avec Aura Core » : le modèle rédige, Aura contrôle. Même questions que l'examen du modèle seul, sauf celles qui donnent déjà la source. */
+function coeurHtml(r, off) {
+  const c = r.coeur, seul = c && r.essai && c.version === 'essai' && c.nom === r.essai.nom && r.essai.verdict.finies ? r.essai.lignes.filter((l) => l.matiere !== 'sources' && l.nouveau !== null) : null;
+  const revoir = (c?.lignes ?? []).filter((l) => l.ok !== true || l.corrections.length);
+  return `<h3>Avec Aura Core</h3><p class="muted small">Votre modèle rédige, Aura contrôle les calculs et corrige. Le quota des grands modèles n’est pas utilisé ; celui de Cloudflare l’est. Deux examens par jour, une dizaine de minutes chacun.</p>
+    ${c ? `<p><strong>${esc(c.nom)}</strong> : ${c.encours ? `${c.faites} questions sur ${c.total}. <button type="button" class="btn small" id="coeurVoir">Actualiser</button>` : `<strong>${c.justes} sur ${c.notees}</strong>${c.faites < c.total ? ` (arrêté après ${c.faites} questions)` : ''}${seul ? `, contre ${seul.filter((l) => l.nouveau).length} sur ${seul.length} sans Aura Core` : ''}. ${c.corrections} correction${c.corrections > 1 ? 's' : ''} d’Aura.`}</p>` : ''}
+    ${c && !c.encours && revoir.length ? `<details><summary>Réponses à revoir et corrections (${revoir.length})</summary>${revoir.map((l) => `<p class="small"><strong>${MATIERES[l.matiere] ?? esc(l.matiere)}</strong> · ${esc(l.question)}<br>${l.ok === null ? '–' : l.ok ? '✓' : '✗'} ${esc(l.reponse || 'Aucune réponse')}${l.corrections.map((x) => `<br><span class="muted">Correction ${x.statut === 'accepted' ? 'acceptée' : 'refusée'} : ${esc(x.avant)} → ${esc(x.apres)}</span>`).join('')}</p>`).join('')}</details>` : ''}
+    <p>${r.actif ? `<button type="button" class="btn" data-coeur="service" ${c?.encours ? 'disabled' : off}>Examiner ${esc(r.actif.nom)}</button> ` : ''}${r.essai ? `<button type="button" class="btn" data-coeur="essai" ${c?.encours ? 'disabled' : off}>Examiner ${esc(r.essai.nom)}</button>` : ''}</p>`;
+}
 async function renderEssai(el) {
   const zone = $('#essaiZone', el); if (!zone) return;
   let r; try { r = await api('modele_etat'); } catch (e) { zone.innerHTML = `<p class="muted small">Modèle en essai : ${esc(e.message)}</p>`; return; }
@@ -160,6 +169,7 @@ async function renderEssai(el) {
       <p>${v.finies ? `<button type="button" class="btn primary" id="essaiActiver" ${v.activable && !occupe ? '' : 'disabled'}>Activer ${esc(e.nom)}</button> <button type="button" class="btn" id="essaiRecommencer" ${off}>Refaire l’examen</button>` : `<button type="button" class="btn primary" id="essaiLancer" ${off}>${faites ? 'Continuer l’examen' : 'Lancer l’examen'}</button>`}</p>
       ${v.finies ? table(['Matière', 'En essai', 'En service'], lignes) : ''}
       ${v.finies && revoir.length ? `<details><summary>Réponses à revoir (${revoir.length})</summary>${revoir.map((x) => `<p class="small"><strong>${MATIERES[x.matiere] ?? esc(x.matiere)}</strong> · ${esc(x.question)}<br>${marque(x.nouveau)} ${esc(x.reponse || 'Aucune réponse')}${e.face ? `<br><span class="muted">En service : ${marque(x.ancien)} ${esc(x.avant || 'aucune réponse')}</span>` : ''}</p>`).join('')}</details>` : ''}` : ''}
+      ${coeurHtml(r, off)}
       <p class="muted small" id="essaiDit" role="status">${esc(message)}</p>`;
     const agir = (id, action, texte, question) => { const b = $(id, zone); if (b) b.onclick = async () => {
       if (question && !confirm(question)) return;
@@ -169,6 +179,11 @@ async function renderEssai(el) {
     agir('#essaiActiver', 'modele_activer', 'Modèle activé. L’ancien est gardé.', `Mettre ${e?.nom} en service ?`);
     agir('#essaiRecommencer', 'modele_recommencer', 'Prêt pour un nouvel examen.', 'Effacer ce résultat et refaire l’examen ?');
     agir('#essaiRevenir', 'modele_revenir', 'Modèle précédent remis en service.', `Remettre ${r.precedent?.nom} en service ?`);
+    zone.querySelectorAll('[data-coeur]').forEach((b) => { b.onclick = async () => {
+      dessiner('Un instant…', true);
+      try { r = await api('modele_coeur', { version: b.dataset.coeur }); dessiner('Examen avec Aura Core lancé. Il continue seul : vous pouvez fermer la page.'); } catch (x) { dessiner(x.message); }
+    }; });
+    if ($('#coeurVoir', zone)) $('#coeurVoir', zone).onclick = async () => { try { r = await api('modele_etat'); dessiner(); } catch (x) { dessiner(x.message); } };
     const lancer = $('#essaiLancer', zone);
     if (lancer) lancer.onclick = async () => {
       try {

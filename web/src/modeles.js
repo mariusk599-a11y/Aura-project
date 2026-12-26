@@ -3,12 +3,15 @@ import { esc } from './markdown.js';
 
 const AUTO = { id: '', nom: 'Auto', description: 'Aura choisit le meilleur modèle pour chaque question', note: '' };
 const CLE = 'aura-modele', CLE_SEUL = 'aura-modele-seul';
+/** Modèle Aura en rédaction, Aura Core en contrôle : visible de l'administrateur seulement (le serveur le vérifie aussi). */
+const AURA = [{ id: 'modele-aura', nom: 'Modèle Aura', description: 'Votre modèle rédige, Aura contrôle', note: 'Essai réservé à votre compte. Si votre modèle ne répond pas, aucun grand modèle ne le remplace.', aura: true },
+  { id: 'modele-aura-essai', nom: 'Modèle Aura en essai', description: 'La version envoyée, pas encore activée', note: 'Envoyez d’abord une version en essai dans la console.', aura: true }];
 let liste = [AUTO], choisi = '', seul = false;
 const actuel = () => liste.find((m) => m.id === choisi) ?? AUTO;
 const lire = (cle = CLE) => { try { return localStorage.getItem(cle) ?? ''; } catch { return ''; } };
 const garder = (v, cle = CLE) => { try { v ? localStorage.setItem(cle, v) : localStorage.removeItem(cle); } catch { /* stockage fermé */ } };
 /** « Ce modèle uniquement » : réservé à l'administrateur (le serveur le vérifie aussi), pour un modèle choisi dans la liste de la console. */
-const exclusif = () => { const m = actuel(); return seul && Boolean(m.id) && !m.serveur; };
+const exclusif = () => { const m = actuel(); return seul && Boolean(m.id) && !m.serveur && !m.aura; };
 
 /** Partie de la question envoyée au serveur. `serveur` : modèle installé par l'administrateur sur son propre serveur. */
 export const choixModele = () => { const m = actuel(); return !m.id ? {} : m.serveur ? { model_id: m.id } : { modele: m.id, ...(exclusif() ? { modele_seul: true } : {}) }; };
@@ -32,7 +35,7 @@ function peindreBouton() { const b = document.querySelector('#modelBtn'); b.quer
 export function ouvrirModeles(admin = false) {
   feuille('Choisir un modèle', (zone) => {
     zone.innerHTML = `<div role="radiogroup" aria-labelledby="feuilleTitre">${liste.map((m) => carteChoix('modele', m.id, m.id === actuel().id, m.nom, m.description, m.id ? (m.payant ? 'Payant' : 'Gratuit') : 'Recommandé')).join('')}</div><p class="choix-note" aria-live="polite"></p>${admin ? `<label class="switch" data-seul><span><strong>Ce modèle uniquement</strong><br><span class="s">Aucun autre modèle ne prend la suite s’il est saturé ou en panne. Réservé à l’administrateur.</span></span><input type="checkbox" role="switch" ${seul ? 'checked' : ''}></label>` : ''}`;
-    const note = () => { const l = zone.querySelector('[data-seul]'); if (l) l.hidden = !actuel().id || Boolean(actuel().serveur); zone.querySelector('.choix-note').textContent = actuel().note || 'À l’oral, Aura choisit toujours le modèle le plus rapide.'; };
+    const note = () => { const l = zone.querySelector('[data-seul]'); if (l) l.hidden = !actuel().id || Boolean(actuel().serveur || actuel().aura); zone.querySelector('.choix-note').textContent = actuel().note || 'À l’oral, Aura choisit toujours le modèle le plus rapide.'; };
     zone.onchange = (e) => { if (e.target.type === 'checkbox') { seul = e.target.checked; garder(seul ? 'oui' : '', CLE_SEUL); } else { choisi = e.target.value; garder(choisi); } peindreBouton(); note(); };
     note();
   });
@@ -40,7 +43,7 @@ export function ouvrirModeles(admin = false) {
 
 export async function chargerModeles(backend, admin = false) {
   const [ligne, serveur] = await Promise.all([backend.modelesLigne?.().catch(() => []) ?? [], backend.models().catch(() => [])]);
-  liste = [AUTO, ...ligne, ...serveur.map((m) => ({ id: m.id, nom: m.label, description: m.description ?? '', note: '', serveur: true }))];
+  liste = [AUTO, ...(admin ? AURA : []), ...ligne, ...serveur.map((m) => ({ id: m.id, nom: m.label, description: m.description ?? '', note: '', serveur: true }))];
   choisi = liste.some((m) => m.id === lire()) ? lire() : ''; seul = admin && lire(CLE_SEUL) === 'oui';
   peindreBouton();
 }

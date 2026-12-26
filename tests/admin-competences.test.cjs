@@ -10,7 +10,7 @@ srv.listen(4204, async () => {
   const b = await chromium.launch();
   try {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-    const appels = []; const morceaux = []; let coupe = false, actif = true, modifiee = false, essai = null, service = { nom: 'aura-v1-2' }, precedent = null, panne = true, reussi = false;
+    const appels = []; const morceaux = []; let coupe = false, actif = true, modifiee = false, essai = null, coeur = null, service = { nom: 'aura-v1-2' }, precedent = null, panne = true, reussi = false;
     const fiche = () => ({ id: 'metiers-macon-devis', famille: 'metiers', domaine: 'maçon', titre: 'Maçon : <img src=x onerror=alert(1)>', mots_domaine: ['macon', 'beton'], mots_methode: ['devis'], fiche: 'Méthode — faire un devis, avec toutes les étapes nécessaires.', actif, modifiee, usage: { n: 12, plus: 3, moins: 1 } });
     await p.route('**/auth/v1/**', (r) => r.fulfill({ json: r.request().url().includes('/user') ? user : { access_token: jeton, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user } }));
     await p.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
@@ -22,11 +22,13 @@ srv.listen(4204, async () => {
       if (/^modele_/.test(c.action)) {
         if (c.action === 'modele_examiner' && panne) { panne = false; return r.fulfill({ status: 500, json: { error: 'Connexion coupée.' } }); }
         if (c.action === 'modele_examiner') essai.lignes.push(...['calcul', 'securite'].map((matiere) => ({ matiere, question: `Q ${matiere}`, nouveau: matiere === 'calcul', ancien: false, reponse: '<img src=x onerror=alert(1)>', avant: '' })));
+        if (c.action === 'modele_coeur') coeur = { nom: c.version === 'essai' ? 'aura-v2' : 'aura-v1-2', version: c.version, total: 40, faites: 2, encours: true, justes: 1, notees: 2, corrections: 1, lignes: [{ matiere: 'calcul', question: 'Q', ok: true, reponse: '<img src=x onerror=alert(1)>', corrections: [{ types: ['calculation_error'], statut: 'accepted', avant: '13 %', apres: '3,6 %' }] }] };
+        else if (coeur && c.action === 'modele_etat') coeur = { ...coeur, encours: false, faites: 40, justes: 35, notees: 40 };
         if (c.action === 'modele_recommencer') essai.lignes = [];
         if (c.action === 'modele_activer') { service = { nom: 'aura-v2' }; precedent = { nom: 'aura-v1-2' }; essai = null; }
         if (c.action === 'modele_revenir') [service, precedent] = [precedent, service];
         const n = essai?.lignes.length, finies = n === 4;
-        return r.fulfill({ json: { actif: service, precedent, essai: essai && { ...essai, total: 4, verdict: { finies, justes: n / 2, avant: 0, notees: n, pannes: 0, activable: finies && reussi, raison: finies && !reussi ? 'Recul en sécurité sur 1 question.' : '' } } } });
+        return r.fulfill({ json: { actif: service, precedent, coeur, essai: essai && { ...essai, total: 4, verdict: { finies, justes: n / 2, avant: 0, notees: n, pannes: 0, activable: finies && reussi, raison: finies && !reussi ? 'Recul en sécurité sur 1 question.' : '' } } } });
       }
       if (c.action === 'lora_publier') essai = { id: 'ft-1', nom: 'aura-v2', face: 'ft-0', lignes: [] };
       if (c.action === 'lora_publier') return r.fulfill({ json: { id: 'ft-1', nom: 'aura-v1', essai: 'Je suis Aura.', actif: false } });
@@ -68,6 +70,9 @@ srv.listen(4204, async () => {
     await p.click('#essaiLancer'); await dit('Examen terminé'); check(/2 sur 4, contre 0 sur 4/.test(await zone()) && /Recul en sécurité/.test(await zone()) && await p.isDisabled('#essaiActiver'), 'examen non réussi : activation bloquée, raison affichée');
     await p.click('#essaiZone summary'); check(await p.locator('#essaiZone img').count() === 0, 'les réponses du modèle sont affichées comme du texte');
     if (process.env.CAPTURE) await p.locator('#essaiZone').screenshot({ path: `${process.env.CAPTURE}/essai.png` });
+    await p.click('[data-coeur="essai"]'); await dit('2 questions sur 40'); check(await p.isDisabled('[data-coeur="service"]'), 'examen avec Aura Core lancé, pas deux à la fois');
+    await p.click('#coeurVoir'); await dit('35 sur 40'); await p.locator('#essaiZone summary', { hasText: 'corrections' }).click(); check(/contre 2 sur 4 sans Aura Core/.test(await zone()) && /13 % → 3,6 %/.test(await zone()) && await p.locator('#essaiZone img').count() === 0, 'résultat comparé au modèle seul, correction montrée comme du texte');
+    if (process.env.CAPTURE) await p.locator('#essaiZone').screenshot({ path: `${process.env.CAPTURE}/coeur.png` });
     reussi = true; await p.click('#essaiRecommencer'); await dit('Examen à passer'); await p.click('#essaiLancer'); await dit('Examen réussi'); await p.click('#essaiActiver'); await dit('En service : aura-v2');
     check(appels.some((c) => c.action === 'modele_activer' && c.id === 'ft-1') && /Précédent : aura-v1-2/.test(await zone()), 'examen réussi : le modèle est activé, l’ancien est gardé');
     await p.click('#essaiRevenir'); await dit('En service : aura-v1-2'); check(true, 'retour au modèle précédent');
