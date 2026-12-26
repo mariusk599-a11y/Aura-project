@@ -6,7 +6,11 @@ import { corsHeaders, json } from "../_shared/sse.ts";
 import { hostedAvailable, hostedChat } from "../_shared/heberge.ts";
 import { forbiddenRequest } from "../_shared/images.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
-import { webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { type WebHit, webSearchAvailable } from "../_shared/web.ts";
+import { ouvrir } from "../_shared/executeur.ts";
+import { direFiche, enregistrer, ficheDemarche } from "../_shared/mission.ts";
+import { OUTILS } from "../_shared/outils.ts";
+import { reprendre } from "../_shared/reprise.ts";
 import { keywords, sanitizeSourceText } from "../aura-fiches/fiches.ts";
 import { type Extrait, parsePlan, PLAN_SYSTEM } from "../_shared/demarches.ts";
 
@@ -32,8 +36,9 @@ Deno.serve(async (req) => {
   const qvec = embeddingsAvailable() ? await embed([question], { timeoutMs: 4000, inputType: "query" }).then((v) => toPgVector(v[0])).catch(() => null) : null;
   const local = [...new Map((await store.matchLocal(words.join(" or ") || question, qvec, 10, null).catch(() => [])).filter((c) => c.trust_level >= 4).map((c) => [c.source_id, c])).values()].slice(0, 3);
   // 2. Pages officielles sur le web (si le quota le permet).
-  const web = webSearchAvailable() && (await store.webQuota(user.id).catch(() => false))
-    ? await webSearch(`${question} démarche documents à fournir site officiel du gouvernement`, { max: 5 }).catch(() => []) : [];
+  const agir = reprendre(ouvrir(OUTILS, { user, store, admin: false, fichiers: false }), OUTILS, { arrete: () => req.signal.aborted });
+  const r = webSearchAvailable() ? await agir("chercher_web", { demande: `${question} démarche documents à fournir site officiel du gouvernement`, max: 5, changeant: true }) : null;
+  const web = r?.ok ? (r.donnees as { resultats: WebHit[] }).resultats.slice(0, 5) : [];
   const extraits: Extrait[] = [
     // Fiche officielle : toutes ses sections (prix, délais et pièces sont souvent plus bas que le passage trouvé).
     ...await Promise.all(local.map(async (c) => ({ title: c.title, url: c.url, publisher: c.publisher, content: (await store.sourceSections(c.source_id).then((r) => (r as { content: string }[]).map((x) => x.content).join("\n")).catch(() => "")) || c.content }))),
@@ -41,14 +46,21 @@ Deno.serve(async (req) => {
   ].map((x, i) => ({ ...x, n: i + 1 }));
   const texte = extraits.map((x) => `[${x.n}] ${sanitizeSourceText(x.title).slice(0, 160)} — ${x.publisher ?? ""}\n${sanitizeSourceText(x.content).slice(0, x.n <= local.length ? 6000 : 2500)}`).join("\n\n");
 
-  for (let essai = 0; essai < 2; essai++) {
+  const debut = Date.now();
+  for (let essai = 0; essai < 2 && !(essai && Date.now() - debut > 45_000); essai++) {   // un second essai, jamais après une attente déjà longue
     try {
       const out = await hostedChat([{ role: "system", content: PLAN_SYSTEM }, { role: "user", content: `Demande : ${question}\n\nEXTRAITS :\n${texte || "(aucun extrait trouvé : reste général et indique ce qui est à vérifier)"}` }], () => {}, { timeoutMs: 60000, maxChars: 16000, maxTokens: 3000 });
       const plan = parsePlan(out.text, extraits);
       if (!plan.ok) return json({ error: plan.raison }, 422, cors);
-      const { data, error } = await store.db.from("procedures").insert({ user_id: user.id, demande: question.slice(0, 600), titre: plan.titre, plan }).select("id,titre,plan,checked,deadline,created_at").single();
-      if (error) { console.error("aura-demarches enregistrement", error.message); return json({ error: "Plan non enregistré." }, 500, cors); }
-      return json(data, 200, cors);
+      const id = crypto.randomUUID(), champs = "id,titre,plan,checked,deadline,created_at";
+      const { data, erreur } = await enregistrer({
+        ecrire: async () => await store.db.from("procedures").insert({ id, user_id: user.id, demande: question.slice(0, 600), titre: plan.titre, plan }).select(champs).single(),
+        relire: async () => await store.db.from("procedures").select(champs).eq("id", id).eq("user_id", user.id).maybeSingle(),
+      });
+      if (erreur) console.error("aura-demarches enregistrement", erreur);
+      // Un plan prêt n'est jamais perdu : non enregistré, il est montré et dit tel quel.
+      const f = ficheDemarche(plan, Boolean(data)); console.log("aura-mission", JSON.stringify({ etat: f.etat, demarche: true, restent: f.restent.length }));
+      return json({ ...(data ?? { id: null, titre: plan.titre, plan, checked: [], deadline: null }), mission: { etat: f.etat, texte: direFiche(f) } }, 200, cors);
     } catch (e) { console.error("aura-demarches", e instanceof Error ? e.message : e); }
   }
   return json({ error: "Je n'ai pas réussi à préparer ce plan. Réessayez dans un instant." }, 502, cors);

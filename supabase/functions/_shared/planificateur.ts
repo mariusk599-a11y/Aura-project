@@ -2,6 +2,7 @@
  * Aura Planner : transforme une intention en étapes, les exécute, les vérifie, et adapte la suite quand l'une échoue.
  * Le moteur ne connaît pas les métiers : une mission lui donne ses étapes, chacune avec ce dont elle dépend et sa solution de repli.
  */
+import { direFiche, type Fiche, ficheDe } from "./mission.ts";
 import { anomalies, type Anomalie, type Colonne, decrire, lireTables, type Table } from "./donnees.ts";
 import { bloc, defautsFichier, documentsDesBlocs } from "./fichiers.ts";
 import type { Intention } from "./intention.ts";
@@ -10,11 +11,14 @@ export type Etat = "faite" | "adaptee" | "echouee" | "sautee";
 export type Etape<C> = { id: string; titre: string; depend?: string[]; faire: (c: C) => void | Promise<void>; /** Autre façon de faire, essayée une fois. */ repli?: (c: C, erreur: string) => void | Promise<void>; /** Sans elle, la mission n'a plus de sens. */ indispensable?: boolean };
 export type Trace = { id: string; titre: string; etat: Etat; note?: string };
 const dire = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
-export async function executer<C>(etapes: Etape<C>[], c: C): Promise<{ trace: Trace[]; reussie: boolean }> {
+/** `temps` : durée maximum de la mission ; au-delà, le reste est sauté et dit, seul l'indispensable est encore fait. */
+export async function executer<C>(etapes: Etape<C>[], c: C, o: { temps?: number } = {}): Promise<{ trace: Trace[]; reussie: boolean }> {
+  const debut = Date.now(), limite = o.temps ?? 20_000;
   const trace: Trace[] = [], ratees = new Set<string>(); let arret = false;
   for (const e of etapes) {
     const manque = e.depend?.find((d) => ratees.has(d));
     if (arret || manque) { ratees.add(e.id); trace.push({ id: e.id, titre: e.titre, etat: "sautee" }); continue; }
+    if (!e.indispensable && Date.now() - debut >= limite) { ratees.add(e.id); trace.push({ id: e.id, titre: e.titre, etat: "sautee", note: "temps dépassé" }); continue; }
     try { await e.faire(c); trace.push({ id: e.id, titre: e.titre, etat: "faite" }); }
     catch (x) {
       const note = dire(x);
@@ -61,13 +65,24 @@ export function etapesTableau(i: Intention): Etape<Contexte>[] {
         repli: (x: Contexte) => { x.fichier = ""; } }] satisfies Etape<Contexte>[] : []),
   ];
 }
-export async function menerTableau(i: Intention, d: { nom: string; texte: string; coupe?: boolean; aujourdhui?: number; fabriquer?: Fabriquer }): Promise<{ texte: string; trace: Trace[] } | null> {
+const FAIT: Record<string, string> = { calculs: "les totaux par colonne", anomalies: "la recherche d'anomalies", controle: "la relecture de chaque anomalie dans votre tableau", document: "le fichier", verification: "le contrôle du fichier" };
+const NOM_FICHIER = { pdf: "PDF", docx: "Word", xlsx: "Excel" };
+/** L'état de la mission vient des étapes et de leurs contrôles. */
+function ficheTableau(x: Contexte, trace: Trace[]): Fiche {
+  const bien = new Set(trace.filter((e) => e.etat === "faite").map((e) => e.id)), n = total(x), lignes = x.res.reduce((s, r) => s + r.t.lignes.length, 0), rates = trace.filter((e) => !bien.has(e.id) && FAIT[e.id]);
+  // Sans fichier contrôlé, « le fichier » suffit : une seule raison par problème.
+  const restent = rates.filter((e) => !(e.id === "document" && !rates.some((r) => r.id === "verification")) && !(e.id === "verification" && rates.some((r) => r.id === "document"))).map((e) => ({ quoi: e.id === "verification" ? FAIT.document : FAIT[e.id], pourquoi: e.note === "temps dépassé" ? "cela prenait trop de temps" : e.etat === "sautee" ? "l'étape d'avant n'a pas abouti" : e.id === "document" || e.id === "verification" ? "le fichier obtenu n'était pas complet, je ne vous le donne pas" : "l'opération a échoué" }));
+  if (x.coupe) restent.push({ quoi: "la suite de votre fichier", pourquoi: "il est trop long, seul son début a été contrôlé" });
+  const preuve = [`${pluriel(lignes, "ligne")} ${lignes > 1 ? "lues" : "lue"}`, bien.has("controle") ? n ? `${pluriel(n, "anomalie")} ${n > 1 ? "retrouvées" : "retrouvée"} dans votre tableau` : "aucune anomalie trouvée" : "", x.fichier && bien.has("verification") ? `rapport ${NOM_FICHIER[x.format ?? "pdf"]} contrôlé` : ""].filter(Boolean).join(", ");
+  return ficheDe("Contrôler le tableau", { faites: [...bien], restent, preuve, suite: rates.some((e) => e.id === "document" || e.id === "verification") ? "Redemandez-moi le fichier et je recommence" : x.coupe ? "Envoyez la suite dans un second fichier" : null });
+}
+export async function menerTableau(i: Intention, d: { nom: string; texte: string; coupe?: boolean; aujourdhui?: number; fabriquer?: Fabriquer }): Promise<{ texte: string; trace: Trace[]; fiche: Fiche } | null> {
   const x: Contexte = { nom: d.nom, texte: d.texte, coupe: Boolean(d.coupe), format: i.format, aujourdhui: d.aujourdhui, tables: [], res: [], rapport: "", sortie: "", fichier: "", fabriquer: d.fabriquer ?? bloc };
   const { trace, reussie } = await executer(etapesTableau(i), x);
   if (!reussie || !x.res.length) return null;
   const pire = x.res.flatMap((r) => r.anomalies.map((a) => ({ ...a, colonne: x.res.length > 1 ? `${r.t.nom}, ${a.colonne}` : a.colonne }))).sort((a, b) => b.gravite - a.gravite), n = x.fichier ? 6 : 25;
-  const ratee = trace.filter((e) => e.etat !== "faite");
-  return { trace, texte: `${synthese(x)}${x.coupe ? "\n\nVotre fichier est très long : je n'en ai analysé que le début." : ""}${pire.length ? `\n\n${tableAnomalies(pire, n)}${pire.length > n ? `\n\n${x.fichier ? "La suite est dans le rapport." : `Il en reste ${pire.length - n} autres.`}` : ""}` : `\n\n${tableColonnes(x.res[0].colonnes)}`}${x.fichier ? `\n\nVoici votre rapport :\n\n${x.fichier}` : ""}${ratee.length ? `\n\nÀ savoir : ${ratee.map((e) => `« ${e.titre} » n'a pas pu se faire normalement`).join(" ; ")}.` : ""}\n\nUne anomalie est une valeur à vérifier, pas forcément une erreur. Voulez-vous que je vous explique l'une d'elles ?` };
+  const fiche = ficheTableau(x, trace);
+  return { trace, fiche, texte: `${synthese(x)}${pire.length ? `\n\n${tableAnomalies(pire, n)}${pire.length > n ? `\n\n${x.fichier ? "La suite est dans le rapport." : `Il en reste ${pire.length - n} autres.`}` : ""}` : `\n\n${tableColonnes(x.res[0].colonnes)}`}${x.fichier ? `\n\nVoici votre rapport :\n\n${x.fichier}` : ""}\n\n${direFiche(fiche)}\n\nUne anomalie est une valeur à vérifier, pas forcément une erreur. Voulez-vous que je vous explique l'une d'elles ?` };
 }
 /** Faits calculés, donnés au modèle qui rédige quand la question sur le tableau est libre. */
 export function faitsTableau(texte: string): string {

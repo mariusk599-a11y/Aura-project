@@ -37,11 +37,12 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
       <h2 class="dm-titre">${esc(plan.titre)}</h2>
       <p class="small muted">${[plan.pays, plan.delai_total && `Délai : ${plan.delai_total}`, plan.cout_total && `Coût : ${plan.cout_total}`].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="ap-bar dm-bar"><span style="width:${pc}%"></span></div><p class="small"><strong>${pc} %</strong> accompli</p>
+      ${p.mission?.texte ? `<p class="small" id="dmMission">${esc(p.mission.texte).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')}</p>` : ''}
       ${plan.resume ? `<p>${esc(plan.resume)}</p>` : ''}
       ${plan.documents.length ? `<h3>📁 Documents à réunir</h3><div class="dm-group">${plan.documents.map((d) => box(d.id, `<strong>${esc(d.nom)}</strong>${d.detail ? `<br><span class="small muted">${esc(d.detail)}</span>` : ''}`)).join('')}</div>` : ''}
       <h3>🪜 Étapes</h3><div class="dm-group">${plan.etapes.map((e, i) => box(e.id, `<strong>${i + 1}. ${esc(e.titre)}</strong>${e.detail ? `<br>${esc(e.detail)}` : ''}<br><span class="small muted">${[e.ou && `📍 ${e.ou}`, e.delai && `⏱ ${e.delai}`, e.cout && `💰 ${e.cout}`].filter(Boolean).map(esc).join(' · ')}</span>`)).join('')}</div>
       ${plan.attention.length ? `<div class="dm-attention"><strong>⚠️ Attention</strong><ul>${plan.attention.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
-      <div class="dm-actions">
+      <div class="dm-actions"${p.id ? '' : ' hidden'}>
         <label class="small">Date limite <input type="date" class="input small" id="dmDate" value="${p.deadline ?? ''}"></label>
         <button type="button" class="btn small" data-a="rappel">⏰ Me le rappeler</button>
         <button type="button" class="btn small primary" data-a="courrier">✍️ Rédiger un courrier</button>
@@ -84,7 +85,7 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
     try {
       if (e.target.dataset.check) {
         const set = new Set(p.checked ?? []); if (e.target.checked) set.add(e.target.dataset.check); else set.delete(e.target.dataset.check);
-        p.checked = [...set]; await backend.updateProcedure(p.id, { checked: p.checked });
+        p.checked = [...set]; if (p.id) await backend.updateProcedure(p.id, { checked: p.checked });
         const pc = progress(p); dossier(p); if (pc === 100) toast('🎉 Démarche terminée, bravo !');
       }
       if (e.target.id === 'dmDate') { p.deadline = e.target.value || null; await backend.updateProcedure(p.id, { deadline: p.deadline }); }

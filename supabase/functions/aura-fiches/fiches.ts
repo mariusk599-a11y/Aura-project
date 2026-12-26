@@ -9,6 +9,8 @@ import { OUTILS } from "../_shared/outils.ts";
 import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
+import { consigneEchecs, direFiche, ficheDocument } from "../_shared/mission.ts";
+import { LIMITES, LIMITES_ORAL, reprendre } from "../_shared/reprise.ts";
 import { faitsTableau, menerTableau, missionTableau } from "../_shared/planificateur.ts";
 import { lireTables } from "../_shared/donnees.ts";
 import { chiffresLisibles, consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, messagesControle, messagesPlan, planDeCore, type Plan, pointsOublies } from "../_shared/noyau.ts";
@@ -681,7 +683,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Aura Tool Executor : tous les outils passent par cette porte, qui contrôle droits, entrées, limites et résultats.
   // L'examen automatique n'entame pas la limite de recherches web des visiteurs.
   const magasin = examen && essaiAura ? Object.assign(Object.create(store) as Store, { webQuota: async () => false }) : store;
-  const agir = ouvrir(OUTILS, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false });
+  // Toute panne d'outil passe par Aura Recovery : un second essai adapté si cela a un sens, dans une limite de temps, sinon un arrêt propre.
+  const agir = reprendre(ouvrir(OUTILS, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false }), OUTILS, { limites: body.voice ? LIMITES_ORAL : LIMITES, arrete: () => req.signal.aborted });
   const pageParOutil = async (lien: string, max: number, delai: number) => { const r = await agir("lire_lien", { lien, max }, { delai }); return r.ok ? (r.donnees as Awaited<ReturnType<typeof lireLien>>).page : null; };
   const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.
@@ -692,7 +695,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (missionTableau(intention) && lireTables(donnees || tableauDuFil).length) {
       const r = await agir("analyser_tableau", { nom: donnees ? (body.attachment_name ?? "tableau").slice(0, 300) : "tableau", texte: donnees || tableauDuFil, coupe: donnees.length >= 40_000 || !body.attachment_garde && donnees.includes("[…]"), taches: intention.operations.map((o) => o.tache), format: intention.format });
       const m = r.ok ? r.donnees as Awaited<ReturnType<typeof menerTableau>> : null;
-      if (m) { mission = m.texte; fichier = null; console.log("aura-mission", JSON.stringify(m.trace.map((e) => `${e.id}:${e.etat}`))); }
+      if (m) { mission = m.texte; fichier = null; console.log("aura-mission", JSON.stringify({ etat: m.fiche.etat, etapes: m.trace.map((e) => `${e.id}:${e.etat}`) })); }
     } else if (missionTableau(intention) && intention.manque.includes("fichier") && !(body.use_files !== false && await fichierRecent(200))) {
       mission = "Je n'ai pas encore votre fichier. Appuyez sur le **+** à côté de la zone d'écriture pour l'ajouter (Excel ou CSV), puis renvoyez votre demande.\n\nJe contrôlerai les cases vides, les doublons, les dates impossibles, les calculs faux et les valeurs très écartées."; fichier = null;
     }
@@ -1218,7 +1221,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       };
       // Le plan écrit une recherche complète là où « et combien ça coûte ? » ne trouvait rien ; une seconde seulement pour une demande difficile.
       const demandes = planWeb.length ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(prevQuery ?? lisible)];
-      const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>();
+      const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
       if (trouves.length) webCoupe = false;
       const hits = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5);
@@ -1311,6 +1314,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
     const sien = codeDemande || laSuite || parleDuSite(body.message) ? siteDuFil((await historyP).slice(0, -1)) ?? (parleDuSite(body.message) ? findLinks(body.message)[0] : null) : null;
     if (sien && !body.voice) noteLien += `\n\n${consigneSite(sien)}`;
+    const echecs = body.voice ? "" : consigneEchecs(agir.reprises); if (echecs) noteLien += `\n\n${echecs}`;
     if (laSuite) noteLien += `\n\n${CONSIGNE_SUITE[laSuite]}`;
     const prenom = prenomValable(profile?.display_name);
     const about = [
@@ -1435,6 +1439,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           }
           constats.push({ controle: "fichier", etat: vu?.bloquants.length || !aUnFichier(out.text) ? "reserve" : "ok" });
           if (vu?.bloquants.length) out.text = demanderContenu(genre?.nom ?? "les renseignements nécessaires pour ce document", fichier.format, body.lang);
+          else if (aUnFichier(out.text)) {
+            // Étape 7 : l'état du travail vient du contrôle du fichier, pas de ce que le modèle en dit.
+            const f = ficheDocument(fichier.format, documentsDesBlocs(out.text), vu?.forme ?? [], { modele: fichier.modele, coupe: Boolean(out.coupe) }), dit = direFiche(f, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"));
+            console.log("aura-mission", JSON.stringify({ etat: f.etat, document: fichier.format, restent: f.restent.length }));
+            if (dit) out.text = `${out.text.trim()}\n\n${dit}`;
+          }
         }
         if (reecriture && (reecriture.changes.length || autres.length || reecriture.unresolved.length)) {
           const r = { ...reecriture, changes: [...reecriture.changes, ...autres] };   // le journal technique ne contient aucun texte

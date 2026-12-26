@@ -7,11 +7,12 @@ import { z } from "npm:zod@4.6.7";
 import type { Store } from "./store.ts";
 
 export type CodeErreur = "inconnu" | "refuse" | "limite" | "entree" | "delai" | "panne" | "sortie";
-export type Resultat<S = unknown> = { ok: true; outil: string; donnees: S; ms: number } | { ok: false; outil: string; erreur: { code: CodeErreur; message: string }; ms: number };
+export type Resultat<S = unknown> = { ok: true; outil: string; donnees: S; ms: number } | { ok: false; outil: string; erreur: { code: CodeErreur; message: string; /** Réponse HTTP du service, quand il y en a une. */ statut?: number }; ms: number };
 export type Contexte = {
   user: { id: string; is_anonymous: boolean }; store: Store; admin: boolean;
   /** La personne a permis à Aura d'utiliser ses fichiers. */ fichiers: boolean;
   /** L'administrateur vient de confirmer cette action précise. */ confirme?: boolean;
+  /** Nouvel essai après une panne : ce que la personne a déjà payé en quota n'est pas compté deux fois. */ reprise?: boolean;
 };
 export type Outil<E = unknown, S = unknown> = {
   titre: string; entree: z.ZodType<E>; sortie: z.ZodType<S>;
@@ -20,8 +21,11 @@ export type Outil<E = unknown, S = unknown> = {
   permis?: (c: Contexte) => boolean;
   /** Temps maximum, en millisecondes, et nombre d'appels pour une même question. */ delai: number; max: number;
   faire: (entree: E, c: Contexte, agir: Agir) => S | Promise<S>;
+  /** Pour Aura Recovery (`reprise.ts`). L'outil a répondu, mais n'a pas pu faire son travail. */ echec?: (sortie: S) => CodeErreur | null;
+  /** Demande plus légère ou réparée pour un second essai ; `null` : la même. */ adapter?: (entree: E, cause: string) => E | null;
+  /** Autre outil quand celui-ci reste en panne. `lire` rend le même genre de résultat, ou `null`. */ secours?: (entree: E) => { outil: string; entree: unknown; lire: (sortie: unknown) => S | null } | null;
 };
-export type Demande = { origine?: "core" | "modele"; delai?: number };
+export type Demande = { origine?: "core" | "modele"; delai?: number; /** Posé par Aura Recovery seulement. */ reprise?: boolean };
 export type Agir = {
   (id: string, entree: unknown, d?: Demande): Promise<Resultat>;
   /** Outils qui ont réellement répondu, dans l'ordre : la preuve qu'une action a eu lieu. */ faits: string[];
@@ -33,6 +37,7 @@ export const outil = <E, S>(o: Outil<E, S>): Outil => o as unknown as Outil;
 /** La valeur attendue, ou l'erreur : pour un appel qui a déjà son traitement d'échec. */
 export function valeur<S>(r: Resultat): S { if (r.ok) return r.donnees as S; throw new ErreurOutil(r.erreur.code, r.erreur.message); }
 
+const statutDe = (e: unknown) => { const s = Number(/\bHTTP (\d{3})\b/.exec(e instanceof Error ? e.message : "")?.[1]); return s ? { statut: s } : {}; };
 export function ouvrir(outils: Record<string, Outil>, c: Contexte): Agir {
   const compte = new Map<string, number>();
   const verifier = (id: string, brut: unknown, d: Demande): { o: Outil; entree: unknown } => {
@@ -52,7 +57,7 @@ export function ouvrir(outils: Record<string, Outil>, c: Contexte): Agir {
     if ("o" in x && x.o.sortie.safeParse(x.s).success) r = { ok: true, outil: id, donnees: x.s, ms };
     else {
       const e = "o" in x ? new ErreurOutil("sortie", "Le résultat de l'outil n'a pas la forme attendue.") : x.e;
-      r = { ok: false, outil: id, erreur: e instanceof ErreurOutil ? { code: e.code, message: e.message } : { code: "panne", message: "L'outil n'a pas pu répondre." }, ms };
+      r = { ok: false, outil: id, erreur: e instanceof ErreurOutil ? { code: e.code, message: e.message } : { code: "panne", message: "L'outil n'a pas pu répondre.", ...statutDe(e) }, ms };
       if (!(e instanceof ErreurOutil)) console.log("aura-outil-panne", id.slice(0, 40), e instanceof Error ? e.message.slice(0, 160) : "erreur");
     }
     if (r.ok) agir.faits.push(id);
@@ -64,7 +69,7 @@ export function ouvrir(outils: Record<string, Outil>, c: Contexte): Agir {
     const debut = Date.now(); let t: ReturnType<typeof setTimeout> | undefined;
     try {
       const { o, entree } = verifier(id, brut, d), limite = Math.min(d.delai ?? o.delai, o.delai);
-      const s = await Promise.race([Promise.resolve().then(() => o.faire(entree, c, agir)), new Promise((_, non) => { t = setTimeout(() => non(new ErreurOutil("delai", "L'outil a mis trop de temps.")), limite); })]);
+      const s = await Promise.race([Promise.resolve().then(() => o.faire(entree, d.reprise ? { ...c, reprise: true } : c, agir)), new Promise((_, non) => { t = setTimeout(() => non(new ErreurOutil("delai", "L'outil a mis trop de temps.")), limite); })]);
       return finir(id, debut, { o, s });
     } catch (e) { return finir(id, debut, { e }); } finally { clearTimeout(t); }
   }) as Agir;
