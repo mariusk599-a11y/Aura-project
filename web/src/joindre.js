@@ -49,7 +49,8 @@ export function passagesUtiles(texte, demande, place = PLACE) {
 }
 /** Texte des documents joints, ramené à la place disponible ; « résume » fait lire le document entier, partie par partie. */
 export async function texteUtile(texte, demande, { faire, progres, signal }) {
-  if (texte.length <= PLACE || !TOUT.test(demande)) return passagesUtiles(texte, demande);
+  const l = texte.split('\n').filter((x) => x.trim()), tableau = l.filter((x) => /^\s*\|.*\|\s*$/.test(x)).length > l.length * 0.6;   // Aura Core calcule sur le tableau entier : le résumer partie par partie ne servirait à rien
+  if (texte.length <= PLACE || tableau || !TOUT.test(demande)) return passagesUtiles(texte, demande);
   try { return (await resumer({ md: texte, faire, progres, signal })).texte; } catch (e) { if (signal?.aborted) throw e; return passagesUtiles(texte, demande); }
 }
 /** Une nouvelle image est voulue à partir de la photo déjà envoyée : elle doit repartir avec la demande. */

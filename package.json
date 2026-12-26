@@ -8,6 +8,7 @@
     "test:db": "node tests/db.test.mjs",
     "test:ui": "node tests/ui.test.cjs",
     "test:serveur": "deno test --node-modules-dir=none --allow-env --allow-read supabase/functions/tests/",
+    "intention": "node --experimental-strip-types modele/intention/entrainer.mjs",
     "eval": "node eval/run-fiches.mjs",
     "test:ia": "node tests/ia-locale.test.mjs",
     "sources": "node scripts/sources-libres.mjs",

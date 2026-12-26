@@ -21,26 +21,33 @@
 
 ```
 Demande
-  → 1. Analyseur        règles gratuites : simple, composée, suite, calcul, urgence
-  → 2. Planificateur    petit modèle : but, recherches, calculs, points à traiter
-  → 3. Sélecteur        modèle et outils selon la difficulté ; relais si un service tombe
-  → 4. Exécuteur        bibliothèque, pages officielles, web, calculateur exact
-  → 5. Vérificateur     résultat du calcul, points oubliés, sources
+  → 1. Intent Engine    réseau entraîné par Aura : opérations, complexité, ce qui manque
+  → 2. Planner          étapes, dépendances, solution de repli
+  → 3. Sélecteur        outil d'Aura d'abord ; modèle connecté seulement pour rédiger
+  → 4. Exécuteur        tableaux, calculateur, bibliothèque, pages officielles, web
+  → 5. Vérificateur     résultat du calcul, points oubliés, sources, fichier fabriqué
        satisfaisant : 6. réponse
-       sinon        : 7. correction, une seule fois, puis réponse
+       sinon        : 7. correction ou autre façon de faire, une fois
 ```
 
-Fichiers : `supabase/functions/_shared/noyau.ts` et `aura-fiches/fiches.ts`. Règles :
+**Comprendre et planifier appartiennent à Aura.** Aucun modèle connecté n'y participe.
 
-- une question simple ne passe pas par le planificateur : ni délai, ni quota en plus ;
-- le plan est une proposition : un calcul contenant un nombre que la personne n'a pas donné est écarté, les coordonnées sont retirées des recherches ;
-- plan en retard (4,5 s) ou illisible : les règles habituelles répondent ;
-- une correction n'est gardée que si elle arrive au résultat exact ;
-- santé, détresse, conversation orale, images et fichiers gardent leur propre chemin.
+| Composant | Fichier |
+|---|---|
+| Intent Engine | `_shared/intention.ts`, `intention_traits.ts`, `intention_poids.ts` |
+| Planner et exécution | `_shared/planificateur.ts` |
+| Outils de tableau | `_shared/donnees.ts` |
+| Contrôle de la réponse | `_shared/noyau.ts` |
 
-Journal : `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
+Nourrir l'Intent Engine : ajouter des phrases dans `modele/intention/donnees.mjs`, puis `npm run intention`. Les nouveaux poids ne remplacent les anciens que si l'épreuve (`epreuve.mjs`, phrases jamais apprises) donne 90 % ou plus. Aucune conversation d'utilisateur n'y sert.
 
-Limites : une seule correction par réponse ; le contrôle porte sur les calculs, les points et les sources, pas sur toute affirmation ; le plan dépend d'un modèle, donc peut se tromper.
+Mission « tableau » : vérifier le fichier, lire, calculer, chercher les anomalies, les contrôler, écrire la synthèse, fabriquer le fichier, le vérifier. Une étape en échec essaie son repli ; sinon, ce qui en dépend est sauté et la personne en est informée.
+
+Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
+
+Journal : `aura-intention`, `aura-mission`, `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
+
+Limites : les missions menées sans modèle ne couvrent que les tableaux ; l'Intent Engine comprend le français, et mal les fautes très fortes ; une seule correction par réponse ; le contrôle porte sur les calculs, les points et les sources, pas sur toute affirmation.
 
 ## 3. Feuille de route et critères
 

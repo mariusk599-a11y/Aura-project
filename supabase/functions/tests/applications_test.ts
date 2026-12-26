@@ -102,7 +102,7 @@ Deno.test("projet : les consignes écrites par la personne arrivent jusqu'au mod
 });
 
 Deno.test("noyau : comprendre, calculer, répondre, corriger — parcours complet", async () => {
-  const plan = '{"but":"Calculer le bénéfice","difficulte":2,"recherches":[],"calculs":[{"nom":"bénéfice","operation":"25*(15000-13500)-20000"}],"points":["bénéfice","conseil"]}';
+  const plan = '{"but":"Calculer le bénéfice","difficulte":2,"recherches":[],"calculs":[{"nom":"bénéfice","operation":"25*(15000-13500)-20000"}],"points":[]}';
   const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "openai/gpt-oss-20b" }] });
@@ -117,4 +117,17 @@ Deno.test("noyau : comprendre, calculer, répondre, corriger — parcours comple
   finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
   assertEquals(envois.length, 3); assert(envois[0].includes("gpt-oss-20b"), "le plan utilise un petit modèle"); assert(envois[1].includes("= 17 500"), "calcul transmis");
   const fin = JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text; assert(fin.includes("17 500") && !fin.includes("37 500"), fin);
+});
+
+Deno.test("noyau : « analyse ce fichier Excel… rapport PDF » est mené sans appeler aucun modèle", async () => {
+  const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request) => { envois.push(String(u instanceof Request ? u.url : u)); return Response.json({ data: [] }); }) as typeof fetch;
+  const lignes = Array.from({ length: 12 }, (_, k) => `| F${k + 1} | ${k + 1} | 1500 | ${k === 4 ? 99 : (k + 1) * 1500} |`).join("\n"), message = "Analyse ce fichier Excel, trouve les anomalies et prépare un rapport PDF.";
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  const poser = async (corps: Record<string, unknown>) => { const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, ...corps }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); return [...brut.matchAll(/event: delta\ndata: (.+)/g)].map((m) => JSON.parse(m[1]).text).join(""); };
+  let avec = "", sans = "";
+  try { avec = await poser({ attachment_name: "stock.xlsx", attachment_document: true, attachment_text: `| Facture | Quantité | Prix | Total |\n|---|---|---|---|\n${lignes}` }); sans = await poser({}); }
+  finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+  assert(avec.includes("```fichier\npdf | ") && avec.includes("Calcul faux"), avec.slice(0, 900)); assert(sans.includes("Je n'ai pas encore votre fichier"), sans.slice(0, 600));
+  assertEquals(envois.filter((u) => u.includes("chat/completions")), []);
 });

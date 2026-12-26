@@ -1,31 +1,25 @@
 /**
  * Aura Core : le moteur d'orchestration. Comprendre → agir → répondre → contrôler.
  *
- * Les règles gratuites tranchent les cas évidents (bonjour, calcul, détresse). Pour une demande composée, chiffrée ou une suite de
- * conversation, un petit modèle écrit un plan pendant que la bibliothèque est déjà lue : le but, les recherches, les calculs, les points à traiter.
- * Le plan n'est qu'une proposition : ses calculs sont refaits par un calculateur exact, ses nombres doivent venir de la personne, ses recherches
- * sont nettoyées. Plan absent, lent ou illisible : Aura répond par ses règles habituelles.
+ * Comprendre et planifier appartiennent à Aura : `intention.ts` (réseau entraîné par Aura) et `planificateur.ts`. Aucun modèle connecté n'y participe.
+ * Un modèle n'est appelé que comme outil, pour mettre un énoncé chiffré en opérations ; elles sont vérifiées puis faites par un calculateur exact.
  */
 import { evaluate } from "./calcul.ts";
+import type { Intention } from "./intention.ts";
 import type { ChatMessage } from "./ollama.ts";
 
 export type Plan = { but: string; difficulte: 1 | 2 | 3; recherches: string[]; calculs: { nom: string; operation: string; resultat: number }[]; points: string[]; /** Calculs proposés par le planificateur, avant contrôle. */ proposes?: number };
 
-const nu = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
-const DEMANDE = /\?|(?<!\p{L})(?:explique|compare|calcule|pr[ée]pare|propose|donne|aide|analyse|v[ée]rifie|trouve|cherche|conseille|dis[- ]moi|combien|comment|pourquoi|quels?|quelles?|how|what|why|which|compare|find)(?!\p{L})/iu;
-const LIEN = /(?<!\p{L})(?:et|puis|ainsi que|avec|sans|si|mais|en tenant compte|and|then|with)(?!\p{L})/giu;
-
-/** Gratuit : cette demande gagne-t-elle à être planifiée ? Une question simple garde le chemin le plus court. */
-export function meriteUnPlan(message: string, o: { suite?: boolean; effort?: "low" | "medium" | "high"; calcul?: boolean } = {}): boolean {
-  const n = mots(message);
-  if (message.length > 2500 || !DEMANDE.test(message)) return false;
-  if (o.calcul || o.effort && o.effort !== "low") return true;
-  if (o.suite && n >= 2 && n <= 14) return true;   // « et combien ça coûte ? » : le sujet est dans la conversation
-  if ((message.match(/\?/g) ?? []).length >= 2) return true;
-  return n >= 14 && (message.match(LIEN) ?? []).length >= 2;
+const REQUETE = /\?|^(?:\p{L}+[\s,'’-]+){0,3}?(?:analys|étudi|examin|trouv|cherch|détect|repèr|identifi|list|vérifi|prépar|génèr|gener|cré|fais|faire|donn|écri|rédig|résum|tradui|calcul|compar|expliqu|propos|corrig|dis|montr|conseill|aid|combien|comment|pourquoi|quel|find|write|make|explain|compare|how|what|why)\p{L}*/iu;
+/** Le plan d'Aura Core, sans modèle : ce qui est demandé, dans l'ordre, et la difficulté. `calculs` viennent de l'outil de mise en opérations. */
+export function planDeCore(i: Intention, calculs: Plan["calculs"] = [], proposes = 0): Plan {
+  const d = i.operations.filter((o) => o.tache !== "conversation" && REQUETE.test(o.texte)), points = d.length > 1 ? [...new Set(d.map((o) => o.texte.replace(/\s+/g, " ").slice(0, 120)))].slice(0, 5) : [];
+  const web = points.length ? d.filter((o) => o.tache === "recherche" && o.sur >= 0.6 && mots(o.texte) >= 4).map((o) => o.texte.replace(PRIVE, " ").slice(0, 160)).slice(0, 1) : [];
+  return { but: i.but, difficulte: points.length >= 4 ? 3 : points.length >= 2 ? 2 : 1, recherches: web, calculs, points, proposes };
 }
 
+const nu = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const mots = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
 export function messagesPlan(message: string, fil: { role: string; content: string }[], o: { jour: string; pays?: string | null }): ChatMessage[] {
   return [
     { role: "system", content: `Tu prépares le travail d'un assistant. Tu ne réponds PAS à la demande : tu écris seulement un objet JSON, sans autre texte.

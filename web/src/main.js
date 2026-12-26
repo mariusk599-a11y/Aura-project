@@ -659,7 +659,7 @@ async function send() {
   const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majBasBtn(); };
   // Long document : préparé avant l'envoi ; « Arrêter » reste possible.
   if (payload.attachment_text?.length > 8600) {
-    if (payload.attachment_document && !payload.attachment_suite) payload.attachment_garde = payload.attachment_text.slice(0, 40000);
+    if (payload.attachment_document) payload.attachment_garde = payload.attachment_text.slice(0, 40000);
     const arret = new AbortController(); st.abort = () => arret.abort(); setAura('searching');
     const etat = li.querySelector('.notices');
     payload.attachment_text = await texteUtile(payload.attachment_text, text, { faire: (c, sig) => S.backend.document(c, sig), signal: arret.signal, progres: (n, t) => { etat.innerHTML = `<p class="notice" role="status">Lecture de tout le document : ${Math.round((n / t) * 100)} %</p>`; } }).catch(() => null);
