@@ -2,8 +2,8 @@
 // Le même modèle ouvert est appelé chez deux services gratuits qui ne réutilisent pas les images. Aucune image n'est conservée ici.
 import { parseWaitMs, pause, pauseLeft, stripThinking } from "./heberge.ts";
 import { safeFetch } from "./ssrf.ts";
+import { configure, envReel, hoteDe, PROVIDERS } from "./fournisseurs.ts";
 
-const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 export const IMAGE_JOINTE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 export type Vue = { texte: string; personne: boolean; document: boolean };
 
@@ -23,22 +23,19 @@ export function lireVue(brut: string): Vue {
   return { texte: t.replace(/\n*\**INFOS\s+personne_reelle[^\n]*$/i, "").trim().slice(0, 7000), personne: m ? /oui/i.test(m[1]) : true, document: m ? /oui/i.test(m[2]) : false };
 }
 
-const compte = () => env("CLOUDFLARE_ACCOUNT_ID");
-const SERVICES = [
-  { id: "groq", pret: () => env("GROQ_API_KEY").length > 10, cle: () => env("GROQ_API_KEY"), hote: "api.groq.com", url: () => "https://api.groq.com/openai/v1/chat/completions", modele: "qwen/qwen3.8-27b", plus: { reasoning_effort: "none", max_completion_tokens: 1500 } },
-  { id: "cloudflare", pret: () => env("CLOUDFLARE_API_TOKEN").length > 10 && /^[a-f0-9]{32}$/i.test(compte()), cle: () => env("CLOUDFLARE_API_TOKEN"), hote: "api.cloudflare.com", url: () => `https://api.cloudflare.com/client/v4/accounts/${compte()}/ai/v1/chat/completions`, modele: "@cf/qwen/qwen3.8-27b", plus: { reasoning_effort: "low", max_tokens: 2500 } },
-];
-export const visionPrete = () => SERVICES.some((s) => s.pret());
+/** Services capables de regarder une image, lus dans la fiche commune des fournisseurs. */
+const services = () => PROVIDERS.filter((p) => p.vision && configure(p));
+export const visionPrete = () => services().length > 0;
 
 export async function regarder(images: string[], demande: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Vue> {
   const contenu = [{ type: "text", text: `Demande de la personne : ${demande.slice(0, 1500)}` }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))];
   let dernier = "aucun service";
-  for (const s of SERVICES) {
+  for (const s of services()) {
     const cle = `vision/${s.id}`;
-    if (!s.pret() || pauseLeft(cle) > 0) continue;
+    if (pauseLeft(cle) > 0) continue;
     try {
-      const init = { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${s.cle()}` }, body: JSON.stringify({ model: s.modele, temperature: 0.2, stream: false, messages: [{ role: "system", content: VISION_SYSTEM }, { role: "user", content: contenu }], ...s.plus }) };
-      const res = opts.fetchImpl ? await opts.fetchImpl(s.url(), init) : await safeFetch(s.url(), init, [s.hote], undefined, 35_000);
+      const init = { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${envReel(s.keyEnv)}` }, body: JSON.stringify({ model: s.vision!.modele, temperature: 0.2, stream: false, messages: [{ role: "system", content: VISION_SYSTEM }, { role: "user", content: contenu }], ...s.vision!.plus }) };
+      const res = opts.fetchImpl ? await opts.fetchImpl(s.chat(envReel), init) : await safeFetch(s.chat(envReel), init, [hoteDe(s)], undefined, 35_000);
       if (!res.ok) {
         if (res.status === 429) pause(cle, parseWaitMs(res.headers) ?? 60_000);
         dernier = `${s.id} ${res.status}`; console.log("aura-vision", dernier, (await res.text().catch(() => "")).slice(0, 200)); continue;

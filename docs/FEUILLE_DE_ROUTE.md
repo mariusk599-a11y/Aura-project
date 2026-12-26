@@ -36,6 +36,8 @@ Demande
 |---|---|
 | Intent Engine | `_shared/intention.ts`, `intention_traits.ts`, `intention_poids.ts` |
 | Planner et exécution | `_shared/planificateur.ts` |
+| Router | `_shared/routeur.ts` |
+| Fiche commune des fournisseurs | `_shared/fournisseurs.ts` |
 | Outils de tableau | `_shared/donnees.ts` |
 | Contrôle de la réponse | `_shared/noyau.ts` |
 
@@ -43,9 +45,25 @@ Nourrir l'Intent Engine : ajouter des phrases dans `modele/intention/donnees.mjs
 
 Mission « tableau » : vérifier le fichier, lire, calculer, chercher les anomalies, les contrôler, écrire la synthèse, fabriquer le fichier, le vérifier. Une étape en échec essaie son repli ; sinon, ce qui en dépend est sauté et la personne en est informée.
 
+**Le Router choisit, les modèles exécutent.** `aiguiller` donne un métier à la demande ; `ordonner` range les modèles pour ce métier. Chaque suivant est un remplaçant.
+
+| Demande | Métier ou outil | Règle |
+|---|---|---|
+| Remerciement, traduction, résumé d'un texte fourni | `rapide` | le petit modèle rapide passe avant un service lent |
+| Question courante | `redaction` | le modèle le plus fort est gardé pour le difficile |
+| Problème difficile, plusieurs étapes | `raisonnement` | un modèle qui réfléchit d'abord, même chez un autre service |
+| Programme | `code` | le plus fort, puis les modèles spécialisés en code |
+| Actualité, fait à vérifier | `web` | jamais pour traduire ou corriger un texte fourni |
+| Tableau, calcul, document | outils d'Aura | aucun modèle pour les chiffres |
+| Photo | modèle multimodal | champ `vision` de la fiche du fournisseur |
+
+Santé, démarche, actualité et fait précis ne sont jamais confiés au métier `rapide`.
+
+Changer de fournisseur : une fiche dans `fournisseurs.ts`. Brancher un serveur propre à Aura, au format « chat completions », sans toucher au code : secrets `AURA_SERVEUR_URL` (HTTPS), `AURA_SERVEUR_KEY`, `AURA_SERVEUR_MODELS`. Il reste dernier, sauf pour les métiers listés dans `AURA_SERVEUR_METIERS` (par exemple `rapide,redaction`) : les lui confier seulement après un examen réussi.
+
 Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
 
-Journal : `aura-intention`, `aura-mission`, `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
+Journal : `aura-route`, `aura-intention`, `aura-mission`, `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
 
 Limites : les missions menées sans modèle ne couvrent que les tableaux ; l'Intent Engine comprend le français, et mal les fautes très fortes ; une seule correction par réponse ; le contrôle porte sur les calculs, les points et les sources, pas sur toute affirmation.
 

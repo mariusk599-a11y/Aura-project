@@ -5,6 +5,10 @@
 // Les appels passent par safeFetch (HTTPS, hôte autorisé unique par service, adresses internes refusées, sans redirection).
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
+import { configure as configured, envReel as realEnv, hoteDe, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
+import { type Etape, type Metier, ordonner } from "./routeur.ts";
+export { type Provider, PROVIDERS };
+export { GARDE_FORT, memeModele } from "./routeur.ts";
 
 export class QuotaEpuise extends Error {
   /** waitMs : plus courte attente annoncée par les services saturés (pour dire à la personne quand réessayer). */
@@ -47,31 +51,12 @@ export function resetPauses() { paused.clear(); lents.clear(); restes.clear(); }
 /** Réponses gratuites encore possibles aujourd'hui, annoncées par le service à chaque appel. Connues de l'instance seulement, oubliées après 30 minutes. */
 const restes = new Map<string, { n: number; vu: number }>();
 const resteConnu = (cle: string): number | null => { const r = restes.get(cle); return r && Date.now() - r.vu < 1_800_000 ? r.n : null; };
-/** En dessous, le modèle le plus fort n'est plus pris pour une question simple tant qu'un autre peut répondre. */
-export const GARDE_FORT = 25;
 /** Services muets ou en panne à l'instant : pendant 2 minutes ils passent après les autres, au lieu de faire attendre chaque question. */
 const lents = new Map<string, number>();
 const estLent = (id: string, model: string) => Math.max(lents.get(id) ?? 0, lents.get(`${id}/${model}`) ?? 0) > Date.now();
 const noterLent = (cle: string) => { lents.set(cle, Date.now() + 120_000); };
 /** Réserve gratuite du jour vide (Cloudflare) : inutile de rappeler ce service avant minuit, heure universelle. */
 const jusquaMinuit = (now = Date.now()) => 86_400_000 - now % 86_400_000;
-
-export type Provider = {
-  id: string; label: string; keyEnv: string; host: string;
-  chat: (env: (k: string) => string) => string;
-  models: (env: (k: string) => string) => string | null;
-  /** Seuls les modèles gratuits (ex. « :free » chez OpenRouter). */
-  freeOnly?: RegExp;
-  /** Modèles proposés si la liste du service est illisible. */
-  fallback: string[];
-  /** Modèles hébergés ici aussi, appelés seulement quand la personne les a choisis et que leur service habituel est plein. */
-  aussi?: string[];
-  extraEnv?: string;
-  /** Autres secrets nécessaires (le service n'est utilisé que s'ils sont tous présents). */
-  needEnv?: string[];
-  /** Corps de requête propre au service (sinon : format « chat completions »). */
-  body?: (env: (k: string) => string, model: string, messages: ChatMessage[], o: { temperature: number; maxTokens: number }) => Record<string, unknown>;
-};
 
 /** Consignes du modèle Aura : identiques mot pour mot à modele/systeme_aura.txt, sur lequel il a été entraîné. */
 export const AURA_SYSTEME = `Tu es Aura, une intelligence artificielle conversationnelle gratuite, ouverte à tout le monde, dans toutes les langues. Tu es chaleureuse, attentive et simple.
@@ -102,24 +87,6 @@ const AURA: Provider = { id: "aura", label: "Aura", keyEnv: "CLOUDFLARE_API_TOKE
   chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/run/@cf/mistral/mistral-7b-instruct-v0.2-lora`,
   models: () => null, fallback: [] };
 
-// Ordre : modèles ouverts sans réutilisation des conversations d'abord ; Mistral et Gemini (offres gratuites qui peuvent
-// réutiliser les conversations) en dernier recours.
-export const PROVIDERS: Provider[] = [
-  { id: "groq", label: "Groq", keyEnv: "GROQ_API_KEY", host: "api.groq.com", chat: () => "https://api.groq.com/openai/v1/chat/completions", models: () => "https://api.groq.com/openai/v1/models", fallback: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"] },
-  { id: "cerebras", label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", host: "api.cerebras.ai", chat: () => "https://api.cerebras.ai/v1/chat/completions", models: () => "https://api.cerebras.ai/v1/models", fallback: ["gpt-oss-120b", "llama-3.3-70b"] },
-  { id: "sambanova", label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", host: "api.sambanova.ai", chat: () => "https://api.sambanova.ai/v1/chat/completions", models: () => "https://api.sambanova.ai/v1/models", fallback: ["gpt-oss-120b", "Meta-Llama-3.3-70B-Instruct"] },
-  { id: "nvidia", label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", host: "integrate.api.nvidia.com", chat: () => "https://integrate.api.nvidia.com/v1/chat/completions", models: () => "https://integrate.api.nvidia.com/v1/models", fallback: ["openai/gpt-oss-120b", "meta/llama-3.3-70b-instruct"] },
-  { id: "openrouter", label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", host: "openrouter.ai", chat: () => "https://openrouter.ai/api/v1/chat/completions", models: () => "https://openrouter.ai/api/v1/models", freeOnly: /:free$/,
-    // Aucun modèle par défaut : ces modèles gratuits enregistrent les questions. Ils ne servent que si la personne les choisit.
-    fallback: [] },
-  { id: "huggingface", label: "Hugging Face", keyEnv: "HF_API_KEY", host: "router.huggingface.co", chat: () => "https://router.huggingface.co/v1/chat/completions", models: () => "https://router.huggingface.co/v1/models", fallback: ["openai/gpt-oss-120b", "meta-llama/Llama-3.3-70B-Instruct"] },
-  { id: "cloudflare", label: "Cloudflare", keyEnv: "CLOUDFLARE_API_TOKEN", extraEnv: "CLOUDFLARE_ACCOUNT_ID", host: "api.cloudflare.com",
-    chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/v1/chat/completions`, models: () => null,
-    fallback: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"], aussi: ["@cf/openai/gpt-oss-20b", "@cf/qwen/qwen3.8-27b"] },
-  { id: "mistral", label: "Mistral", keyEnv: "MISTRAL_API_KEY", host: "api.mistral.ai", chat: () => "https://api.mistral.ai/v1/chat/completions", models: () => "https://api.mistral.ai/v1/models", fallback: ["mistral-small-latest"] },
-  { id: "gemini", label: "Gemini", keyEnv: "GEMINI_API_KEY", host: "generativelanguage.googleapis.com", chat: () => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models: () => "https://generativelanguage.googleapis.com/v1beta/openai/models", fallback: ["gemini-flash-latest"] },
-];
-
 /** Préférences de choix parmi les modèles publiés (dans l'ordre) ; les modèles spécialisés sont écartés. */
 const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3[\w.-]*(235b|32b|27b)/i, /deepseek-v3/i, /mistral-(small|medium)-latest/i, /^(models\/)?gemini-[\d.]*-?flash(-latest)?$/i, /gpt-4\.1-mini|gpt-4o-mini/i, /gpt-oss-20b/i];
 const EXCLUDE = /guard|safeguard|embed|whisper|tts|audio|image|vision|rerank|ocr|moderation|orpheus|transcri|lite|preview|thinking/i;
@@ -131,21 +98,19 @@ export function chooseModels(ids: string[], p: Pick<Provider, "freeOnly">, max =
   return out;
 }
 
-const realEnv = (k: string) => (Deno.env.get(k) ?? "").trim();
-const configured = (p: Provider, env: (k: string) => string) => env(p.keyEnv).length > 10 && (!p.extraEnv || env(p.extraEnv).length > 3) && (p.needEnv ?? []).every((k) => env(k).length > 3);
 
 export const hostedAvailable = (env = realEnv) => PROVIDERS.some((p) => configured(p, env));
 export const fournisseurPret = (id: string, env: (k: string) => string = realEnv) => PROVIDERS.some((p) => p.id === id && configured(p, env));
 /** Noms des fournisseurs de conversation configurés (pour la console d'administration uniquement). */
 export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => configured(p, env)).map((p) => p.label);
 
-type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ /** Limite du jour atteinte : les petits modèles passent en premier, les grands restent disponibles ensuite. */ eco?: boolean; leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
+type Opts = { /** Métier demandé par Aura Router : il décide de l'ordre des modèles. */ metier?: Metier; /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ /** Limite du jour atteinte : les petits modèles passent en premier, les grands restent disponibles ensuite. */ eco?: boolean; leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
   choisi?: { fournisseur: string; modele: string }; seul?: boolean; /** Question simple : le modèle le plus fort (100 réponses gratuites par jour) est laissé aux questions difficiles. */ epargne?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
-  opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [p.host], undefined, timeoutMs));
+  opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [hoteDe(p, opts.env ?? realEnv)], undefined, timeoutMs));
 
 /** Modèles retenus par service (découverts une fois par instance). */
 let catalog: Promise<Map<string, string[]>> | null = null;
@@ -211,9 +176,6 @@ export function modelOptions(p: Provider, model: string, effort: "low" | "medium
   return {};
 }
 
-/** Le même modèle porte un préfixe différent selon le service : « openai/gpt-oss-120b », « @cf/openai/gpt-oss-120b ». */
-const nomModele = (m: string) => m.split("/").at(-1)!.replace(/:free$/, "").toLowerCase();
-export const memeModele = (a: string, b: string) => nomModele(a) === nomModele(b);
 
 /** Retire un éventuel raisonnement laissé entre balises <think> ou <thought> (certains modèles l'écrivent dans la réponse). */
 export function stripThinking(text: string): string {
@@ -290,32 +252,14 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const deadline = Date.now() + Math.min(opts.deadlineMs ?? 40_000, opts.timeoutMs ?? 60_000);
   const firstByteMs = opts.firstByteMs ?? (opts.oral ? 3_500 : 7_000);
   const waits: number[] = [];
-  // Un petit modèle se trompe sur les noms et les œuvres : il ne sert qu'après les grands modèles de TOUS les services.
-  const petit = (m: string) => /(^|[^\d])(20|1[0-9]|[1-9])b\b/i.test(m);
-  const liste = (p: Provider) => models.get(p.id) ?? p.fallback;
-  const habituel = (m: string) => /gpt-oss/i.test(m);
-  const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
-  const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
-  if (opts.eco) suite.sort((a, b) => Number(!a.noms.some(petit)) - Number(!b.noms.some(petit))).forEach((e) => e.noms.sort((a, b) => Number(!petit(a)) - Number(!petit(b))));
-  // Question simple : chez Groq, l'autre grand modèle répond d'abord. Si le plus fort est presque épuisé, il passe après tous les autres services.
-  if (opts.epargne) for (const e of [...suite]) {
-    const fort = e.p.id === "groq" ? e.noms.find((m) => /gpt-oss-120b/i.test(m)) : undefined;
-    if (!fort) continue;
-    const autres = e.noms.filter((m) => m !== fort), reste = resteConnu(`groq/${fort}`);
-    if (reste !== null && reste <= GARDE_FORT) { e.noms = autres; suite.push({ p: e.p, noms: [fort] }); if (!autres.length) suite.splice(suite.indexOf(e), 1); }
-    else { const i = autres.findIndex((m) => !petit(m)); e.noms = [...autres.slice(0, i + 1), fort, ...autres.slice(i + 1)]; }
-  }
-  // À l'oral : grands modèles des services qui ne réutilisent pas les conversations, puis le petit modèle rapide, puis Mistral et Gemini.
-  if (opts.oral) { const reserve = (e: { p: Provider }) => e.p.id === "mistral" || e.p.id === "gemini"; suite.splice(0, suite.length, ...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)); }
-  const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
-  const ailleurs = pc && !opts.seul ? active.filter((p) => p !== pc).map((p) => ({ p, noms: [...new Set([...liste(p), ...(p.aussi ?? [])])].filter((m) => memeModele(m, opts.choisi!.modele)) })).filter((e) => e.noms.length) : [];
-  type Etape = { p: Provider; noms: string[]; voulu?: "choix" | "ailleurs" };
-  const toutes: Etape[] = [...(pc ? [{ p: pc, noms: [opts.choisi!.modele], voulu: "choix" as const }] : []), ...ailleurs.map((e) => ({ ...e, voulu: "ailleurs" as const })), ...(opts.seul ? [] : [...avis, ...suite])];
+  const toutes: Etape[] = ordonner(active, {
+    ...opts, liste: (p) => models.get(p.id) ?? p.fallback, reste: resteConnu, metiersServeur: metiersDuServeur(env),
+  });
   const garder = (lent: boolean) => toutes.map((e) => ({ ...e, noms: e.noms.filter((m) => estLent(e.p.id, m) === lent) })).filter((e) => e.noms.length);
   const etapes = opts.seul ? toutes : [...garder(false), ...garder(true)];
   let abandonNote = false;
   for (const [rang, { p, noms, voulu }] of etapes.entries()) {
-    if (pc && !voulu && !abandonNote && (abandonNote = true)) console.log("aura-choix-echec", opts.choisi!.modele, lastError || "en pause");
+    if (opts.choisi && toutes[0]?.voulu === "choix" && !voulu && !abandonNote && (abandonNote = true)) console.log("aura-choix-echec", opts.choisi!.modele, lastError || "en pause");
     // 402 (crédits épuisés) : tout le fournisseur est en pause.
     if (pauseLeft(p.id)) { waits.push(pauseLeft(p.id)); quota = true; lastError ||= `${p.id} : en pause`; continue; }
     for (const model of noms) {
