@@ -1,6 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
+import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { consigneComportement, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
@@ -80,19 +81,8 @@ export function officialOnTopic(x: LocalChunk, words: string[]): boolean {
   const hits = stems.filter((w) => head.includes(w)).length;
   return hits >= (stems.length >= 3 ? 2 : 1);
 }
-/**
- * Niveau de réflexion demandé au modèle : une question qui demande de raisonner (calcul en plusieurs étapes, énigme, code,
- * comparaison, analyse, plan) mérite plus de réflexion ; la conversation courante et l'oral restent rapides.
- */
-export function reasoningEffort(message: string, voice = false): "low" | "medium" | "high" {
-  if (voice) return "low";
-  const m = message.toLowerCase();
-  const hard = /(démontre|demontre|prouve|optimis|algorithme|complexit|probabilit|équation|equation|intégrale|integrale|dérivée|derivee|paradoxe|business plan|plan d'affaires|débogue|debug|corrige (ce|mon) code)/.test(m);
-  const code = /(écris (un|une) (programme|fonction|script|code)|function |class |```|en python|en javascript|en java\b|requête sql)/.test(m);
-  if (hard || message.length > 900) return "high";
-  // Problème chiffré, énigme ou code : un peu de réflexion. Tout le reste (conversation, explications) : réponse rapide.
-  return COMPUTATION.test(message) || RAISONNEMENT.test(message) || code || /(énigme|enigme|devinette|logique)/.test(m) ? "medium" : "low";
-}
+/** Niveau de réflexion : `_shared/raisonnement.ts`, complété par les calculs et raisonnements déjà reconnus ici. */
+export const reasoningEffort = (message: string, voice = false) => effortRaisonnement(message, voice, COMPUTATION.test(message) || RAISONNEMENT.test(message));
 
 /** Raisonnement pur (syllogisme, suite, énigme) : la réponse est dans l'énoncé, une recherche ne ferait qu'égarer. */
 export const RAISONNEMENT = /(en conclure|en d[ée]duire|peut-on (conclure|d[ée]duire)|syllogisme|compl[èe]te la suite|suite logique|[ée]nigme|devinette|\btous les [^.?!]{2,40} sont [^?!]{2,80}\. ?(certain|tous|aucun|or)|(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que [^?!]{2,80}\b(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que)/i;
