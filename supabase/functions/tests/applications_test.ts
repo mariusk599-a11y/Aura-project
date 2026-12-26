@@ -100,3 +100,21 @@ Deno.test("projet : les consignes écrites par la personne arrivent jusqu'au mod
   } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
   const tout = envois.join(""); assert(tout.includes("CONSIGNE-TEMOIN"), "consignes"); assert(tout.includes("800 000 FCFA"), "mémoire du projet"); assertEquals(demande.projet, ID);
 });
+
+Deno.test("noyau : comprendre, calculer, répondre, corriger — parcours complet", async () => {
+  const plan = '{"but":"Calculer le bénéfice","difficulte":2,"recherches":[],"calculs":[{"nom":"bénéfice","operation":"25*(15000-13500)-20000"}],"points":["bénéfice","conseil"]}';
+  const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "openai/gpt-oss-20b" }] });
+    const b = String(init?.body); envois.push(b);
+    const t = b.includes("Tu prépares le travail") ? plan : b.includes("Un calculateur exact donne") ? "Votre bénéfice est de 17 500 FCFA. Conseil : négociez le transport." : "Votre bénéfice est de 37 500 FCFA. Conseil : négociez le transport.";
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  const message = "J'achète 25 sacs à 13 500 FCFA, je les revends 15 000 FCFA et le transport coûte 20 000 FCFA. Combien de bénéfice, et quel conseil ?";
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  let brut = "";
+  try { brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); }
+  finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+  assertEquals(envois.length, 3); assert(envois[0].includes("gpt-oss-20b"), "le plan utilise un petit modèle"); assert(envois[1].includes("= 17 500"), "calcul transmis");
+  const fin = JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text; assert(fin.includes("17 500") && !fin.includes("37 500"), fin);
+});

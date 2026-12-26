@@ -32,6 +32,8 @@ Navigateur : texte en direct, sources cliquables, lecture vocale, propositions s
 
 Le halo réagit dès l'envoi, ce qui supprime la sensation d'attente.
 
+**Aura Core** (`_shared/noyau.ts`) prépare et contrôle les demandes composées : voir `docs/FEUILLE_DE_ROUTE.md`, partie 2.
+
 ## 2. Composants
 
 | Élément | Rôle | Fichiers |
