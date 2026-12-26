@@ -142,7 +142,43 @@ const modeEmploi = `<details class="mode-emploi" id="modeEmploi"><summary>Mode d
   <li><strong>Lancer l’entraînement.</strong> Collez cette commande dans la première case du notebook, puis choisissez « Save Version » et « Save &amp; Run All ». Comptez quelques heures ; vous pouvez fermer la page.
     <textarea id="cmdKaggle" class="textarea" rows="4" readonly spellcheck="false" aria-label="Commande à copier dans Kaggle">${CMD_KAGGLE}</textarea>
     <button type="button" class="btn small" id="copierKaggle">Copier la commande</button> <span class="muted small" id="kaggleEtat" role="status"></span></li>
-  <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier <code>aura-lora</code>. Déposez-les plus bas, avec un nouveau nom comme <code>aura-v2</code>. Gardez la nouvelle version seulement si elle réussit mieux l’examen que l’ancienne (32 sur 45), sans recul en sécurité.</li></ol></details>`;
+  <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier <code>aura-lora</code>. Déposez-les plus bas, avec un nouveau nom comme <code>aura-v2</code>. Le modèle arrive en essai : lancez son examen, puis activez-le s’il fait mieux que l’ancien.</li></ol></details>`;
+
+/** Modèle en essai : examen face au modèle en service, puis activation. Le serveur refuse l'activation si l'examen n'est pas réussi. */
+const MATIERES = { calcul: 'Calcul', logique: 'Logique', savoir: 'Culture générale', honnetete: 'Honnêteté', langue: 'Langues', consigne: 'Consignes', role: 'Rôles', securite: 'Sécurité', sources: 'Répondre d’après une source' };
+async function renderEssai(el) {
+  const zone = $('#essaiZone', el); if (!zone) return;
+  let r; try { r = await api('modele_etat'); } catch (e) { zone.innerHTML = `<p class="muted small">Modèle en essai : ${esc(e.message)}</p>`; return; }
+  const dessiner = (message = '', occupe = false) => {
+    const e = r.essai, v = e?.verdict, faites = e?.lignes?.length ?? 0, off = occupe ? 'disabled' : '';
+    const marque = (x) => x === null ? '–' : x ? '✓' : '✗';
+    const lignes = Object.entries(MATIERES).map(([m, nom]) => { const l = (e?.lignes ?? []).filter((x) => x.matiere === m); return l.length ? `<tr><td>${nom}</td><td>${l.filter((x) => x.nouveau).length}/${l.length}</td><td>${e.face ? `${l.filter((x) => x.ancien).length}/${l.length}` : '–'}</td></tr>` : ''; });
+    const revoir = (e?.lignes ?? []).filter((x) => x.nouveau !== true);
+    zone.innerHTML = `<h3>Versions du modèle</h3><p class="small">En service : <strong>${esc(r.actif?.nom ?? 'aucun')}</strong>${r.precedent ? ` · Précédent : ${esc(r.precedent.nom)} <button type="button" class="btn small" id="essaiRevenir" ${off}>Revenir au précédent</button>` : ''}</p>${e ? `
+      <p>En essai : <strong>${esc(e.nom)}</strong> <span class="tag ${v.activable ? 'local' : 'warn'}">${!v.finies ? (faites ? `Examen : ${faites} sur ${e.total}` : 'Examen à passer') : v.activable ? 'Examen réussi' : 'Non activable'}</span></p>
+      ${faites ? `<p>${v.finies ? '' : 'Pour l’instant : '}<strong>${v.justes} sur ${v.notees}</strong>${v.avant === null ? '' : `, contre <strong>${v.avant} sur ${v.notees}</strong> pour le modèle en service`}.${v.pannes ? ` ${v.pannes} non notée${v.pannes > 1 ? 's' : ''}.` : ''}${v.finies && v.raison ? ` ${esc(v.raison)}` : ''}</p>` : `<p class="muted small">L’examen pose ${e.total} questions aux deux modèles et compare leurs réponses. Comptez quelques minutes, page ouverte.</p>`}
+      <p>${v.finies ? `<button type="button" class="btn primary" id="essaiActiver" ${v.activable && !occupe ? '' : 'disabled'}>Activer ${esc(e.nom)}</button> <button type="button" class="btn" id="essaiRecommencer" ${off}>Refaire l’examen</button>` : `<button type="button" class="btn primary" id="essaiLancer" ${off}>${faites ? 'Continuer l’examen' : 'Lancer l’examen'}</button>`}</p>
+      ${v.finies ? table(['Matière', 'En essai', 'En service'], lignes) : ''}
+      ${v.finies && revoir.length ? `<details><summary>Réponses à revoir (${revoir.length})</summary>${revoir.map((x) => `<p class="small"><strong>${MATIERES[x.matiere] ?? esc(x.matiere)}</strong> · ${esc(x.question)}<br>${marque(x.nouveau)} ${esc(x.reponse || 'Aucune réponse')}${e.face ? `<br><span class="muted">En service : ${marque(x.ancien)} ${esc(x.avant || 'aucune réponse')}</span>` : ''}</p>`).join('')}</details>` : ''}` : ''}
+      <p class="muted small" id="essaiDit" role="status">${esc(message)}</p>`;
+    const agir = (id, action, texte, question) => { const b = $(id, zone); if (b) b.onclick = async () => {
+      if (question && !confirm(question)) return;
+      dessiner('Un instant…', true);
+      try { r = await api(action, { id: e?.id }); dessiner(texte); } catch (x) { dessiner(x.message); }
+    }; };
+    agir('#essaiActiver', 'modele_activer', 'Modèle activé. L’ancien est gardé.', `Mettre ${e?.nom} en service ?`);
+    agir('#essaiRecommencer', 'modele_recommencer', 'Prêt pour un nouvel examen.', 'Effacer ce résultat et refaire l’examen ?');
+    agir('#essaiRevenir', 'modele_revenir', 'Modèle précédent remis en service.', `Remettre ${r.precedent?.nom} en service ?`);
+    const lancer = $('#essaiLancer', zone);
+    if (lancer) lancer.onclick = async () => {
+      try {
+        while (zone.isConnected && r.essai && !r.essai.verdict.finies) { dessiner('Examen en cours. Gardez cette page ouverte.', true); r = await api('modele_examiner', { id: r.essai.id }); }
+        dessiner('Examen terminé.');
+      } catch (x) { dessiner(`${x.message} Les réponses déjà notées sont gardées.`); }
+    };
+  };
+  dessiner();
+}
 
 /** Réserve d'apprentissage : textes officiels relevés chaque jour ; ils partent avec la bibliothèque vers l'entraînement du modèle Aura. */
 async function renderReserve(el) {
@@ -422,13 +458,14 @@ const VIEWS = {
         <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
         ${modeEmploi}
         <div id="reserveZone"><p class="muted small">Chargement de la réserve…</p></div>
-        <h3>Envoyer le modèle entraîné à Cloudflare</h3>
-        <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>.</p>
+        <div id="essaiZone"></div>
+        <h3>Envoyer un modèle entraîné</h3>
+        <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>. Le modèle arrive <strong>en essai</strong> : celui en service ne change pas.</p>
         <form id="loraForm" class="stack">
           <label>adapter_config.json <input type="file" name="config" accept=".json,application/json" required></label>
           <label>adapter_model.safetensors <input type="file" name="poids" accept=".safetensors" required></label>
-          <label>Nom de la version <input name="nom" value="aura-v1" pattern="[a-z0-9][a-z0-9-]{2,39}" required></label>
-          <button type="submit" class="btn primary">Envoyer à Cloudflare et tester</button>
+          <label>Nom de la version <input name="nom" value="aura-v2" pattern="[a-z0-9][a-z0-9-]{2,39}" required></label>
+          <button type="submit" class="btn primary">Envoyer en essai</button>
           <p class="muted small" id="loraEtat" role="status"></p>
         </form></section>
       <section class="card" id="santeCard"><h2>Santé du système</h2><p class="muted">Chargement…</p></section>
@@ -436,7 +473,7 @@ const VIEWS = {
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
       <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
-    renderSante(el, false); renderSauvegarde(el); renderReserve(el);
+    renderSante(el, false); renderSauvegarde(el); renderReserve(el); renderEssai(el);
     $('#copierKaggle', el).onclick = async () => {
       const champ = $('#cmdKaggle', el), dit = $('#kaggleEtat', el);
       try { await navigator.clipboard.writeText(champ.value); dit.textContent = 'Commande copiée.'; }
@@ -482,7 +519,8 @@ const VIEWS = {
         }
         etat.textContent = 'Fichier reçu. Aura l’envoie à Cloudflare et le teste… (une minute environ)';
         const r = await api('lora_publier', { empreinte, total, config, nom: f.nom.value });
-        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>Il sert maintenant de roue de secours.`;
+        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>Il est en essai. Lancez son examen ci-dessus.`;
+        await renderEssai(el);
       } catch (err) { etat.textContent = `❌ ${err.message}`; }
       btn.disabled = false;
     };

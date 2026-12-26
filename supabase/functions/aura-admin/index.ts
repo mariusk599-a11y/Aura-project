@@ -6,7 +6,8 @@ import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
-import { LoraErreur, publierLora } from "../_shared/lora.ts";
+import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
+import { continuer, type Essai, total as totalEssai, verdict, type Version } from "../_shared/essai_modele.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
 import { z } from "npm:zod@4.6.7";
 import { lireDuSite, resoudre } from "../_shared/audit.ts";
@@ -74,6 +75,16 @@ const SettingsSchema = z.object({
   banner: z.string().max(200),
   local_ai: z.enum(["off", "admins"]),
 }).partial();
+
+/** Versions du modèle Aura : en service, en essai, précédente. */
+async function version(key: string): Promise<Version | null> {
+  const r = must(await db.from("app_settings").select("value").eq("key", key).maybeSingle()) as { value?: Version } | null;
+  return r?.value?.id ? r.value : null;
+}
+const poser = async (key: string, value: Version | null) => {
+  if (value) must(await db.from("app_settings").upsert({ key, value, updated_at: new Date().toISOString() }).select("key"));
+  else must(await db.from("app_settings").delete().eq("key", key).select("key"));
+};
 
 async function indexSource(id: string, title: string, body: string) {
   const chunks = chunkSheet(body);
@@ -345,12 +356,52 @@ Deno.serve(async (req) => {
           const poids = await assembler(rangement, empreinte, Number(body.total));
           const r = await publierLora({ accountId, token, nom: String(body.nom ?? "aura-v1").trim().toLowerCase(), config: String(body.config ?? ""), poids });
           await effacer(rangement, empreinte).catch(() => {});
-          await db.from("app_settings").upsert({ key: "modele_aura", value: { ...r, publie_le: new Date().toISOString() }, updated_at: new Date().toISOString() });
+          // En essai seulement : le modèle en service ne change pas tant que l'examen n'est pas réussi.
+          const essai: Essai = { ...r, publie_le: new Date().toISOString(), face: (await version("modele_aura"))?.id ?? null, lignes: [] };
+          await poser("modele_aura_essai", essai);
+          await log(user.id, "modele_en_essai", { nom: r.nom });
           return json({ ...r, actif: false }, 200, cors);
         } catch (e) {
           if (e instanceof LoraErreur) return json({ error: e.message }, 400, cors);
           throw e;
         }
+      }
+
+      case "modele_etat": case "modele_examiner": case "modele_recommencer": case "modele_activer": case "modele_revenir": {
+        let [actif, essai, precedent] = await Promise.all([version("modele_aura"), version("modele_aura_essai") as Promise<Essai | null>, version("modele_aura_precedent")]);
+        const refus = (error: string) => json({ error }, 409, cors);
+        if (action === "modele_revenir") {
+          if (!precedent) return refus("Aucun modèle précédent.");
+          await poser("modele_aura", precedent); await poser("modele_aura_precedent", actif);
+          await log(user.id, "modele_retabli", { nom: precedent.nom });
+          [actif, precedent] = [precedent, actif];
+        } else if (action !== "modele_etat") {
+          if (!essai) return refus("Aucun modèle en essai.");
+          if (body.id !== essai.id) return refus("Le modèle en essai a changé : rechargez la page.");
+          if (action === "modele_recommencer") { essai = { ...essai, face: actif?.id ?? null, lignes: [] }; await poser("modele_aura_essai", essai); }
+          else if (essai.face !== (actif?.id ?? null)) return refus("Le modèle en service a changé depuis le début de l’examen : recommencez l’examen.");
+          else if (action === "modele_examiner") {
+            const cle = { accountId: Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "", token: Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "" };
+            if (!cle.accountId || !cle.token) return json({ error: "Clés Cloudflare absentes des secrets Supabase." }, 400, cors);
+            const suite = await continuer(essai, (id, m) => demanderLora(cle, id, m));
+            // Deux pages ouvertes ne doivent pas s'écraser : on n'écrit que si rien n'a bougé entre-temps.
+            const depuis = await version("modele_aura_essai") as Essai | null;
+            if (depuis?.id !== essai.id || depuis.lignes.length !== essai.lignes.length) return refus("L’examen avance déjà dans une autre page.");
+            essai = suite; await poser("modele_aura_essai", essai);
+          } else {
+            const v = verdict(essai);
+            if (!v.activable) return refus(`Activation refusée. ${v.raison}`);
+            const { lignes: _l, face: _f, ...neuf } = essai;
+            const note = { justes: v.justes, avant: v.avant, notees: v.notees };
+            if (actif) await poser("modele_aura_precedent", actif);
+            await poser("modele_aura", { ...neuf, note, active_le: new Date().toISOString() });
+            await poser("modele_aura_essai", null);
+            await log(user.id, "modele_active", { nom: neuf.nom, ...note });
+            [precedent, actif, essai] = [actif ?? precedent, neuf, null];
+          }
+        }
+        const nom = (v: Version | null) => v ? { nom: v.nom } : null;
+        return json({ actif: nom(actif), precedent: nom(precedent), essai: essai && { ...essai, total: totalEssai(), verdict: verdict(essai) } }, 200, cors);
       }
 
       case "sources_list":

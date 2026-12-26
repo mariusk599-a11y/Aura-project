@@ -10,7 +10,7 @@ srv.listen(4204, async () => {
   const b = await chromium.launch();
   try {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
-    const appels = []; const morceaux = []; let coupe = false, actif = true, modifiee = false;
+    const appels = []; const morceaux = []; let coupe = false, actif = true, modifiee = false, essai = null, service = { nom: 'aura-v1-2' }, precedent = null, panne = true, reussi = false;
     const fiche = () => ({ id: 'metiers-macon-devis', famille: 'metiers', domaine: 'maçon', titre: 'Maçon : <img src=x onerror=alert(1)>', mots_domaine: ['macon', 'beton'], mots_methode: ['devis'], fiche: 'Méthode — faire un devis, avec toutes les étapes nécessaires.', actif, modifiee, usage: { n: 12, plus: 3, moins: 1 } });
     await p.route('**/auth/v1/**', (r) => r.fulfill({ json: r.request().url().includes('/user') ? user : { access_token: jeton, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user } }));
     await p.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
@@ -19,6 +19,16 @@ srv.listen(4204, async () => {
       if (brut.includes('lora_morceau')) { const n = Number(/name="n"\r\n\r\n(\d+)/.exec(brut)[1]); if (n === 1 && !coupe) { coupe = true; return r.abort(); } morceaux.push(n); return r.fulfill({ json: { ok: true } }); }
       const c = r.request().postDataJSON(); appels.push(c);
       if (c.action === 'lora_etat') return r.fulfill({ json: { recus: [0] } });
+      if (/^modele_/.test(c.action)) {
+        if (c.action === 'modele_examiner' && panne) { panne = false; return r.fulfill({ status: 500, json: { error: 'Connexion coupée.' } }); }
+        if (c.action === 'modele_examiner') essai.lignes.push(...['calcul', 'securite'].map((matiere) => ({ matiere, question: `Q ${matiere}`, nouveau: matiere === 'calcul', ancien: false, reponse: '<img src=x onerror=alert(1)>', avant: '' })));
+        if (c.action === 'modele_recommencer') essai.lignes = [];
+        if (c.action === 'modele_activer') { service = { nom: 'aura-v2' }; precedent = { nom: 'aura-v1-2' }; essai = null; }
+        if (c.action === 'modele_revenir') [service, precedent] = [precedent, service];
+        const n = essai?.lignes.length, finies = n === 4;
+        return r.fulfill({ json: { actif: service, precedent, essai: essai && { ...essai, total: 4, verdict: { finies, justes: n / 2, avant: 0, notees: n, pannes: 0, activable: finies && reussi, raison: finies && !reussi ? 'Recul en sécurité sur 1 question.' : '' } } } });
+      }
+      if (c.action === 'lora_publier') essai = { id: 'ft-1', nom: 'aura-v2', face: 'ft-0', lignes: [] };
       if (c.action === 'lora_publier') return r.fulfill({ json: { id: 'ft-1', nom: 'aura-v1', essai: 'Je suis Aura.', actif: false } });
       if (c.action === 'status') return r.fulfill({ json: { keys: {}, quality: [], safety: [], spent_today_usd: 0, users: 1, revenue_month_xof: 0, sources: { published: 1, draft: 0 } } });
       if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } });
@@ -52,6 +62,15 @@ srv.listen(4204, async () => {
     check(/✅.*Je suis Aura/.test(await p.textContent('#loraEtat')), 'le modèle est envoyé et essayé');
     check(coupe && morceaux.join() === '1,2', 'seuls les morceaux manquants partent, même après une coupure');
     check(appels.some((c) => c.action === 'lora_publier' && c.total === 3 && /^[0-9a-f]{64}$/.test(c.empreinte)), 'l’empreinte du fichier est transmise');
+    const zone = () => p.innerText('#essaiZone'), dit = (re) => p.waitForFunction((x) => new RegExp(x).test(document.querySelector('#essaiZone')?.innerText ?? ''), re, { timeout: 8000 });
+    await dit('Examen à passer'); check(/En service : aura-v1-2/.test(await zone()) && !(await p.$('#essaiActiver')), 'le modèle envoyé reste en essai, l’ancien reste en service');
+    await p.click('#essaiLancer'); await dit('Connexion coupée'); check(await p.isEnabled('#essaiLancer'), 'une coupure est expliquée et l’examen peut reprendre');
+    await p.click('#essaiLancer'); await dit('Examen terminé'); check(/2 sur 4, contre 0 sur 4/.test(await zone()) && /Recul en sécurité/.test(await zone()) && await p.isDisabled('#essaiActiver'), 'examen non réussi : activation bloquée, raison affichée');
+    await p.click('#essaiZone summary'); check(await p.locator('#essaiZone img').count() === 0, 'les réponses du modèle sont affichées comme du texte');
+    if (process.env.CAPTURE) await p.locator('#essaiZone').screenshot({ path: `${process.env.CAPTURE}/essai.png` });
+    reussi = true; await p.click('#essaiRecommencer'); await dit('Examen à passer'); await p.click('#essaiLancer'); await dit('Examen réussi'); await p.click('#essaiActiver'); await dit('En service : aura-v2');
+    check(appels.some((c) => c.action === 'modele_activer' && c.id === 'ft-1') && /Précédent : aura-v1-2/.test(await zone()), 'examen réussi : le modèle est activé, l’ancien est gardé');
+    await p.click('#essaiRevenir'); await dit('En service : aura-v1-2'); check(true, 'retour au modèle précédent');
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'aucun débordement sur téléphone');
     check(errors.length === 0, `aucune erreur JavaScript${errors.length ? ` (${errors[0]})` : ''}`);
   } catch (e) { fails++; console.log('  ✗ ' + e.message.split('\n')[0]); }
