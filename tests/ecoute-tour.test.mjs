@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 const r = await build({ entryPoints: ['web/src/ecoute.js'], bundle: true, write: false, format: 'esm' });
-const { acquiesce, demandeSilence, estEcho, gardeInit, gardeStep } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
+const { acquiesce, demandeSilence, estEcho, gardeInit, gardeStep, sansAura, vraieInterruption } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
 let n = 0; const ok = (nom, f) => { f(); n++; console.log('  ✓', nom); };
 ok('« hm », « oui », « d’accord » ne prennent pas la parole', () => { for (const t of ['Hm.', 'Hm hm.', 'Oui.', 'Oui oui', 'D’accord.', 'OK, ok', 'Je vois.', 'C’est ça.']) assert(acquiesce(t), t); });
 ok('une vraie phrase la prend, même courte', () => { for (const t of ['Non.', 'Oui mais combien ?', 'Pourquoi ?', 'D’accord, et après ?', 'Bouaké', 'Je vois un problème']) assert(!acquiesce(t), t); });
@@ -12,6 +12,17 @@ ok('« attends, je voulais dire… » reste une vraie phrase', () => { for (cons
 const DIT = 'Choisissez un quartier passant. Demandez ensuite l’accord de la mairie.';
 ok('son propre écho est reconnu, même un peu déformé', () => { for (const t of ['un quartier passant', 'Demandez ensuite l’accord de la mairie', 'demandez ensuite l’accord de la Marie']) assert(estEcho(t, DIT), t); });
 ok('une réponse de la personne n’est pas un écho', () => { for (const t of ['Un quartier.', 'La mairie', 'Et si la mairie refuse ?', 'Quel quartier tu me conseilles ?']) assert(!estEcho(t, DIT), t); });
+ok('les mots d’Aura sont retirés de la phrase de la personne', () => {
+  const dit = 'Je comprends ce que tu dis et comment tu parles.';
+  assert.equal(sansAura('Je comprends ce que tu dis. Et le prix du riz ?', dit).texte, 'Et le prix du riz ?');
+  assert.equal(sansAura('Emmanuel Mac Je n’ai pas bien compris.', 'Emmanuel Macron est le président.').texte, 'Je n’ai pas bien compris.');
+  assert.equal(sansAura('Et si la mairie refuse ?', DIT, 4).texte, 'Et si la mairie refuse ?');
+});
+ok('Aura ne se tait que pour une vraie voix', () => {
+  for (const t of ['Choisissez un quartier', 'hm hm', '', 'quartier passant demandez']) assert(!vraieInterruption(t, DIT), t);
+  for (const t of ['Attends.', 'Non, parle-moi du riz', 'quartier passant attends je veux autre chose']) assert(vraieInterruption(t, DIT), t);
+  assert(!vraieInterruption('parle-moi du riz', DIT, false), 'mal entendu');
+});
 const jouer = (g, niveaux) => niveaux.findIndex((s) => gardeStep(g, s, 0.003));
 const parole = (n, fort) => Array.from({ length: n }, (_, i) => fort * [0.4, 1, 0.8, 0.9, 0.3, 0.7][i % 6]);
 ok('écho seul, qui démarre en retard : jamais d’interruption', () => assert.equal(jouer(gardeInit(), [...Array(17).fill(0.001), ...parole(200, 0.02)]), -1));

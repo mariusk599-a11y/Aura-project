@@ -177,9 +177,9 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
     assert(/^Choisissez un quartier passant/.test(calls.fiches[1].interrompu) && !/cahier/.test(calls.fiches[1].interrompu), `interrompu : ${calls.fiches[1].interrompu}`);
     assert(/Très bien/.test(l.at(-1).dit) || l.some((x) => /Très bien/.test(x.dit)), 'pas de réponse à la nouvelle phrase');
   }, { page: telephone, dureeMs: 17000, reponses: [LONGUE, 'Très bien, parlons du riz.'], media: [Q, M('Pourquoi pas plutôt vendre du riz au marché ?')] });
-  await lancer('« hm » pendant qu’elle parle : Aura redit sa phrase et continue jusqu’au bout', 'oral-coupe.wav', async (calls, steps, page) => {
-    const d = (await lus(page)).filter((x) => x.dit).map((x) => x.dit); assert(calls.fiches.length === 1, 'nouvelle question envoyée');
-    assert(/cahier/.test(d.at(-1)) && d.length === 5, `lu : ${d.join(' / ')}`);
+  await lancer('« hm » pendant qu’elle parle : elle continue jusqu’au bout sans s’arrêter ni se répéter', 'oral-coupe.wav', async (calls, steps, page) => {
+    const l = await lus(page), d = l.filter((x) => x.dit).map((x) => x.dit); assert(calls.fiches.length === 1, 'nouvelle question envoyée'); assert(!l.some((x) => x.coupe), 'elle s’est interrompue');
+    assert(/cahier/.test(d.at(-1)) && d.length === 4, `lu : ${d.join(' / ')}`);
   }, { page: telephone, dureeMs: 21000, reponses: [LONGUE], media: [Q, M('Hm hm.')] });
   await lancer('« attends » : Aura se tait et écoute, sans répondre', 'oral-coupe.wav', async (calls, steps, page) => {
     const l = await lus(page); assert(calls.fiches.length === 1, 'elle a répondu à « attends »'); assert(l.at(-1).coupe, 'elle a repris la parole'); assert(/listening|hearing/.test(steps.at(-1)), steps.at(-1));
@@ -192,6 +192,10 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
   await lancer('la voix d’Aura revient dans le micro : elle ne se coupe pas elle-même', 'oral-echo.wav', async (calls, steps, page) => {
     const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
   }, { echo: true, page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
+  await lancer('le micro reprend les mots d’Aura : ils ne deviennent jamais ceux de la personne', 'oral-coupe.wav', async (calls, steps, page) => {
+    const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue elle-même'); assert(calls.fiches.length === 1, `elle s’est répondu : ${JSON.stringify(calls.fiches.map((x) => x.message))}`);
+    assert(await page.locator('#messages .msg.user').count() === 1, 'ses mots sont écrits dans la discussion comme ceux de la personne');
+  }, { page: telephone, dureeMs: 17000, reponses: [LONGUE], media: [Q, M('Choisissez un quartier passant. Demandez ensuite')] });
   await lancer('aucun bouton pour couper Aura ou le micro ; toucher le cercle ne l’arrête pas', 'oral-echo.wav', async (calls, steps, page) => {
     const b = await page.evaluate(() => [...document.querySelectorAll('.oral button:not([data-o="relire"]), .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 3 && b.includes('Terminer la conversation') && b.includes('Continuer dans la conversation écrite'), b.join(', '));
     assert(await page.evaluate(() => document.querySelector('.oral-orb').disabled), 'le cercle réagit'); assert(!(await lus(page)).some((x) => x.coupe), 'elle a été coupée');

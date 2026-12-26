@@ -92,6 +92,10 @@ export class RemoteBackend {
   async etatOral({ gel, micro, piste }) {
     try { await fetch(`${this.url}/functions/v1/aura-media${this.region ? `${this.region}&` : '?'}oral=gel${gel}-micro.${micro}-piste.${piste}`, { headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key } }); } catch { /* sans importance */ }
   }
+  /** Fin d'une conversation orale : nombre de phrases lues ou muettes, d'échos et d'interruptions. Aucun mot. */
+  async etatVoix({ lues, muettes, echos, coupures, sobre }) {
+    try { await fetch(`${this.url}/functions/v1/aura-media${this.region ? `${this.region}&` : '?'}oral=voix-lues.${lues}-muettes.${muettes}-echos.${echos}-coupures.${coupures}-sobre.${sobre ? 1 : 0}`, { headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key } }); } catch { /* sans importance */ }
+  }
   must({ data, error }) { if (error) throw new Error(error.message); return data; }
 
   // Profil et consentements

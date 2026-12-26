@@ -6,7 +6,7 @@ import { contientVoix, ouvrirMicro } from './micro.js';
 import { filtreVoix, mesurerVoix, recordingName, vadInit, vadStep } from './vad.js';
 
 /** Avance minimale prise avant la voix, et durée au bout de laquelle un enregistreur sans voix est remplacé (plus court quand Aura parle : moins de sa voix dans le fichier). */
-export const AVANCE_MS = 700, RELAIS_MS = 3000, RELAIS_AURA_MS = 900;
+export const AVANCE_MS = 700, RELAIS_MS = 3000, RELAIS_AURA_MS = 900, EXTRAIT_MS = 1000, QUEUE_MS = 300;
 const TIC = 60, APPRENDRE_MS = 2500;
 
 /**
@@ -35,10 +35,10 @@ export function horloge(faire, ms) {
 }
 
 /**
- * Ouvre le micro. Événements : onNiveau(s, seuil), onDebut() (un son commence), onParole() (c'est une voix), onPhrase(fichier | null) (null : bruit),
+ * Ouvre le micro. Événements : onNiveau(s, seuil), onDebut() (un son commence), onParole() (c'est une voix), onPhrase(fichier | null) (null : bruit), onExtrait(fichier) (début d'un son pris pendant qu'Aura parle),
  * onMuet() (le micro ne transmet rien, ou a été repris par le téléphone).
  */
-export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut = () => {}, onParole = () => {}, onPhrase = () => {}, onMuet = () => {}, silenceMs = 800, courtMs = 1200, maxMs = 60000, muetMs = 2000, echo = 0 } = {}) {
+export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut = () => {}, onParole = () => {}, onPhrase = () => {}, onExtrait = () => {}, onMuet = () => {}, silenceMs = 800, courtMs = 1200, maxMs = 60000, muetMs = 2000, echo = 0 } = {}) {
   const stream = await ouvrirMicro({ echo: !brut });
   // Moteur audio créé APRÈS l'ouverture du micro : sur Android, un moteur plus ancien peut rester bloqué à zéro.
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
@@ -50,7 +50,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
 
   const buf = new Float32Array(an.fftSize), grand = new Float32Array(long.fftSize);
   const neuf = (floor) => { const v = vadInit(); if (floor) v.floor = floor; v.finMs = silenceMs; v.courtMs = courtMs; return v; };
-  let v = neuf(), g = null, prise = null, enCours = 0, confirme = false, ferme = false, tic = 0, pic = 0, depuis = performance.now(), signale = false, dernierEcho = echo, dernierHaut = 0;
+  let v = neuf(), g = null, prise = null, enCours = 0, confirme = false, ferme = false, tic = 0, pic = 0, sourdJusqua = 0, depuis = performance.now(), signale = false, dernierEcho = echo, dernierHaut = 0;
 
   // Enregistreurs d'avance : le plus ancien sert dès qu'une voix commence ; le suivant part avant que l'ancien soit jeté, il n'y a donc jamais de trou.
   let avance = [];
@@ -62,7 +62,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
   };
   preparer();
   const commencer = (force = false) => {
-    const { mr, morceaux } = avance.shift() ?? preparer(), p = prise = { mr, t0: performance.now(), force, annulee: false, demande: false, voiceMs: 0 };
+    const { mr, morceaux } = avance.shift() ?? preparer(), p = prise = { mr, morceaux, t0: performance.now(), force, annulee: false, demande: false, voiceMs: 0, aura: Boolean(g) };
     avance = avance.filter((a) => a.mr !== mr); avance.forEach(jeter); avance = [];
     enCours++; confirme = false;
     mr.onstop = async () => {
@@ -71,7 +71,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
       const voix = !p.annulee && son.size ? await contientVoix(ac, son) : false;
       enCours--; if (ferme) return;
       const garder = (voix ?? true) || p.demande && p.voiceMs >= 600;
-      onPhrase(!p.annulee && garder ? new File([son], recordingName(type), { type }) : null);
+      onPhrase(!p.annulee && garder ? Object.assign(new File([son], recordingName(type), { type }), { pendantAura: p.aura }) : null);
     };
     onDebut();
   };
@@ -86,6 +86,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     if (ferme) return;
     if (++tic % 20 === 0 && ac.state !== 'running') ac.resume().catch(() => {});   // appel, autre application : l'écoute repart d'elle-même
     if (!prise) relayer();
+    if (performance.now() < sourdJusqua) return;   // les derniers sons d'Aura résonnent encore
     an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
     if (g && !prise) {   // Aura parle
       v.s = v.s * 0.5 + r * 0.5; const seuil = Math.max(0.003, v.floor * 2.2); onNiveau(0, 1);
@@ -100,6 +101,11 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
       return;
     }
     if (!confirme && tic % 2 === 0 && estVoix()) { confirme = true; onParole(); }
+    // Aura parle toujours : un court extrait dit si c'est vraiment la personne. L'enregistrement continue, sa phrase ne sera pas coupée.
+    if (g && prise.aura && !prise.extrait && t - prise.t0 >= EXTRAIT_MS) {
+      const { mr, morceaux } = prise, type = mr.mimeType || 'audio/webm'; prise.extrait = true;
+      onExtrait(Object.assign(new File([new Blob(morceaux, { type })], recordingName(type), { type }), { pendantAura: true }));
+    }
     if (v.done) terminer();
     else if (!v.speaking && !prise.force) terminer(true);   // bruit constant (moteur, ventilateur) : on se recale dessus
     else if (t - prise.t0 > (prise.force && v.voiceMs < 200 ? 10000 : maxMs)) terminer();
@@ -115,7 +121,7 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     /** `aura` : Aura est en train de parler, son écho ne doit pas compter. */
     garde(aura) {
       if (aura && !g) g = gardeInit(dernierEcho);
-      else if (!aura && g) { dernierEcho = g.echo; g = null; if (!prise) { v = neuf(v.floor); depuis = performance.now(); pic = 0; } }
+      else if (!aura && g) { dernierEcho = g.echo; g = null; if (!prise) { v = neuf(v.floor); depuis = performance.now(); pic = 0; sourdJusqua = performance.now() + QUEUE_MS; avance.forEach(jeter); avance = []; setTimeout(() => { if (!ferme && !prise && !avance.length) preparer(); }, QUEUE_MS / 2); } }
     },
     /** Ce qui vient d'être entendu était la voix d'Aura : il faudra désormais parler plus fort que cela. */
     apprendre() { dernierEcho = Math.max(dernierEcho, dernierHaut * 0.8); if (g) { g.echo = dernierEcho; g.connu = true; } },
@@ -135,6 +141,29 @@ const STOP = /^(non |ok |aura |s il te plait )*(stop|arrete( toi| de parler)?|at
 export const acquiesce = (t) => ACQUIESCE.test(plat(t).join(' '));
 /** « Stop », « attends » : Aura se tait et écoute, sans rien répondre. */
 export const demandeSilence = (t) => STOP.test(plat(t).join(' '));
+/**
+ * Paroles de la personne dans un son pris pendant qu'Aura parlait : les suites de mots qu'Aura est en train de dire sont retirées (« Emmanuel Mac » compris).
+ * `suite` : nombre de mots d'affilée à partir duquel c'est sa voix. Rend { mots, texte } : `texte` garde l'écriture d'origine.
+ */
+export function sansAura(entendu, dit, suite = 2) {
+  const brut = String(entendu ?? ''), a = [...brut.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ m: plat(m[0]).join(''), d: m.index, f: m.index + m[0].length })), b = plat(dit), mots = []; let texte = '', pos = 0;
+  const pareil = (x, y) => x === y || x.length > 2 && y.length > 2 && (y.startsWith(x) || x.startsWith(y));
+  for (let i = 0; i < a.length;) {
+    let n = 0; for (let j = 0; j < b.length; j++) { let k = 0; while (i + k < a.length && j + k < b.length && pareil(a[i + k].m, b[j + k])) k++; if (k > n) n = k; }
+    if (n > suite && /[.?!]/.test(brut.slice(a[i + n - 2].f, a[i + n - 1].d))) n--;   // « … tu dis. Et le prix ? » : ce « Et » ouvre la phrase de la personne
+    if (n >= suite || n > 0 && n === a.length) { texte += brut.slice(pos, a[i].d); i += n; pos = a[i - 1].f; } else mots.push(a[i++].m);
+  }
+  return { mots, texte: (texte + brut.slice(pos)).replace(/\s+/g, ' ').replace(/^[\s,.;:!?…'’-]+/, '').trim() };
+}
+/**
+ * Faut-il qu'Aura se taise ? Seulement si une autre voix que la sienne est comprise : « stop », « attends », ou au moins deux mots nets qui ne sont pas les siens.
+ * Avant, tout son un peu fort la coupait : elle s'interrompait elle-même.
+ */
+export function vraieInterruption(entendu, dit, net = true) {
+  const { mots } = sansAura(entendu, dit); if (!mots.length) return false;
+  if (demandeSilence(mots.join(' '))) return true;
+  return net && mots.length >= 2 && mots.length >= plat(entendu).length * 0.4 && !acquiesce(mots.join(' '));
+}
 /** Aura s'est-elle entendue elle-même ? Il faut au moins trois mots qui se suivent comme dans ce qu'elle vient de dire. */
 export function estEcho(entendu, dit) {
   const a = plat(entendu), b = plat(dit); if (a.length < 3) return false;
