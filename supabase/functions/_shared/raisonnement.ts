@@ -37,6 +37,7 @@ export function effortRaisonnement(message: string, voice = false): EffortRaison
 
   const forts = FORT.filter((signal) => signal.test(m)).length;
   const moyens = MOYEN.filter((signal) => signal.test(m)).length;
+  const calculNumerique = /\\b\\d+(?:[.,]\\d+)?\\s*(?:%|\\+|\\-|\\*|\\/|×|÷)\\s*(?:de\\s*)?\\d+(?:[.,]\\d+)?\\b/i.test(message);
   const mots = m.split(/\s+/).length;
 
   // Les tâches explicitement complexes ou longues méritent le meilleur budget.
@@ -44,6 +45,6 @@ export function effortRaisonnement(message: string, voice = false): EffortRaison
 
   // Un calcul, une explication technique ou une tâche de programmation simple
   // justifie un niveau intermédiaire, sans surclasser la conversation ordinaire.
-  if (moyens >= 1 || mots > 180) return "medium";
+  if (moyens >= 1 || calculNumerique || mots > 180) return "medium";
   return "low";
 }
