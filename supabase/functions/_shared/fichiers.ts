@@ -193,7 +193,24 @@ export const estDictionnaire = (url: string | null | undefined) => { try { const
 
 /** CV, lettre, attestation : rien n'est inventé sur la personne. */
 export const documentPersonnel = (message: string) => /\b(?:cv|curriculum|lettre|attestation|contrat|biographie|resume professionnel|cover letter)\b/.test(plat(message)) && VERBE.test(plat(message));
-export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Interdit : années de début ou de fin déduites, langues, loisirs, formations ou qualités qu'elle n'a pas donnés ; écris [à compléter], ou n'écris pas la rubrique. Ne parle pas du modèle ni du guide suivi.]";
+/** « Tu te souviens de notre discussion ? », « tu as déjà mes coordonnées » : le document de la personne aide à répondre sans rien redemander. */
+export const parleDeCeQuiEstConnu = (message: string) => message.split(/\s+/).length <= 25 && /\b(?:souvien\w*|souvenir|rappell?es?|oublie\w*|notre (?:discussion|conversation)|coordonnees|mon (?:numero|telephone|mail|e-?mail|adresse|poste|diplome|experience|parcours|entreprise)|mes (?:infos?|informations|experiences?|diplomes?|competences)|deja (?:donne|envoye|dit|ecrit|partage))\b/.test(plat(message));
+export const CONSIGNE_CONNU = "[Ce document contient déjà les informations de la personne : ne les redemande pas (nom, téléphone, e-mail, ville, expériences). Si elle attend son fichier, propose « mets-le en Word », sans autre question.]";
+const proche = (a: string, b: string) => {
+  if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  let j = 0; while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  return Math.max(a.length, b.length) - i - j <= 1;
+};
+/** Un nom écrit en capitales dans le document d'origine (entreprise, école, sigle) et déformé d'une lettre par la réécriture reprend son orthographe. Les titres tout en capitales ne comptent pas : ils se traduisent. */
+export function nomsExacts(texte: string, source: string | null | undefined): string {
+  if (!source) return texte;
+  const noms = new Set(source.split("\n").filter((l) => /\p{Ll}{3}/u.test(l) && !/^\s*#/.test(l)).flatMap((l) => l.replace(/\*\*[^*]+\*\*/g, (m) => /\p{Ll}/u.test(m) ? m : " ").match(/(?<!\p{L})\p{Lu}{6,}(?!\p{L})/gu) ?? []));
+  if (!noms.size) return texte;
+  const connus = new Set(plat(source).match(/[a-z0-9]+/g) ?? []), ecrits = new Set(plat(texte).match(/[a-z0-9]+/g) ?? []), absents = [...noms].filter((n) => !ecrits.has(plat(n)));
+  return absents.length ? texte.replace(/(?<![\p{L}@.\/-])\p{Lu}\p{L}{4,}(?!\p{L}|@)/gu, (m) => connus.has(plat(m)) ? m : absents.find((n) => plat(n)[0] === plat(m)[0] && proche(plat(n), plat(m))) ?? m) : texte;
+}
+export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Interdit : années de début ou de fin déduites, langues, loisirs, formations ou qualités qu'elle n'a pas donnés ; écris [à compléter], ou n'écris pas la rubrique. Recopie les noms propres (entreprises, écoles, villes, sigles), téléphones et e-mails lettre pour lettre. Ne redemande jamais ce qui est déjà donné. Ne parle pas du modèle ni du guide suivi.]";
 
 const NOM: Record<Format, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" };
 const QUALITE = "Niveau attendu : celui d'un consultant qui livre à un client. Verbes d'action, faits précis, une idée par ligne, vocabulaire du métier, aucune faute, aucune répétition ; bannis les formules creuses (« dynamique », « motivé », « rigoureux », « diverses tâches »). Une expérience s'écrit « **Poste, employeur, ville** | dates » sur une ligne, puis ses puces. ";

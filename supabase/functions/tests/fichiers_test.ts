@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, demandeRefaire, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { nomsExacts, consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, demandeRefaire, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -71,7 +71,7 @@ Deno.test("fil : « c'est quoi le souci ? » parle de la conversation ; une vrai
   for (const q of ["c'est quoi la photosynthèse ?", "qu'est-ce qu'un souci ?", "alors explique-moi comment fonctionne une turbine à gaz dans une centrale", "Bonjour", "c'est quoi le problème de Fermat dans l'histoire des mathématiques modernes ?"]) assert(!renvoieAuFil(q), q);
 });
 
-async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[], autres: string[] = [], sansRappel = false) {
+async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[], autres: string[] = [], sansRappel = false, plus: Record<string, unknown> = {}) {
   const vrai = globalThis.fetch, envois: string[] = [], recherches: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
@@ -79,7 +79,7 @@ async function parler(message: string, histoire: { role: string; content: string
   }) as typeof fetch;
   const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {}, redactions: async () => { recherches.push("redactions"); return autres; } } as unknown as Store;
   try {
-    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, rappel: !sansRappel, conversation_id: "22222222-2222-4222-8222-222222222222" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, rappel: !sansRappel, conversation_id: "22222222-2222-4222-8222-222222222222", ...plus }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
     return { envois, recherches, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
   } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 }
@@ -159,4 +159,19 @@ Deno.test("fichier : suite de la conversation du 26/12 (promesse, langue, versio
   const c = await parler("ramène moi en version ordinateur", remis, [], [cv]); assertEquals(c.envois.length, 0); assert(c.texte.includes("docx | MINA TOTO"));
   const d = await parler("en version francais", remis, [PLEIN], [cv]); assertEquals(d.envois.length, 1); assert(d.envois[0].includes("PLANT TECHNICIAN") && d.texte.includes("```fichier"), d.texte.slice(0, 200));
   for (const q of ["merci", "comment dire bonjour en anglais ?"]) assertEquals(demandeFichier(q, remis), null, q);
+});
+Deno.test("fichier : bon sens (rien n'est redemandé, le fichier envoyé sert, les noms propres restent exacts)", async () => {
+  const cv = `# MINA TOTO\nBouaké | +225 01 02 03 04 05 | mina@example.org\n\n## PROFIL\n${"Technicienne de maintenance avec une solide pratique du terrain. ".repeat(6)}\n\n## EXPÉRIENCE\n\n**TECHNICIENNE** | avril 2025 – Présent\n*TARINKOU – centrale NORDEL 5, Bouaké*\n- Conduit les rondes.\n\n## FORMATION\n**DUT, école ESCIA** | 2021–2023\n\n## COMPÉTENCES\n- Maintenance`;
+  // 1. CV envoyé plus tôt dans la conversation, puis « en Word » et « envoie-le moi ».
+  const envoye = { attachment_name: "cv.docx", attachment_text: cv, attachment_document: true, attachment_suite: true }, rendu = "```fichier\ndocx | CV\n" + cv.replace(/TARINKOU/g, "Tarinkov") + "\n```";
+  const a = await parler("je veux un modèle de mon CV en Word", [U("voici mon CV"), A("Bien reçu.")], [rendu], [], false, envoye);
+  assert(a.texte.includes("```fichier") && !a.texte.includes("trombone"), a.texte.slice(0, 300)); for (const m of ["TARINKOU", "+225 01 02 03 04 05", "mina@example.org", "Bouaké"]) assert(a.texte.includes(m), `${m} : ${a.texte.slice(0, 500)}`); assert(!a.texte.includes("Tarinkov")); assert(a.envois[0].includes("TARINKOU") && a.envois[0].includes("lettre pour lettre"));
+  const b = await parler("envoie-le moi", [U("voici mon CV"), A("Bien reçu."), U("je veux mon CV en Word"), A("Dès que vous confirmez, je génère le fichier Word.")], [rendu], [], false, envoye); assert(b.texte.includes("```fichier") && b.texte.includes("TARINKOU"), b.texte.slice(0, 300));
+  // 2. « Tu te souviens ? » : le document connu est sous les yeux d'Aura ; jamais si la mémoire est coupée ni pour un autre sujet.
+  const fil = [U("mets mon CV en version Word"), A("Un instant.")];
+  const c = await parler("tu ne te souviens plus de notre discussion ?", fil, ["Oui."], [cv]); assert(c.envois[0].includes("mina@example.org") && c.envois[0].includes("ne les redemande pas"));
+  assert(!(await parler("tu ne te souviens plus de notre discussion ?", fil, ["Oui."], [cv], true)).envois[0]?.includes("mina@example.org"));
+  assert(!(await parler("quelle est la capitale du Ghana ?", fil, ["Accra."], [cv])).envois[0]?.includes("mina@example.org"));
+  // 3. Les titres se traduisent, les mots justes ne bougent pas.
+  assertEquals(nomsExacts("## PROJETS\nTechnicien chez Tarinkou et Tarinko", "## PROJECTS\nWorks at TARINKOU, Abidjan"), "## PROJETS\nTechnicien chez Tarinkou et Tarinko"); assertEquals(nomsExacts("## PROJETS\nchez Tarinko", "## PROJECTS\nWorks at TARINKOU, Abidjan"), "## PROJETS\nchez TARINKOU"); assertEquals(nomsExacts("Bonjour", null), "Bonjour");
 });

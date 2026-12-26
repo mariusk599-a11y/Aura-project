@@ -31,3 +31,9 @@ Tests : `supabase/functions/tests/fichiers_test.ts`, `tests/fichier.test.cjs`.
 
 ## Modifier un message envoyé
 Le crayon à côté d'un message l'ouvre sur place. À l'envoi, `modifie {texte, rang}` part avec la question ; `retirerDepuis` (`store.ts`) met l'ancien message et sa suite à l'état « streaming », ignoré par la lecture et l'affichage. Rien n'est effacé de la base. Test : `tests/modifier.test.cjs`.
+
+## Bon sens (26/12/2026)
+- Un document envoyé plus tôt dans la conversation sert de base au fichier demandé.
+- « Tu te souviens ? », « mes coordonnées » : le document connu est donné au modèle, qui ne redemande rien (`parleDeCeQuiEstConnu`, réglage « mémoire » respecté).
+- `nomsExacts` : un nom en capitales déformé d'une lettre par la réécriture reprend son orthographe d'origine. Au-delà d'une lettre, rien n'est corrigé.
+- Limite : le texte d'un fichier envoyé vit dans la page ouverte ; il n'est pas gardé après un rechargement.
