@@ -6,7 +6,7 @@ const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'te
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' }, B = '```';
 const CV = `# MINA TOTO
 **Electromechanical Maintenance Technician**
-Abidjan, Côte d’Ivoire | mina@example.org
+[Ville], Côte d’Ivoire | [Téléphone] | mina@example.org
 *Open to international relocation*
 
 ## PROFESSIONAL SUMMARY
@@ -17,8 +17,7 @@ Technician with experience in industrial plant monitoring, preventive and correc
 *   **Maintenance:** fault finding, electromechanical repairs.
 
 ## WORK EXPERIENCE
-**Maintenance Technician**
-*Central plant, Abidjan | April 2025 – Present*
+**Maintenance Technician, Central plant, Abidjan** | April 2025 – Present
 *   Conducts technical rounds & monitors <equipment>.
 *   Performs lockout and tagout before each intervention.
 
@@ -45,9 +44,11 @@ srv.listen(4232, async () => {
     const prendre = async (clic) => { const [d] = await Promise.all([p.waitForEvent('download'), clic()]); const c = await d.path(); if (process.env.CAPTURE) fs.copyFileSync(c, `${process.env.CAPTURE}/${d.suggestedFilename()}`); return { nom: d.suggestedFilename(), o: fs.readFileSync(c).toString('latin1') }; };
     const w = await prendre(() => z.locator('[data-format="docx"]').click()); check(w.nom === 'MINA TOTO.docx' && w.o.startsWith('PK') && w.o.includes('word/document.xml'), 'un vrai fichier Word est téléchargé');
     const pdf = await prendre(() => z.locator('[data-format="pdf"]').click()); check(pdf.nom === 'MINA TOTO.pdf' && pdf.o.startsWith('%PDF'), 'un vrai PDF est téléchargé');
+    check(await z.locator('mark').count() === 2 && /en jaune/.test(await z.innerText()), 'les passages à modifier sont en jaune');
     const m = await p.evaluate(() => ({ l: document.documentElement.scrollWidth, h: [...document.querySelectorAll('.fichier .btn')].map((x) => x.getBoundingClientRect().height) })); check(m.l <= 390 && m.h.every((h) => h >= 32), 'aucun débordement sur téléphone');
     await p.locator('[data-act="suite"]').last().click(); const w2 = await prendre(() => p.locator('.msg-suite [data-act="word"]').last().click()); check(w2.o === w.o || w2.o.length === w.o.length, 'le menu « ⋯ » donne aussi le document');
     await demander('un tableau de budget en excel', `Voici.\n\n${B}fichier\nxlsx | Budget\n| Poste | Montant |\n|---|---|\n| Loyer | 50000 |\n${B}`); const x = await prendre(() => p.locator('[data-format="xlsx"]').click()); check(x.nom === 'Budget.xlsx' && x.o.startsWith('PK'), 'un vrai fichier Excel est téléchargé');
+    await demander('cv et lettre', `Voici.\n\n${B}fichier\ndocx | Mon CV\n${CV}\n${B}\n\n${B}fichier\ndocx | Ma lettre\nObjet : candidature\n\nMadame, Monsieur,\n${B}`); const l = await prendre(() => p.locator('.fichier').last().locator('[data-format="docx"]').click()); check(l.nom === 'Ma lettre.docx' && await p.locator('.msg').last().locator('.fichier').count() === 2, 'deux documents, chacun avec son fichier');
     await demander('piège', `${B}fichier\ndocx | <img src=x onerror=window.pirate=1>\n<script>window.pirate=1</script>\n${B}`); check(!(await p.evaluate(() => window.pirate)), 'un texte piégé reste du texte'); check(errors.length === 0, `aucune erreur JavaScript ${errors.join(' ')}`);
   } catch (e) { check(false, e.message.replace(/\s+/g, ' ').slice(0, 400)); }
   await b.close(); srv.close(); console.log(`${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);

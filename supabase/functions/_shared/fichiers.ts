@@ -2,7 +2,7 @@
 // Le document est placé dans un bloc ```fichier (première ligne : format | titre) ; l'application le montre et fabrique le Word, le PDF ou l'Excel sur l'appareil.
 export type Format = "docx" | "pdf" | "xlsx";
 type Msg = { role: string; content: string };
-export interface DemandeFichier { format: Format; source: string | null; convertir: boolean }
+export interface DemandeFichier { format: Format; source: string | null; convertir: boolean; modele?: boolean }
 
 const plat = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
 const WORD = "word|xord|wrod|wor|docx?", F = `(?:${WORD}|pdf|excel|exel|xlsx?)`;
@@ -80,6 +80,11 @@ const GENRES: Genre[] = [
   { nom: "votre exposé", dit: /\b(?:expose|dissertation|memoire de fin|discours)\b/, contenu: tete("expose|dissertation|memoire|discours"), methode: "titre ; introduction avec la question posée ; deux ou trois parties titrées avec exemples précis ; conclusion" },
   { nom: "votre document", dit: /\b(?:projet|programme|attestation|proces verbal|devis|cahier des charges|biographie|dossier|fiche)\b/, contenu: /./, methode: "" },
 ];
+/** « Un modèle de CV anonyme, avec juste des parties à modifier » : tout est rédigé, seuls les champs personnels restent entre crochets. */
+export const demandeModele = (message: string) => { const t = plat(message); return t.length <= 700 && !EXPLIQUE.test(t.replace(/^(?:est[- ]ce que )?(?:tu peux|peux[- ]tu|pouvez[- ]vous|aura peut) /, "")) && genresDe(message).length > 0 && /\b(?:modeles?|templates?|anonym\w*|vierges?|exemples? de|(?:a|parties a|champs a) (?:modifier|personnaliser|remplir|completer|adapter))\b/.test(t) && (VERBE.test(t) || /^(?:un |des |le |une )?(?:modele|template|exemple)/.test(t)); };
+/** « Un CV et une lettre de motivation » : plusieurs documents dans la même réponse. */
+export const demandePlusieurs = (message: string) => { const t = plat(message); return t.length <= 1500 && !EXPLIQUE.test(t) && genresDe(message).length >= 2 && /\b(?:gener\w*|cre[ea]\w*|fais|faire|donne\w*|redig\w*|ecri[stv]\w*|prepar\w*|veux|voudrais|make|write|create)\b/.test(t) && /\bune? (?:\w+ ){0,2}(?:cv|lettre|contrat|rapport|budget|planning|devis|business plan|plan d'affaires?|attestation|programme|expose)\b/.test(t); };
+export const genresDe = (message: string) => { const t = plat(message); return GENRES.filter((g) => g.methode && g.dit.test(t)).slice(0, 3); };
 const genreDe = (message: string) => { const t = plat(message); return GENRES.find((g) => g.dit.test(t)) ?? null; };
 /** « mon CV », « ma lettre pour la banque » : le document que la personne possède déjà. */
 export function typeDocument(message: string): Genre | null {
@@ -104,29 +109,33 @@ export const travailleSur = (message: string) => { const t = plat(message); retu
 export const sansMatiere = (message: string) => { const t = plat(message); return genreDe(message)?.nom === "votre CV" && NOUVEAU.test(t) && t.split(" ").length <= 16 && !/\d/.test(t); };
 
 /** Contrôle avant de remettre un fichier : un document vide, trop court ou sans structure n'est jamais livré. */
-export function defautsFichier(doc: string, f: Format): { bloquants: string[]; forme: string[] } {
+export function defautsFichier(doc: string, f: Format, modele = false): { bloquants: string[]; forme: string[] } {
   const bloquants: string[] = [], forme: string[] = [], TROU = /\[[^\]\n]{2,60}\](?!\()/g, trous = doc.match(TROU) ?? [], plein = doc.replace(TROU, "").replace(/[#*_|>\s:-]+/g, " ").trim(), rangs = doc.split("\n").filter((x) => /^\s*\|.+\|\s*$/.test(x) && !/^[\s|:-]+$/.test(x)).length;
   if (f === "xlsx") { if (rangs < 3) bloquants.push("le tableau est vide ou presque vide"); return { bloquants, forme }; }
-  if (plein.length < 250 && rangs < 4) bloquants.push("le document est trop court pour être utile");
-  if (trous.length >= 4 && (plein.length < 500 || plein.length / trous.length < 70)) bloquants.push("il y a trop de passages à compléter");
+  if (plein.length < (modele ? 450 : 250) && rangs < 4) bloquants.push("le document est trop court pour être utile");
+  if (!modele && trous.length >= 4 && (plein.length < 500 || plein.length / trous.length < 45)) bloquants.push("il y a trop de passages à compléter");
   const parties = doc.split(/^#{2,3}\s+.*$/m).slice(1), vides = parties.filter((x) => x.replace(TROU, "").replace(/\*[^*\n]{2,30}:\s*\*/g, "").replace(/[^\p{L}\p{N}]+/gu, "").length < 3).length;
   if (vides >= 2 && vides >= parties.length / 3) bloquants.push("plusieurs rubriques sont vides : remplis-les avec ce qui est connu, ou retire-les");
   if (plein.length > 900 && parties.length < 2 && !/\b(?:madame|monsieur|dear|objet ?:|subject ?:)/.test(plat(doc))) forme.push("il manque des rubriques avec des titres ##");
+  if (modele && trous.length < 3) forme.push("les champs personnels doivent être entre crochets, par exemple [Prénom Nom]");
+  const sobre = doc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/^##\s.*experience/m.test(sobre) && !/^##\s.*(?:competence|skills)/m.test(sobre)) forme.push("il manque la rubrique Compétences");
   return { bloquants, forme };
 }
-export const documentDuBloc = (texte: string) => BLOC.exec(texte)?.[2].trim() ?? null;
+export const documentsDesBlocs = (texte: string) => [...texte.matchAll(new RegExp(BLOC.source, "g"))].map((m) => m[2].trim());
 export const consigneReprise = (defauts: string[]) => `[Contrôle avant livraison : ce fichier ne peut pas être remis. À corriger : ${defauts.join(" ; ")}. Réécris la réponse entière avec son bloc \`\`\`fichier, complète et bien structurée, uniquement avec ce que la personne a dit ou envoyé.]`;
 /** « Rédige en Word le programme de ma formation » : un document, pas un programme informatique. */
 export const ecritPasCode = (message: string) => { const t = plat(message); return /\b(?:en|au format|version|fichier)\s+(?:word|xord|docx?|pdf)\b/.test(t) && !EXPLIQUE.test(t) && !/\b(?:c\+\+|c#|php|java|html|css|sql|rust|kotlin|qui|logiciel|application|algorithme|en c)\b|c\+\+|c#/.test(t); };
 /** « Tu étais censée me livrer un fichier complet », « il est vide » : le fichier remis ne convient pas. */
 export const reclameComplet = (message: string) => { const t = plat(message); return t.split(" ").length <= 25 && !EXPLIQUE.test(t) && /\b(?:sense\w*|cense\w*|suppose\w*)\b[^]*\b(?:fichier|document|cv|livr\w*|donn\w*|fai\w*)\b|\b(?:vide|incomplet\w*|pas complet\w*|manque\w*|rien dedans|rien dans|pas rempli\w*)\b|\b(?:fichier|document|cv|version) complet\w*\b/.test(t); };
 export const demanderContenu = (nom: string, f: Format, langue?: string | null) => estFrancais(langue)
-  ? `Je n'ai pas retrouvé ${nom} : je préfère vous le demander plutôt que de vous donner un fichier vide.\n\nChoisissez le plus simple :\n- **Vous l'avez déjà** : touchez le trombone et envoyez-le ici.\n- **Il n'existe pas encore** : écrivez-moi en un seul message ce qu'il doit contenir${nom === "votre CV" ? " (nom, métier, expériences avec les dates, formation, compétences, langues)" : ""}.\n\nJe vous donne ensuite le fichier ${NOM[f]} complet.`
+  ? `Je n'ai pas retrouvé ${nom} : je préfère vous le demander plutôt que de vous donner un fichier vide.\n\nChoisissez le plus simple :\n- **Vous l'avez déjà** : touchez le trombone et envoyez-le ici.\n- **Il n'existe pas encore** : écrivez-moi en un seul message ce qu'il doit contenir${nom === "votre CV" ? " (nom, métier, expériences avec les dates, formation, compétences, langues)" : ""}.\n- **Vous préférez partir d'un modèle** : écrivez « modèle anonyme » suivi du document et du métier ; seuls les passages en jaune seront à modifier.\n\nJe vous donne ensuite le fichier ${NOM[f]} complet.`
   : `I could not find that document, so I would rather ask than give you an empty file.\n\n- **You already have it**: tap the paperclip and send it here.\n- **It does not exist yet**: tell me in one message what it should contain.\n\nI will then give you the complete ${NOM[f]} file.`;
 
 /** Ce que la personne veut comme fichier, et à partir de quoi. Null : ce n'est pas une demande de fichier. */
 export function demandeFichier(message: string, echanges: Msg[] = []): DemandeFichier | null {
   const t = plat(message); if (t.length > 1500) return null;
+  if ((demandeModele(message) || demandePlusieurs(message)) && !A_MOI.test(t)) { const f = VISE.exec(t); return { format: f ? format(f[1]) : "docx", source: null, convertir: false, modele: demandeModele(message) }; }
   const vise = VISE.exec(t), court = t.split(" ").length <= 14, aura = echanges.filter((m) => m.role === "assistant"), derniere = aura.at(-1)?.content ?? "";
   const document = aura.slice(-6).filter((m) => estDocument(m.content)).at(-1)?.content ?? null;
   const change = CHANGE.test(t.replace(/\b(?:sans attendre|sans tarder)\b/g, ""));
@@ -163,12 +172,14 @@ export const documentPersonnel = (message: string) => /\b(?:cv|curriculum|lettre
 export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Interdit : années de début ou de fin déduites, langues, loisirs, formations ou qualités qu'elle n'a pas donnés ; écris [à compléter], ou n'écris pas la rubrique. Ne parle pas du modèle ni du guide suivi.]";
 
 const NOM: Record<Format, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" };
-export const consigneFichier = (d: DemandeFichier, methode = "") => `[La personne veut un FICHIER ${NOM[d.format]}. L'application le fabrique avec ce que tu écris dans un bloc \`\`\`fichier ; ne dis donc jamais que tu ne peux pas, et n'explique pas comment l'enregistrer. Réponds ainsi : une phrase courte, puis
+const QUALITE = "Niveau attendu : celui d'un consultant qui livre à un client. Verbes d'action, faits précis, une idée par ligne, vocabulaire du métier, aucune faute, aucune répétition ; bannis les formules creuses (« dynamique », « motivé », « rigoureux », « diverses tâches »). Une expérience s'écrit « **Poste, employeur, ville** | dates » sur une ligne, puis ses puces. ";
+const CONSIGNE_ANONYME = "C'est un MODÈLE ANONYME prêt à modifier : aucun nom ni donnée réelle ou inventée. Tout ce qui est personnel est un champ court entre crochets : [Prénom Nom], [Téléphone], [Ville], [Entreprise], [2023 – 2026], [nombre]. TOUT LE RESTE est rédigé pour de vrai, en entier, pour le métier ou la situation indiqués : profil, missions, compétences, arguments, articles, calculs. Jamais une rubrique qui ne contient que des crochets. Sans métier indiqué, choisis un métier courant et dis-le après le bloc en proposant d'adapter. ";
+export const consigneFichier = (d: DemandeFichier, genres: { nom: string; methode: string }[] = []) => `[La personne veut un FICHIER ${NOM[d.format]}. L'application le fabrique avec ce que tu écris dans un bloc \`\`\`fichier ; ne dis donc jamais que tu ne peux pas, et n'explique pas comment l'enregistrer. Réponds ainsi : une phrase courte, puis
 \`\`\`fichier
 ${d.format} | Titre court du document
 le document COMPLET et final : # pour son titre, ## pour les rubriques, listes et tableaux simples${d.format === "xlsx" ? " (ici, un ou plusieurs tableaux)" : ""}
 \`\`\`
-Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? "Pars du document déjà rédigé dans la conversation : garde tous ses faits et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${methode ? `Méthode de ce document, dans cet ordre : ${methode}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
+Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? "Pars du document déjà rédigé dans la conversation : garde tous ses faits et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
 
 const titreDe = (doc: string) => (/^#{1,3}\s+(.+)$/m.exec(doc)?.[1] ?? doc.split("\n").find((x) => x.trim()) ?? "Document").replace(/[*_`#|]/g, "").trim().slice(0, 70) || "Document";
 export const bloc = (f: Format, doc: string, titre = titreDe(doc)) => `\`\`\`fichier\n${f} | ${titre}\n${doc.replace(/^```.*$/gm, "").trim()}\n\`\`\``;
@@ -185,8 +196,9 @@ export function fichierDejaDonne(precedente: string, langue?: string | null): st
 }
 /** Le modèle oublie parfois le bloc, son en-tête ou sa fin : le fichier est donné quand même. */
 export function rangerFichier(texte: string, d: DemandeFichier): string {
-  const m = BLOC.exec(texte);
-  if (!m) return estDocument(texte) ? `${texte.trim().split("\n").find((x) => INTRO.test(plat(x)) && x.length < 220) ?? `Voici votre fichier **${NOM[d.format]}**.`}\n\n${bloc(d.format, isolerDocument(texte))}` : texte;
-  const tete = /^\s*(docx|pdf|xlsx)\s*\|\s*(.+)$/i.exec(m[1]), doc = tete ? m[2] : `${m[1]}\n${m[2]}`;
-  return `${texte.slice(0, m.index).trim()}\n\n${bloc(d.format, doc, tete?.[2].trim().slice(0, 70))}\n\n${texte.slice(m.index + m[0].length).trim()}`.trim();
+  if (!BLOC.test(texte)) return estDocument(texte) ? `${texte.trim().split("\n").find((x) => INTRO.test(plat(x)) && x.length < 220) ?? `Voici votre fichier **${NOM[d.format]}**.`}\n\n${bloc(d.format, isolerDocument(texte))}` : texte;
+  return texte.replace(new RegExp(BLOC.source, "g"), (_, premiere: string, reste: string) => {
+    const tete = /^\s*(docx|pdf|xlsx)\s*\|\s*(.+)$/i.exec(premiere);
+    return `\n\n${bloc(d.format, tete ? reste : `${premiere}\n${reste}`, tete?.[2].trim().slice(0, 70))}\n\n`;
+  }).replace(/\n{3,}/g, "\n\n").trim();
 }

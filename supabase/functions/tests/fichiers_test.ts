@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -23,7 +23,7 @@ Technician with experience in industrial plants, preventive and corrective maint
 **LANGUAGES**
 *   **French:** Fluent
 *   **English:** Basic`;
-const PLEIN = "Voici.\n\n```fichier\ndocx | CV\n# Mina\n\n## Profil\nÉlectricienne avec trois ans de pratique chez un artisan, à l'aise en dépannage et en pose de tableaux.\n\n## Expérience\n- Pose de prises, de tableaux et de luminaires dans des logements.\n- Dépannage chez les particuliers et contrôle des installations.\n\n## Formation\nCAP électricité, 2022.\n```";
+const PLEIN = "Voici.\n\n```fichier\ndocx | CV\n# Mina\n\n## Profil\nÉlectricienne avec trois ans de pratique chez un artisan, à l'aise en dépannage et en pose de tableaux.\n\n## Expérience\n- Pose de prises, de tableaux et de luminaires dans des logements.\n- Dépannage chez les particuliers et contrôle des installations.\n\n## Formation\nCAP électricité, 2022.\n\n## Compétences\nLecture de schémas, câblage, mesure et mise en sécurité.\n```";
 const SUITE = `\n\n---\n\n**Conseil important :**\nTransformez ce texte en fichier Word.\n\nSouhaitez-vous une lettre ?\n\n---\n\n**[Votre nom]**\n\nDear Hiring Manager,\n\n**Question :** quel poste visez-vous ?`;
 const fil = [U("daccord alors fais ca"), A(CV + SUITE)];
 
@@ -118,4 +118,14 @@ Deno.test("mémoire : un document déjà écrit sert dans toutes les conversatio
   const b = await parler("améliore ma lettre pour la banque", [], ["Voici."], [lettre("prêt de la banque")]); assert(b.envois[0].includes("prêt de la banque") && !b.envois[0].includes("```fichier")); assert(!b.recherches.includes("web"));
   for (const q of ["améliore mon CV", "ajoute le permis B à mon cv", "traduis ma lettre de motivation en anglais", "relis mon rapport"]) assert(travailleSur(q), q);
   for (const q of ["améliore mon anglais", "comment améliorer mon CV ?", "Bonjour", "quel est le budget de la Côte d'Ivoire ?", "écris une lettre de motivation"]) assert(!travailleSur(q), q);
+});
+const ANONYME = "Voici.\n\n```fichier\ndocx | Modèle de CV\n# [Prénom Nom]\nVendeuse en boutique\n[Ville] | [Téléphone] | [E-mail]\n\n## Profil\nVendeuse habituée à la vente de vêtements, à la tenue de caisse et à la mise en rayon, avec un sens précis du conseil et du suivi des clientes régulières.\n\n## Expérience professionnelle\n**Vendeuse, [Entreprise], [Ville]** | [2023 – 2026]\n- Accueille et conseille [nombre] clientes par jour, de la prise de besoin à l'encaissement.\n- Tient la caisse et contrôle les écarts à chaque fermeture.\n- Met en rayon les arrivages et refait la vitrine chaque semaine.\n\n## Formation\n[Diplôme], [École] | [Année]\n\n## Compétences\n- Vente et conseil, encaissement, gestion du stock, inventaire, relation avec la clientèle.\n```";
+Deno.test("modèle anonyme et plusieurs documents : rédigés en entier, champs personnels seulement", async () => {
+  for (const q of ["crée un cv parfait anonyme avec juste des parties à modifier", "donne-moi un modèle de lettre de motivation", "est-ce que tu peux me faire un modèle de contrat de travail ?", "modèle anonyme de CV pour vendeuse"]) { assert(demandeModele(q), q); assert(demandeFichier(q, fil)?.modele, q); }
+  for (const q of ["comment faire un modèle de CV ?", "quel est le modèle de ton téléphone ?", "fais-moi un CV en word", "mets mon CV en version Word"]) assert(!demandeModele(q), q);
+  assert(demandePlusieurs("rédige un CV, une lettre de motivation et un planning pour une vendeuse")); assert(!demandePlusieurs("quelle différence entre un CV et une lettre ?"));
+  const a = await parler("crée un CV anonyme pour vendeuse avec juste des parties à modifier", [], [ANONYME]); assert(a.texte.includes("[Prénom Nom]") && a.texte.includes("```fichier"), a.texte); assert(a.envois.at(-1)!.includes("MODÈLE ANONYME")); assert(!a.envois.at(-1)!.includes("Contrôle avant livraison"), "aucune reprise inutile");
+  const deux = `${ANONYME}\n\n\`\`\`fichier\ndocx | Lettre\nObjet : candidature\n\nMadame, Monsieur,\n\n${"Je vous propose ma candidature au poste de vendeuse dans votre boutique, avec mon expérience. ".repeat(6)}\n\n[Signature], [Ville], [Date]\n\`\`\``;
+  const b = await parler("fais-moi un modèle anonyme de CV et une lettre de motivation pour vendeuse", [], [deux]); assertEquals(b.texte.match(/```fichier/g)!.length, 2); assert(b.envois.at(-1)!.includes("CHACUN"));
+  const c = await parler("mets ça en pdf", [U("x"), A(ANONYME)], []); assertEquals(c.envois.length, 0); assert(c.texte.includes("pdf | "), c.texte);
 });

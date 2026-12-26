@@ -60,7 +60,7 @@ export function renderMarkdown(md, sourceCount = 0) {
       }
       if (lang === 'fichier') {   // document à télécharger : montré ici, fabriqué sur l'appareil à la demande
         const f = lireFichier(code), boutons = [f.format, ...['docx', 'pdf'].filter((x) => x !== f.format)].filter((x) => x !== 'xlsx' || /^\s*\|.+\|\s*$/m.test(f.texte));
-        out.push(`<section class="fichier" data-block="${idx}"><div class="fichier-tete"><strong>${esc(f.titre)}</strong><span class="fichier-actions">${boutons.map((x, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-act="fichier" data-format="${x}">${k ? '' : 'Télécharger '}${{ docx: 'Word', pdf: 'PDF', xlsx: 'Excel' }[x]}</button>`).join('')}</span></div><div class="fichier-texte">${renderMarkdown(f.texte.replace(/^```.*$/gm, '')).html}</div></section>`);
+        out.push(`<section class="fichier" data-block="${idx}"><div class="fichier-tete"><strong>${esc(f.titre)}</strong><span class="fichier-actions">${boutons.map((x, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-act="fichier" data-format="${x}">${k ? '' : 'Télécharger '}${{ docx: 'Word', pdf: 'PDF', xlsx: 'Excel' }[x]}</button>`).join('')}</span></div>${/\[[^\]\n]{2,60}\](?!\()/.test(f.texte) ? '<p class="fichier-aide">Les passages en jaune sont à modifier.</p>' : ''}<div class="fichier-texte">${renderMarkdown(f.texte.replace(/^```.*$/gm, '')).html.replace(/>([^<]*)</g, (_, t) => `>${t.replace(/\[[^\]\n]{2,60}\]/g, '<mark>$&</mark>')}<`)}</div></section>`);
         continue;
       }
       if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie

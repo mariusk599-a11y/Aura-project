@@ -16,3 +16,9 @@ Tests : `supabase/functions/tests/fichiers_test.ts`, `tests/fichier.test.cjs`.
 - **Mémoire** : CV, lettre, contrat, rapport, budget, planning… déjà rédigés servent dans toutes les conversations de la même personne, pour un fichier comme pour une amélioration.
 - **Méthode** : chaque type de document a son ordre de rubriques (`GENRES`).
 - **Contrôle** (`defautsFichier`) : vide, trop court, trop de passages à compléter, rubriques vides ou sans structure → une seule reprise. Si le document reste incomplet, aucun fichier n'est remis : les renseignements manquants sont demandés.
+
+## Modèles et plusieurs documents
+
+- « Modèle de CV anonyme » : tout est rédigé pour le métier, les champs personnels restent entre crochets et apparaissent en jaune (écran, Word, PDF).
+- « Un CV et une lettre » : un fichier par document, trois au plus par réponse.
+- Mise en page soignée : `versDocx(texte, true)`, `versPdf(texte, titre, true)`.

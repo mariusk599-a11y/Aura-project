@@ -29,23 +29,30 @@ const fichiers = (o) => zip(Object.entries(o).map(([nom, t]) => ({ nom, octets: 
 const TYPES = (l) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${l.map(([p, t]) => `<Override PartName="${p}" ContentType="application/vnd.openxmlformats-officedocument.${t}+xml"/>`).join('')}</Types>`;
 
 const RTL = /[\u0590-\u08ff]/;
-export function versDocx(md) {
-  const run = (m) => `<w:r><w:rPr>${m.c ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${m.g ? '<w:b/><w:bCs/>' : ''}${m.i ? '<w:i/><w:iCs/>' : ''}${m.taille ? `<w:sz w:val="${m.taille}"/>` : ''}${RTL.test(m.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(m.t)}</w:t></w:r>`;
-  const para = (ls, ppr = '', plus = {}) => `<w:p><w:pPr>${ppr}${RTL.test(ls.join('')) && !ppr.includes('w:spacing') ? '<w:bidi/>' : ''}</w:pPr>${ls.map((s) => (plus.c ? [{ t: s, ...plus }] : morceaux(s).map((m) => ({ ...m, ...plus }))).map(run).join('')).join('<w:r><w:br/></w:r>')}</w:p>`;
-  const corps = analyser(md).map((b) => {
+// Mise en page soignée des fichiers livrés par Aura : couleur sobre, rubriques soulignées, dates à droite, passages à modifier en jaune.
+const ENCRE = '1F3A5F', CHAMP = /(\[[^\]\n]{2,60}\])/;
+const enChamps = (ms) => ms.flatMap((m) => (m.c ? [m] : m.t.split(CHAMP).filter(Boolean).map((t) => ({ ...m, t, champ: CHAMP.test(t) }))));
+/** « **Poste, employeur** | 2023 – 2026 » : la date se place à droite. */
+const aDroite = (s) => { const m = /^(\*\*[^*|]+\*\*[^|]*?)\s+\|\s+([^|]{3,40})$/.exec(s.trim()); return m ? [m[1], m[2]] : null; };
+export function versDocx(md, soin = false) {
+  const run = (m) => `<w:r><w:rPr>${m.c ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${m.g ? '<w:b/><w:bCs/>' : ''}${m.i ? '<w:i/><w:iCs/>' : ''}${m.taille ? `<w:sz w:val="${m.taille}"/>` : ''}${m.champ ? '<w:highlight w:val="yellow"/>' : ''}${RTL.test(m.t) ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(m.t)}</w:t></w:r>`;
+  const para = (ls, ppr = '', plus = {}) => `<w:p><w:pPr>${ppr}${RTL.test(ls.join('')) && !ppr.includes('w:spacing') ? '<w:bidi/>' : ''}</w:pPr>${ls.map((s) => (plus.c ? [{ t: s, ...plus }] : (soin ? enChamps(morceaux(s)) : morceaux(s)).map((m) => ({ ...m, ...plus }))).map(run).join('')).join('<w:r><w:br/></w:r>')}</w:p>`;
+  const paraSoigne = (ls, ppr) => { const d = ls.map((s) => (RTL.test(s) ? null : aDroite(s))); return d.some(Boolean) ? para(ls.map((s, i) => (d[i] ? d[i].join('\t') : s)), `${ppr}<w:tabs><w:tab w:val="right" w:pos="9780"/></w:tabs>`).replace(/\t/g, '</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t xml:space="preserve">') : para(ls, ppr); };
+  const LT = soin ? 9780 : 9000;
+  const corps = analyser(md).map((b, i, tous) => {
     if (b.type === 'titre') return para([b.texte], `<w:pStyle w:val="Heading${b.niveau}"/>`);
     if (b.type === 'liste') return para([`${b.puce}\t${b.texte}`], '<w:tabs><w:tab w:val="left" w:pos="426"/></w:tabs><w:ind w:left="426" w:hanging="426"/>').replace(/\t/g, '</w:t><w:tab/><w:t xml:space="preserve">');
     if (b.type === 'code') return para(b.texte.split('\n').map((s) => s.replace(/\t/g, '    ')), '<w:shd w:val="clear" w:color="auto" w:fill="F2F4F8"/>', { c: true, taille: 18 });
     if (b.type === 'trait') return '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="AAAAAA"/></w:pBdr></w:pPr></w:p>';
-    if (b.type === 'table') { const l = Math.floor(9000 / b.lignes[0].length); return `<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${b.lignes[0].map(() => `<w:gridCol w:w="${l}"/>`).join('')}</w:tblGrid>${b.lignes.map((r, i) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${l}" w:type="dxa"/>${i ? '' : '<w:shd w:val="clear" w:color="auto" w:fill="E8EDF7"/>'}</w:tcPr>${para([c], '', i ? {} : { g: true })}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl><w:p/>`; }
-    return para(b.lignes);
+    if (b.type === 'table') { const l = Math.floor(LT / b.lignes[0].length); return `<w:tbl><w:tblPr><w:tblW w:w="${LT}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map((k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="${soin ? 'C5CEDA' : '999999'}"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid>${b.lignes[0].map(() => `<w:gridCol w:w="${l}"/>`).join('')}</w:tblGrid>${b.lignes.map((r, i) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="${l}" w:type="dxa"/>${i ? '' : '<w:shd w:val="clear" w:color="auto" w:fill="E8EDF7"/>'}</w:tcPr>${para([c], '', i ? {} : { g: true })}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl><w:p/>`; }
+    return soin ? paraSoigne(b.lignes, `${tous[i + 1]?.type === 'liste' ? '<w:keepNext/>' : ''}${i === 1 && tous[0].type === 'titre' && tous[0].niveau === 1 ? '<w:pStyle w:val="Entete"/>' : ''}`.replace(/(<w:keepNext\/>)(<w:pStyle[^>]*>)/, '$2$1')) : para(b.lignes);
   }).join('');
-  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', style = (n, t) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${t}"/></w:rPr></w:style>`;
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', style = (n, t, plus = '', bord = '') => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/>${bord}<w:spacing w:before="${soin && n === 1 ? 0 : 240}" w:after="${soin && n === 1 ? 40 : 80}"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/>${plus}<w:sz w:val="${t}"/></w:rPr></w:style>`;
   return fichiers({
     '[Content_Types].xml': TYPES([['/word/document.xml', 'wordprocessingml.document.main'], ['/word/styles.xml', 'wordprocessingml.styles']]), '_rels/.rels': RACINE('word/document.xml'),
     'word/_rels/document.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
-    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style(1, 32)}${style(2, 27)}${style(3, 24)}</w:styles>`,
-    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${corps}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
+    'word/styles.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="${soin ? 21 : 22}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="${soin ? 70 : 120}" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${soin ? `${style(1, 40, `<w:color w:val="${ENCRE}"/>`)}${style(2, 25, `<w:color w:val="${ENCRE}"/>`, `<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="2" w:color="${ENCRE}"/></w:pBdr>`)}${style(3, 22, `<w:color w:val="${ENCRE}"/>`)}<w:style w:type="paragraph" w:styleId="Entete"><w:name w:val="Entete"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="4A5568"/></w:rPr></w:style>` : `${style(1, 32)}${style(2, 27)}${style(3, 24)}`}</w:styles>`,
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${corps}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar ${['top', 'right', 'bottom', 'left'].map((k) => `w:${k}="${soin ? 1060 : 1417}"`).join(' ')} w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`,
   });
 }
 
@@ -74,9 +81,9 @@ const code = (c) => { const n = c.codePointAt(0); return n >= 32 && n < 127 || n
 /** Vrai si le PDF peut écrire ce texte sans rien perdre (sinon : Word, qui accepte toutes les écritures). */
 export const pdfPossible = (md) => [...adoucir(md)].every((c) => c === '\n' || c === '\r' || code(c) !== null);
 const larg = (s, m, t) => { if (m.c) return s.length * 0.6 * t; const T = m.g ? L2 : L1; let w = 0; for (const c of s) { const b = c.normalize('NFD')[0], n = b.charCodeAt(0); w += LARGE[c] ?? T[n - 32] ?? 600; } return w * t / 1000; };
-export function versPdf(md, titre = 'Document') {
+export function versPdf(md, titre = 'Document', soin = false) {
   if (!pdfPossible(md)) throw new Error('Cette écriture n’est pas possible en PDF ici : choisissez Word.');
-  const L = 595, H = 842, M = 62, pages = [[]]; let y = H - M;
+  const L = 595, H = 842, M = soin ? 53 : 62, ROI = '0.12 0.23 0.37 rg', pages = [[]]; let y = H - M;
   const chaine = (s) => [...s].map((c) => { const n = code(c) ?? 63; return n === 40 || n === 41 || n === 92 ? `\\${c}` : n > 126 ? `\\${n.toString(8).padStart(3, '0')}` : c; }).join('');
   const op = (s) => pages.at(-1).push(s), page = () => { pages.push([]); y = H - M; }, place = (h) => { if (y - h < M) page(); };
   const couper = (ms, t, l) => {   // mots gardés entiers ; un mot trop long est coupé
@@ -89,9 +96,11 @@ export function versPdf(md, titre = 'Document') {
     }
     return lignes;
   };
-  const ecrire = (ligne, X, Y, t) => { let px = X; for (const m of ligne) { op(`BT /${m.c ? 'F4' : m.g ? 'F2' : m.i ? 'F3' : 'F1'} ${t} Tf ${px.toFixed(2)} ${Y.toFixed(2)} Td (${chaine(m.t)}) Tj ET`); px += larg(m.t, m, t); } };
-  const bloc = (ms, t, X = M, l = L - M - X, inter = 1.38) => { for (const li of couper(ms, t, l)) { place(t * inter); y -= t * inter; ecrire(li, X, y, t); } };
+  const ecrire = (ligne, X, Y, t) => { let px = X; for (const m of ligne) { if (m.champ) op(`1 0.93 0.45 rg ${px.toFixed(2)} ${(Y - t * 0.24).toFixed(2)} ${larg(m.t, m, t).toFixed(2)} ${(t * 1.18).toFixed(2)} re f 0 g`); op(`BT /${m.c ? 'F4' : m.g ? 'F2' : m.i ? 'F3' : 'F1'} ${t} Tf ${px.toFixed(2)} ${Y.toFixed(2)} Td (${chaine(m.t)}) Tj ET`); px += larg(m.t, m, t); } };
+  const bloc = (brut, t, X = M, l = L - M - X, inter = 1.38) => { const ms = soin ? enChamps(brut) : brut; for (const li of couper(ms, t, l)) { place(t * inter); y -= t * inter; ecrire(li, X, y, t); } };
   for (const b of analyser(md)) {
+    if (soin && b.type === 'titre') { const t = [21, 13, 11.5][b.niveau - 1]; place(t * 4); y -= b.niveau === 1 ? 0 : 7; op(ROI); bloc(morceaux(b.texte).map((m) => ({ ...m, g: true })), t); op('0 g'); if (b.niveau === 2) { y -= 4; op(`0.12 0.23 0.37 RG 1 w ${M} ${y} m ${L - M} ${y} l S 0 G`); } y -= 4; continue; }
+    if (soin && b.type === 'p') { for (const s of b.lignes) { const d = aDroite(s); if (d) { const r = enChamps(morceaux(d[1])), w = r.reduce((n, m) => n + larg(adoucir(m.t), m, 10.5), 0), page0 = pages.length; place(15); const Y = y - 10.5 * 1.38; if (pages.length >= page0) ecrire(r.map((m) => ({ ...m, t: adoucir(m.t) })), L - M - w, Y, 10.5); bloc(morceaux(d[0]), 10.5, M, L - 2 * M - w - 12); } else bloc(morceaux(s), 10.5); } y -= 5; continue; }
     if (b.type === 'titre') { const t = [18, 15, 12.5][b.niveau - 1]; place(t * 4); y -= t * 0.5; bloc(morceaux(b.texte).map((m) => ({ ...m, g: true })), t); y -= 4; }
     else if (b.type === 'liste') { place(16); const Y = y - 11 * 1.38; ecrire([{ t: b.puce }], M + 4, Y, 11); bloc(morceaux(b.texte), 11, M + 24); y -= 3; }
     else if (b.type === 'code') { for (const s of b.texte.split('\n')) bloc([{ t: s.replace(/\t/g, '    ') || ' ', c: true }], 9, M + 6); y -= 8; }
@@ -99,7 +108,7 @@ export function versPdf(md, titre = 'Document') {
     else if (b.type === 'table') {
       const n = b.lignes[0].length, l = (L - 2 * M) / n;
       b.lignes.forEach((r, i) => {
-        const cel = r.map((c) => couper(morceaux(c).map((m) => ({ ...m, g: m.g || !i })), 9.5, l - 10)), max = Math.floor((H - 2 * M - 10) / 13);
+        const cel = r.map((c) => couper((soin ? enChamps(morceaux(c)) : morceaux(c)).map((m) => ({ ...m, g: m.g || !i })), 9.5, l - 10)), max = Math.floor((H - 2 * M - 10) / 13);
         for (let d = 0, nb = Math.max(...cel.map((c) => c.length)); d < nb; d += max) { const part = cel.map((c) => c.slice(d, d + max)), h = Math.max(...part.map((c) => c.length)) * 13 + 7; place(h); part.forEach((c, k) => { if (!i) op(`0.92 0.94 0.98 rg ${M + k * l} ${y - h} ${l} ${h} re f 0 g`); op(`0.6 G 0.5 w ${M + k * l} ${y - h} ${l} ${h} re S 0 G`); c.forEach((li, j) => ecrire(li, M + k * l + 5, y - 12 - j * 13, 9.5)); }); y -= h; }
       }); y -= 10;
     } else { for (const s of b.lignes) bloc(morceaux(s), 11); y -= 7; }
