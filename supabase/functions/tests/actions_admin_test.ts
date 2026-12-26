@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type Action, actionsDemandees, direCourriel, lireAccord, lireCourriel, lireRedaction, OUTILS_ADMIN } from "../_shared/actions_admin.ts";
+import { type Action, actionsDemandees, direCourriel, lireAccord, lireCourriel, OUTILS_ADMIN } from "../_shared/actions_admin.ts";
 import { messageHtml } from "../_shared/courriel.ts";
 import { ouvrir } from "../_shared/executeur.ts";
 import type { Store } from "../_shared/store.ts";
@@ -22,7 +22,6 @@ Deno.test("e-mail : demande d'envoi reconnue, simple rédaction laissée", () =>
   assertEquals(lireCourriel("Envoie un e-mail à Paul@Exemple.org pour lui dire que la réunion est lundi")?.a, ["paul@exemple.org"]);
   assertEquals(lireCourriel("Peux-tu envoyer un mail à mon patron ?")?.a, []); assertEquals(lireCourriel("Envoie bonjour à a@b.fr")?.a, ["a@b.fr"]);
   for (const m of ["Écris un e-mail à mon patron", "Comment envoyer un e-mail ?", "Envoie-moi un modèle d'e-mail", "Envoie une image de chat"]) assertEquals(lireCourriel(m), null, m);
-  assertEquals(lireRedaction("**OBJET :** Réunion\n\nBonjour Paul,\nÀ lundi.", "x"), { objet: "Réunion", texte: "Bonjour Paul,\nÀ lundi." });
   assertEquals([lireAccord("Oui !"), lireAccord("oui mais à 10 h"), lireAccord("Non merci."), lireAccord("bonjour")], ["oui", null, "non", null]);
 });
 Deno.test("les boutons de la conversation correspondent aux phrases du serveur", async () => {

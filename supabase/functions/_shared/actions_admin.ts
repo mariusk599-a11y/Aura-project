@@ -6,6 +6,8 @@ import { z } from "npm:zod@4.6.7";
 import { emailAvailable, messageHtml, sendEmail } from "./courriel.ts";
 import { ErreurOutil, outil, type Outil, ouvrir } from "./executeur.ts";
 import type { ChatMessage } from "./ollama.ts";
+import { rediger } from "./methode_courriel.ts";
+import { prenomValable } from "./soi.ts";
 import type { Store } from "./store.ts";
 import { type Cadence, cadenceDite, dateHeure, direLongue, direProgramme, direRappel, jourLocal, lireLongue, lireRappel, lireTache, prochaineFois, REFUS, titreDe } from "./taches.ts";
 
@@ -22,14 +24,6 @@ export function lireCourriel(message: string): { a: string[]; demande: string } 
   if (!/(?<![a-z])(?:e-?mails?|mails?|courriels?)(?![a-z])/.test(p.replace(ADRESSE, " ")) && !new RegExp(ADRESSE.source, "i").test(message)) return null;
   if (/(?:^|[ ,.])envoie[srz]?[- ]moi(?![a-z])/.test(p)) return null;
   return { a: lireAdresses(message), demande: message.trim().slice(0, 4000) };
-}
-export const messagesCourriel = (demande: string, prenom: string | null): ChatMessage[] => [
-  { role: "system", content: "Tu écris un e-mail à la place de la personne. Réponds seulement ainsi :\nOBJET : (une ligne)\n\n(le texte de l'e-mail)\nReprends exactement les faits, dates, noms et montants donnés. N'invente rien : aucune promesse, aucune date, aucun nom. Pas de champ entre crochets. Ton poli et simple, dans la langue demandée, sinon en français." },
-  { role: "user", content: `${prenom ? `Signe : ${prenom}.\n` : ""}Demande : ${demande}` },
-];
-export function lireRedaction(texte: string, demande: string): { objet: string; texte: string } {
-  const m = /^\s*\**\s*(?:objet|sujet|subject)\s*\**\s*:\s*\**\s*(.+)\n+([\s\S]+)$/i.exec(texte.trim());
-  return m ? { objet: m[1].replace(/\*+/g, "").trim().slice(0, 150), texte: m[2].trim().slice(0, 8000) } : { objet: "Message", texte: (texte.trim() || demande).slice(0, 8000) };
 }
 
 export const Courriel = z.strictObject({ a: z.email().max(200), objet: z.string().trim().min(1).max(150).refine((x) => !/[\r\n]/.test(x)), texte: z.string().trim().min(2).max(8000), repondre_a: z.email().max(200).nullable() });
@@ -49,7 +43,7 @@ export function lireAccord(message: string): "oui" | "non" | "reponses" | null {
 /** « Plus court », « change l'objet », « ajoute que… » : l'e-mail proposé est repris, pas envoyé. */
 const REPRISE = /^(?:non[ ,]+)?(?:(?:peux-tu|tu peux|il faut) )?(?:plus (?:court|long|poli|simple|direct|chaleureux|formel)|moins |change|modifie|remplace|corrige|ajoute|enleve|retire|supprime la|raccourci|rallonge|mets|met |dis |ecris |signe|traduis|refais|l'objet|l'adresse)/;
 const LETTRE = "**Voici l'e-mail. Il n'est pas encore envoyé.**";
-export const direCourriel = (c: { a: string; objet: string; texte: string }) => `${LETTRE}\n\n**À :** ${c.a}\n**Objet :** ${c.objet}\n\n${c.texte.split("\n").map((l) => `> ${l}`).join("\n")}\n\nJe l'envoie ?`;
+export const direCourriel = (c: { a: string; objet: string; texte: string }, reserves: string[] = []) => `${LETTRE}\n\n**À :** ${c.a}\n**Objet :** ${c.objet}\n\n${c.texte.split("\n").map((l) => `> ${l}`).join("\n")}\n\n${reserves.length ? `**À vérifier avant d'envoyer :**\n${reserves.map((x) => `- ${x}`).join("\n")}\n\n` : ""}Je l'envoie ?`;
 
 /** Présente dans chaque proposition : un « oui » ne vaut que s'il répond juste après elle. */
 const ACCORD = "Rien n'est encore programmé. Vous confirmez ?";
@@ -63,9 +57,10 @@ export async function actionsDemandees(message: string, o: Moyens): Promise<stri
   const estAdmin = () => user.is_anonymous ? Promise.resolve(false) : Promise.resolve(store.isAdmin?.(user.id) ?? false).catch(() => false);
   const preparer = async (a: string, demande: string, remplace?: string) => {
     try {
-      const contenu = { a, ...lireRedaction(await o.ecrire(messagesCourriel(demande, o.prenom)), demande) };
+      const prenom = o.prenom ?? prenomValable((await Promise.resolve(store.profile?.(user.id) ?? null).catch(() => null))?.display_name), { lettre, reserves } = await rediger(demande, prenom, o.ecrire);
+      const contenu = { a, objet: lettre.objet, texte: lettre.texte }; console.log("aura-courriel", JSON.stringify({ reserves: reserves.length }));
       if (remplace) await store.finirAction!(remplace, "annulee", "remplacé");
-      await store.proposerAction!(user.id, o.conversation, "courriel", contenu); return direCourriel(contenu);
+      await store.proposerAction!(user.id, o.conversation, "courriel", contenu); return direCourriel(contenu, reserves);
     } catch (e) { console.error("aura-courriel", String((e as Error)?.message ?? e).slice(0, 160)); return "Je n'ai pas pu préparer cet e-mail : mes services sont indisponibles. Rien n'est envoyé. Réessayez dans un moment."; }
   };
   const rate = (e: unknown) => { console.error("aura-tache-creation", String((e as Error)?.message ?? e).slice(0, 160)); return { refus: "panne" } as { id?: string; refus?: string }; };
