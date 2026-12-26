@@ -112,6 +112,32 @@ Jusqu'à V5, le moteur actuel reste en place : le retirer avant rendrait Aura so
 
 Données : corpus sous licence libre et volontaires ayant signé leur accord, avec droit de retrait. Jamais la voix des utilisateurs par défaut. Les langues locales ne sont annoncées qu'après l'avis de locuteurs.
 
+## 5 bis. Le moteur de langage propre à Aura
+
+Retirer l'accès à un modèle extérieur ne crée pas un cerveau : Aura ne saurait plus rédiger. Il faut un moteur de langage à elle, testé et mesuré, avant de retirer l'autre.
+
+**Trois vérifications, à chaque lot important**
+
+| Exigence | Question | Preuve |
+|---|---|---|
+| Indépendance | Qui a écrit cette réponse ? | Part des réponses rédigées par un modèle qu'Aura fait tourner elle-même, relevée dans les journaux |
+| Intelligence réelle | Aura Core a-t-il changé le résultat ? | Même examen avec et sans Aura Core : l'écart est la valeur ajoutée d'Aura |
+| Évolutivité | Peut-on changer de moteur sans rien casser ? | Le nouveau moteur se branche par réglage, tous les tests restent verts, retour arrière en une action |
+
+**Paliers**
+
+| Palier | Ce qui rédige | Porte de sortie |
+|---|---|---|
+| L0 | Modèles de services extérieurs, conduits et contrôlés par Aura Core | Point de départ |
+| L1 | Aura Core apporte une valeur mesurable | Meilleur score avec Aura Core que sans, sur trois examens de suite |
+| L2 | Modèle ouvert, sur un serveur d'Aura (`AURA_SERVEUR_*`) | Tâches simples d'abord ; score égal au moteur remplacé |
+| L3 | Ce modèle entraîné avec les données et les méthodes d'Aura | Meilleur que L2 à l'examen, aucun recul en sécurité |
+| L4 | Aura répond sans aucun service extérieur | Une semaine complète, extérieurs coupés, même score |
+
+Un modèle ouvert entraîné par Aura garde une base créée par d'autres, sous leur licence ; il faut le dire honnêtement. Un modèle créé depuis zéro est un projet de recherche à part, hors de la version 1.0.
+
+Interdit : présenter comme « modèle d'Aura » une réponse écrite par un service extérieur, ou entraîner Aura avec des réponses d'autres assistants quand leurs conditions ne le permettent pas.
+
 ## 6. Une compétence est un composant
 
 | Élément | Contenu |
