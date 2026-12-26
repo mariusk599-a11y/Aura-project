@@ -20,28 +20,29 @@ const format = (t: string): Format => /pdf/.test(t) ? "pdf" : /exc?el|xls/.test(
 const BLOC = /```fichier\n([^\n]*)\n([\s\S]*?)(?:\n```(?=\s|$)|$)/;
 export const aUnFichier = (t: string) => /^```fichier\s*$/m.test(t);
 /** Le texte seul, pour les échanges avec le modèle. */
-export const deballer = (t: string) => t.replace(new RegExp(BLOC.source, "g"), "$2");
+export const deballer = (t: string) => t.replace(new RegExp(BLOC.source, "g"), (_, tete: string, doc: string) => `[Fichier ${NOM[format(tete)]} déjà remis ici à la personne, avec ses boutons de téléchargement. Son contenu :]\n${doc}`);
 
 const INTRO = /^(?:\*\*)?(?:voici|voila|bien sur|d'accord|tres bien|parfait|c'est fait|je vous (?:propose|ai)|j'ai |ci-dessous|here(?: is|'s)|sure|of course|below)/;
-const CODA = /^(?:[#>*_\s-]|\d+[.)]|[^\p{L}\p{N}*#]+\s)*(?:questions?|prochaines? etapes?|conseils?|remarques?|notes?|astuces?|a verifier|a personnaliser|comment (?:l'|le |la |les )?(?:utiliser|adapter|personnaliser)|points? (?:a|cles a) (?:adapter|verifier|completer|personnaliser)|pourquoi (?:ce|cette|ca)|n'hesitez|souhaitez|voulez|si vous|dites-moi|que dois-je|pour (?:aller plus loin|personnaliser|adapter)|(?:petits? )?ajustements?|next steps?|tips?|would you|let me know|la reponse est tres longue)(?![\p{L}])/u;
+const CODA = /^(?:[#>*_\s-]|\d+[.)]|[^\p{L}\p{N}*#]+\s)*(?:questions?|prochaines? etapes?|conseils?|remarques?|notes?|astuces?|a verifier|a personnaliser|comment (?:l'|le |la |les )?(?:utiliser|adapter|personnaliser)|points? (?:a|cles a) (?:adapter|verifier|completer|personnaliser)|pourquoi (?:ce|cette|ca)|n'hesitez|souhaitez|voulez|si vous|dites-moi|que dois-je|pour (?:aller plus loin|personnaliser|adapter)|(?:petits? )?ajustements?|next steps?|tips?|would you|let me know|la reponse est tres longue|modele d'inspiration|modele consulte|sources?|ce qui reste|(?:il )?reste a|a completer|les (?:champs|elements|mentions) (?:entre|a completer)|remplacez)(?![\p{L}])/u;
 /** Le document seul : sans la phrase d'introduction, ni les conseils ou la question ajoutés après. */
 export function isolerDocument(texte: string): string {
   const bloc = BLOC.exec(texte); if (bloc) return bloc[2].trim();
-  let l = texte.replace(/\r/g, "").replace(/ ?\[\d{1,2}(?:, ?\d{1,2})*\](?!\()/g, "").split("\n");
+  let l = texte.replace(/\r/g, "").replace(/\s*<br\s*\/?>\s*(?:[-•]\s+)?/gi, " ; ").replace(/\|\s*[-•]\s+/g, "| ").replace(/ ?\[\d{1,2}(?:, ?\d{1,2})*\](?!\()/g, "").split("\n");
   while (l.length && (!l[0].trim() || INTRO.test(plat(l[0])) && !/^#/.test(l[0]) || /^\s*[-*_]{3,}\s*$/.test(l[0]))) l.shift();
   const total = l.join("\n").length; let lu = 0;
   for (let i = 0; i < l.length; i++) {
-    if (lu > total * 0.45 && l[i].trim() && (!l[i - 1]?.trim() || /^#/.test(l[i])) && CODA.test(plat(l[i]))) { l = l.slice(0, i); break; }
+    if (lu > total * 0.45 && l[i].trim() && (!l[i - 1]?.trim() || /^#/.test(l[i]) || /^\s*[*_][^*_]/.test(l[i])) && CODA.test(plat(l[i]))) { l = l.slice(0, i); break; }
     lu += l[i].length + 1;
   }
   while (l.length && (!l.at(-1)!.trim() || /^\s*[-*_]{3,}\s*$/.test(l.at(-1)!))) l.pop();
   // Une ligne entière en gras et en capitales est un titre de rubrique : Word la reconnaît comme telle.
   if (!l.some((x) => /^#{1,3}\s/.test(x))) {
+    const capitales = l.some((x) => { const m = /^\s*\*\*([^*]{3,90})\*\*\s*:?\s*$/.exec(x); return m && m[1] === m[1].toUpperCase() && x !== l.find((y) => y.trim()); });
     let premier = true;
-    l = l.flatMap((x) => {
+    l = l.flatMap((x, i) => {
       const m = /^\s*\*\*([^*]{3,90})\*\*\s*:?\s*$/.exec(x), majuscules = m && m[1] === m[1].toUpperCase() && /\p{L}{3}/u.test(m[1]);
       if (premier && x.trim()) { premier = false; if (m) return [`# ${m[1].replace(/\s*:$/, "")}`]; }
-      return majuscules ? [`## ${m![1].replace(/\s*:$/, "")}`] : [x];
+      return majuscules || !capitales && m && m[1].length <= 45 && !l[i - 1]?.trim() && l.slice(i + 1).some((y) => y.trim()) ? [`## ${m![1].replace(/\s*:$/, "")}`] : [x];
     });
   }
   return l.join("\n").trim();
@@ -86,6 +87,10 @@ export const CONSIGNE_FIL = "[Ce message parle de VOTRE conversation, pas d'un s
 export const demandeDefinition = (message: string) => /\b(?:defini\w*|dictionnaire|signifi\w*|sens (?:du|de|d'un)|veut dire|veulent dire|synonymes?|antonymes?|contraire (?:de|du)|orthographe|s'ecri\w*|ecrit[- ]on|conjugu\w*|etymolog\w*|quel genre|le mot|du mot|mean(?:s|ing)?|definition|define|spell\w*)\b/.test(plat(message)) || /^(?:c'?est quoi|qu'est[- ]ce qu(?:e|'))[- ]*(?:c'?est )?(?:qu')?(?:un|une)\b/.test(plat(message));
 export const DICTIONNAIRE = /(?:^|\.)(?:projet-voltaire|larousse|lerobert|robert|wiktionary|cnrtl|digischool|linternaute|le-dictionnaire|dictionnaire[\w-]*|synonymo|synonymes?|crisco[\w-]*|orthographe[\w-]*|leconjugueur|bescherelle|reverso|wordreference|cordial|lalanguefrancaise|dictionary|merriam-webster|thesaurus|toutsurlesmots|orthodidacte|scribbr)\.[a-z.]+$/i;
 export const estDictionnaire = (url: string | null | undefined) => { try { const u = new URL(url ?? ""); return DICTIONNAIRE.test(u.hostname) || u.hostname === "dictionary.cambridge.org" || /\/(?:dictionnaires?|dictionary|definitions?|synonymes?)\//i.test(u.pathname); } catch { return false; } };
+
+/** CV, lettre, attestation : rien n'est inventé sur la personne. */
+export const documentPersonnel = (message: string) => /\b(?:cv|curriculum|lettre|attestation|contrat|biographie|resume professionnel|cover letter)\b/.test(plat(message)) && VERBE.test(plat(message));
+export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Date, employeur, école, langue, loisir, formation ou chiffre inconnus : [à compléter], ou rubrique absente ; jamais de détail plausible.]";
 
 const NOM: Record<Format, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" };
 export const consigneFichier = (d: DemandeFichier) => `[La personne veut un FICHIER ${NOM[d.format]}. L'application le fabrique avec ce que tu écris dans un bloc \`\`\`fichier ; ne dis donc jamais que tu ne peux pas, et n'explique pas comment l'enregistrer. Réponds ainsi : une phrase courte, puis

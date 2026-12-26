@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, demandeDefinition, donnerFichier, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
+import { consigneFichier, deballer, demandeFichier, demandeDefinition, documentPersonnel, donnerFichier, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -49,7 +49,10 @@ Deno.test("fichier : le document est isolé, sans introduction, conseils ni ques
   const d = isolerDocument(CV + SUITE);
   assert(d.startsWith("# MINA TOTO") && d.includes("## WORK EXPERIENCE") && d.trimEnd().endsWith("Basic"), d);
   for (const x of ["Voici", "Conseil", "Souhaitez", "Question", "Dear"]) assert(!d.includes(x), x);
-  const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), d); assert(!deballer(t).includes("```"));
+  const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), d); assert(!deballer(t).includes("```") && deballer(t).includes("Fichier Word déjà remis"));
+  const e = isolerDocument("**Mina Toto**  \nÉlectricienne\n\n**Profil**  \nMotivée.\n\n**Expérience**\n\n| Poste | Missions |\n|---|---|\n| Artisan | - Pose<br>- Dépannage |\n\n**Références**  \n\nSur demande.  \n\n*Modèle d’inspiration : guide.*  \nCe qui reste à vérifier : le format.");
+  assert(e.startsWith("# Mina Toto") && e.includes("## Profil") && e.includes("| Pose ; Dépannage |") && e.endsWith("Sur demande."), e);
+  assert(documentPersonnel("Rédige un CV pour Mina") && !documentPersonnel("Bonjour"));
   assert(rangerFichier(CV, demande).includes("```fichier\ndocx |"));
   assert(rangerFichier("Voici.\n\n```fichier\n# Titre\nTexte", demande).endsWith("# Titre\nTexte\n```"));
   assertEquals(rangerFichier("Quel est votre nom ?", demande), "Quel est votre nom ?");
