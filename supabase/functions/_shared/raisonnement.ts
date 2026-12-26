@@ -13,6 +13,8 @@ const FORT = [
   /\b(?:optimis(?:e|er|ez|ation)|algorithmes?|complexite algorithmique|architecture (?:logicielle|technique)|debogu\w*|debug\w*|refactoris\w*|corrige[rz]? (?:ce|mon|le|this) (?:code|script|programme))\b/,
   /\b(?:cause (?:racine|profonde)|diagnostic complet|panne intermittente|audit (?:de securite|complet)|analyse(?:r|z)? (?:de|les|des) risques|cas limites)\b/,
   /\bcompar\w+\b.{3,200}\brecommand\w*|\b(?:sous (?:ces |les )?contraintes|avec ces contraintes|en tenant compte (?:a la fois )?d\w*\b.{3,200}(?:,| et )\b)/,
+  /\b(?:elabor(?:e|er|ez)|conc(?:ois|evoir|evez)|constru(?:is|ire|isez)|etabli(?:s|r|ssez)|batis|batir|prepare[rz]?)\b.{0,80}\b(?:strategie|plan d'(?:action|execution)|architecture (?:logicielle|technique|de)|systeme complet|feuille de route)\b/,
+  /\b(?:analyse approfondie|etude approfondie|comparaison multicritere|strategie de deploiement)\b|\bplusieurs scenarios\b.{0,120}\b(?:risques?|couts?|compar\w+|chiffr\w+|avantages)\b/,
 ];
 /** Un peu de réflexion : calcul écrit, comparaison d'éléments donnés, code à produire, logique. */
 const MOYEN = [

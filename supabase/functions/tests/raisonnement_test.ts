@@ -14,6 +14,11 @@ Deno.test("effort : raisonnement complexe et demandes à contraintes passent en 
     "Fais un diagnostic complet de cette panne intermittente, identifie la cause racine et propose un plan d'action étape par étape.",
     "Optimise cet algorithme et explique sa complexité algorithmique ainsi que ses cas limites.",
     "Réalise un audit de sécurité de cette API et analyse les risques et les dépendances.",
+    "Élabore une stratégie de déploiement et une feuille de route pour cette architecture.",
+    "Construis plusieurs scénarios de migration et compare leurs risques.",
+    "Fais une analyse approfondie de cette architecture et un plan d’exécution détaillé.",
+    "Élabore un plan d’action pour mon commerce",
+    "Construis-moi une feuille de route pour lancer ma boutique",
   ]) assertEquals(effortRaisonnement(q), "high", q);
 });
 
@@ -34,7 +39,7 @@ Deno.test("effort : la voix reste rapide et les accents ne changent pas le class
 });
 
 Deno.test("effort : un mot isolé ne déclenche pas une réflexion coûteuse", () => {
-  for (const q of ["et la suite ?", "mon contrat 2024-2025", "mon numéro est 07-49-94", "quel est le code postal de Bouaké ?", "quel est le programme de la CAN ?", "quels sont les effets et interactions du paracétamol ?", "explique-moi pas à pas comment faire du riz", "quelles sont les conséquences du tabac ?", "la concurrence est forte dans mon quartier", "explique la photosynthèse", "Explique comment fonctionne une API REST.", "c'est logique", "écris un script de vidéo", "il est plus grand que moi", "ouvert du 12/05 au 14/05", "je travaille 24h/24"]) assertEquals(effortRaisonnement(q), "low", q);
+  for (const q of ["et la suite ?", "Définis le mot stratégie", "Définis le processus de la digestion", "Propose plusieurs scénarios de vidéo pour mon anniversaire", "Prépare le repas de ce soir", "mon contrat 2024-2025", "mon numéro est 07-49-94", "quel est le code postal de Bouaké ?", "quel est le programme de la CAN ?", "quels sont les effets et interactions du paracétamol ?", "explique-moi pas à pas comment faire du riz", "quelles sont les conséquences du tabac ?", "la concurrence est forte dans mon quartier", "explique la photosynthèse", "Explique comment fonctionne une API REST.", "c'est logique", "écris un script de vidéo", "il est plus grand que moi", "ouvert du 12/05 au 14/05", "je travaille 24h/24"]) assertEquals(effortRaisonnement(q), "low", q);
 });
 
 Deno.test("effort : les vraies tâches difficiles passent en approfondi", () => {
