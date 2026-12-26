@@ -33,7 +33,7 @@ export function etatTache(t) {
 }
 export async function renderTaches(body, { backend, toast, ouvrir, ecrire }) {
   const liste = await backend.taches();
-  body.innerHTML = `<p class="small muted">Aura travaille même quand votre téléphone est éteint, et dépose le résultat dans votre conversation. Pour ajouter une tâche, demandez-la simplement à Aura.</p>
+  body.innerHTML = `<p class="small muted">Aura travaille même quand votre téléphone est éteint, et dépose le résultat dans votre conversation. Pour ajouter une tâche ou un rappel, demandez-le simplement à Aura : c’est compris dans Aura Premium.</p>
     ${formulaire()}
     ${liste.length ? `<ul class="list">${liste.map((t) => `<li class="item" data-tache="${esc(t.id)}"><div class="grow"><div class="t">${esc(t.titre)}</div><div class="s">${esc(etatTache(t))}</div>
       <div class="row-gap" style="margin-top:8px">${t.conversation_id && t.derniere ? '<button type="button" class="btn small" data-t="ouvrir">Voir le résultat</button>' : ''}${t.etat === 'active' ? '<button type="button" class="btn small" data-t="pause">Mettre en pause</button>' : t.etat === 'pause' ? '<button type="button" class="btn small" data-t="reprendre">Reprendre</button>' : ''}<button type="button" class="btn small" data-t="supprimer">Supprimer</button></div></div></li>`).join('')}</ul>`

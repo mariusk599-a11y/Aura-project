@@ -295,6 +295,14 @@ for (let i = 0; i < 2; i++) { await db.exec(read('../supabase/migrations/067_act
 await as('anon', null, () => fails(db.query('select public.aura_purge_nouvelles()'), /permission denied/)); await db.query('select public.aura_news_recluster(4), public.aura_purge_nouvelles()');
  assert.ok((await db.query(`select count(*)::int n from public.news_feeds where url like '%/rss%' and enabled`)).rows[0].n >= 16);
 await db.query('delete from public.taches'); ok('tâches : limites, réservation sans doublon, reprise à une date future, invisibles et inaccessibles aux autres');
+// Actions de l'administrateur : prises une seule fois, par lui seul ; personne n'y touche depuis le navigateur.
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/070_actions_admin.sql'));
+const proposerA = async (qui, vieux = false) => (await as('service_role', null, () => db.query(`insert into public.actions_admin (user_id, genre, contenu, created_at) values ($1, 'courriel', '{"a":"x"}', now() - $2::interval) returning id`, [qui, vieux ? '2 days' : '0']))).rows[0].id;
+const prendreA = async (id, qui) => (await as('service_role', null, () => db.query('select id from public.aura_action_prendre($1, $2)', [id, qui]))).rows.length;
+const roleAvant = (await db.query('select role from public.profiles where id = $1', [A])).rows[0].role; const idA = await proposerA(A); await db.query(`update public.profiles set role = 'user' where id = $1`, [A]); assert.equal(await prendreA(idA, A), 0);
+await db.query(`update public.profiles set role = 'admin' where id = $1`, [A]); assert.deepEqual([await prendreA(idA, B), await prendreA(idA, A), await prendreA(idA, A), await prendreA(await proposerA(A, true), A)], [0, 1, 0, 0]);
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.actions_admin', `update public.actions_admin set etat = 'faite'`, `select * from public.aura_action_prendre('${idA}', '${A}')`]) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await db.query('update public.profiles set role = $2 where id = $1', [A, roleAvant]); await db.query('delete from public.actions_admin'); ok('actions de l’administrateur : une seule exécution, un jour pour confirmer, inaccessibles aux comptes');
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

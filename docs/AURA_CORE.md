@@ -24,6 +24,7 @@ Monolithe modulaire : un seul projet, un fichier par rôle dans `supabase/functi
 | Sources si nécessaire | `jugement.ts` : seulement quand la réponse s'y appuie |
 | Limites dites | `signaler`, `reserveSources` : une ligne simple |
 | Réussi / échoué | `restitution.ts` : le journal des outils décide ; un échec tu par la réponse est ajouté (« Fait en partie. Reste : … ») |
+| Actions de l'administrateur | `actions_admin.ts` : voir `docs/ACTIONS.md` |
 | Aucune fausse action | `actionsFausses` : envoi, achat, réservation, appel, dépôt, publication, suppression, programmation, lecture, promesse de revenir |
 
 Limites : les fausses actions sont reconnues à leur tournure, en français et, pour les principales, en anglais. Réponses de code et images : non couvertes par ce contrôle. À l'oral, un échec d'outil n'ajoute pas de ligne.

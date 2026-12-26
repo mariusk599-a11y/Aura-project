@@ -1,5 +1,6 @@
 /** Un passage : les tâches dues sont faites au nom de leur propriétaire, sans aucun droit d'administrateur, et leur résultat est déposé dans la conversation. */
 import { handleFiches } from "../aura-fiches/fiches.ts";
+import { emailAvailable, messageHtml, sendEmail } from "../_shared/courriel.ts";
 import { ouvrir } from "../_shared/executeur.ts";
 import { hostedChat } from "../_shared/heberge.ts";
 import { avancerLongue, type Longue, type SourceLongue } from "../_shared/mission_longue.ts";
@@ -8,7 +9,7 @@ import type { Store } from "../_shared/store.ts";
 import { fuseauSur, prochaineFois, type Tache } from "../_shared/taches.ts";
 import type { WebHit } from "../_shared/web.ts";
 
-export type Base = { modifier(id: string, champs: Record<string, unknown>): Promise<void>; /** Encore active : ni supprimée, ni mise en pause depuis. */ encore(id: string): Promise<boolean>; personne(id: string): Promise<{ id: string; is_anonymous: boolean; sansRappel?: boolean } | null> };
+export type Base = { modifier(id: string, champs: Record<string, unknown>): Promise<void>; /** Encore active : ni supprimée, ni mise en pause depuis. */ encore(id: string): Promise<boolean>; personne(id: string): Promise<{ id: string; is_anonymous: boolean; sansRappel?: boolean; email?: string | null } | null> };
 type Depot = { texte: string; sources: Record<string, unknown>[] };
 const ESSAIS = 3;
 
@@ -59,6 +60,16 @@ export async function faire(t: Tache, o: { store: Store; base: Base; finA: numbe
       if (!r.fini) { await base.modifier(t.id, { verrou: null, prochaine: new Date(maintenant()).toISOString() }); return "en_cours"; }
       if (!(await deposer({ texte: r.message, sources: enSources(r.sources) }))) throw new Arret();
       await clore(r.reussi, r.resume); return r.reussi ? "faite" : "echec";
+    }
+    const offre = t.donnees as { offre?: string; rappel?: boolean; courriel?: boolean }, admin = offre.offre ? Boolean(await store.isAdmin?.(t.user_id)) : false;
+    // Tâche prise avec Premium, abonnement fini : mise en pause, jamais supprimée. Celles d'avant Premium continuent.
+    if (offre.offre && !admin && !(await store.premiumUntil?.(t.user_id))) { await base.modifier(t.id, { etat: "pause", verrou: null, resultat: "En pause : l'abonnement Premium est terminé." }); return "sans_premium"; }
+    if (offre.rappel) {
+      if (!(await deposer({ texte: `**⏰ Rappel**\n\n${t.consigne}`, sources: [] }))) throw new Arret();
+      // L'heure suivante est écrite avant l'e-mail : une panne après l'envoi ne le fait pas partir deux fois.
+      await clore(true, "Rappel déposé dans la conversation."); if (!offre.courriel || !admin) return "rappel";
+      const envoye = user.email && emailAvailable() ? await sendEmail(user.email, `Rappel : ${t.titre}`, messageHtml(`${t.consigne}\n\nRappel demandé à Aura.`), null).then(() => true, (e) => { console.error("aura-rappel", String((e as Error).message).slice(0, 160)); return false; }) : false;
+      await base.modifier(t.id, { resultat: envoye ? "Rappel déposé dans la conversation et envoyé par e-mail." : "Rappel déposé dans la conversation. L'e-mail n'est pas parti." }); return envoye ? "rappel_courriel" : "rappel_sans_courriel";
     }
     const d = await programmee(t, store, user, AbortSignal.timeout(Math.max(10_000, Math.min(60_000, o.finA - maintenant()))));
     const pose = await deposer({ ...d, texte: entete + d.texte }); if (!pose) throw new Arret();

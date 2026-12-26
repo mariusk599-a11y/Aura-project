@@ -45,15 +45,21 @@ ${sec("RELANCES", "Candidatures à relancer", d.relances.map((r) => card(`<stron
 </body></html>`;
 }
 
-export async function sendEmail(to: string, subject: string, html: string, unsubscribeUrl: string) {
+/** Message simple, écrit pour une personne : du texte, sans mise en page publicitaire. */
+export const messageHtml = (texte: string) => `<!doctype html><html><body style="margin:0;padding:24px 18px;background:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#1b1c1f"><div style="max-width:600px">${texte.trim().split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${h(p).replace(/\n/g, "<br>")}</p>`).join("")}</div></body></html>`;
+
+/** `unsubscribeUrl` : pour les envois réguliers seulement. Rend la référence donnée par le service d'envoi : la preuve que le message est accepté. */
+export async function sendEmail(to: string, subject: string, html: string, unsubscribeUrl: string | null, replyTo: string | null = null): Promise<string> {
   const res = await safeFetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": (Deno.env.get("BREVO_API_KEY") ?? "").trim(), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       sender: { name: Deno.env.get("AURA_EMAIL_FROM_NAME") || "Aura", email: Deno.env.get("AURA_EMAIL_FROM") },
       to: [{ email: to }], subject: subject.slice(0, 180), htmlContent: html,
-      headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+      ...(unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
     }),
   }, ["api.brevo.com"], undefined, 20_000);
   if (!res.ok) { const t = await res.text().catch(() => ""); throw new Error(`Brevo HTTP ${res.status} ${t.slice(0, 160)}`); }
+  return String(((await res.json().catch(() => ({}))) as { messageId?: string }).messageId ?? "accepté").slice(0, 200);
 }

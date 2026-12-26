@@ -75,7 +75,7 @@ Deno.test("aura-taches : une panne reporte, la troisième est dite ; une tâche 
 Deno.test("tâches dans la conversation : créée une fois, limites et panne dites, jamais reprogrammée par elle-même", async () => {
   const { handleFiches } = await import("../aura-fiches/fiches.ts"), { ecrits, store } = monde(), crees: Record<string, unknown>[] = [];
   const dire = async (message: string, o: { anonyme?: boolean; rend?: () => Promise<{ id?: string; refus?: string }>; tache?: boolean } = {}) => {
-    ecrits.length = 0; const s = Object.assign(Object.create(store), { userFromJwt: () => Promise.resolve({ id: UID, is_anonymous: o.anonyme ?? false }), rateOk: () => Promise.resolve(true), history: () => Promise.resolve([]), creerTache: (_: string, l: Record<string, unknown>) => { crees.push(l); return (o.rend ?? (() => Promise.resolve({ id: "x" })))(); } });
+    ecrits.length = 0; const s = Object.assign(Object.create(store), { isAdmin: () => Promise.resolve(false), premiumUntil: () => Promise.resolve("2030-01-01"), userFromJwt: () => Promise.resolve({ id: UID, is_anonymous: o.anonyme ?? false }), rateOk: () => Promise.resolve(true), history: () => Promise.resolve([]), creerTache: (_: string, l: Record<string, unknown>) => { crees.push(l); return (o.rend ?? (() => Promise.resolve({ id: "x" })))(); } });
     await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok", "Content-Type": "application/json" }, body: JSON.stringify({ message, conversation_id: CID, tz: "Africa/Abidjan" }) }), { store: s, allowedOrigin: "*", tache: o.tache })).text();
     return String(ecrits.findLast((x) => x.role === "assistant")?.content ?? "");
   };

@@ -1,7 +1,8 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
-import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache, prochaineFois, REFUS, titreDe } from "../_shared/taches.ts";
+import { fuseauSur } from "../_shared/taches.ts";
+import { actionsDemandees } from "../_shared/actions_admin.ts";
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
@@ -713,13 +714,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (essentiel) { mission = essentiel; fichier = null; }
   // Étape 7 : « chaque matin à 7 h, … » ou « une recherche approfondie sur… » : le serveur s'en charge, même téléphone éteint.
   if (!mission && !deps.tache && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
-    const zone = fuseauSur(userTimeZone(body)), ici = new Date(), h = lireTache(body.message, jourLocal(ici, zone)), longue = h ? null : lireLongue(body.message);
-    if (h || longue) {
-      const premiere = h ? prochaineFois({ ...h, fuseau: zone }, ici) : ici;
-      const cree = h && user.is_anonymous ? { refus: "compte" } : await store.creerTache(user.id, h ? { genre: "programmee", conversation_id: conversationId, titre: titreDe(h.consigne), consigne: h.consigne, cadence: h.cadence, minutes: h.minutes, jour_semaine: h.jour, fuseau: zone, prochaine: premiere.toISOString() }
-        : { genre: "longue", conversation_id: conversationId, titre: titreDe(body.message), consigne: body.message.slice(0, 4000), fuseau: zone, donnees: longue }).catch((e) => { console.error("aura-tache-creation", String((e as Error)?.message ?? e).slice(0, 160)); return { refus: "panne" } as { id?: string; refus?: string }; });
-      mission = cree.refus ? REFUS[cree.refus] ?? REFUS.panne : h ? direProgramme(h, zone, premiere) : direLongue(longue!); fichier = null;
-    }
+    const dit = await actionsDemandees(body.message, { store, user, conversation: conversationId, zone: fuseauSur(userTimeZone(body)), ici: new Date(), dernier: filAvant.at(-1)?.role === "assistant" ? filAvant.at(-1)!.content : null, prenom: null,
+      ecrire: async (m) => (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.3, maxTokens: 1200, maxChars: 8_000, timeoutMs: 22_000, deadlineMs: 28_000 })).text });
+    if (dit) { mission = dit; fichier = null; }
   }
   // Revue de presse par région : les nouvelles viennent de la veille, avec leurs sources ; le modèle les résume, le code contrôle.
   let sourcesRevue: PublicSource[] = [];

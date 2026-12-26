@@ -8,6 +8,7 @@ import { choisirCompetence, type Fiche, type Reglages, reglages } from "./compet
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { type Limit, limitKeys, type LimitKind } from "./premium.ts";
+import type { Action } from "./actions_admin.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WebResult } from "./search.ts";
 
@@ -91,6 +92,14 @@ export interface Store {
   definirRole?(conversationId: string, role: string | null): Promise<void>;
   /** Tâche programmée ou mission longue ; `refus` : une limite est atteinte. */
   creerTache?(user: string, ligne: Record<string, unknown>): Promise<{ id?: string; refus?: string }>;
+  /** Actions de l'administrateur : proposées, puis prises une seule fois après confirmation. */
+  premiumUntil?(userId: string): Promise<string | null>;
+  proposerAction?(user: string, conversation: string, genre: Action["genre"], contenu: Record<string, unknown>): Promise<string>;
+  actionEnAttente?(user: string, conversation: string): Promise<Action | null>;
+  prendreAction?(id: string, user: string): Promise<Action | null>;
+  finirAction?(id: string, etat: "faite" | "echec" | "annulee", preuve: string | null): Promise<void>;
+  /** Adresse e-mail du compte. */ adresse?(user: string): Promise<string | null>;
+  courrielsDuJour?(user: string): Promise<number>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
   webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
@@ -372,6 +381,13 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
   async creerTache(user: string, ligne: Record<string, unknown>) { return must(await this.db.rpc("aura_tache_creer", { p_user: user, p_ligne: ligne })) as { id?: string; refus?: string }; }
+  async proposerAction(user: string, conversation: string, genre: Action["genre"], contenu: Record<string, unknown>) { return (must(await this.db.from("actions_admin").insert({ user_id: user, conversation_id: conversation, genre, contenu }).select("id").single()) as { id: string }).id; }
+  async actionEnAttente(user: string, conversation: string) { return must(await this.db.from("actions_admin").select("*").eq("user_id", user).eq("conversation_id", conversation).eq("etat", "proposee").gte("created_at", new Date(Date.now() - 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle()) as Action | null; }
+  async prendreAction(id: string, user: string) { return (must(await this.db.rpc("aura_action_prendre", { p_id: id, p_user: user })) as Action[] | null)?.[0] ?? null; }
+  async finirAction(id: string, etat: "faite" | "echec" | "annulee", preuve: string | null) { must(await this.db.from("actions_admin").update({ etat, preuve: preuve?.slice(0, 300) ?? null, traitee: new Date().toISOString() }).eq("id", id).in("etat", etat === "annulee" ? ["proposee"] : ["en_cours"]).select("id")); }
+  async adresse(user: string) { return (await this.db.auth.admin.getUserById(user)).data.user?.email ?? null; }
+  /** Envois tentés compris : un envoi au résultat incertain compte aussi. */
+  async courrielsDuJour(user: string) { const r = await this.db.from("actions_admin").select("id", { count: "exact", head: true }).eq("user_id", user).eq("genre", "courriel").in("etat", ["faite", "echec", "en_cours"]).gte("traitee", new Date(Date.now() - 86_400_000).toISOString()); if (r.error) throw new Error(r.error.message); return r.count ?? 0; }
   async webQuota(userId?: string) { return userId && (await this.regles().catch(() => SupabaseStore.regles)).web ? this.dailyLimit("web", userId) : false; }
   private ligne: { at: number; liste: ModeleLigne[] } | null = null;
   async modelesLigne() {

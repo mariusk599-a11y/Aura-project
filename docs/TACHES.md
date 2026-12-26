@@ -4,8 +4,9 @@
 « Écris un article, résume-le et traduis le résumé » : `_shared/parties.ts` découpe la demande sans modèle. Une seule réponse traite tout ; chaque partie est contrôlée, et seule une partie absente est écrite à part, deux essais au plus. Ce qui manque encore est dit (« Fait en partie »).
 
 ## Tâches programmées et missions longues (étape 7)
-- **Demander** : « Chaque matin à 7 h, résume-moi l'actualité » ; « Fais une recherche approfondie sur… », « Écris un guide en 8 chapitres ». L'horaire est lu par `_shared/taches.ts`, sans modèle, en français seulement. Un compte est nécessaire pour programmer.
-- **Exécuter** : la tâche planifiée `aura-taches` regarde chaque minute s'il y a du travail et n'appelle la fonction `aura-taches` que dans ce cas. Le travail est fait au nom de la personne, sans droit d'administrateur. Aucune action extérieure (envoi, paiement, publication) n'est possible.
+- **Demander** : « Chaque matin à 7 h, résume-moi l'actualité » ; « Fais une recherche approfondie sur… », « Écris un guide en 8 chapitres ». L'horaire est lu par `_shared/taches.ts`, sans modèle, en français seulement. Programmer demande un compte Premium (ou administrateur) ; une mission longue reste ouverte à tous. Les tâches créées avant cette règle continuent. À la fin de l'abonnement, une tâche est mise en pause, jamais supprimée.
+- **Exécuter** : la tâche planifiée `aura-taches` regarde chaque minute s'il y a du travail et n'appelle la fonction `aura-taches` que dans ce cas. Le travail est fait au nom de la personne, sans droit d'administrateur. Aucune action extérieure (paiement, publication) n'est possible ; seul un rappel de l'administrateur envoie un e-mail, à sa propre adresse.
+- **Rappel** : « Rappelle-moi demain à 9 h de… » ; déposé dans la conversation, sans modèle.
 - **Mission longue** : `_shared/mission_longue.ts` fait un plan, puis une partie à la fois, contrôlée et enregistrée. Une pause ou une panne reprend à la partie en attente. Le résultat est un fichier Word ou PDF, avec ses sources.
 - **Budget** : 30 appels, 4 recherches web, 20 minutes de travail (pauses non comptées), aucun service payant. Au-delà, les parties faites sont remises et le reste est annoncé.
 - **Limites** : 5 tâches programmées par compte, 2 missions longues par jour et par personne.

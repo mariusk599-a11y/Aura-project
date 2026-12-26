@@ -19,8 +19,8 @@ const REGLES: [RegExp, Cadence][] = [
   [/(?<![a-z])(demain|apres-demain|ce soir|aujourd'hui)(?: (matin|midi|soir))?(?![a-z])/, "une_fois"],
 ];
 /** « Chaque matin à 7 h, résume-moi l'actualité » → horaire et consigne ; `null` si ce n'est pas une demande de tâche. */
-export function lireTache(message: string, jourCourant = 0): Horaire | null {
-  const brut = message.replace(/\s+/g, " ").trim(), p = plat(brut); if (brut.length < 12 || brut.length > 1500 || p.length !== brut.length) return null;
+export function lireTache(message: string, jourCourant = 0, rappel = false): Horaire | null {
+  const brut = message.replace(/\s+/g, " ").trim(), p = plat(brut); if (brut.length < (rappel ? 6 : 12) || brut.length > 1500 || p.length !== brut.length) return null;
   for (const [r, cadence] of REGLES) {
     const m = r.exec(p); if (!m) continue;
     const h = HEURE.exec(p), avant = p.slice(0, m.index).replace(/^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)+/, "").trim(), entete = avant.length === 0;
@@ -29,11 +29,11 @@ export function lireTache(message: string, jourCourant = 0): Horaire | null {
     if (!entete && (!h || Math.abs(h.index - (m.index + m[0].length)) > 3 && Math.abs(m.index - (h.index + h[0].length)) > 3)) return null;
     // Placé ailleurs qu'au début, l'horaire doit finir la phrase : « la boutique ouvre tous les jours à 8 h et ferme tard » parle d'autre chose.
     if (!entete && (/[:«"]/.test(avant) || p.slice(Math.max(m.index + m[0].length, h!.index + h![0].length)).replace(/s'il te plait|s'il vous plait|stp|svp|merci|du matin|du soir/g, "").replace(/[\s,.!]+/g, "").length)) return null;
-    if (cadence === "une_fois" && !h) return null;
+    if (cadence === "une_fois" && !h && !rappel) return null;
     // Horaire retiré du texte, du plus loin au plus près pour garder les positions justes.
     let reste = brut; for (const [d, n] of [[m.index, m[0].length], ...(h ? [[h.index, h[0].length]] : [])].sort((a, b) => b[0] - a[0])) reste = `${reste.slice(0, d)} ${reste.slice(d + n)}`;
     reste = reste.replace(/\s+/g, " ").replace(/^[\s,;:.-]+/, "").replace(/\s+([,.;])/g, "$1").replace(/[\s,;:-]+([.!?]?)$/, "$1").trim();
-    if (reste.length < 8 || !DEBUT.test(plat(reste))) return null;
+    if (rappel ? reste.length < 2 : reste.length < 8 || !DEBUT.test(plat(reste))) return null;
     const moment = [m[1], m[2]].find((x) => /^(?:matin|midi|soir|nuit|apres-midi)$/.test(x ?? "")) ?? (/soir/.test(m[0]) ? "soir" : "");
     let minutes = h ? h[3] === "midi" ? 720 : h[3] === "minuit" ? 0 : Number(h[1]) * 60 + Number(h[2] ?? 0) : { nuit: 0, matin: 420, midi: 720, soir: 1140, "apres-midi": 900 }[moment] ?? 480;
     if (h && !h[3] && /soir|apres-midi/.test(moment) && minutes < 720) minutes += 720;
@@ -42,6 +42,18 @@ export function lireTache(message: string, jourCourant = 0): Horaire | null {
     return { cadence, minutes, jour: cadence === "semaine" ? j >= 0 ? j : jourCourant : null, consigne: reste[0].toUpperCase() + reste.slice(1), defaut: !h, decalage: /^apres-demain/.test(m[0]) ? 2 : /^demain/.test(m[0]) ? 1 : 0 };
   }
   return null;
+}
+
+export type Rappel = { quoi: string; quand: (Omit<Horaire, "consigne"> & { exact?: Date }) | null };
+/** « Rappelle-moi demain à 9 h d'appeler Paul » ; `quand` est `null` si le moment manque ou n'est pas compris : il est alors demandé. */
+export function lireRappel(message: string, maintenant = new Date(), jourCourant = 0): Rappel | null {
+  const brut = message.replace(/\s+/g, " ").trim(), m = /^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)*(?:(?:tu peux|peux-tu|pourrais-tu) me rappeler|rappelle[sz]?[- ]moi|(?:fais|cr[ée]e|mets|programme)[- ](?:moi )?un rappel)(?!\p{L})[ ,:]*/iu.exec(brut); if (!m || brut.length > 600) return null;
+  const suite = brut.slice(m[0].length).trim(), propre = (t: string) => t.replace(/\s+/g, " ").replace(/^[\s,:;-]+/, "").trim().replace(/^(?:de |d['’]|que |pour |qu['’])/i, "").replace(/[\s,.!?;:-]+$/, "").trim();
+  // « Rappelle-moi la capitale du Ghana », « rappelle-moi ce que tu as dit » : une question, pas un rappel.
+  const dans = /(?<!\p{L})dans (\d{1,3}|une?) (minutes?|min|heures?|h|jours?)(?!\p{L})/iu.exec(suite);
+  if (dans) { const n = /^u/i.test(dans[1]) ? 1 : Number(dans[1]), ms = n * (/^m/i.test(dans[2]) ? 60_000 : /^h/i.test(dans[2]) ? 3_600_000 : 86_400_000), quoi = propre(suite.replace(dans[0], " ")); if (n && quoi) return { quoi: quoi[0].toUpperCase() + quoi.slice(1), quand: { cadence: "une_fois", minutes: 0, jour: null, defaut: false, decalage: 0, exact: new Date(maintenant.getTime() + ms) } }; }
+  const h = lireTache(suite, jourCourant, true) ?? (HEURE.test(plat(suite)) ? lireTache(`aujourd'hui ${suite}`, jourCourant, true) : null); if (h) { const { consigne, ...quand } = h, quoi = propre(consigne); return quoi ? { quoi: quoi[0].toUpperCase() + quoi.slice(1), quand } : null; }
+  return /^(?:de |d['’]|que (?:je|j['’]))/i.test(suite) || /un rappel/i.test(m[0]) && propre(suite) ? { quoi: propre(suite).replace(/^./u, (c) => c.toUpperCase()), quand: null } : null;
 }
 
 const morceaux = (d: Date, fuseau: string) => { const x: Record<string, number> = {}; for (const p of new Intl.DateTimeFormat("en-US", { timeZone: fuseau, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(d)) if (p.type !== "literal") x[p.type] = Number(p.value); return x; };
@@ -68,7 +80,10 @@ const dateDite = (d: Date, fuseau: string) => new Intl.DateTimeFormat("fr-FR", {
 const ville = (f: string) => f === "UTC" ? "heure universelle" : ((v) => `heure ${/^[AEIOUÉHY]/.test(v) ? "d'" : "de "}${v}`)(f.split("/").at(-1)!.replace(/_/g, " "));
 export const titreDe = (consigne: string) => consigne.replace(/\s+/g, " ").replace(/[.!?]+$/, "").slice(0, 80);
 export const direProgramme = (h: Horaire, fuseau: string, premiere: Date) => `**C'est programmé**, ${cadenceDite(h)} (${ville(fuseau)}) : « ${h.consigne.slice(0, 300)} »\n\nPremier résultat : ${dateDite(premiere, fuseau)} à ${heureDite(h.minutes)}.${h.defaut ? " J'ai choisi cette heure ; dites-moi si vous en préférez une autre." : ""}\n\nVous pouvez fermer Aura et éteindre votre téléphone : le résultat vous attendra ici. Pour arrêter ou supprimer cette tâche : menu **Tâches**.`;
+export const dateHeure = (d: Date, fuseau: string) => { const x = morceaux(d, fuseau); return `${dateDite(d, fuseau)} à ${heureDite(x.hour * 60 + x.minute)}`; };
+export const direRappel = (quoi: string, h: { cadence: Cadence; minutes: number; jour: number | null }, premiere: Date, fuseau: string, courriel: boolean) => `« ${quoi} », ${h.cadence === "une_fois" ? dateHeure(premiere, fuseau) : `${cadenceDite(h)}, à partir de ${dateDite(premiere, fuseau)}`} (${ville(fuseau)}). Vous le recevrez ici${courriel ? " et par e-mail" : ""}.`;
 export const REFUS: Record<string, string> = {
+  premium: "Les rappels et les tâches programmées font partie d'**Aura Premium**. Je peux faire ce travail tout de suite si vous voulez : redemandez-le-moi sans l'horaire.",
   compte: "Pour programmer une tâche, il faut un compte : c'est gratuit et cela permet de garder vos résultats. Ouvrez **Mon compte** dans le menu, puis redemandez-moi.",
   nombre: "Vous avez déjà 5 tâches programmées. Supprimez-en une dans le menu **Tâches**, puis redemandez-moi.",
   jour: "Vous avez déjà lancé 2 missions longues aujourd'hui. La prochaine sera possible demain ; je peux vous donner une réponse plus courte tout de suite si vous préférez.",

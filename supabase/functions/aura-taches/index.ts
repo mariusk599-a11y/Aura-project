@@ -8,7 +8,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (
 const base: Base = {
   modifier: async (id, champs) => { must(await db.from("taches").update(champs).eq("id", id).select("id")); },
   encore: async (id) => (must(await db.from("taches").select("etat").eq("id", id).maybeSingle()) as { etat: string } | null)?.etat === "active",
-  personne: async (id) => { const { data } = await db.auth.admin.getUserById(id); return data?.user ? { id, is_anonymous: Boolean(data.user.is_anonymous), sansRappel: data.user.user_metadata?.rappel === false } : null; },
+  personne: async (id) => { const { data } = await db.auth.admin.getUserById(id); return data?.user ? { id, is_anonymous: Boolean(data.user.is_anonymous), sansRappel: data.user.user_metadata?.rappel === false, email: data.user.email ?? null } : null; },
 };
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response(null, { status: 405 });

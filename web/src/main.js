@@ -1,4 +1,5 @@
 // AURA — interface principale.
+import { poserChoix } from './choix.js';
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
 import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
@@ -564,7 +565,10 @@ function fillAssistant(li, text, sources, final) {
   body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
   body.classList.toggle('caret', !final && Boolean(html));
   hydrateImages(body);
-  if (final) hydraterCreations(li);
+  if (final) {
+    hydraterCreations(li);
+    poserChoix(li, text, { dire: (t) => { if (S.streaming) return; const e = $('#input'), brouillon = e.value; e.value = t; send(); if (brouillon && !e.value) { e.value = brouillon; autosize(); } }, ecrire: (t, i) => { const e = $('#input'); e.value = t; autosize(); e.focus(); e.setSelectionRange(i, i); } });
+  }
   if (li._essais) for (const i of Object.keys(li._essais)) peindreEssai(li, i);
   li._codes?.forEach((i) => deplierCode(li.querySelector(`figure.code[data-block="${i}"]`), true));
   if (final) {
@@ -1295,7 +1299,7 @@ async function renderCredits(body) {
     ${realAdmin() ? '<p class="notice"><strong>Compte administrateur</strong> : vous utilisez Aura sans limite et sans payer.</p>' : ''}
     ${until ? `<p class="notice"><strong>✨ Vous êtes Premium</strong> jusqu’au ${esc(until)}${st.cancelled ? ' (abonnement résilié : il ne sera pas renouvelé)' : st.provider === 'carte' ? ' — renouvelé automatiquement' : ''}. Merci de soutenir Aura !</p>` : '<p>Aura reste <strong>gratuite pour tous</strong>. Premium vous donne beaucoup plus chaque jour, et vous n’êtes jamais bloqué quand le service gratuit est saturé.</p>'}
     <table class="premium-table"><thead><tr><th>Par jour</th><th>Gratuit</th><th>Premium</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small muted">Premium : priorité quand le service est très demandé, et vous soutenez une IA indépendante.</p>
+    <p class="small muted">Premium : rappels et tâches programmées, priorité quand le service est très demandé, et vous soutenez une IA indépendante.</p>
     ${S.user?.anonymous ? '<p class="notice">Créez d’abord votre compte (Réglages → Compte) : votre abonnement vous suivra sur tous vos appareils.</p>' : ''}
     <div class="plans">
       <div class="plan"><div><strong>Mobile Money</strong><div class="small muted">Orange Money, MTN MoMo, Moov Money, Wave · 30 jours, sans renouvellement automatique</div></div>

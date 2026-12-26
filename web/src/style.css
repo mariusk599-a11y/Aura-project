@@ -582,6 +582,9 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .dock-meta .toggle { white-space: nowrap; } #input::placeholder { white-space: nowrap; }
 /* Choix du modèle et de la voix */
 .dock-choix { display: flex; gap: 6px; padding: 0 2px 6px; }
+.choix-action { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.choix-action .btn { min-height: 44px; }
+.msg:not(:last-child) .choix-action { display: none; }
 .choix-btn { display: inline-flex; align-items: center; gap: 5px; min-width: 0; min-height: 34px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .choix-btn[hidden] { display: none; }
 .choix-btn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
