@@ -23,7 +23,7 @@ export const aUnFichier = (t: string) => /^```fichier\s*$/m.test(t);
 export const deballer = (t: string) => t.replace(new RegExp(BLOC.source, "g"), (_, tete: string, doc: string) => `[Fichier ${NOM[format(tete)]} déjà remis ici à la personne, avec ses boutons de téléchargement. Son contenu :]\n${doc}`);
 
 const INTRO = /^(?:\*\*)?(?:voici|voila|bien sur|d'accord|tres bien|parfait|c'est fait|je vous (?:propose|ai)|j'ai |ci-dessous|here(?: is|'s)|sure|of course|below)/;
-const CODA = /^(?:[#>*_\s-]|\d+[.)]|[^\p{L}\p{N}*#]+\s)*(?:questions?|prochaines? etapes?|conseils?|remarques?|notes?|astuces?|a verifier|a personnaliser|comment (?:l'|le |la |les )?(?:utiliser|adapter|personnaliser)|points? (?:a|cles a) (?:adapter|verifier|completer|personnaliser)|pourquoi (?:ce|cette|ca)|n'hesitez|souhaitez|voulez|si vous|dites-moi|que dois-je|pour (?:aller plus loin|personnaliser|adapter)|(?:petits? )?ajustements?|next steps?|tips?|would you|let me know|la reponse est tres longue|modele d'inspiration|modele consulte|sources?|ce qui reste|(?:il )?reste a|a completer|les (?:champs|elements|mentions) (?:entre|a completer)|remplacez)(?![\p{L}])/u;
+const CODA = /^(?:[#>*_\s-]|\d+[.)]|[^\p{L}\p{N}*#]+\s)*(?:questions?|prochaines? etapes?|conseils?|remarques?|notes?|astuces?|a verifier|a personnaliser|comment (?:l'|le |la |les )?(?:utiliser|adapter|personnaliser)|points? (?:a|cles a) (?:adapter|verifier|completer|personnaliser)|pourquoi (?:ce|cette|ca)|n'hesitez|souhaitez|voulez|si vous|dites-moi|que dois-je|pour (?:aller plus loin|personnaliser|adapter)|(?:petits? )?ajustements?|next steps?|tips?|would you|let me know|la reponse est tres longue|modeles? (?:d'inspiration|inspire|consulte|utilise)|sources?|ce qui reste|(?:il )?reste a|a completer|les (?:champs|elements|mentions) (?:entre|a completer)|remplacez)(?![\p{L}])/u;
 /** Le document seul : sans la phrase d'introduction, ni les conseils ou la question ajoutés après. */
 export function isolerDocument(texte: string): string {
   const bloc = BLOC.exec(texte); if (bloc) return bloc[2].trim();
@@ -36,7 +36,9 @@ export function isolerDocument(texte: string): string {
   }
   while (l.length && (!l.at(-1)!.trim() || /^\s*[-*_]{3,}\s*$/.test(l.at(-1)!))) l.pop();
   // Une ligne entière en gras et en capitales est un titre de rubrique : Word la reconnaît comme telle.
-  if (!l.some((x) => /^#{1,3}\s/.test(x))) {
+  const tete = l[0] && /^\s*\*\*([^*]{3,70})\*\*\s*$/.exec(l[0]);
+  if (l.some((x) => /^#{1,3}\s/.test(x))) { if (tete && !l.some((x) => /^#\s/.test(x))) l[0] = `# ${tete[1]}`; }
+  else {
     const capitales = l.some((x) => { const m = /^\s*\*\*([^*]{3,90})\*\*\s*:?\s*$/.exec(x); return m && m[1] === m[1].toUpperCase() && x !== l.find((y) => y.trim()); });
     let premier = true;
     l = l.flatMap((x, i) => {
@@ -90,7 +92,7 @@ export const estDictionnaire = (url: string | null | undefined) => { try { const
 
 /** CV, lettre, attestation : rien n'est inventé sur la personne. */
 export const documentPersonnel = (message: string) => /\b(?:cv|curriculum|lettre|attestation|contrat|biographie|resume professionnel|cover letter)\b/.test(plat(message)) && VERBE.test(plat(message));
-export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Date, employeur, école, langue, loisir, formation ou chiffre inconnus : [à compléter], ou rubrique absente ; jamais de détail plausible.]";
+export const CONSIGNE_PERSONNEL = "[Document personnel : n'y mets que ce que la personne a dit ou envoyé. Interdit : années de début ou de fin déduites, langues, loisirs, formations ou qualités qu'elle n'a pas donnés ; écris [à compléter], ou n'écris pas la rubrique. Ne parle pas du modèle ni du guide suivi.]";
 
 const NOM: Record<Format, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" };
 export const consigneFichier = (d: DemandeFichier) => `[La personne veut un FICHIER ${NOM[d.format]}. L'application le fabrique avec ce que tu écris dans un bloc \`\`\`fichier ; ne dis donc jamais que tu ne peux pas, et n'explique pas comment l'enregistrer. Réponds ainsi : une phrase courte, puis
@@ -106,6 +108,11 @@ const estFrancais = (l?: string | null) => !l || /^fr/i.test(l);
 /** Document déjà rédigé : le fichier est donné tout de suite, sans appeler d'IA. */
 export function donnerFichier(d: DemandeFichier, langue?: string | null): string {
   return `${estFrancais(langue) ? `Voici votre fichier **${NOM[d.format]}**.` : `Here is your **${NOM[d.format]}** file.`}\n\n${bloc(d.format, isolerDocument(d.source!))}`;
+}
+/** « C'est quoi le souci ? » juste après un fichier remis : la réponse est connue, sans IA. */
+export function fichierDejaDonne(precedente: string, langue?: string | null): string {
+  const n = NOM[format(BLOC.exec(precedente)?.[1] ?? "")];
+  return estFrancais(langue) ? `Votre fichier est prêt : touchez **Télécharger ${n}** dans ma réponse précédente, juste au-dessus du document.\n\nSi quelque chose ne va pas, dites-moi quoi : le contenu, la mise en page ou le téléchargement ?` : `Your file is ready: tap the **${n}** button in my previous reply, just above the document.\n\nIf something is wrong, tell me what: the content, the layout or the download?`;
 }
 /** Le modèle oublie parfois le bloc, son en-tête ou sa fin : le fichier est donné quand même. */
 export function rangerFichier(texte: string, d: DemandeFichier): string {

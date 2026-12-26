@@ -52,6 +52,7 @@ Deno.test("fichier : le document est isolé, sans introduction, conseils ni ques
   const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), d); assert(!deballer(t).includes("```") && deballer(t).includes("Fichier Word déjà remis"));
   const e = isolerDocument("**Mina Toto**  \nÉlectricienne\n\n**Profil**  \nMotivée.\n\n**Expérience**\n\n| Poste | Missions |\n|---|---|\n| Artisan | - Pose<br>- Dépannage |\n\n**Références**  \n\nSur demande.  \n\n*Modèle d’inspiration : guide.*  \nCe qui reste à vérifier : le format.");
   assert(e.startsWith("# Mina Toto") && e.includes("## Profil") && e.includes("| Pose ; Dépannage |") && e.endsWith("Sur demande."), e);
+  const g = isolerDocument("**Mina Toto**  \nÉlectricienne\n\n### Profil\nMotivée et sérieuse.\n\n---\n\n*Modèle inspiré du guide Europass.*"); assert(g.startsWith("# Mina Toto") && g.endsWith("sérieuse."), g);
   assert(documentPersonnel("Rédige un CV pour Mina") && !documentPersonnel("Bonjour"));
   assert(rangerFichier(CV, demande).includes("```fichier\ndocx |"));
   assert(rangerFichier("Voici.\n\n```fichier\n# Titre\nTexte", demande).endsWith("# Titre\nTexte\n```"));
@@ -85,5 +86,6 @@ Deno.test("fichier : bout en bout, sans IA pour convertir, avec le document enti
   const long = CV.replace("**LANGUAGES**", `${"*   Another mission on the plant.\n".repeat(120)}\n**LANGUAGES**`) + SUITE, h = [U("fais mon cv"), A(long)];
    const a = await parler("adapte ca en version word", h, []); assertEquals(a.envois.length, 0); assert(a.texte.includes("```fichier\ndocx | MINA TOTO") && a.texte.includes("**English:** Basic"), a.texte.slice(0, 300));
   const b = await parler("mets ça en français en version word", h, ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"]); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("English:** Basic") && b.envois[0].includes("```fichier")); assert(b.texte.includes("```fichier\ndocx | CV\n# Mina"), b.texte);
+  const e = await parler("c'est quoi le souci ?", [...h, U("en word"), A(a.texte)], []); assertEquals(e.envois.length, 0); assert(e.texte.includes("Télécharger Word"), e.texte);
   const c = await parler("c'est quoi le souci ?", h, ["Rien, votre CV est prêt."]); assert(c.envois[0].includes("Ce message parle de VOTRE conversation")); assertEquals(c.recherches, []); assertEquals(c.texte, "Rien, votre CV est prêt.");
 });
