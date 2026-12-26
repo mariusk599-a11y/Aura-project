@@ -132,6 +132,7 @@ Deno.test("modèle anonyme et plusieurs documents : rédigés en entier, champs 
 Deno.test("fichier : titres en gras et dates remis en forme", () => {
   const d = mettreEnForme("# [Prénom Nom]\n## Technicien de Maintenance\n**Coordonnées**\n[Téléphone]\n**Expériences Professionnelles**\n**Technicien, [Entreprise], [Ville] | [Début] – [Fin]**\n- Répare.\n**Langues :**\n- Français");
   assertEquals(d, "# [Prénom Nom]\n**Technicien de Maintenance**\n\n## Coordonnées\n[Téléphone]\n\n## Expériences Professionnelles\n**Technicien, [Entreprise], [Ville]** | [Début] – [Fin]\n- Répare.\n\n## Langues\n- Français");
+  assertEquals(mettreEnForme("# CV – Technicien de maintenance\n\n## Coordonnées\n[Prénom Nom]  \n[Téléphone]\n\n## Profil\nTexte"), "# [Prénom Nom]\n**Technicien de maintenance**\n\n\n## Coordonnées\n[Téléphone]\n\n## Profil\nTexte");
   assertEquals(mettreEnForme("# Rapport\n\n## Ventes de mars\n\nLes ventes montent."), "# Rapport\n\n## Ventes de mars\n\nLes ventes montent.");
 });
 Deno.test("fichier : une version refusée est refaite en vrai fichier, avec le vrai CV, sans phrase d'excuse", async () => {

@@ -199,6 +199,10 @@ export function mettreEnForme(doc: string): string {
     const m = /^\s*\*\*([^*]{3,60}?)\s*:?\*\*\s*:?\s*$/.exec(x); if (m && RUBRIQUE.test(plat(m[1]))) return `## ${m[1].trim()}`;
     return x.replace(/^\s*\*\*([^*|]+?)\s*\|\s*([^*|]{3,40}?)\s*\*\*\s*$/, "**$1** | $2").replace(/^(\s*\*\*[^*|]+?)\s*\|\s*\*\*\s*/, "$1** | ");
   });
+  // « # CV – Métier » : sur un vrai CV, le nom est en tête et le métier dessous.
+  const cv = l.findIndex((x) => x.trim()), chef = /^#\s+(?:mod[eè]le de )?(?:cv|curriculum vitae)(?:\s+anonyme)?\s*(?:[–—:-]\s*(.+))?$/i.exec(l[cv] ?? "");
+  const nom = chef ? l.findIndex((x, i) => i > cv && i < cv + 8 && /^\s*(?:[-*]\s+)?(?:\*\*)?(?:(?:pr[ée]nom et )?nom(?: complet)? ?:\s*)?\[(?:votre )?(?:pr[ée]nom[^\]]{0,12}nom|nom[^\]]{0,12}pr[ée]nom)\](?:\*\*)?\s*$/i.test(x)) : -1;
+  if (nom > 0) { l.splice(nom, 1); l.splice(cv, 1, "# [Prénom Nom]", ...(chef![1] ? [`**${chef![1].replace(/\*/g, "").trim()}**`] : []), ""); }
   // Le métier écrit en rubrique juste sous le nom n'est pas une rubrique.
   const un = l.findIndex((x) => x.trim()), deux = l.findIndex((x, i) => i > un && x.trim() !== "");
   if (/^#\s/.test(l[un] ?? "") && /^##\s/.test(l[deux] ?? "") && !RUBRIQUE.test(plat(l[deux].slice(3))) && /^(?:#|\*\*)/.test(l.slice(deux + 1).find((x) => x.trim()) ?? "")) l[deux] = `**${l[deux].slice(3).replace(/\*/g, "").trim()}**`;
