@@ -18,7 +18,7 @@ const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, mini
 // 'unsafe-inline' est nécessaire au fichier unique et à l'aperçu de code (qui ajoute sa propre politique sans réseau) ;
 // le rendu des réponses échappe tout le HTML, et aucune donnée ne passe par innerHTML sans échappement.
 const csp = [
-  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src 'self' data: blob:", "media-src 'self' blob:",
+  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "font-src 'self'", "img-src 'self' data: blob:", "media-src 'self' blob:",
   "connect-src https://*.supabase.co wss://*.supabase.co", "worker-src 'self' blob:", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join('; ');
 const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key, supabaseRegion: process.env.AURA_SUPABASE_REGION ?? fileCfg.supabaseRegion ?? '' })};`;
@@ -81,7 +81,7 @@ if (!process.env.AURA_OUT) {
   const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
   const acss = readFileSync('web/src/style.css', 'utf8') + '\n' + readFileSync('web/admin/admin.css', 'utf8');
   const acssMin = (await build({ stdin: { contents: acss, loader: 'css' }, minify: true, write: false })).outputFiles[0].text;
-  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'").replace("default-src 'none'", "default-src 'none'; font-src 'self'");
+  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'");
   const ahtml = readFileSync('web/admin/index.html', 'utf8')
     .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${adminCsp}">\n<meta name="referrer" content="no-referrer">`)
     .replace('/*CSS*/', () => acssMin)
