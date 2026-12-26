@@ -1327,10 +1327,11 @@ Deno.test("Question générale : redonnée sans IA ; la base est expliquée, pas
     reponse = "Je crois que c'est une ville."; await poser("Quelle est la monnaie du Ghana ?"); assertEquals(gardees.size, taille, "sans source citée : pas gardée");
     const n = appels; titre = "Photosynthèse"; extrait = "La photosynthèse est le processus par lequel les plantes fabriquent leur matière organique grâce à la lumière du soleil.";
     reponse = "La **photosynthèse** permet aux plantes de se nourrir de lumière [1].";
-    const redigee = await poser("C'est quoi la photosynthèse ?"); assertEquals(appels, n + 1); assert(envoi.includes("ne recopie jamais une source") && envoi.includes("Mots simples") && envoi.includes("mets son numéro entre crochets") && envoi.includes("**Exemple :**"), "la mise en forme est demandée");
+    const redigee = await poser("C'est quoi la photosynthèse ?"); assertEquals(appels, n + 1); assert(envoi.includes("ne recopie jamais une source") && envoi.includes("Mots simples") && envoi.includes("mets son numéro entre crochets") && envoi.includes("Exemple : aucun par défaut") && !/TOUJOURS une ligne|enfant de douze ans/.test(envoi), "la mise en forme est demandée, sans exemple systématique");
     assertEquals(await poser("c'est quoi la photosynthese"), redigee); assertEquals(appels, n + 1, "la version rédigée est redonnée sans IA");
     const r = appels, g = gardees.size; admin = false; await poser("C'est quoi la photosynthèse ?"); assertEquals([appels, gardees.size], [r + 1, g], "autre compte : la réponse de l'administrateur n'est pas redonnée");
     gardees.clear(); await poser("C'est quoi la photosynthèse ?"); assertEquals(gardees.size, 0, "autre compte : rien n'est gardé");
+    await poser("Combien font 40 x 12500, puis avec 18000 de transport ?"); assert(!envoi.includes("Exemple : aucun par défaut"), "un calcul ne reçoit pas la présentation des définitions");
     admin = true; await poser("C'est quoi la photosynthèse ?", { as_public: true }); assertEquals(gardees.size, 0, "« Voir comme le public » : comme les autres");
     gardees.clear(); panne = true; resetCatalog(); assertMatch(await poser("C'est quoi la photosynthèse ?"), /En bref[\s\S]*processus[\s\S]*Source[\s\S]*\?$/); const m = appels;
     assertMatch(await poser("Quelle est la capitale du Ghana ?"), /Accra/); assertEquals(appels, m, "capitale connue : sans IA");

@@ -45,15 +45,16 @@ export function presenterDefinition(texte: string, titre: string): string {
 }
 
 /** Réponse tirée de la bibliothèque : expliquée comme le ferait une professionnelle, jamais un extrait recopié. */
-export const CONSIGNE_EXPOSE = `[Présentation (passe avant la méthode ci-dessus) : explique avec tes mots, comme une professionnelle patiente qui parle à un enfant de douze ans, sans ton enfantin ; ne recopie jamais une source.
+export const CONSIGNE_EXPOSE = `[Présentation (passe avant la méthode ci-dessus) : explique avec tes mots, comme une professionnelle qui parle à un adulte découvrant le sujet ; ne recopie jamais une source.
 - Mots simples : phrases courtes, mots de tous les jours. N'écris pas les mots de laboratoire (« électrons », « protons », « matière organique », « processus », « concentration », « sous-produit ») : dis ce qui se passe. Un seul terme technique au plus, expliqué entre parenthèses. Reste exacte. Exception : la personne écrit en spécialiste ou demande un niveau avancé.
 - Fait simple : une phrase avec la réponse en gras, plus un seul repère utile ; pas d'exemple.
-- Explication : la réponse en une ou deux phrases ; deux à quatre points d'une seule phrase commençant par un mot-clé en gras, ou des étapes numérotées si c'est une méthode ; puis TOUJOURS une ligne « **Exemple :** » avec une scène vécue à la maison, au marché, à l'école ou au champ, qui montre l'idée sans répéter l'explication.
+- Explication : la réponse en une ou deux phrases ; deux à quatre points d'une seule phrase commençant par un mot-clé en gras, ou des étapes numérotées si c'est une méthode.
+- Exemple : aucun par défaut. Une seule ligne « **Exemple :** », réaliste et adulte, si la personne en demande un ou si l'idée est abstraite et reste difficile à comprendre sans cela. Jamais après un fait, un calcul ou une méthode déjà claire ; jamais de scène d'enfant (jouets, tirelire, école).
 - Source : si une source dit la même chose que ta réponse, mets son numéro entre crochets juste après la première phrase, par exemple [1]. Si aucune ne le dit, n'en mets pas.
 - Finis par une seule question de suite, à laquelle la personne peut répondre facilement.
 150 mots au plus, sauf si elle demande du détail. En dehors de la réponse elle-même, n'ajoute aucun nom propre, date ni chiffre absent des sources.
-Style à imiter, sur un autre sujet : « **L'évaporation, c'est l'eau qui part dans l'air sans qu'on la voie** [1]. - **Chaleur** : plus il fait chaud, plus l'eau part vite. - **Vent** : il emporte l'eau et accélère le séchage. **Exemple :** vous étendez une chemise mouillée au soleil ; une heure après elle est sèche, car son eau est partie dans l'air. Avez-vous remarqué qu'elle sèche moins vite par temps humide ? »]`;
+Style à imiter, sur un autre sujet : « **L'évaporation, c'est l'eau qui part dans l'air sans qu'on la voie** [1]. - **Chaleur** : plus il fait chaud, plus l'eau part vite. - **Vent** : il emporte l'eau et accélère le séchage. Voulez-vous savoir pourquoi le linge sèche moins vite par temps humide ? »]`;
 /** À changer quand la présentation change : les réponses gardées avec l'ancienne ne sont plus redonnées. */
-export const VERSION_EXPOSE = "3";
+export const VERSION_EXPOSE = "4";
 /** Un petit modèle dépanne, mais sa réponse n'est pas assez soignée pour être redonnée pendant des semaines. */
 export const petitModele = (nom: string): boolean => /(^|[^\d])(20|1[0-9]|[1-9])b(?![a-z])/i.test(nom);
