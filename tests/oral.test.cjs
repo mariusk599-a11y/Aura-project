@@ -127,6 +127,15 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { getVoices: () => tel, addEventListener() {}, removeEventListener() {}, resume() {}, pause() {}, cancel() { const u = enCours; enCours = null; u?.onerror?.({ error: 'canceled' }); },
       speak(u) { if (!u.text.trim()) return; enCours = u; if (u.voice) return; setTimeout(() => { if (enCours !== u) return; window.__dites.push(u.text); u.onstart?.(); setTimeout(() => { if (enCours === u) { enCours = null; u.onend?.(); } }, 300); }, 30); } } });
     m.getUserMedia = (c) => { window.__reglages.push(c.audio); return vrai(c); }; } });
+  await lancer('aucune voix ne part : le texte reste, « Réécouter » relit la réponse', 'oral-immediat-faible.wav', async (calls, steps, page) => {
+    assert(await page.evaluate(() => window.__relue === true), 'non relue juste après l’appui, ou bouton encore affiché');
+  }, { dureeMs: 20000, page: () => {
+    window.__dites = []; window.__muette = true; let enCours = null;
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { getVoices: () => [], addEventListener() {}, removeEventListener() {}, resume() {}, pause() {}, cancel() { const u = enCours; enCours = null; u?.onerror?.({ error: 'canceled' }); },
+      speak(u) { if (!u.text.trim()) return; enCours = u; setTimeout(() => { if (enCours !== u) return; if (window.__muette) { enCours = null; return u.onerror?.({ error: 'synthesis-failed' }); } window.__dites.push(u.text); u.onstart?.(); setTimeout(() => { if (enCours === u) { enCours = null; u.onend?.(); } }, 300); }, 30); } } });
+  }, pendant: async (page) => { await page.waitForFunction(() => /Très bien/.test(document.querySelector('.oral-aura')?.textContent) && document.querySelector('[data-o="relire"]'), null, { timeout: 18000 }); await page.evaluate(() => { window.__muette = false; }); await page.click('[data-o="relire"]');
+    await page.waitForFunction(() => window.__dites.some((t) => /Très bien, merci/.test(t)) && !document.querySelector('[data-o="relire"]'), null, { timeout: 2000 }); await page.evaluate(() => { window.__relue = true; }); } });
   await lancer('phrase anglaise mal entendue : Aura répond en français', 'oral-immediat-faible.wav', async (calls) => { assert(calls.fiches[0].lang === 'français' && calls.fiches[0].mal_entendu === true, JSON.stringify(calls.fiches[0]).slice(0, 200)); }, { media: { text: 'Get your pockets in the air', language: 'english', code: 'en', sure: false, incertaine: true } });
   await lancer('langue sans voix intégrée (yoruba) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches.length && calls.fiches[0].lang === undefined, `langue : ${calls.fiches[0]?.lang}`);
@@ -184,7 +193,7 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
     const l = await lus(page); assert(!l.some((x) => x.coupe), 'elle s’est interrompue'); assert(calls.fiches.length === 1, 'elle s’est répondu'); assert(/cahier/.test(l.at(-1).dit), 'réponse incomplète');
   }, { echo: true, page: telephone, dureeMs: 16000, reponses: [LONGUE], media: [Q, M('')] });
   await lancer('aucun bouton pour couper Aura ou le micro ; toucher le cercle ne l’arrête pas', 'oral-echo.wav', async (calls, steps, page) => {
-    const b = await page.evaluate(() => [...document.querySelectorAll('.oral button, .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 3 && b.includes('Terminer la conversation') && b.includes('Continuer dans la conversation écrite'), b.join(', '));
+    const b = await page.evaluate(() => [...document.querySelectorAll('.oral button:not([data-o="relire"]), .oral input')].map((x) => x.getAttribute('aria-label'))); assert(b.length === 3 && b.includes('Terminer la conversation') && b.includes('Continuer dans la conversation écrite'), b.join(', '));
     assert(await page.evaluate(() => document.querySelector('.oral-orb').disabled), 'le cercle réagit'); assert(!(await lus(page)).some((x) => x.coupe), 'elle a été coupée');
   }, { echo: true, page: telephone, dureeMs: 12000, reponses: [LONGUE], media: [Q, M('')], pendant: async (page) => { await page.waitForSelector('.oral[data-phase="speaking"]', { timeout: 11000 }); await page.click('.oral-orb', { force: true, timeout: 1000 }).catch(() => {}); } });
   await lancer('début de phrase (« ah, tu sais… ») : Aura attend, puis répond à la phrase entière', 'oral-hesitation.wav', async (calls) => {

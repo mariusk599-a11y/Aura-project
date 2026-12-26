@@ -47,7 +47,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
   // `brut` : micro pris tel quel sur tous les appareils, comme la dictée. L'anti-écho abîme les mots et peut envoyer la voix d'Aura dans l'écouteur ; Aura apprend plutôt le niveau de sa propre voix.
   // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
-  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: true, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
+  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: true, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null, nonLues: [], relire: '' };
   const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent, reduit: saved.reduit }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
@@ -106,21 +106,30 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
       const node = ac.createBufferSource(); node.buffer = buf; node.connect(out);
       const data = new Uint8Array(out.frequencyBinCount); let raf = 0;
       const tick = () => { out.getByteTimeDomainData(data); let s = 0; for (const x of data) s += ((x - 128) / 128) ** 2; level(Math.sqrt(s / data.length) * 1.5); raf = requestAnimationFrame(tick); };
-      node.onended = () => { cancelAnimationFrame(raf); level(0); st.stopVoice = null; done(); };
+      const finir = (lue) => { clearTimeout(garde); node.onended = null; cancelAnimationFrame(raf); level(0); st.stopVoice = null; done(lue); };
+      const garde = setTimeout(() => { try { node.stop(); } catch { /* jamais partie */ } finir(false); }, (buf.duration + 4) * 1000);   // moteur audio endormi : la fin n'arrive jamais
+      node.onended = () => finir(true); if (ac.state !== 'running') ac.resume().catch(() => {});
       st.stopVoice = () => { try { node.stop(); } catch { /* déjà arrêtée */ } };
       node.start(); tick();
-    }).catch(() => done());
+    }).catch(() => done(false));
   });
+  /** Une réponse qui n'a pas pu être dite n'est jamais laissée en silence : le texte reste à l'écran, avec de quoi la réécouter. */
+  const nonLue = (texte) => {
+    if (st.closed) return; st.nonLues.push(texte);
+    $('.oral-hint').innerHTML = 'La voix n’est pas partie. Vérifiez le volume du son. <button type="button" class="btn small" data-o="relire">Réécouter</button>';
+  };
   const phoneVoice = (text, lang) => new Promise((done) => {
-    if (!('speechSynthesis' in window)) return done();
+    if (!('speechSynthesis' in window)) { nonLue(text); return done(); }
     const L = LANGS[lang], v = voixTelephone(L.code);
     const parts = [text]; let left = parts.length;
     // Garde-fou : certains téléphones ne signalent jamais la fin de la lecture.
-    const guard = setTimeout(() => { st.stopVoice = null; level(0); done(); }, 2500 + text.split(/\s+/).length * 450 / vitesse());
-    st.stopVoice = () => { st.stopVoice = null; clearTimeout(guard); clearTimeout(essai); clearTimeout(muette); speechSynthesis.cancel(); done(); };
+    const finir = () => { clearTimeout(guard); clearTimeout(essai); st.stopVoice = null; level(0); if (!partie) nonLue(text); done(); }, duree = 2500 + text.split(/\s+/).length * 450 / vitesse();
+    let partie = false, guard = setTimeout(finir, Math.max(duree, 6000));
+    st.stopVoice = () => { st.stopVoice = null; clearTimeout(guard); clearTimeout(essai); speechSynthesis.cancel(); done(); };
     // Voix choisie muette sur ce téléphone : la phrase est redite une fois avec sa voix par défaut, puis on le dit à l'écran.
-    let partie = false; const muette = setTimeout(() => { if (partie || st.closed || !st.stopVoice) return; $('.oral-hint').textContent = 'Votre téléphone n’arrive pas à lire à voix haute. Vérifiez le volume du son.'; }, 6000), essai = setTimeout(() => { if (partie || st.closed || !st.stopVoice || !v) return; left++; speechSynthesis.cancel(); dire(text.slice(0, 280), null); }, 2500);
-    const dire = (p, voix) => { const u = new SpeechSynthesisUtterance(p); u.lang = voix?.lang ?? L.code; if (voix) u.voice = voix; u.rate = vitesse(); u.onstart = () => { partie = true; clearTimeout(essai); clearTimeout(muette); }; u.onboundary = () => { partie = true; level(0.12); }; u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); clearTimeout(essai); clearTimeout(muette); done(); } }; speechSynthesis.speak(u); };
+    const essai = setTimeout(() => { if (partie || st.closed || !st.stopVoice || !v) return; left++; speechSynthesis.cancel(); dire(text.slice(0, 280), null); }, 2500);
+    const debut = () => { if (partie) return; partie = true; clearTimeout(essai); clearTimeout(guard); guard = setTimeout(finir, duree); };
+    const dire = (p, voix) => { const u = new SpeechSynthesisUtterance(p); u.lang = voix?.lang ?? L.code; if (voix) u.voice = voix; u.rate = vitesse(); u.onstart = debut; u.onboundary = () => { debut(); level(0.12); }; u.onend = () => { partie = true; if (--left <= 0 && st.stopVoice) finir(); }; u.onerror = () => { if (--left <= 0 && st.stopVoice) finir(); }; speechSynthesis.speak(u); };
     parts.forEach((p) => dire(p.slice(0, 280), v));
   });
   /**
@@ -148,7 +157,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         if (!vivant()) return;
         if (tenu) { file.unshift(ph); continue; }
         cours = ph; if (st.phase !== 'speaking') phase('speaking');
-        if (wav) await playWav(wav); else await phoneVoice(francais(ph, l ?? lang) ? prononcer(ph) : ph, l && LANGS[l] ? l : lang);
+        if (!wav || !(await playWav(wav)) && vivant() && !tenu) await phoneVoice(francais(ph, l ?? lang) ? prononcer(ph) : ph, l && LANGS[l] ? l : lang);
         if (tenu) { file.unshift(ph); continue; }   // coupée par un bruit : la phrase sera redite
         dites.push(ph); cours = '';
       }
@@ -214,7 +223,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
    * bruit, « hm » ou écho → elle reprend sa phrase ; « attends » → elle écoute ; autre chose → { suite } (à ajouter à la question si rien n'a encore été dit).
    */
   const repondre = async (gen, lang, demander) => {
-    const alive = () => gen === st.gen && !st.closed, voix = lecteur(gen, lang); let issue = null;
+    const alive = () => gen === st.gen && !st.closed, voix = lecteur(gen, lang); let issue = null; st.nonLues = [];
     const lecture = (async () => { const t = await demander(voix); issue ??= alive() ? null : {}; if (issue) return; await voix.finir(t); issue ??= { fini: true }; })();
     lecture.catch((e) => { issue ??= { erreur: e }; }).finally(sonner);
     voix.coupee.then(() => { issue ??= { coupee: true }; sonner(); });
@@ -242,7 +251,9 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   const loop = async () => {
     const gen = ++st.gen; const alive = () => !st.closed && gen === st.gen;
     let quiet = 0, enMain = null, debut = '', amorces = '', interrompu = ''; recu.length = 0; st.muets = 0;
+    const relire = st.relire; st.relire = '';
     try {
+      if (relire) { const s = await repondre(gen, st.lang, async () => relire); if (!alive()) return; enMain = s.suite ?? null; }
       while (alive()) {
         if (!enMain) {
           if (st.phase !== 'hearing') phase('opening'); $('.oral-you').textContent = '';
@@ -314,6 +325,11 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
     const b = e.target.closest('[data-o]'); if (!b) return;
     if (b.dataset.o === 'close') return close();
     if (b.dataset.o === 'vue') { saved.reduit = !el.classList.contains('reduit'); save(); return placer(saved.reduit); }
+    if (b.dataset.o === 'relire') {
+      st.relire = st.nonLues.join(' '); $('.oral-hint').textContent = ''; stopSpeaking(); fermerMicro(); ac.resume().catch(() => {});
+      if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(' '));   // l'appui autorise le son sur iPhone
+      return void loop();
+    }
     ac.resume().catch(() => {}); if (['paused', 'error', 'idle'].includes(st.phase)) loop();   // seul usage du cercle : reprendre après une longue absence
   });
   el.addEventListener('change', (e) => { if (e.target.dataset.o === 'tone') { st.tone = e.target.value; save(); } });

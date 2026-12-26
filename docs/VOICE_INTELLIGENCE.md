@@ -2,6 +2,24 @@
 
 Aura Voice n'est pas une deuxième IA. La parole devient du texte, ce texte entre dans Aura Core (`aura-fiches`), et la réponse d'Aura Core est lue à voix haute. Détails techniques : `VOIX.md`.
 
+## Architecture à respecter (demande du 26/12/2026)
+
+```mermaid
+flowchart TB
+    U["Utilisateur"] --> V["AURA VOICE"] --> A["Capture audio"] --> S["Reconnaissance vocale STT"] --> L["Intelligence linguistique"] --> C["AURA CORE"]
+    C --> M["Mémoire et contexte"] --> R["Raisonnement central"]
+    C --> R
+    C --> T["Outils et compétences"] --> R
+    R --> G["Génération de réponse"] --> P["Synthèse vocale TTS"] --> U
+    Q["Voice Quality Engine"] -.-> S
+    Q -.-> L
+    Q -.-> P
+```
+
+Première victoire attendue : parler naturellement en français, être bien transcrit, recevoir la réponse d'Aura Core et l'entendre, sans intervenir une deuxième fois. Les autres langues viennent après.
+
+Une compilation ou des tests réussis ne suffisent pas à déclarer Aura Voice terminé : il faut un essai réel, sur un vrai téléphone.
+
 ## Qui fait quoi
 
 | Rôle demandé | Dans le projet |
@@ -24,7 +42,7 @@ Aura Voice n'est pas une deuxième IA. La parole devient du texte, ce texte entr
 | Lecture relancée si la voix ne démarre pas | En place |
 | Rappels et tâches à voix haute | En place : confirmation de l'administrateur, rien sur une phrase mal entendue |
 | E-mail à voix haute | Refusé exprès : un e-mail se relit avant de partir |
-| Bouton « relire » quand la voix échoue | À faire |
+| « Réécouter » quand la voix échoue | En place : le texte reste à l’écran, un appui relit |
 | Mots personnels appris avec accord | À faire |
 | Tableau de bord de la voix | À faire |
 | Choix du moteur selon les mesures | À faire, après le tableau de bord |
