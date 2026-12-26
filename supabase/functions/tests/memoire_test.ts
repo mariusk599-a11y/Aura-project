@@ -80,3 +80,9 @@ Deno.test("mémoire : les consignes restent neutres sur le genre de la personne"
   ok(/La personne avait prévu|La personne a indiqué/.test(r), r);
   ok(!/elle a dit|Elle avait prévu|Elle a dit d'elle/.test(h + "\n" + r), h + "\n" + r);
 });
+
+Deno.test("mémoire : une décision ou un projet passé est reconnu, sans faux souvenir", () => {
+  for (const q of ["Qu’est-ce qu’on avait décidé pour ma boutique de riz ?","Quelle décision avons-nous prise pour la boutique ?","On avait choisi quel nom ?","Quel prix avait-on retenu ?","Reprends mon projet de boutique là où on s'est arrêtés","Où en est mon projet de boutique ?","Rappelle-moi ce que je t'ai dit sur mon élevage","Qu'avions-nous fixé comme budget ?","Tu as gardé mon idée de restaurant ?","Retrouve notre plan pour le restaurant","J'avais décidé quoi pour le format des sacs ?","De quoi avons-nous parlé hier ?","On s'était mis d'accord sur quoi ?"]) ok(parleDuPasse(q), q);
+  for (const q of ["Qui a décidé de construire la basilique de Yamoussoukro ?","Comment prendre une bonne décision ?","J'ai décidé de vendre du riz","On a décidé de se marier en juin, aide-moi à écrire l'invitation","Quel est le prix du riz ?","Où en est le projet de métro d'Abidjan ?","Rappelle-moi la formule de l'aire du cercle","Explique le plan Marshall","Mon mari et moi avons choisi un prénom, qu'en penses-tu ?"]) ok(!parleDuPasse(q), q);
+  ok(motsSujet("Qu’est-ce qu’on avait décidé pour ma boutique de riz ?")[0] === "boutique", "le sujet est cherché, pas le mot « décidé »");
+});
