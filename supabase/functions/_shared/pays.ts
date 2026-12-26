@@ -49,8 +49,10 @@ export function autrePays(source: { url: string; title?: string; content?: strin
   let hote = ""; try { hote = new URL(source.url).hostname; } catch { return false; }
   const fin = hote.split(".").pop() ?? "", texte = nu(`${source.title ?? ""} ${source.content ?? ""}`);
   if (fin === pays.tld || TOUS.find((p) => p.tld === pays.tld)!.r.test(texte)) return false;
-  return EXTENSIONS.has(fin) || /\.gov$/.test(hote) || pays.tld !== "fr" && TERMES_FRANCAIS.test(texte);
+  return EXTENSIONS.has(fin) || fin === "eu" && !["fr", "be"].includes(pays.tld) || /\.gov$/.test(hote) || pays.tld !== "fr" && TERMES_FRANCAIS.test(texte);
 }
+/** Pays d'une démarche à faire chez soi ; `null` si elle vise l'étranger (visa, consulat, Europe) : les pages d'un autre pays y sont utiles. */
+export const paysDemarche = (t: string, fuseau?: string | null): Pays | null => /(?<!\p{L})(visas?|schengen|europ\p{L}*|[ée]tranger|consul\p{L}*|ambassades?|voyag\p{L}*|passagers?|vols?|immigr\p{L}*|[ée]migr\p{L}*)(?!\p{L})/iu.test(t) ? null : paysConcerne(t, fuseau);
 export const consignePays = (p: Pays) => `[Pays : ${p.nom}. Ne donne que les règles de ce pays. N'utilise ni organisme, ni document, ni montant, ni délai d'un autre pays, même s'il figure dans une source. Un organisme ou un sigle ne s'écrit que s'il est dans une source sur ${p.nom} ; sinon, écris « le guichet officiel » et dis que c'est à vérifier sur place.]`;
 
 /** Ouvrir un commerce de proximité : mêmes formalités qu'une entreprise, mais on ne dit pas « entreprise ». */

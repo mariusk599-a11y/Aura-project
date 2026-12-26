@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { autrePays, formalitesCommerce, paysConcerne, projetCommerce } from "../_shared/pays.ts";
+import { autrePays, formalitesCommerce, paysConcerne, paysDemarche, projetCommerce } from "../_shared/pays.ts";
 import { pagesDemarche } from "../_shared/pages_officielles.ts";
 
 Deno.test("pays : reconnu par son nom, une ville ou le fuseau ; jamais deviné entre deux", () => {
@@ -8,7 +8,7 @@ Deno.test("pays : reconnu par son nom, une ville ou le fuseau ; jamais deviné e
 });
 Deno.test("pays : une source d'un autre pays est écartée d'une démarche", () => {
   const ci = paysConcerne("Bouaké")!, fr = paysConcerne("Paris")!;
-  for (const s of [{ url: "https://entreprendre.service-public.gouv.fr/x", title: "Ouvrir un commerce" }, { url: "https://www.guide.com/x", content: "Demandez votre Kbis au greffe" }, { url: "https://www.sba.gov/x" }]) assert(autrePays(s, ci), s.url);
+  for (const s of [{ url: "https://entreprendre.service-public.gouv.fr/x", title: "Ouvrir un commerce" }, { url: "https://www.guide.com/x", content: "Demandez votre Kbis au greffe" }, { url: "https://www.sba.gov/x" }, { url: "https://europa.eu/youreurope/citizens/vehicles/registration", title: "Immatriculation – Formalités et documents (UE)" }]) assert(autrePays(s, ci), s.url);
   for (const s of [{ url: "https://cepici.ci/x" }, { url: "https://www.diplomatie.gouv.fr/x", title: "Créer une entreprise en Côte d'Ivoire" }, { url: "https://www.ohada.com/x", content: "Registre du commerce" }]) assert(!autrePays(s, ci), s.url);
   assert(!autrePays({ url: "https://www.urssaf.fr/x", content: "Siret" }, fr));
 });
@@ -17,4 +17,8 @@ Deno.test("commerce : les formalités vont à la page officielle, un simple proj
   assertEquals(pagesDemarche("Quelles formalités pour ouvrir une boutique à Dakar ?").length, 0);
   for (const q of ["Mon projet : ouvrir une boutique de riz à Bouaké.", "Crée-moi une boutique en ligne et les documents", "Trouve un nom pour ma boutique"]) assert(!formalitesCommerce(q), q);
   assert(projetCommerce("Mon projet : ouvrir une boutique de riz à Bouaké."));
+});
+Deno.test("pays : une démarche tournée vers l'étranger garde les pages d'ailleurs", () => {
+  for (const q of ["visa Schengen", "obtenir un visa pour étudier", "le consulat à Abidjan", "mes droits de passager en Europe"]) assertEquals(paysDemarche(q, "Africa/Abidjan"), null, q);
+  assertEquals(paysDemarche("carte grise", "Africa/Abidjan")?.tld, "ci");
 });
