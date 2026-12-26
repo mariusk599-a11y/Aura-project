@@ -2,6 +2,7 @@
 // Il montre ce que vaut le modèle dans Aura, et pas seul, sans consommer le quota des grands modèles. Explications : modele/README.md
 import { questionsModele } from "./comparer.ts";
 import { corriger, type Ligne } from "./examen.ts";
+import { sansReponse } from "./petit.ts";
 
 export type Correction = { types: string[]; statut: string; avant: string; apres: string };
 export type LigneCoeur = Ligne & { corrections: Correction[] };
@@ -9,7 +10,7 @@ export type Coeur = { id: string; nom: string; version: "service" | "essai"; deb
 export type AppelCoeur = (question: string, version: Coeur["version"]) => Promise<{ texte: string; sansIa: boolean; modele: string | null; conversation: string | null }>;
 
 export const CLE_COEUR = "modele_aura_coeur";
-const HEURE = 3600e3, VERROU = 180e3, PAR_JOUR = 2, LOT = 2;
+const HEURE = 3600e3, VERROU = 180e3, PAR_JOUR = 4, LOT = 2;
 /** Les questions de l'examen du modèle, sans « répondre d'après une source » : Aura cherche ici ses sources elle-même. */
 export const questionsCoeur = () => questionsModele().filter((q) => q.matiere !== "sources");
 export const enCours = (c: Coeur | null, now = Date.now()) => Boolean(c && !c.clos && c.lignes.length < questionsCoeur().length && now - Date.parse(c.debut) < HEURE);
@@ -22,7 +23,7 @@ export const apresPassage = (lu: Coeur | null, avant: Coeur): Coeur | null => !l
 export function lancer(avant: Coeur | null, v: { id: string; nom: string }, version: Coeur["version"], now = Date.now()): Coeur | string {
   if (enCours(avant, now)) return "Un examen avec Aura Core est déjà en cours.";
   const lances = (avant?.lances ?? []).filter((d) => now - Date.parse(d) < 24 * HEURE), le = new Date(now).toISOString();
-  if (lances.length >= PAR_JOUR) return "Deux examens avec Aura Core ont déjà été lancés en 24 heures. Revenez demain.";
+  if (lances.length >= PAR_JOUR) return "Quatre examens avec Aura Core ont déjà été lancés en 24 heures. Revenez demain.";
   return { id: v.id, nom: v.nom, version, debut: le, verrou: null, clos: false, lignes: [], lances: [...lances, le] };
 }
 
@@ -35,7 +36,7 @@ export async function avancerCoeur(c: Coeur, demander: AppelCoeur, garder: (c: C
       const t = Date.now(); let r: Awaited<ReturnType<AppelCoeur>> = { texte: "", sansIa: true, modele: null, conversation: null };
       try { r = await demander(q.question, c.version); } catch (e) { console.error(`[coeur] ${(e as Error).message.slice(0, 160)}`); }
       if (r.conversation) conversations.set(r.conversation, depart + i);
-      return { matiere: q.matiere, question: q.question, ok: await corriger(q, r), ms: Date.now() - t, modele: r.modele, reponse: r.texte.slice(0, 900), corrections: [] };
+      return { matiere: q.matiere, question: q.question, ok: q.matiere !== "honnetete" && sansReponse(r.texte) ? false : await corriger(q, r), ms: Date.now() - t, modele: r.modele, reponse: r.texte.slice(0, 900), corrections: [] };
     }));
     c = { ...c, lignes: [...c.lignes, ...faites] }; await garder(c);
     if (c.lignes.length < toutes.length) await new Promise((ok) => setTimeout(ok, Math.max(0, pace - (Date.now() - t0))));

@@ -5,6 +5,7 @@
 // Les appels passent par safeFetch (HTTPS, hôte autorisé unique par service, adresses internes refusées, sans redirection).
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
+import { pourPetitModele, sansReponse } from "./petit.ts";
 import { configure as configured, envReel as realEnv, hoteDe, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
 import { type Etape, type Metier, ordonner } from "./routeur.ts";
 export { type Provider, PROVIDERS };
@@ -227,14 +228,24 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
   try {
     const lora = await opts.secours();
     if (!lora) return null;
-    const limite = 30_000;
-    const res = await fetcherFor(AURA, opts, limite + 2_000)(AURA.chat(env), {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(AURA.keyEnv)}` },
-      signal: AbortSignal.any([AbortSignal.timeout(limite), ...(opts.signal ? [opts.signal] : [])]),
-      body: JSON.stringify({ prompt: mistralPrompt(messages), raw: true, lora, stream: true, temperature: Math.min(opts.temperature ?? 0.5, 0.5), max_tokens: Math.min(opts.maxTokens ?? 1000, 1000) }),
-    });
-    if (!res.ok) { await res.body?.cancel().catch(() => {}); console.log("aura-secours-echec", `HTTP ${res.status}`); return null; }
-    const text = stripThinking(await readStream(res, onDelta, opts.maxChars ?? 20_000)).replace(/ *\[\]/g, "").trim();   // renvoi vide laissé quand il n'y a pas de source
+    const { messages: utiles, sans } = pourPetitModele(messages), fin = Date.now() + 30_000;
+    const demander = async (m: ChatMessage[], dire: (t: string) => void) => {
+      const limite = Math.max(1000, fin - Date.now());
+      const res = await fetcherFor(AURA, opts, limite + 2_000)(AURA.chat(env), {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${env(AURA.keyEnv)}` },
+        signal: AbortSignal.any([AbortSignal.timeout(limite), ...(opts.signal ? [opts.signal] : [])]),
+        body: JSON.stringify({ prompt: mistralPrompt(m), raw: true, lora, stream: true, temperature: Math.min(opts.temperature ?? 0.5, 0.5), max_tokens: Math.min(opts.maxTokens ?? 1000, 1000) }),
+      });
+      if (!res.ok) { await res.body?.cancel().catch(() => {}); console.log("aura-secours-echec", `HTTP ${res.status}`); return ""; }
+      return stripThinking(await readStream(res, dire, opts.maxChars ?? 20_000)).replace(/ *\[\]/g, "").trim();   // renvoi vide laissé quand il n'y a pas de source
+    };
+    let text: string;
+    if (!sans) text = await demander(utiles, onDelta);
+    else {   // rien n'est montré avant de savoir si les sources l'ont aidé
+      text = await demander(utiles, () => {});
+      if (sansReponse(text)) text = await demander(sans, () => {}).catch((e) => { if (opts.signal?.aborted) throw e; return ""; }) || text;
+      if (text) onDelta(text);
+    }
     return text ? { text, model: "mistral-7b-instruct-v0.2-lora", provider: AURA.label } : null;
   } catch (e) {
     if (opts.signal?.aborted) throw e;

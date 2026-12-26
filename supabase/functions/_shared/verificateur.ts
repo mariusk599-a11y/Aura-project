@@ -25,6 +25,29 @@ export const lectures = (s: string): number[] => { const t = s.replace(/[\s\u00a
 const unite = (u?: string) => (u ?? "").toLowerCase().replace(/[\s.\u00a0]/g, "").replace(/^(?:fcfa|cfa|xof|francs?|f)$/, "f").replace(/(?<=.)s$/, "");
 export type Faux = { ecrit: string; expression: string; juste: string; debut: number; fin: number; nombres: number[] };
 
+// « 80 × 0,75 = 80 − 18 = 62 » : chaque morceau se tient, mais pas la chaîne. « 90 km/h × 2 h 30 = 270 km » : durée mal comptée.
+const COTE = `(${N})${B}?(${U})?${B}{0,3}(${O})${B}{0,3}(${N})${B}?(${U})?`, CHAINE = new RegExp(`${COTE}${B}{0,3}=${B}{0,3}${COTE}${B}{0,3}=${B}{0,3}(${N})(?:${B}?(${U}))?`, "gu");
+const TRAJET = new RegExp(`(${N})${B}?km/h${B}{0,3}[×xX*]${B}{0,3}(\\d{1,2})${B}?h(?:eures?)?(?:${B}?(\\d{2})(?:${B}?min\\p{L}*)?)?${B}{0,3}=${B}{0,3}(${N})${B}?km(?![\\p{L}/])`, "gu");
+function enchaines(ligne: string): Faux[] {
+  const out: Faux[] = [], ecrire = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(n).replace(/[\u202f\u00a0]/g, " ");
+  const seul = (m: RegExpMatchArray) => !/[\p{L}\d+−*×÷/^=(²³√_\\)-]$/u.test(ligne.slice(0, m.index).trimEnd()) && !/^[\s\u2060]*[×*÷/^²³+=−–(\d-]|^[.,]?\d/u.test(ligne.slice(m.index! + m[0].length));
+  for (const m of ligne.matchAll(CHAINE)) {
+    const u = [m[2], m[5], m[7], m[10], m[12]].map(unite), dites = new Set(u.filter((x) => x && x !== "%"));
+    if (!seul(m) || dites.size > 1 || [m[1], m[4], m[6], m[9], m[11]].some((x) => lectures(x).length !== 1)) continue;
+    const val = (x: string, un: string) => lectures(x)[0] / (un === "%" ? 100 : 1), faire = (a: number, o: string, b: number) => /[×xX*]/.test(o) ? a * b : /[÷/]/.test(o) ? a / b : o === "+" ? a + b : a - b;
+    const a = val(m[1], u[0]), b = val(m[4], u[1]), un = faire(a, m[3], b), deux = faire(val(m[6], u[2]), m[8], val(m[9], u[3])), fin = val(m[11], u[4]);
+    if (![un, deux].every(Number.isFinite) || (u[1] === "%" || u[3] === "%") && /[+−–-]/.test(m[3] + m[8]) || Math.abs(deux - fin) > 0.01 * Math.abs(fin) || Math.abs(un - fin) <= Math.max(1, 0.02 * Math.abs(un))) continue;
+    const debut = m.index! + m[0].indexOf("=") + 1, vide = /^[\s\u2060]*/.exec(ligne.slice(debut))![0].length;
+    out.push({ ecrit: ligne.slice(debut + vide, m.index! + m[0].length), expression: m[0].slice(0, m[0].indexOf("=")).replace(/\u2060/g, "").trim(), juste: `${ecrire(u[4] === "%" ? un * 100 : un)}${m[12] ? ` ${m[12]}` : ""}`, debut: debut + vide, fin: m.index! + m[0].length, nombres: [a, b] });
+  }
+  for (const m of ligne.matchAll(TRAJET)) {
+    const v = lectures(m[1]), d = lectures(m[4]), h = Number(m[2]) + Number(m[3] ?? 0) / 60; if (!seul(m) || v.length !== 1 || Number(m[3] ?? 0) > 59 || d.some((x) => Math.abs(x - v[0] * h) <= Math.max(1, 0.02 * v[0] * h))) continue;
+    const debut = m.index! + m[0].lastIndexOf(m[4]);
+    out.push({ ecrit: m[4], expression: m[0].slice(0, m[0].indexOf("=")).replace(/\u2060/g, "").trim(), juste: ecrire(v[0] * h), debut, fin: debut + m[4].length, nombres: [v[0], Number(m[2]), ...(m[3] ? [Number(m[3])] : [])] });
+  }
+  return out;
+}
+
 export function calculsFaux(texte: string): Faux[] {
   const out: Faux[] = []; let base = 0;
   for (const ligne of masque(texte).split("\n")) {
@@ -61,6 +84,7 @@ export function calculsFaux(texte: string): Faux[] {
       const valeur = res === "%" ? juste * 100 : juste;
       out.push({ ecrit: droite, expression: gauche.replace(/\u2060/g, "").trim(), juste: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: Math.min(dec, 4) }).format(valeur).replace(/[\u202f\u00a0]/g, " "), debut, fin: debut + droite.length, nombres: lit.map((l) => l[0]) });
     }
+    if (ligne.length <= 1500) for (const f of enchaines(ligne)) out.push({ ...f, debut: f.debut + base, fin: f.fin + base });
     base += ligne.length + 1;
   }
   return out;
@@ -182,7 +206,7 @@ export function constater(texte: string, c: Contexte): Issue[] {
   const out: Issue[] = [], net = masque(texte), connus = new Set([...nombresDe(c.dit), ...(c.valides ?? []), 100]), ref = plat(`${c.dit} ${c.extraits ?? ""}`);
   // Un nombre est établi s'il vient de la personne, des sources, d'un usage courant, ou s'il est écrit ailleurs dans la réponse :
   // le calculateur suffit alors, sans modèle. Sinon, rien ne dit de quel côté de l'égalité se trouve l'erreur.
-  const sourcesN = new Set(nombresDe(c.extraits ?? "")), etabli = (n: number, f: Faux) => connus.has(n) || COURANTS.has(n) || sourcesN.has(n) || (() => { const [a, z] = [texte.lastIndexOf(f.expression, f.debut), f.fin]; return a >= 0 && nombresDe(`${texte.slice(0, a)} § ${texte.slice(z)}`).includes(n); })();
+  const sourcesN = new Set(nombresDe(c.extraits ?? "")), coef = (n: number) => n > 0 && n < 2 && !Number.isInteger(n) && [n * 100, (1 - n) * 100, (n - 1) * 100].some((x) => x > 0 && connus.has(Math.round(x * 100) / 100)), etabli = (n: number, f: Faux) => connus.has(n) || coef(n) || COURANTS.has(n) || sourcesN.has(n) || (() => { const [a, z] = [texte.lastIndexOf(f.expression, f.debut), f.fin]; return a >= 0 && nombresDe(`${texte.slice(0, a)} § ${texte.slice(z)}`).includes(n); })();
   const dire = (i: Omit<Issue, "phrase">) => out.push({ ...i, phrase: bornes(texte, i.at[0]) });
   for (const f of calculsFaux(texte)) dire({ type: "calculation_error", severity: "high", original_value: f.ecrit, verified_value: commeAvant(f.juste, f.ecrit), evidence: { kind: "calculator", detail: `${f.expression} = ${f.juste}` }, at: [f.debut, f.fin], sure: f.nombres.every((n) => etabli(n, f)) });
   for (const m of net.matchAll(PART)) {

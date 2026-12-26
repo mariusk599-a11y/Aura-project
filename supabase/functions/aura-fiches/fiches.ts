@@ -38,6 +38,7 @@ import { capitale } from "../_shared/capitales.ts";
 import { consigneCorrection } from "../_shared/corrections.ts";
 import { consigneExcuse } from "../_shared/excuses.ts";
 import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
+import { reponseUrgence } from "../_shared/urgence.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
@@ -375,7 +376,8 @@ export function traiteLeSujet(message: string, a: { text: string; sources: Publi
 }
 const VIDES = /^(est.?ce|quel(le)?s?|comment|pourquoi|quand|combien|dans|avec|pour|sans|mais|donc|elle|elles|nous|vous|ils|leur|leurs|cette|cela|sont|etre|avoir|fait|fais|faire|faut|veux|peux|peut|puis|dois|doit|plus|moins|tres|bien|aussi|deja|avant|apres|explique.*|dis|donne.*|parle.*|what|when|where|which|does|have|that|this|with|about)$/;
 /** Les modèles sont momentanément indisponibles : on dit la vraie raison, dans la bonne langue, jamais « rien trouvé ». */
-export function sansModele<T extends { text: string; sources: PublicSource[] }>(a: T, used: string, message: string, langue: string | null): T {
+export function sansModele<T extends { text: string; sources: PublicSource[] }>(a: T, used: string, message: string, langue: string | null, pays: Pays | null = null): T {
+  const urgent = reponseUrgence(message, langue, pays); if (urgent) return { ...a, text: urgent, sources: [] };   // jamais « reposez votre question » devant un danger
   if (used === "accueil" && (GREETING.test(message) || politesse(message))) return { ...a, text: politesseSimple(salutRedresse(message) ?? message, langue), sources: [] };
   if (/fiches|encyclopedie|actualites/.test(used) && !traiteLeSujet(message, a)) return { ...a, text: messageAttente(langue), sources: [] };
   if (/^fr/i.test(langue ?? "fr") && definitionDirecte(message, a.text, a.sources)) return { ...a, text: presenterDefinition(a.text, a.sources[0].title) };
@@ -610,7 +612,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Mode d'essai : le modèle Aura rédige seul, Aura Core contrôle. L'administrateur, ou l'examen automatique du serveur.
   const cleServeur = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", examen = cleServeur.length > 20 && req.headers.get("x-essai-aura") === cleServeur;
   const essaiAura = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
-  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null }) : appelerModele;
+  // Comme en secours : jamais sur la santé, un danger, le droit ou l'argent. Aura donne alors sa propre réponse, sans modèle.
+  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null }) : appelerModele;
   const choix = essaiAura ?? (body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null);
   if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
   const modeleSeul = Boolean(choix && !essaiAura && body.modele_seul && showTech && !body.as_public);
@@ -1458,7 +1461,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           if (douteux.length) { console.log("aura-douteux", douteux.length); cleReponse = null; }
         }
         if (demarche) text = avertirDemarche(text);
-        if (out.provider === "Aura" && !body.voice) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
+        if (out.provider === "Aura" && !body.voice && !essaiAura) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
         // Gardée avec ses sources, si elle montre la page officielle (ou, pour une question générale, cite une source stable)
         // et ne contient rien de la personne : ni fichier, ni souvenir, ni prénom.
         if (cleReponse && gardeAdmin && !sse.signal.aborted && !memories.length && !rappel && out.provider !== "Aura" && !(generale && petitModele(out.model)) && (officielles.length ? shown.some((x) => pagesLues.has(x.n)) : sourcesStables(citees(text), shown)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
@@ -1489,7 +1492,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Service injoignable ou quota du jour atteint : la réponse sourcée habituelle est donnée à la place
         // (sauf des passages trouvés seulement par le sens, qui n'ont pas été vérifiés comme pertinents).
         if (answer.parSens) answer = { ...noFicheAnswer(), parSens: true };
-        answer = codeDemande ? sansModele(noFicheAnswer(), "aucune_source", body.message, langue) : sansModele(answer, used, body.message, langue);
+        answer = codeDemande ? sansModele(noFicheAnswer(), "aucune_source", body.message, langue) : sansModele(answer, used, body.message, langue, paysConcerne(body.message, userTimeZone(body)));
         // Plus aucune IA disponible : la démarche reste expliquée, avec les informations relevées sur la page officielle.
         if (officielles.length && demarche && /^fr/i.test(langue ?? "fr")) answer = { ...answer, text: officielles.map((d, i) => `**${d.titre}** [${i + 1}]\n\n${d.repere}\n\n[Ouvrir la page officielle](${d.url}) (informations relevées le ${RELEVE.texte})`).join("\n\n"), sources: officielles.map((d, i): PublicSource => ({ n: i + 1, type: "web", title: d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: d.repere.slice(0, 240), date: RELEVE.iso, trust: 3 })) };
         await store.safety(e instanceof QuotaEpuise ? "quota_heberge" : "erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "erreur").catch(() => {});
@@ -1556,7 +1559,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
   if (used === "aucune_source" && (planLibre || demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
-  else if (!model && hostedAvailable()) answer = sansModele(answer, used, body.message, langueReponse(body.message, (await historyP).slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang));
+  else if (!model && hostedAvailable()) answer = sansModele(answer, used, body.message, langueReponse(body.message, (await historyP).slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang), paysConcerne(body.message, userTimeZone(body)));
   // Limite du jour et réserve épuisées : on ne prétend pas qu'il suffit de réessayer tout de suite.
   if (quotaP && answer.text === messageAttente("français") && await quota() === false && (await resteDuJour() as { quota?: { reste: number } }).quota?.reste === 0) answer = { ...answer, text: "Cette question demande que j'y réfléchisse vraiment, et je ne peux plus le faire aujourd'hui. Je préfère vous le dire plutôt que de vous répondre à côté. Elle est gardée ici : reposez-la dès que le compteur repart." };
   const messageId = await save(answer.text, answer.sources, `sans_ia:${used}`, "aucun (fiches vérifiées)");

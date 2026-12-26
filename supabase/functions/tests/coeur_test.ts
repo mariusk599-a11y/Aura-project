@@ -6,7 +6,7 @@ Deno.test("examen avec Aura Core : 40 questions, jamais deux à la fois, deux pa
   assertEquals(questionsCoeur().length, 40); assert(!questionsCoeur().some((q) => q.matiere === "sources" || q.matiere === "code"));
   const un = lancer(null, v, "essai", T) as Coeur; assertMatch(lancer(un, v, "essai", T + 1000) as string, /en cours/);
   const deux = lancer({ ...un, clos: true }, v, "essai", T + 2000) as Coeur; assertEquals(deux.lances.length, 2);
-  assertMatch(lancer({ ...deux, clos: true }, v, "essai", T + 3000) as string, /Revenez demain/);
+  const quatre = { ...deux, clos: true, lances: [...deux.lances, ...deux.lances] }; assertMatch(lancer(quatre, v, "essai", T + 3000) as string, /Revenez demain/);
   assertEquals((lancer({ ...deux, clos: true }, v, "essai", T + 25 * 3600e3) as Coeur).lances.length, 1);
   assert(enCours(un, T + 1000) && !enCours(un, T + 2 * 3600e3)); assert(!libre({ ...un, verrou: new Date(T).toISOString() }, T + 1000) && libre({ ...un, verrou: new Date(T).toISOString() }, T + 200e3));
 });
