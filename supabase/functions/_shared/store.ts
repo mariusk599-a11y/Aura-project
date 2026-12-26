@@ -107,10 +107,15 @@ export interface Store {
 /** Réglages de l'administrateur, relus toutes les cinq minutes en arrière-plan. Le savoir d'origine, lui, est toujours présent. */
 let reglagesCompetences: { expire: number; r: Reglages | undefined; lecture: Promise<void> | null } = { expire: 0, r: undefined, lecture: null };
 
+/** Un émoji coupé en deux (titre raccourci) ou un caractère nul fait refuser tout l'envoi par la base : il est retiré. JSON.stringify n'écrit « \\ud83c » que pour une moitié seule. */
+export function corpsValide(corps: string): string {
+  if (!/\\u(?:d[89a-f][0-9a-f]{2}|0000)/i.test(corps)) return corps;
+  try { return JSON.stringify(JSON.parse(corps, (_, v) => typeof v === "string" ? v.replace(/[\uD800-\uDFFF]/gu, "").replaceAll("\u0000", "") : v)); } catch { return corps; }
+}
 export function adminClient(): SupabaseClient {
   const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) throw new Error("Configuration serveur incomplète (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).");
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (u, init) => fetch(u, typeof init?.body === "string" ? { ...init, body: corpsValide(init.body) } : init) } });
 }
 
 const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
