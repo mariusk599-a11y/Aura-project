@@ -7,7 +7,7 @@
 - **Demander** : « Chaque matin à 7 h, résume-moi l'actualité » ; « Fais une recherche approfondie sur… », « Écris un guide en 8 chapitres ». L'horaire est lu par `_shared/taches.ts`, sans modèle, en français seulement. Un compte est nécessaire pour programmer.
 - **Exécuter** : la tâche planifiée `aura-taches` regarde chaque minute s'il y a du travail et n'appelle la fonction `aura-taches` que dans ce cas. Le travail est fait au nom de la personne, sans droit d'administrateur. Aucune action extérieure (envoi, paiement, publication) n'est possible.
 - **Mission longue** : `_shared/mission_longue.ts` fait un plan, puis une partie à la fois, contrôlée et enregistrée. Une pause ou une panne reprend à la partie en attente. Le résultat est un fichier Word ou PDF, avec ses sources.
-- **Budget** : 30 appels, 4 recherches web, 3 heures, aucun service payant. Au-delà, les parties faites sont remises et le reste est annoncé.
+- **Budget** : 30 appels, 4 recherches web, 20 minutes de travail (pauses non comptées), aucun service payant. Au-delà, les parties faites sont remises et le reste est annoncé.
 - **Limites** : 5 tâches programmées par compte, 2 missions longues par jour et par personne.
 - **Panne** : trois essais (huit pour une mission longue), puis l'échec est écrit dans la conversation.
 - **Suivre, mettre en pause, supprimer** : menu « Tâches ». Table `taches`, migration `066_taches.sql`.

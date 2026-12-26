@@ -50,7 +50,7 @@ export async function faire(t: Tache, o: { store: Store; base: Base; finA: numbe
     const user = await base.personne(t.user_id); if (!user) throw new Error("compte introuvable");
     if (t.genre === "longue") {
       const agir = ouvrir(OUTILS, { user, store, admin: false, fichiers: false }), d = t.donnees as unknown as Longue;
-      const r = await avancerLongue(t.consigne, d, Date.parse(t.created_at), {
+      const r = await avancerLongue(t.consigne, d, {
         maintenant, continuer: () => maintenant() < o.finA,
         demander: async (m, x) => { const y = await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.4, maxTokens: x.long ? 2200 : 1400, maxChars: 14_000, timeoutMs: 45_000, deadlineMs: 45_000 }); return { texte: y.text, coupe: Boolean(y.coupe) }; },
         chercher: async (q) => { const y = await agir("chercher_web", { demande: q, max: 4 }); return y.ok ? (y.donnees as { resultats: WebHit[] }).resultats : []; },

@@ -38,19 +38,19 @@ function moyens(o: Partial<Moyens> = {}) {
 }
 const neuve = (): Longue => ({ parties: 3, recherche: true, format: "docx" });
 Deno.test("mission longue : plan, parties, sources renumérotées, fichier et preuve", async () => {
-  const { m, vu } = moyens(), r = await avancerLongue("Le cacao", neuve(), Date.now(), m); assert(r.fini && r.reussi);
+  const { m, vu } = moyens(), r = await avancerLongue("Le cacao", neuve(), m); assert(r.fini && r.reussi);
   assertEquals([vu.appels, vu.recherches], [4, 2]); assert(r.message.includes("```fichier\ndocx | ") && r.message.includes("C'est fait") && r.message.includes("3 parties sur 3"), r.message.slice(-300));
   assertEquals(r.sources.map((s) => s.url), ["https://b.org/13", "https://a.org/x", "https://b.org/12"]); assert(/plant99 \[1\]/.test(r.message) && /port99 \[2\] \[3\]/.test(r.message));
 });
 Deno.test("mission longue : un arrêt reprend sans refaire ; une partie refusée deux fois est annoncée", async () => {
-  let n = 0; const a = moyens({ continuer: () => n++ < 1 }), d = neuve(), r1 = await avancerLongue("x", d, Date.now(), a.m); assertEquals(r1.fini, false); assertEquals(a.vu.appels, 2);
-  const b = moyens(), r2 = await avancerLongue("x", JSON.parse(a.vu.gardes.at(-1)!), Date.now(), b.m); assert(r2.fini && r2.reussi); assertEquals(b.vu.appels, 2);
+  let n = 0; const a = moyens({ continuer: () => n++ < 1 }), d = neuve(), r1 = await avancerLongue("x", d, a.m); assertEquals(r1.fini, false); assertEquals(a.vu.appels, 2);
+  const b = moyens(), r2 = await avancerLongue("x", JSON.parse(a.vu.gardes.at(-1)!), b.m); assert(r2.fini && r2.reussi); assertEquals(b.vu.appels, 2);
   const c = moyens(), vrai = c.m.demander; c.m.demander = async (x, o) => /écrire : 2/.test(x[1].content) ? (c.vu.appels++, { coupe: false, texte: "trop court" }) : await vrai(x, o);
-  const r3 = await avancerLongue("x", neuve(), Date.now(), c.m); assert(r3.fini && r3.reussi && /Fait en partie/.test(r3.message) && /Le prix/.test(r3.message) && /2 parties sur 3/.test(r3.message)); assertEquals(c.vu.appels, 5);
+  const r3 = await avancerLongue("x", neuve(), c.m); assert(r3.fini && r3.reussi && /Fait en partie/.test(r3.message) && /Le prix/.test(r3.message) && /2 parties sur 3/.test(r3.message)); assertEquals(c.vu.appels, 5);
 });
 Deno.test("mission longue : le budget arrête, les parties faites sont rendues", async () => {
-  const { m, vu } = moyens(), d = { ...neuve(), appels: BUDGET.appels - 2 }, r = await avancerLongue("x", d, Date.now(), m); assert(r.fini && r.reussi); assertEquals(vu.appels, 2); assert(/1 partie sur 3/.test(r.message) && /Fait en partie/.test(r.message));
-  const t = moyens({ maintenant: () => 1e13 }), q = await avancerLongue("x", { ...neuve(), plan: [{ titre: "Une", objet: "o", recherche: "", etat: "a_faire", texte: "", essais: 0 }], titre: "T" }, 0, t.m); assert(q.fini && !q.reussi && /pas pu/.test(q.message)); assertEquals(t.vu.appels, 0);
+  const { m, vu } = moyens(), d = { ...neuve(), appels: BUDGET.appels - 2 }, r = await avancerLongue("x", d, m); assert(r.fini && r.reussi); assertEquals(vu.appels, 2); assert(/1 partie sur 3/.test(r.message) && /Fait en partie/.test(r.message));
+  const t = moyens(), q = await avancerLongue("x", { ...neuve(), plan: [{ titre: "Une", objet: "o", recherche: "", etat: "a_faire", texte: "", essais: 0 }], titre: "T", temps: BUDGET.travailMs }, t.m); assert(q.fini && !q.reussi && /pas pu/.test(q.message)); assertEquals(t.vu.appels, 0);
 });
 const UID = "11111111-1111-4111-8111-111111111111", CID = "22222222-2222-4222-8222-222222222222", MAINTENANT = Date.parse("2026-12-26T07:00:30Z");
 const tache = (x: Partial<Tache> = {}): Tache => ({ id: "t", user_id: UID, conversation_id: CID, genre: "programmee", titre: "Le calcul", consigne: "Combien font 12 × 12 ?", cadence: "jour", minutes: 420, jour_semaine: null, fuseau: "Africa/Abidjan", prochaine: "2026-12-26T07:00:00Z", etat: "active", donnees: {}, essais: 0, created_at: "2026-12-26T06:00:00Z", ...x });

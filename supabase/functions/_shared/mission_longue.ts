@@ -11,9 +11,9 @@ import { calculsFaux } from "./verificateur.ts";
 export type Reponse = { texte: string; coupe: boolean };
 export type SourceLongue = { titre: string; url: string; date: string | null };
 export type PartieLongue = { titre: string; objet: string; recherche: string; etat: "a_faire" | "faite" | "echouee"; texte: string; essais: number };
-export type Longue = { parties: number; recherche: boolean; format: "docx" | "pdf"; titre?: string; plan?: PartieLongue[]; sources?: SourceLongue[]; appels?: number; recherches?: number };
+export type Longue = { parties: number; recherche: boolean; format: "docx" | "pdf"; titre?: string; plan?: PartieLongue[]; sources?: SourceLongue[]; appels?: number; recherches?: number; /** Temps de travail déjà passé, sans les pauses ni les attentes. */ temps?: number };
 /** Aucune dépense : les services payants sont exclus par l'appelant. */
-export const BUDGET = { appels: 30, recherches: 4, dureeMs: 3 * 3_600_000 };
+export const BUDGET = { appels: 30, recherches: 4, travailMs: 20 * 60_000 };
 export type Moyens = { demander: (m: ChatMessage[], o: { long: boolean }) => Promise<Reponse>; chercher: (q: string) => Promise<{ title: string; url: string; content: string; date: string | null }[]>; garder: (d: Longue) => Promise<void>; continuer: () => boolean; maintenant?: () => number };
 const net = (x: unknown, n: number) => typeof x === "string" ? x.replace(/[<>{}`\n\r]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "";
 
@@ -48,21 +48,22 @@ export function defautPartie(r: Reponse, permises: number[]): string | null {
 }
 export type Issue = { fini: false } | { fini: true; reussi: boolean; message: string; resume: string; sources: SourceLongue[] };
 /** Avance tant qu'il reste du temps à ce passage. Une panne de service remonte à l'appelant, qui reprogramme. */
-export async function avancerLongue(consigne: string, d: Longue, debut: number, m: Moyens): Promise<Issue> {
-  const maintenant = m.maintenant ?? Date.now, budget = () => (d.appels ?? 0) < BUDGET.appels && maintenant() - debut < BUDGET.dureeMs;
+export async function avancerLongue(consigne: string, d: Longue, m: Moyens): Promise<Issue> {
+  const maintenant = m.maintenant ?? Date.now, debut = maintenant(), deja = d.temps ?? 0, passe = () => deja + maintenant() - debut, budget = () => (d.appels ?? 0) < BUDGET.appels && passe() < BUDGET.travailMs;
+  const garder = () => { d.temps = passe(); return m.garder(d); };
   const appeler = async (x: ChatMessage[], long: boolean) => { d.appels = (d.appels ?? 0) + 1; return await m.demander(x, { long }); };
   if (!d.plan) {
     let plan: ReturnType<typeof lirePlanLong> = null;
     for (let i = 0; i < 2 && !plan; i++) plan = lirePlanLong((await appeler(messagesPlanLong(consigne, d), false)).texte, d.parties);
     if (!plan) return { fini: true, reussi: false, message: direFiche(ficheDe("Mission longue", { faites: [], restent: [{ quoi: "je n'ai pas réussi à préparer le plan de ce travail" }], suite: "Redemandez-le en précisant le sujet et les parties voulues" })), resume: "Le plan n'a pas pu être préparé.", sources: [] };
-    d.titre = plan.titre; d.plan = plan.parties; d.sources = []; await m.garder(d);
+    d.titre = plan.titre; d.plan = plan.parties; d.sources = []; await garder();
   }
   const sources = d.sources ??= [];
   for (let k = 0; k < d.plan.length; k++) {
     const p = d.plan[k];
     while (p.etat === "a_faire") {
       if (!budget()) { p.etat = "echouee"; break; }
-      if (!m.continuer()) { await m.garder(d); return { fini: false }; }
+      if (!m.continuer()) { await garder(); return { fini: false }; }
       let extraits = "", permises: number[] = [];
       if (d.recherche && p.recherche && (p.essais > 0 || (d.recherches ?? 0) < BUDGET.recherches)) {
         if (!p.essais) d.recherches = (d.recherches ?? 0) + 1;
@@ -75,7 +76,7 @@ export async function avancerLongue(consigne: string, d: Longue, debut: number, 
       p.essais++;
       if (!defaut) { p.etat = "faite"; p.texte = reparer(r.texte.trim().replace(/^#{1,2}\s.*\n+/, ""), consigne).texte; }
       else if (p.essais >= 2) { p.etat = "echouee"; p.texte = ""; } else p.texte = defaut;
-      await m.garder(d);
+      await garder();
     }
   }
   return assembler(d);
