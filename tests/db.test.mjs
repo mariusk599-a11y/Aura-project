@@ -303,6 +303,25 @@ const roleAvant = (await db.query('select role from public.profiles where id = $
 await db.query(`update public.profiles set role = 'admin' where id = $1`, [A]); assert.deepEqual([await prendreA(idA, B), await prendreA(idA, A), await prendreA(idA, A), await prendreA(await proposerA(A, true), A)], [0, 1, 0, 0]);
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.actions_admin', `update public.actions_admin set etat = 'faite'`, `select * from public.aura_action_prendre('${idA}', '${A}')`]) await as(role, qui, () => fails(db.query(q), /permission denied/));
 await db.query('update public.profiles set role = $2 where id = $1', [A, roleAvant]); await db.query('delete from public.actions_admin'); ok('actions de l’administrateur : une seule exécution, un jour pour confirmer, inaccessibles aux comptes');
+// Objectifs suivis et appareils à prévenir : un seul objectif actif, adresses de notification reconnues seulement, clé jamais lisible par un compte.
+await db.exec(`create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text); create or replace function vault.create_secret(s text, n text) returns void language sql as $$ insert into vault.decrypted_secrets values (n, s) $$;`);
+// Cette base d'essai n'a pas toutes les tables : l'effacement complet est essayé dans effacement.test.sh, ici l'ancienne fonction est remise ensuite.
+const effaceAvant = (await db.query(`select pg_get_functiondef(oid) f from pg_proc where proname = 'aura_delete_my_data'`)).rows[0].f;
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/071_objectifs_notifications.sql'));
+const convO = async (qui) => (await db.query(`insert into public.conversations (user_id, title) values ($1, 'o') returning id`, [qui])).rows[0].id, cO = await convO(A), cO2 = await convO(A);
+const objO = (c, etat) => as('service_role', null, () => db.query(`insert into public.objectifs (user_id, conversation_id, but, reussi, etapes, etat) values ($1, $2, 'But', 'Fini', '[]', $3)`, [A, c, etat]));
+await objO(cO, 'actif'); await objO(cO2, 'propose'); await as('service_role', null, () => fails(db.query(`insert into public.objectifs (user_id, conversation_id, but, reussi, etapes, etat) values ($1, $2, 'But', 'Fini', '[]', 'actif')`, [A, cO2]), /duplicate key|objectifs_un_actif/));
+const FCM = 'https://fcm.googleapis.com/fcm/send/', poserO = (qui, a) => as('authenticated', qui, () => db.query('select public.aura_appareil_poser($1)', [a])), nO = async (qui) => (await db.query('select count(*)::int n from public.appareils where user_id = $1', [qui])).rows[0].n;
+for (let i = 0; i < 7; i++) await poserO(A, FCM + i); assert.equal(await nO(A), 5); await poserO(B, `${FCM}6`); assert.deepEqual([await nO(A), await nO(B)], [4, 1]);
+for (const a of ['https://127.0.0.1/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.pirate.org/x', 'https://pirate.org/https://fcm.googleapis.com/']) await as('authenticated', A, () => fails(db.query('select public.aura_appareil_poser($1)', [a]), /violates check/));
+await as('authenticated', A, () => db.query('select public.aura_appareil_retirer($1)', [`${FCM}6`])); assert.equal(await nO(B), 1);
+assert.equal((await as('service_role', null, () => db.query(`select public.aura_push_cle('{"publique":"PUB","jwk":{"d":"SECRET"}}') c`))).rows[0].c.publique, 'PUB'); assert.equal((await as('service_role', null, () => db.query(`select public.aura_push_cle('{"publique":"AUTRE"}') c`))).rows[0].c.publique, 'PUB');
+assert.equal((await as('authenticated', A, () => db.query('select public.aura_push_publique() c'))).rows[0].c, 'PUB');
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.objectifs', `update public.objectifs set etat = 'atteint'`, 'select * from public.appareils', 'select public.aura_push_cle()']) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await as('anon', null, () => fails(db.query(`select public.aura_appareil_poser('${FCM}9')`), /permission denied/));
+await db.exec(effaceAvant);
+await db.query('delete from public.conversations where id = any($1)', [[cO, cO2]]); assert.equal((await db.query('select count(*)::int n from public.objectifs')).rows[0].n, 0); await db.query('delete from public.appareils');
+ok('objectifs et notifications : un seul objectif suivi, adresses sûres, clé secrète, rien de visible chez les autres');
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

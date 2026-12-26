@@ -6,6 +6,7 @@ import { hostedChat } from "../_shared/heberge.ts";
 import { avancerLongue, type Longue, type SourceLongue } from "../_shared/mission_longue.ts";
 import { OUTILS } from "../_shared/outils.ts";
 import type { Store } from "../_shared/store.ts";
+import { direEtape } from "../_shared/objectif.ts";
 import { fuseauSur, prochaineFois, type Tache } from "../_shared/taches.ts";
 import type { WebHit } from "../_shared/web.ts";
 
@@ -34,7 +35,7 @@ async function programmee(t: Tache, store: Store, user: { id: string; is_anonymo
 }
 const enSources = (s: SourceLongue[]) => s.map((x, i) => ({ position: i + 1, url: x.url, title: x.titre.slice(0, 300), publisher: new URL(x.url).hostname.replace(/^www\./, ""), snippet: "", cited: true, file_id: null, knowledge_source_id: null, source_type: "web" }));
 
-export async function faire(t: Tache, o: { store: Store; base: Base; finA: number; maintenant?: () => number }): Promise<string> {
+export async function faire(t: Tache, o: { store: Store; base: Base; finA: number; maintenant?: () => number; /** Notification d'appareil, sans contenu. */ prevenir?: (user: string) => Promise<unknown> }): Promise<string> {
   const { store, base } = o, maintenant = o.maintenant ?? Date.now, fuseau = fuseauSur(t.fuseau);
   const suivante = () => t.cadence === "une_fois" ? null : prochaineFois({ cadence: t.cadence, minutes: t.minutes ?? 480, jour: t.jour_semaine, fuseau }, new Date(maintenant()));
   const deposer = async (d: Depot) => {
@@ -43,7 +44,8 @@ export async function faire(t: Tache, o: { store: Store; base: Base; finA: numbe
     const conversation = t.conversation_id ?? await store.createConversation(t.user_id, t.titre.slice(0, 80), null, null);
     const id = await store.insertMessage({ conversation_id: conversation, user_id: t.user_id, role: "assistant", content: d.texte.slice(0, 60_000), status: "complete", mode: null, intent: `tache:${t.genre}`, model: "Aura", cost_usd: 0, credits_charged: 0 });
     if (d.sources.length) await store.insertSources(id, d.sources as unknown as Parameters<Store["insertSources"]>[1]).catch((e) => console.error("aura-taches sources", (e as Error).message));
-    await store.touchConversation(conversation).catch(() => {}); t.conversation_id = conversation; return true;
+    await store.touchConversation(conversation).catch(() => {}); t.conversation_id = conversation;
+    await o.prevenir?.(t.user_id).catch((e) => console.error("aura-notification", String((e as Error)?.message ?? e).slice(0, 120))); return true;
   };
   const clore = (reussi: boolean, resultat: string) => { const s = suivante(); return base.modifier(t.id, { etat: s ? "active" : reussi ? "finie" : "echec", ...(s ? { prochaine: s.toISOString() } : {}), derniere: new Date(maintenant()).toISOString(), resultat: resultat.slice(0, 400), essais: 0, verrou: null, conversation_id: t.conversation_id }); };
   const entete = `**⏰ ${t.titre}**\n\n`;
@@ -61,9 +63,18 @@ export async function faire(t: Tache, o: { store: Store; base: Base; finA: numbe
       if (!(await deposer({ texte: r.message, sources: enSources(r.sources) }))) throw new Arret();
       await clore(r.reussi, r.resume); return r.reussi ? "faite" : "echec";
     }
-    const offre = t.donnees as { offre?: string; rappel?: boolean; courriel?: boolean }, admin = offre.offre ? Boolean(await store.isAdmin?.(t.user_id)) : false;
+    const offre = t.donnees as { offre?: string; rappel?: boolean; courriel?: boolean; objectif?: string; fois?: number }, admin = offre.offre ? Boolean(await store.isAdmin?.(t.user_id)) : false;
     // Tâche prise avec Premium, abonnement fini : mise en pause, jamais supprimée. Celles d'avant Premium continuent.
     if (offre.offre && !admin && !(await store.premiumUntil?.(t.user_id))) { await base.modifier(t.id, { etat: "pause", verrou: null, resultat: "En pause : l'abonnement Premium est terminé." }); return "sans_premium"; }
+    if (offre.objectif) {
+      const x = await store.objectifParId?.(offre.objectif, t.user_id) ?? null, ici = maintenant();
+      if (!x || x.etat !== "actif") { await base.modifier(t.id, { etat: "finie", verrou: null, derniere: null, resultat: "Suivi terminé." }); return "suivi_termine"; }
+      const avance = !t.derniere || Date.parse(x.modifie) > Date.parse(t.derniere), fois = avance ? 0 : offre.fois ?? 0, recent = ici - Date.parse(x.modifie) < 86_400_000, apres = (j: number) => prochaineFois({ cadence: "une_fois", minutes: t.minutes ?? 540, jour: null, fuseau, decalage: j }, new Date(ici)).toISOString();
+      if (recent && t.derniere) { await base.modifier(t.id, { prochaine: apres(2), essais: 0, verrou: null }); return "suivi_recent"; }
+      // Trois relances sans réponse : Aura s'arrête d'elle-même, l'objectif reste.
+      const der = fois >= 2; if (!(await deposer({ texte: `**🎯 Je prends des nouvelles : ${x.but}**${der ? "\n\nC'est ma dernière relance, pour ne pas vous déranger. Votre objectif reste enregistré." : ""}\n\n${direEtape(x)}`, sources: [] }))) throw new Arret();
+      await base.modifier(t.id, { etat: der ? "finie" : "active", ...(der ? {} : { prochaine: apres(3) }), donnees: { ...t.donnees, fois: fois + 1 }, derniere: new Date(ici).toISOString(), resultat: "Nouvelles prises dans la conversation.", essais: 0, verrou: null, conversation_id: t.conversation_id }); return "suivi";
+    }
     if (offre.rappel) {
       if (!(await deposer({ texte: `**⏰ Rappel**\n\n${t.consigne}`, sources: [] }))) throw new Arret();
       // L'heure suivante est écrite avant l'e-mail : une panne après l'envoi ne le fait pas partir deux fois.

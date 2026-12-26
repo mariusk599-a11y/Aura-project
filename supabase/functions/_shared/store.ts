@@ -9,6 +9,8 @@ import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { type Limit, limitKeys, type LimitKind } from "./premium.ts";
 import type { Action } from "./actions_admin.ts";
+import type { Objectif, Plan } from "./objectif.ts";
+import type { ClePush, MagasinPush } from "./pousser.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import type { WebResult } from "./search.ts";
 
@@ -94,6 +96,11 @@ export interface Store {
   creerTache?(user: string, ligne: Record<string, unknown>): Promise<{ id?: string; refus?: string }>;
   /** Actions de l'administrateur : proposées, puis prises une seule fois après confirmation. */
   premiumUntil?(userId: string): Promise<string | null>;
+  /** Objectif suivi : le plus récent dans cet état, dans cette conversation si elle est donnée. */ objectif?(user: string, etat: Objectif["etat"], conversation?: string): Promise<Objectif | null>;
+  objectifParId?(id: string, user: string): Promise<Objectif | null>;
+  creerObjectif?(user: string, conversation: string, plan: Plan): Promise<void>;
+  majObjectif?(id: string, user: string, champs: Partial<Objectif>): Promise<void>;
+  push?: MagasinPush;
   proposerAction?(user: string, conversation: string, genre: Action["genre"], contenu: Record<string, unknown>): Promise<string>;
   actionEnAttente?(user: string, conversation: string): Promise<Action | null>;
   prendreAction?(id: string, user: string): Promise<Action | null>;
@@ -381,6 +388,22 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
   async creerTache(user: string, ligne: Record<string, unknown>) { return must(await this.db.rpc("aura_tache_creer", { p_user: user, p_ligne: ligne })) as { id?: string; refus?: string }; }
+  async objectif(user: string, etat: Objectif["etat"], conversation?: string) { let q = this.db.from("objectifs").select("*").eq("user_id", user).eq("etat", etat); if (conversation) q = q.eq("conversation_id", conversation); return must(await q.order("created_at", { ascending: false }).limit(1).maybeSingle()) as Objectif | null; }
+  async objectifParId(id: string, user: string) { return must(await this.db.from("objectifs").select("*").eq("id", id).eq("user_id", user).maybeSingle()) as Objectif | null; }
+  async creerObjectif(user: string, conversation: string, plan: Plan) {
+    // Une nouvelle proposition remplace celle qui attendait dans la même conversation.
+    must(await this.db.from("objectifs").update({ etat: "arrete" }).eq("user_id", user).eq("conversation_id", conversation).eq("etat", "propose").select("id"));
+    must(await this.db.from("objectifs").insert({ user_id: user, conversation_id: conversation, but: plan.but, echeance: plan.echeance, reussi: plan.reussi, etapes: plan.etapes }).select("id"));
+  }
+  async majObjectif(id: string, user: string, c: Partial<Objectif>) {
+    const l = must(await this.db.from("objectifs").update({ ...(c.but ? { but: c.but } : {}), ...(c.reussi ? { reussi: c.reussi } : {}), ...(c.echeance !== undefined ? { echeance: c.echeance } : {}), ...(c.etapes ? { etapes: c.etapes } : {}), ...(c.etat ? { etat: c.etat } : {}), modifie: new Date().toISOString() }).eq("id", id).eq("user_id", user).select("id")) as unknown[];
+    if (!l.length) throw new Error("objectif introuvable");
+  }
+  push: MagasinPush = {
+    cle: async (c?: ClePush) => must(await this.db.rpc("aura_push_cle", c ? { p_cle: c } : {})) as ClePush | null,
+    appareils: async (user: string) => (must(await this.db.from("appareils").select("adresse").eq("user_id", user).limit(5)) as { adresse: string }[]).map((x) => x.adresse),
+    oublier: async (adresse: string) => { must(await this.db.from("appareils").delete().eq("adresse", adresse).select("id")); },
+  };
   async proposerAction(user: string, conversation: string, genre: Action["genre"], contenu: Record<string, unknown>) { return (must(await this.db.from("actions_admin").insert({ user_id: user, conversation_id: conversation, genre, contenu }).select("id").single()) as { id: string }).id; }
   async actionEnAttente(user: string, conversation: string) { return must(await this.db.from("actions_admin").select("*").eq("user_id", user).eq("conversation_id", conversation).eq("etat", "proposee").gte("created_at", new Date(Date.now() - 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(1).maybeSingle()) as Action | null; }
   async prendreAction(id: string, user: string) { return (must(await this.db.rpc("aura_action_prendre", { p_id: id, p_user: user })) as Action[] | null)?.[0] ?? null; }

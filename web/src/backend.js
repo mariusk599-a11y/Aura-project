@@ -1,6 +1,7 @@
 // Couche de données de l'interface.
 // RemoteBackend : Supabase (Auth anonyme puis compte e-mail, Postgres protégé par RLS, Storage privé, Edge Functions).
 // LocalBackend : tout sur l'appareil (localStorage), avec les outils hors ligne de demo.js.
+import { couperNotifications } from './notifications.js';
 import { createClient } from '@supabase/supabase-js';
 import { demoAnswer } from './demo.js';
 
@@ -175,7 +176,10 @@ export class RemoteBackend {
     throw new Error(/expired|invalid/i.test(last?.message ?? '') ? 'Code incorrect ou expiré. Vérifiez le dernier e-mail reçu.' : (last?.message ?? 'Code refusé.'));
   }
   async signInEmail(email) { this.must(await this.db.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.href.split('#')[0] } })); }
-  async signOut() { await this.db.auth.signOut(); }
+  async signOut() { await couperNotifications(this).catch(() => {}); await this.db.auth.signOut(); }
+  async clePush() { return this.must(await this.db.rpc('aura_push_publique')); }
+  async poserAppareil(adresse) { this.must(await this.db.rpc('aura_appareil_poser', { p_adresse: adresse })); }
+  async retirerAppareil(adresse) { this.must(await this.db.rpc('aura_appareil_retirer', { p_adresse: adresse })); }
 
   // Projets
   async projects() { return this.must(await this.db.from('projects').select('id,name,description,instructions,updated_at').eq('archived', false).order('updated_at', { ascending: false })); }

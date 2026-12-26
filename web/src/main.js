@@ -1,5 +1,6 @@
 // AURA — interface principale.
 import { poserChoix } from './choix.js';
+import { poussees } from './notifications.js';
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
 import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
@@ -1245,7 +1246,7 @@ async function checkTaches() {
   if (dernier > (vu ?? '') || !vu) localStorage.setItem(cle, dernier || new Date().toISOString());
   for (const t of neufs.slice(0, 3)) {
     toast(`${t.etat === 'echec' ? 'Tâche non aboutie' : 'Résultat prêt'} : ${t.titre}`);
-    if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('Aura', { body: t.titre, tag: t.id }); } catch { /* notifications indisponibles */ } }
+    if ('Notification' in window && Notification.permission === 'granted' && !poussees()) { try { new Notification('Aura', { body: t.titre, tag: t.id }); } catch { /* notifications indisponibles */ } }
   }
   // La conversation ouverte montre le résultat sans recharger la page.
   if (neufs.some((t) => t.conversation_id === S.conversationId) && !S.streaming) loadConversation(S.conversationId);

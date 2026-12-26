@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { avecContexte, courrielAEcrire, defauts, demandeCourriel, lireLettre, montrer, rediger } from "../_shared/methode_courriel.ts";
+import { avecContexte, courrielAEcrire, defauts, demandeCourriel, lireLettre, montrer, rediger, sansDateAjoutee } from "../_shared/methode_courriel.ts";
 const D = "Envoie un e-mail à a@b.fr pour dire que la réunion est lundi à 9 h, salle 4", BON = "OBJET : Réunion lundi à 9 h, salle 4\n\nBonjour,\n\nLa réunion se tiendra lundi à 9 h en salle 4.\n\nCordialement,\n\nMANQUE : rien";
 const l = (t: string) => lireLettre(t)!;
 Deno.test("e-mail : la réponse du modèle est lue, sans décoration ni ligne de service", () => {
@@ -40,4 +40,9 @@ Deno.test("e-mail pour tous : présentation, contexte et pièce jointe", async (
   assert(montrer({ ...r, reserves: ["la date"] }).endsWith("**À vérifier avant d'envoyer :**\n- la date")); assert(avecContexte("Écris-lui", [{ role: "user", content: "Paul est malade" }]).includes("Personne : Paul est malade")); assertEquals(avecContexte("x", []), "x");
   const cv = { objet: "Candidature au poste de vendeuse", texte: "Madame,\n\nVous trouverez mon CV en pièce jointe.\n\nCordialement,", manque: null };
   assertEquals(defauts(cv, "écris un mail avec mon CV joint", false), []); assert(defauts(cv, "écris un mail avec mon CV joint").length);
+});
+Deno.test("e-mail : une date ajoutée à un jour est retirée, une date donnée reste", () => {
+  const x = (texte: string, d: string) => sansDateAjoutee({ objet: texte, texte, manque: null }, d).objet;
+  assertEquals(x("Demande de congé le vendredi 28/09", "congé vendredi"), "Demande de congé le vendredi"); assertEquals(x("Réunion lundi 3 mars 2025 à 9 h", "réunion lundi à 9 h"), "Réunion lundi à 9 h");
+  assertEquals(x("Réunion lundi 3 mars", "réunion le 3 mars, un lundi"), "Réunion lundi 3 mars"); assertEquals(x("Réunion lundi 9 heures", "réunion lundi"), "Réunion lundi 9 heures");
 });

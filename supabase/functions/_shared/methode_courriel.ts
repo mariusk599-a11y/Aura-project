@@ -29,6 +29,11 @@ export const messagesRelire = (l: Lettre, demande: string, defauts: string[]): C
   { role: "system", content: `Tu es correcteur professionnel. Tu relis un e-mail avant son envoi, mot par mot :\n1. fautes : orthographe, accords, participes passés, conjugaison, accents, ponctuation, mots oubliés ou répétés ;\n2. sens : chaque fait vient de la demande, aucun n'est oublié. Retire toute phrase qui ajoute un fait, une promesse ou une disponibilité que la personne n'a pas dits (« je reste joignable par téléphone ») ;\n3. effet : la raison dès la première phrase, une demande claire, un ton constant, rien de lourd.\nCorrige ce qui doit l'être et garde le reste. N'ajoute aucun fait, ne change aucun nom, date, heure ni montant. Aucun champ entre crochets.\n\n${FORME}` },
   { role: "user", content: `Demande de la personne : ${demande}\n${defauts.length ? `\nDéfauts déjà trouvés, à réparer :\n${defauts.map((d) => `- ${d}`).join("\n")}\n` : ""}\nE-mail à relire :\nOBJET : ${l.objet}\n\n${l.texte}` },
 ];
+/** « vendredi 28/09 » quand la personne a dit « vendredi » : la date ajoutée est retirée, le jour reste. */
+export function sansDateAjoutee(l: Lettre, demande: string): Lettre {
+  const nd = nombres(demande), net = (t: string) => t.replace(/(?<!\p{L})(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) (?:le )?(\d{1,2})(?:\/\d{1,2}(?:\/\d{2,4})?|(?:er)? (?:janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)(?: \d{4})?)(?![\d/])/giu, (tout, jour, n) => nd.has(String(Number(n))) ? tout : jour);
+  return { ...l, objet: net(l.objet), texte: net(l.texte) };
+}
 export function lireLettre(brut: string): Lettre | null {
   let t = brut.trim().replace(/^```\w*\n([\s\S]*?)\n```$/, "$1"), manque: string | null = null;
   const q = /\n+\s*\**\s*MANQUE\s*\**\s*:\s*\**\s*([\s\S]*)$/i.exec(t); if (q) { t = t.slice(0, q.index).trim(); manque = q[1].replace(/\s+/g, " ").replace(/[*«»"]+/g, "").trim().slice(0, 200) || null; }
@@ -60,12 +65,12 @@ export function defauts(l: Lettre, demande: string, envoi = true): string[] {
 const langue = (p: string) => (p.match(/(?<![a-z])(?:je|vous|nous|le|la|les|une|est|pour|bonjour|que)(?![a-z])/g) ?? []).length >= 2 ? "fr" : "autre";
 /** Écrire, contrôler, relire. La relecture n'est gardée que si elle ne change aucun chiffre juste et n'ajoute aucun défaut. */
 export async function rediger(demande: string, prenom: string | null, ecrire: (m: ChatMessage[]) => Promise<string>, o: { envoi?: boolean; finA?: number } = {}): Promise<{ lettre: Lettre; reserves: string[] }> {
-  const avec = `${demande}\n${prenom ?? ""}`; let l = lireLettre(await ecrire(messagesEcrire(demande, prenom))), d: string[], relu = false;
-  if (!l) l = lireLettre(await ecrire(messagesEcrire(demande, prenom))); if (!l) throw new Error("e-mail illisible");
+  const avec = `${demande}\n${prenom ?? ""}`, lire = (t: string) => { const x = lireLettre(t); return x && sansDateAjoutee(x, avec); }; let l = lire(await ecrire(messagesEcrire(demande, prenom))), d: string[], relu = false;
+  if (!l) l = lire(await ecrire(messagesEcrire(demande, prenom))); if (!l) throw new Error("e-mail illisible");
   d = defauts(l, avec, o.envoi);
   // Une relecture toujours ; une seconde seulement s'il reste un défaut trouvé par le code.
   for (let i = 0; i < 2 && (!i || d.length) && Date.now() < (o.finA ?? Infinity); i++) {
-    const n = lireLettre(await ecrire(messagesRelire(l, demande, d)).catch(() => "")); if (!n) continue;
+    const n = lire(await ecrire(messagesRelire(l, demande, d)).catch(() => "")); if (!n) continue;
     const dn = defauts(n, avec, o.envoi), avant = nombres(`${l.objet} ${l.texte}`), apres = nombres(`${n.objet} ${n.texte}`), nd = nombres(avec);
     if (dn.length > d.length || [...avant].some((x) => nd.has(x) && !apres.has(x)) || n.texte.length < l.texte.length * 0.5) continue;
     relu = true; l = { ...n, manque: n.manque ?? l.manque }; d = dn;

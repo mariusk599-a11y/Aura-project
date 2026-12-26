@@ -3,7 +3,7 @@
  * Comprendre l'horaire et découper le temps appartient à ce code, pas à un modèle.
  */
 export type Cadence = "une_fois" | "jour" | "semaine";
-export type Tache = { id: string; user_id: string; conversation_id: string | null; genre: "programmee" | "longue"; titre: string; consigne: string; cadence: Cadence; minutes: number | null; jour_semaine: number | null; fuseau: string; prochaine: string; etat: string; donnees: Record<string, unknown>; essais: number; created_at: string };
+export type Tache = { id: string; user_id: string; conversation_id: string | null; genre: "programmee" | "longue"; titre: string; consigne: string; cadence: Cadence; minutes: number | null; jour_semaine: number | null; fuseau: string; prochaine: string; etat: string; donnees: Record<string, unknown>; derniere?: string | null; essais: number; created_at: string };
 export type Horaire = { cadence: Cadence; minutes: number; jour: number | null; consigne: string; /** Heure choisie par Aura, faute d'indication. */ defaut: boolean; decalage: number };
 
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];

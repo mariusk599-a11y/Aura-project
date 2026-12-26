@@ -1,8 +1,9 @@
 // Tâches : ce qu'Aura fait seule, à l'heure dite ou en plusieurs parties. Le travail a lieu sur le serveur, pas sur le téléphone.
 import { esc } from './markdown.js';
+import { activerNotifications, couperNotifications, etatNotifications } from './notifications.js';
 
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-const EXEMPLES = ['Tous les lundis à 8 h, donne-moi trois idées de publication pour ma boutique', 'Fais une recherche approfondie sur '];
+const EXEMPLES = ['Tous les lundis à 8 h, donne-moi trois idées de publication pour ma boutique', 'Fais une recherche approfondie sur ', 'Mon objectif est de '];
 // Revue de presse : ce qui est demandé à Aura, mot pour mot.
 const REGIONS = { 'Le plus demandé': { 'Le monde entier': 'du monde entier', 'Mon pays': 'de mon pays', 'Côte d’Ivoire': 'de la Côte d’Ivoire', 'Occident': 'de l’Occident', 'États-Unis': 'des États-Unis', 'Canada': 'du Canada' },
   'Par sujet': { 'Sport': 'du sport', 'Économie': 'de l’économie', 'Santé': 'de la santé', 'Sciences et technologie': 'de la science et de la technologie', 'Culture': 'de la culture' },
@@ -32,8 +33,10 @@ export function etatTache(t) {
   return `${rythme} · ${t.etat === 'pause' ? 'en pause' : `prochaine fois : ${quand(t.prochaine)}`}`;
 }
 export async function renderTaches(body, { backend, toast, ouvrir, ecrire }) {
-  const liste = await backend.taches();
+  const [liste, notif] = await Promise.all([backend.taches(), etatNotifications()]);
   body.innerHTML = `<p class="small muted">Aura travaille même quand votre téléphone est éteint, et dépose le résultat dans votre conversation. Pour ajouter une tâche ou un rappel, demandez-le simplement à Aura : c’est compris dans Aura Premium.</p>
+    <div class="item" style="display:block;margin-bottom:12px"><div class="t">Être prévenu téléphone fermé</div><div class="s">${{ impossible: 'Ce navigateur ne permet pas les notifications. Sur iPhone, ajoutez d’abord Aura à l’écran d’accueil.', refuse: 'Vous avez refusé les notifications. Autorisez-les dans les réglages du navigateur, puis revenez ici.', oui: 'Notifications activées sur cet appareil. Elles ne montrent jamais le contenu de vos conversations.', non: 'Aura vous signale un résultat prêt, sans montrer son contenu.' }[notif]}</div>
+      ${notif === 'oui' ? '<button type="button" class="btn small" data-t="couper" style="margin-top:10px">Couper les notifications</button>' : notif === 'non' ? '<button type="button" class="btn small primary" data-t="activer" style="margin-top:10px">Activer les notifications</button>' : ''}</div>
     ${formulaire()}
     ${liste.length ? `<ul class="list">${liste.map((t) => `<li class="item" data-tache="${esc(t.id)}"><div class="grow"><div class="t">${esc(t.titre)}</div><div class="s">${esc(etatTache(t))}</div>
       <div class="row-gap" style="margin-top:8px">${t.conversation_id && t.derniere ? '<button type="button" class="btn small" data-t="ouvrir">Voir le résultat</button>' : ''}${t.etat === 'active' ? '<button type="button" class="btn small" data-t="pause">Mettre en pause</button>' : t.etat === 'pause' ? '<button type="button" class="btn small" data-t="reprendre">Reprendre</button>' : ''}<button type="button" class="btn small" data-t="supprimer">Supprimer</button></div></div></li>`).join('')}</ul>`
@@ -42,6 +45,11 @@ export async function renderTaches(body, { backend, toast, ouvrir, ecrire }) {
   body.onclick = async (e) => {
     const ex = e.target.closest('[data-ex]'); if (ex) return ecrire(EXEMPLES[Number(ex.dataset.ex)]);
     const b = e.target.closest('[data-t]'); if (!b) return;
+    if (b.dataset.t === 'activer' || b.dataset.t === 'couper') {
+      const oui = b.dataset.t === 'activer'; b.disabled = true;
+      try { await (oui ? activerNotifications : couperNotifications)(backend); toast(oui ? 'Notifications activées.' : 'Notifications coupées.'); await renderTaches(body, { backend, toast, ouvrir, ecrire }); } catch (err) { b.disabled = false; toast(err.message, true); }
+      return;
+    }
     if (b.dataset.t === 'actualite') return ecrire(`Chaque jour à ${body.querySelector('#tHeure').value}, résume-moi toute l’actualité ${body.querySelector('#tRegion').value}`);
     const t = liste.find((x) => x.id === b.closest('[data-tache]').dataset.tache), quoi = b.dataset.t;
     if (quoi === 'ouvrir') return ouvrir(t.conversation_id);
