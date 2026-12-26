@@ -20,6 +20,9 @@ Deno.test("effort : raisonnement complexe et demandes à contraintes passent en 
 Deno.test("effort : calculs, logique et programmation simple passent en intermédiaire", () => {
   for (const q of [
     "Combien font 15 % de 240 ?",
+    "Calcule 15 % de 240.",
+    "15 % de 240",
+    "Quelle est la différence entre 120 et 95 ?",
     "Explique comment fonctionne une API REST.",
     "Écris une fonction Python qui trie une liste.",
     "Compare ces deux offres.",
@@ -28,5 +31,6 @@ Deno.test("effort : calculs, logique et programmation simple passent en intermé
 
 Deno.test("effort : la voix reste rapide et les accents ne changent pas le classement", () => {
   assertEquals(effortRaisonnement("Fais un diagnostic complet de cette panne", true), "low");
+  for (const q of ["Paul est plus grand que Jean, et Jean est plus grand que Luc. Qui est le plus petit ?", "Complète la suite : 2, 6, 12, 20, 30, …"]) assertEquals(effortRaisonnement(q), "medium", q);
   assertEquals(effortRaisonnement("Fais un diagnostic complet de cette panne"), "high");
 });
