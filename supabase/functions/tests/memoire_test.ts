@@ -71,3 +71,11 @@ Deno.test("réponse coupée : Aura attend le service saturé puis termine ; atte
   ok(await patienter(() => Promise.reject(new QuotaEpuise(600_000)), { budgetMs: 20_000, dormir }) === null, "abandon");
   ok(await patienter(() => Promise.reject(new Error("panne")), { budgetMs: 20_000, dormir }) === null, "abandon"); ok(dodo.length === 2, "aucune attente inutile");
 });
+
+Deno.test("mémoire : les consignes restent neutres sur le genre de la personne", () => {
+  const h = journal(FIL, { now, tz, periode: periodeDite("hier", now, tz) });
+  const r = rappelCourt(FIL, { now, tz });
+  ok(/la personne a dit/.test(h), h);
+  ok(/La personne avait prévu|La personne a indiqué/.test(r), r);
+  ok(!/elle a dit|Elle avait prévu|Elle a dit d'elle/.test(h + "\n" + r), h + "\n" + r);
+});
