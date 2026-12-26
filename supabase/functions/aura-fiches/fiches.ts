@@ -3,11 +3,12 @@
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { fuseauSur } from "../_shared/taches.ts";
 import { attendLecture, demandeEssaiVoix, menerEssaiVoix } from "../_shared/essai_voix.ts";
+import { codeVerifie, direPoint, direRetrouvees, lireDemandeAdmin } from "../_shared/assistant_admin.ts";
 import { consigneVecu, demandeVecu, direSouvenir, direVecu, estVecu, lireVecu, vecuUtile } from "../_shared/vecu.ts";
 import { degres, direCertitude, type Lue } from "../_shared/certitude.ts";
 import { consigneObjectif, CONSIGNE_PLAN_B, demandePlanB, suivreObjectif } from "../_shared/objectif.ts";
 import { avecContexte, CONSIGNE_COURRIEL, courrielAEcrire, demandeCourriel, montrer, rediger } from "../_shared/methode_courriel.ts";
-import { actionsDemandees } from "../_shared/actions_admin.ts";
+import { actionsDemandees, lireAccord } from "../_shared/actions_admin.ts";
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
@@ -724,9 +725,25 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Il manque ce sur quoi travailler : une seule question, aucun modèle appelé.
   const essentiel = mission || estCode || body.voice || !enFrancais ? null : questionEssentielle(body.message, { fil: filAvant.length > 0, piece: Boolean(donnees || body.images?.length || body.attachment_name) });
   if (essentiel) { mission = essentiel; fichier = null; }
+  // Volet assistant de l'administrateur, à l'écrit comme à la voix : lecture seule, aucun modèle appelé.
+  const pourAdmin = !mission && showTech && !body.as_public && !examen && !deps.tache && !pieceNeuve && enFrancais && !DISTRESS.test(body.message) ? lireDemandeAdmin(body.message) : null;
+  if (pourAdmin) {
+    const zone = fuseauSur(userTimeZone(body)), panne = (e: unknown) => { console.error("aura-assistant-admin", String((e as Error)?.message ?? e).slice(0, 160)); return null; };
+    if (pourAdmin.genre === "point") {
+      const code = codeVerifie(jwt), [perso, chiffres] = await Promise.all([Promise.resolve(store.pointPerso?.(user.id) ?? null).catch(panne), code ? Promise.resolve(store.pointConsole?.() ?? null).catch(panne) : null]);
+      mission = !perso || code && !chiffres ? "Je n'arrive pas à lire vos informations pour l'instant, donc je ne vous donne aucun chiffre. Réessayez dans un moment." : direPoint(perso, chiffres, { ici: new Date(), zone });
+    } else if (pourAdmin.genre === "retrouve") {
+      const mots = motsSujet(pourAdmin.sujet, 4), l = mots.length ? await Promise.resolve(store.passees?.(user.id, conversationId, { mots, personne: true, max: 200 }) ?? []).catch(panne) : [];
+      mission = l ? direRetrouvees(l, pourAdmin.sujet, mots, zone) : "Je n'arrive pas à chercher dans vos conversations pour l'instant. Réessayez dans un moment.";
+    } else mission = pourAdmin.texte;
+    fichier = null; console.log("aura-assistant-admin", pourAdmin.genre);
+  }
   // Étape 7 : « chaque matin à 7 h, … » ou « une recherche approfondie sur… » : le serveur s'en charge, même téléphone éteint.
-  if (!mission && !deps.tache && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
-    const dit = await actionsDemandees(body.message, { store, user, conversation: conversationId, zone: fuseauSur(userTimeZone(body)), ici: new Date(), dernier: filAvant.at(-1)?.role === "assistant" ? filAvant.at(-1)!.content : null, prenom: null,
+  // À la voix, l'administrateur peut aussi programmer un rappel ou une tâche. Un e-mail ne part jamais sur un « oui » entendu.
+  const voixAdmin = Boolean(body.voice && showTech && !body.as_public), dernierVoix = voixAdmin && !mission ? (await historyP).slice(0, -1).at(-1) : null;
+  if (dernierVoix?.role === "assistant" && dernierVoix.content.startsWith("**Voici l'e-mail.") && ["oui", "reponses"].includes(lireAccord(body.message) ?? "")) { mission = `${dernierVoix.content.split("\n\nPar sécurité,")[0]}\n\nPar sécurité, un e-mail ne part pas à la voix. Touchez **Envoyer** sous ce message.`; fichier = null; }
+  if (!mission && !deps.tache && !estCode && (!body.voice || voixAdmin) && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
+    const dit = await actionsDemandees(body.message, { store, user, conversation: conversationId, zone: fuseauSur(userTimeZone(body)), ici: new Date(), dernier: voixAdmin ? dernierVoix?.role === "assistant" ? dernierVoix.content : null : dernierDit, prenom: null,
       ecrire: async (m) => (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.3, maxTokens: 1200, maxChars: 8_000, timeoutMs: 22_000, deadlineMs: 28_000 })).text });
     if (dit) { mission = dit; fichier = null; }
   }

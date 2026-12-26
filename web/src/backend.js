@@ -209,6 +209,12 @@ export class RemoteBackend {
   get rappel() { return this.user?.user_metadata?.rappel !== false; }
   async setRappel(oui) { const { data, error } = await this.db.auth.updateUser({ data: { rappel: oui } }); if (error) throw new Error('Réglage non enregistré : réessayez.'); this.user = data.user ?? this.user; }
   async deleteConversation(id) { this.must(await this.db.from('conversations').delete().eq('id', id)); }
+  /** Code à 6 chiffres de l'administrateur : seul le service de connexion le reçoit ; la session monte de niveau. */
+  async codeAdmin(code) {
+    const { data, error } = await this.db.auth.mfa.listFactors(); if (error) throw new Error('Vérification impossible pour l’instant.');
+    const f = data.totp?.[0]; if (!f) throw new Error('Activez d’abord la double authentification dans la console.');
+    const r = await this.db.auth.mfa.challengeAndVerify({ factorId: f.id, code }); if (r.error) throw new Error('Code incorrect. Attendez le code suivant et réessayez.');
+  }
   async feedback(messageId, rating, reason) { this.must(await this.db.from('feedback').upsert({ message_id: messageId, user_id: this.user.id, rating, reason: reason ?? null })); }
 
   /** Envoie une question ; les événements arrivent en direct. Renvoie une fonction d'annulation. */

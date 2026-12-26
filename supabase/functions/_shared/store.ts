@@ -1,3 +1,4 @@
+import type { PointConsole, PointPerso } from "./assistant_admin.ts";
 import type { Comportement } from "./comportement.ts";
 import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
@@ -96,6 +97,7 @@ export interface Store {
   creerTache?(user: string, ligne: Record<string, unknown>): Promise<{ id?: string; refus?: string }>;
   /** Actions de l'administrateur : proposées, puis prises une seule fois après confirmation. */
   premiumUntil?(userId: string): Promise<string | null>;
+  /** Point du jour de l'administrateur : ses propres rappels et tâches, puis des nombres seulement pour la console. */ pointPerso?(user: string): Promise<PointPerso>; pointConsole?(): Promise<PointConsole>;
   /** Objectif suivi : le plus récent dans cet état, dans cette conversation si elle est donnée. */ objectif?(user: string, etat: Objectif["etat"], conversation?: string): Promise<Objectif | null>;
   objectifParId?(id: string, user: string): Promise<Objectif | null>;
   creerObjectif?(user: string, conversation: string, plan: Plan): Promise<void>;
@@ -388,6 +390,19 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
   async creerTache(user: string, ligne: Record<string, unknown>) { return must(await this.db.rpc("aura_tache_creer", { p_user: user, p_ligne: ligne })) as { id?: string; refus?: string }; }
+  async pointPerso(user: string): Promise<PointPerso> {
+    const [t, r, o] = await Promise.all([this.db.from("taches").select("titre,prochaine").eq("user_id", user).eq("etat", "active").order("prochaine").limit(5), this.db.from("reminders").select("title,due_at").eq("user_id", user).eq("status", "active").order("due_at").limit(5), this.objectif(user, "actif")]);
+    return { taches: (must(t) ?? []) as PointPerso["taches"], rappels: ((must(r) ?? []) as { title: string; due_at: string }[]).map((x) => ({ titre: x.title, quand: x.due_at })), objectif: o?.but ?? null };
+  }
+  async pointConsole(): Promise<PointConsole> {
+    const depuis = new Date(Date.now() - 7 * 86_400_000).toISOString(), n = async (q: PromiseLike<{ count: number | null; error: unknown }>) => { const r = await q; if (r.error) throw r.error; return r.count ?? 0; }, compte = { count: "exact" as const, head: true };
+    const [negatifs, sansReponse, inscrits, fluxEnPanne, s, e] = await Promise.all([
+      n(this.db.from("feedback").select("message_id", compte).eq("rating", -1).gte("created_at", depuis)), n(this.db.from("unanswered_queries").select("id", compte).gte("created_at", depuis)),
+      n(this.db.from("profiles").select("id", compte).eq("is_anonymous", false).gte("created_at", depuis)), n(this.db.from("news_feeds").select("id", compte).eq("enabled", true).not("last_error", "is", null)),
+      this.db.from("sauvegardes").select("fin,telechargee_le").eq("etat", "terminee").order("fin", { ascending: false }).limit(1), this.db.from("examens").select("justes,notees,fin,serie").eq("etat", "termine").order("fin", { ascending: false }).limit(10)]);
+    const sv = ((must(s) ?? []) as { fin: string | null; telechargee_le: string | null }[])[0], ex = (must(e) ?? []) as (PointConsole["examens"][number] & { serie: string | null })[];
+    return { negatifs, sansReponse, inscrits, fluxEnPanne, sauvegarde: sv ? { fin: sv.fin, telechargee: sv.telechargee_le } : null, examens: ex.filter((x) => x.serie === ex[0].serie).slice(0, 2).map(({ justes, notees, fin }) => ({ justes, notees, fin })) };
+  }
   async objectif(user: string, etat: Objectif["etat"], conversation?: string) { let q = this.db.from("objectifs").select("*").eq("user_id", user).eq("etat", etat); if (conversation) q = q.eq("conversation_id", conversation); return must(await q.order("created_at", { ascending: false }).limit(1).maybeSingle()) as Objectif | null; }
   async objectifParId(id: string, user: string) { return must(await this.db.from("objectifs").select("*").eq("id", id).eq("user_id", user).maybeSingle()) as Objectif | null; }
   async creerObjectif(user: string, conversation: string, plan: Plan) {

@@ -113,6 +113,10 @@ async function boot() {
   if (premiere && (window.AURA_CONFIG || {}).supabaseUrl) { document.documentElement.classList.add('visage-attente'); setTimeout(montrer, 900); }
   demanderApparence(window.AURA_CONFIG || {}).then((v) => { if (v !== undefined) { appliquer(v); localStorage.setItem('aura-apparence-vue', '1'); } }).finally(montrer);
   setTimeout(announceOffers, 2500);
+  // Conversation retrouvée par Aura : le lien l'ouvre, ici ou dans un nouvel onglet.
+  const convDuLien = () => { const c = /^#c=([0-9a-f-]{36})$/.exec(location.hash)?.[1]; if (c) { history.replaceState(null, '', location.pathname + location.search); loadConversation(c); } };
+  window.addEventListener('hashchange', convDuLien);
+  document.addEventListener('click', (e) => { const a = e.target.closest?.('#messages a[href*="/#c="]'); if (a && new URL(a.href).origin === location.origin) { e.preventDefault(); location.hash = new URL(a.href).hash; } });
   if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
   surveillerDefilement();
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
@@ -137,6 +141,8 @@ async function boot() {
   S.profile = await S.backend.profile().catch(() => ({}));
   await loadModels();
   if (document.body.classList.contains('pinned')) refreshDrawer();   // ordinateur : conversations récentes dans la barre latérale
+  $('#pointAdmin').hidden = !isAdmin();
+  if (/^#c=/.test(location.hash)) setTimeout(() => dispatchEvent(new HashChangeEvent('hashchange')), 0);
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
   await Promise.all([refreshBalance(), refreshDrawer()]);
   checkPaymentReturn();
@@ -270,6 +276,7 @@ function bindUi() {
     const c = e.target.closest('[data-cap]'); if (!c) return;
     const k = c.dataset.cap, input = $('#input');
     if (k === 'parler') return $('#oralBtn').click();
+    if (k === 'point') { input.value = 'Fais-moi le point'; return send(); }
     if (k === 'document') return openPanel('document');
     if (k === 'apprendre') return openPanel('apprendre');
     if (k === 'demarche') return openPanel('demarches');
@@ -576,7 +583,7 @@ function fillAssistant(li, text, sources, final) {
   hydrateImages(body);
   if (final) {
     hydraterCreations(li);
-    poserChoix(li, text, { dire: (t) => { if (S.streaming) return; const e = $('#input'), brouillon = e.value; e.value = t; send(); if (brouillon && !e.value) { e.value = brouillon; autosize(); } }, ecrire: (t, i) => { const e = $('#input'); e.value = t; autosize(); e.focus(); e.setSelectionRange(i, i); }, lire: lirePhrase });
+    poserChoix(li, text, { dire: (t) => { if (S.streaming) return; const e = $('#input'), brouillon = e.value; e.value = t; send(); if (brouillon && !e.value) { e.value = brouillon; autosize(); } }, ecrire: (t, i) => { const e = $('#input'); e.value = t; autosize(); e.focus(); e.setSelectionRange(i, i); }, lire: lirePhrase, code: async (c) => { await S.backend.codeAdmin(c); const e = $('#input'), brouillon = e.value; e.value = 'Fais-moi le point'; send(); e.value = brouillon; autosize(); } });
     // Test de voix : après une phrase lue, la suivante s'écoute sans nouveau toucher.
     if (S.lectureSuite) { S.lectureSuite = false; if (li.querySelector('[data-lire]')) setTimeout(() => { if (li.isConnected && !li.nextElementSibling && !document.hidden && !S.streaming && !dictation.active) lirePhrase(); }, 700); }
   }
