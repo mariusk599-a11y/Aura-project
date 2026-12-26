@@ -63,7 +63,7 @@ export const forbiddenRequest = (message: string) => FORBIDDEN.test(message);
 
 export const MODELE_REFERENCE = "@cf/black-forest-labs/flux-2-klein-4b";
 /** Nouvelle image à partir d'une image fournie (moins de 512 × 512, exigé par le service). */
-export async function imageDepuis(prompt: string, reference: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
+async function imageDepuisUneFois(prompt: string, reference: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
   const [, type, b64] = /^data:(image\/[a-z]+);base64,(.+)$/.exec(reference) ?? [];
   if (!b64) throw new Error("image : référence illisible");
   const f = new FormData();
@@ -104,7 +104,7 @@ export function soignerImage(prompt: string): string {
 }
 
 /** Produit l'image (JPEG) avec FLUX sur Cloudflare. */
-export async function generateImage(prompt: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
+async function genererUneFois(prompt: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<Uint8Array> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${env("CLOUDFLARE_ACCOUNT_ID")}/ai/run/${IMAGE_MODEL}`;
   const doFetch = opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, ["api.cloudflare.com"], undefined, 60_000));
   const res = await doFetch(url, {
@@ -118,3 +118,20 @@ export async function generateImage(prompt: string, opts: { fetchImpl?: typeof f
   if (typeof b64 !== "string" || b64.length < 1000) throw new Error("image : réponse inattendue");
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
+
+/**
+ * Aura Recovery pour les images : une seule reprise, et seulement si la même demande peut réussir l'instant d'après (service muet, erreur 5xx,
+ * surcharge passagère, image illisible). Jamais après un refus ou une réserve vide, ni quand le premier essai a déjà pris trop de temps.
+ */
+export async function reprendreImage(essai: () => Promise<Uint8Array>, pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))): Promise<Uint8Array> {
+  const debut = Date.now();
+  try { return await essai(); } catch (e) {
+    const statut = Number(/HTTP (\d{3})/.exec(e instanceof Error ? e.message : "")?.[1]);
+    if (e instanceof ImagesEpuisees || statut && statut !== 408 && statut !== 429 && statut < 500 || Date.now() - debut > 25_000) throw e;
+    await pause(statut === 429 ? 1500 : 500);
+    try { const r = await essai(); console.log("aura-reprise", JSON.stringify([{ outil: "image", issue: "reparee" }])); return r; } catch (z) { console.log("aura-reprise", JSON.stringify([{ outil: "image", issue: "arretee" }])); throw z; }
+  }
+}
+type OptsImage = { fetchImpl?: typeof fetch; pause?: (ms: number) => Promise<void> };
+export const generateImage = (prompt: string, opts: OptsImage = {}): Promise<Uint8Array> => reprendreImage(() => genererUneFois(prompt, opts), opts.pause);
+export const imageDepuis = (prompt: string, reference: string, opts: OptsImage = {}): Promise<Uint8Array> => reprendreImage(() => imageDepuisUneFois(prompt, reference, opts), opts.pause);

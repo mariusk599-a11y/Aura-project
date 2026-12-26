@@ -50,7 +50,7 @@ jobs:
       - name: Navigation (ordinateur et téléphone)
         run: node tests/navigation.test.cjs
       - name: Démarches, état réel de la mission
-        run: node tests/demarches-ui.test.cjs
+        run: node tests/demarches-ui.test.cjs && node tests/taches-ui.test.cjs
       - name: Word corrigé dans son fichier d'origine
         run: node tests/word-ui.test.cjs
       - name: Examen d'Aura (structure des 100 questions, sans appel au serveur)

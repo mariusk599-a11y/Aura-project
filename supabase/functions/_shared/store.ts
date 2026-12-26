@@ -87,6 +87,8 @@ export interface Store {
   quotaReste?(userId: string): Promise<{ reste: number; max: number } | null>;
   /** Rôle gardé pendant la conversation (null : aucun). */
   definirRole?(conversationId: string, role: string | null): Promise<void>;
+  /** Tâche programmée ou mission longue ; `refus` : une limite est atteinte. */
+  creerTache?(user: string, ligne: Record<string, unknown>): Promise<{ id?: string; refus?: string }>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
   webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>;
@@ -367,6 +369,7 @@ export class SupabaseStore implements Store {
     await this.db.from("web_memoire").upsert({ cle, resultats: hits, cree_le: new Date().toISOString() });
     await this.db.from("web_memoire").delete().lt("cree_le", new Date(Date.now() - 30 * 86_400_000).toISOString());
   }
+  async creerTache(user: string, ligne: Record<string, unknown>) { return must(await this.db.rpc("aura_tache_creer", { p_user: user, p_ligne: ligne })) as { id?: string; refus?: string }; }
   async webQuota(userId?: string) { return userId && (await this.regles().catch(() => SupabaseStore.regles)).web ? this.dailyLimit("web", userId) : false; }
   private ligne: { at: number; liste: ModeleLigne[] } | null = null;
   async modelesLigne() {

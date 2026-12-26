@@ -24,6 +24,7 @@ import { chargerModeles, choixModele, feuille, ouvrirModeles } from './modeles.j
 import { langueTexte, languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
+import { nouveaux, renderTaches } from './taches.js';
 import { renderDemarches } from './demarches.js';
 import { renderPrompts } from './prompts.js';
 import { renderFilm } from './production.js';
@@ -1089,6 +1090,10 @@ async function openPanel(name, fichiers = null, options = {}) {
     if (name === 'argent') return renderArgent(openSheet('Gagner de l’argent', '', { wide: true }), { toast, partager, copier: copy, demander: (t) => { closeSheet(); $('#input').value = t; autosize(); send(); }, facture: () => openPanel('facture'), demarches: () => openPanel('demarches') });
     if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
+    if (name === 'taches') {
+      if (S.backend.kind !== 'remote') return toast('Les tâches nécessitent la connexion au serveur Aura.', true);
+      return await renderTaches(openSheet('Tâches', '<p class="muted">Chargement…</p>'), { backend: S.backend, toast, ouvrir: (id) => { closeSheet(); loadConversation(id); }, ecrire: (t) => { closeSheet(); const c = $('#input'); c.value = t; autosize(); c.focus(); } });
+    }
     if (name === 'reminders') return renderReminders(openSheet('Rappels', '<p class="muted">Chargement…</p>'));
     if (name === 'prompts') return renderPrompts(openSheet('Prompts et rôles', ''), { backend: S.backend, toast, dernier: [...document.querySelectorAll('#messages .msg.user .bubble')].at(-1)?.textContent?.trim() ?? '', utiliser: (t) => { closeSheet(); $('#input').value = t; autosize(); $('#input').focus(); } });
     if (name === 'memory') return renderMemory(openSheet('Mémoire', '<p class="muted">Chargement…</p>'));
@@ -1229,7 +1234,20 @@ async function renderReminders(body) {
 }
 function askNotificationPermission() { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }
 const notified = new Set(JSON.parse(sessionStorage.getItem('aura-notified') || '[]'));
+async function checkTaches() {
+  if (S.backend?.kind !== 'remote') return;
+  const cle = 'aura-taches-vu', vu = localStorage.getItem(cle), liste = await S.backend.taches().catch(() => null); if (!liste) return;
+  const neufs = vu ? nouveaux(liste, vu) : [], dernier = liste.map((t) => t.derniere ?? '').sort().at(-1) ?? '';
+  if (dernier > (vu ?? '') || !vu) localStorage.setItem(cle, dernier || new Date().toISOString());
+  for (const t of neufs.slice(0, 3)) {
+    toast(`${t.etat === 'echec' ? 'Tâche non aboutie' : 'Résultat prêt'} : ${t.titre}`);
+    if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('Aura', { body: t.titre, tag: t.id }); } catch { /* notifications indisponibles */ } }
+  }
+  // La conversation ouverte montre le résultat sans recharger la page.
+  if (neufs.some((t) => t.conversation_id === S.conversationId) && !S.streaming) loadConversation(S.conversationId);
+}
 async function checkReminders() {
+  checkTaches();
   if (!S.backend) return;
   const due = (await S.backend.reminders().catch(() => [])).filter((r) => r.status === 'active' && Date.parse(r.due_at) <= Date.now() && !notified.has(r.id));
   for (const r of due) {

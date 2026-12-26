@@ -321,6 +321,9 @@ export class RemoteBackend {
   async addMemory(content, origin = 'user') { this.must(await this.db.from('memories').insert({ user_id: this.user.id, content, origin })); }
   async updateMemory(id, content) { this.must(await this.db.from('memories').update({ content }).eq('id', id)); }
   async deleteMemory(id) { this.must(await this.db.from('memories').delete().eq('id', id)); }
+  async taches() { return this.must(await this.db.from('taches').select('id,genre,titre,cadence,minutes,jour_semaine,prochaine,etat,derniere,resultat,conversation_id,donnees').order('created_at', { ascending: false }).limit(30)); }
+  async pauseTache(id, pause) { this.must(await this.db.rpc('aura_tache_pause', { p_id: id, p_pause: pause })); }
+  async supprimerTache(id) { this.must(await this.db.from('taches').delete().eq('id', id)); }
   async reminders() { return this.must(await this.db.from('reminders').select('id,title,due_at,status,origin').neq('status', 'dismissed').order('due_at')); }
   async addReminder(title, dueAt, origin = 'user') { this.must(await this.db.from('reminders').insert({ user_id: this.user.id, title, due_at: dueAt, origin })); }
   async setReminderStatus(id, status) { this.must(await this.db.from('reminders').update({ status }).eq('id', id)); }

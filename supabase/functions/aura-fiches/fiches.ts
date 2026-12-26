@@ -1,6 +1,9 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
+import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache, prochaineFois, REFUS, titreDe } from "../_shared/taches.ts";
+import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
+import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
@@ -565,7 +568,7 @@ async function corrigerCode(req: Request, donnees: unknown, user: { id: string; 
   return json({ texte, code }, 200, cors);
 }
 
-export async function handleFiches(req: Request, deps: { store: Store; allowedOrigin: string; maxPerMinute?: number; fetchImpl?: typeof fetch }): Promise<Response> {
+export async function handleFiches(req: Request, deps: { store: Store; allowedOrigin: string; maxPerMinute?: number; fetchImpl?: typeof fetch; /** Appel de « aura-taches » : la consigne est faite, jamais reprogrammée. */ tache?: boolean }): Promise<Response> {
   const { store } = deps;
   const cors = corsHeaders(deps.allowedOrigin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -703,6 +706,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Il manque ce sur quoi travailler : une seule question, aucun modèle appelé.
   const essentiel = mission || estCode || body.voice || !enFrancais ? null : questionEssentielle(body.message, { fil: filAvant.length > 0, piece: Boolean(donnees || body.images?.length || body.attachment_name) });
   if (essentiel) { mission = essentiel; fichier = null; }
+  // Étape 7 : « chaque matin à 7 h, … » ou « une recherche approfondie sur… » : le serveur s'en charge, même téléphone éteint.
+  if (!mission && !deps.tache && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.creerTache && !DISTRESS.test(body.message) && !forbiddenRequest(body.message)) {
+    const zone = fuseauSur(userTimeZone(body)), ici = new Date(), h = lireTache(body.message, jourLocal(ici, zone)), longue = h ? null : lireLongue(body.message);
+    if (h || longue) {
+      const premiere = h ? prochaineFois({ ...h, fuseau: zone }, ici) : ici;
+      const cree = h && user.is_anonymous ? { refus: "compte" } : await store.creerTache(user.id, h ? { genre: "programmee", conversation_id: conversationId, titre: titreDe(h.consigne), consigne: h.consigne, cadence: h.cadence, minutes: h.minutes, jour_semaine: h.jour, fuseau: zone, prochaine: premiere.toISOString() }
+        : { genre: "longue", conversation_id: conversationId, titre: titreDe(body.message), consigne: body.message.slice(0, 4000), fuseau: zone, donnees: longue }).catch((e) => { console.error("aura-tache-creation", String((e as Error)?.message ?? e).slice(0, 160)); return { refus: "panne" } as { id?: string; refus?: string }; });
+      mission = cree.refus ? REFUS[cree.refus] ?? REFUS.panne : h ? direProgramme(h, zone, premiere) : direLongue(longue!); fichier = null;
+    }
+  }
   console.log("aura-intention", JSON.stringify({ taches: intention.operations.map((o) => `${o.tache}:${o.sur.toFixed(2)}`), complexite: intention.complexite, manque: intention.manque, mission: mission !== null }));
   // Un document déjà rédigé sert dans toutes les conversations (réglage « mémoire » respecté) : « mets mon CV en Word », « améliore ma lettre ».
   // Rien à reprendre et rien pour l'écrire : il est demandé, jamais remplacé par un modèle vide.
@@ -1401,8 +1414,19 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             for (const x of r.changes) constats.push({ controle: touche(x), etat: "corrige" }); for (const x of r.unresolved) constats.push({ controle: touche(x), etat: "reserve" });
             if (!body.voice && !out.coupe && /^fr/i.test(langue ?? "fr")) out.text += signaler(r.unresolved);
           }
+          // Étape 6 : chaque partie d'une demande composée est contrôlée ; celle qui manque est écrite à part, puis vérifiée.
+          let bilanParties = "";
+          const parties = body.voice || out.coupe || petit || !enFrancais ? [] : partiesDe(body.message);
+          if (parties.some((p) => partieAbsente(p, out.text))) {
+            const c = await completer({ message: body.message, parties, texte: out.text, extraits: extracts, juge: (a, b) => constater(b, ctx).length <= constater(a, ctx).length,
+              demander: (m) => hostedChat(m, () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.3, maxTokens: 1800, maxChars: 8000, timeoutMs: 12_000, deadlineMs: 12_000 }).then((x) => x.coupe ? "" : x.text) });
+            out.text = c.texte; for (const x of c.ajouts) autres.push({ type: "missing_part", old_value: "", new_value: x, evidence_used: false, evidence: null });
+            const f = ficheParties(parties, c.restent); if (f) bilanParties = direFiche(f);
+            constats.push({ controle: "demande", etat: c.restent.length ? "reserve" : "corrige" });
+            console.log("aura-mission", JSON.stringify({ etat: f?.etat ?? "fait", parties: parties.length, etapes: c.trace.map((e) => `${e.id}:${e.etat}`) }));
+          }
           // Points, nombre ou forme demandés et absents : le passage manquant n'est ajouté que s'il comble vraiment l'écart.
-          const manques = (t: string) => body.voice || out.coupe ? [] : [...(notePlan ? pointsOublies(plan, t) : []), ...ecartsDemande(body.message, t)], oublies = manques(out.text);
+          const manques = (t: string) => body.voice || out.coupe ? [] : [...(notePlan && !parties.length ? pointsOublies(plan, t) : []), ...ecartsDemande(body.message, t)], oublies = manques(out.text);
           if (oublies.length) {
             const ajout = lireControle(await hostedChat(messagesControle(body.message, out.text, oublies, extracts), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.2, maxTokens: 700, maxChars: 3000, timeoutMs: 9000, deadlineMs: 9000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""));
             const comble = Boolean(ajout && manques(`${out.text}\n\n${ajout}`).length < oublies.length && constater(`${out.text}\n\n${ajout}`, ctx).length <= constater(out.text, ctx).length);
@@ -1410,6 +1434,19 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             if (comble) { out.text += `\n\n${ajout}`; autres.push({ type: "missing_part", old_value: "", new_value: ajout!, evidence_used: false, evidence: null }); }
             constats.push({ controle: "demande", etat: comble ? "corrige" : "reserve" });
           }
+          // Étape 9 : la réponse est relue comme un tout.
+          if (!out.coupe) {
+            const net = reparer(out.text, body.message); out.text = net.texte;
+            const vise = { langue: langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang), redaction: redige, traduction: intention.operations.some((o) => o.tache === "traduction") || kind === "traduction" }, defauts = incoherences(out.text, vise);
+            let harmonise = false;
+            if (defauts.length && demander && out.text.length <= 6000 && !sse.signal.aborted) {
+              const neuf = await hostedChat(messagesHarmoniser(out.text, defauts, vise.langue), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.1, maxTokens: 2600, maxChars: 9000, timeoutMs: 11_000, deadlineMs: 11_000 }).then((x) => x.coupe ? "" : x.text.trim()).catch(() => "");
+              harmonise = Boolean(neuf) && fidele(out.text, neuf) && incoherences(neuf, vise).length < defauts.length && constater(neuf, ctx).length <= constater(out.text, ctx).length;
+              if (harmonise) out.text = neuf;
+            }
+            if (net.faites.length || defauts.length) { console.log("aura-coherence", JSON.stringify({ reparees: net.faites.map((x) => x.type), defauts: defauts.map((x) => x.type), harmonise })); constats.push({ controle: "demande", etat: defauts.length && !harmonise ? "reserve" : "corrige" }); }
+          }
+          if (bilanParties) out.text += `\n\n${bilanParties}`;
           if (!WRITING_KINDS.has(kind) && !intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction")) {
             const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice });
             if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }

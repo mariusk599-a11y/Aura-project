@@ -276,6 +276,22 @@ assert.deepEqual([g.ok, g.quota, g.premier_ms, lu.lignes.length, Number(lu.depen
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.mesures_modeles', `select public.aura_mesurer('{}')`, 'select public.aura_mesures(7)', 'select public.aura_purge_mesures()']) await as(role, qui, () => fails(db.query(q), /permission denied/));
 await db.query(`update public.mesures_modeles set jour = jour - 91 where fournisseur = 'openai'`); assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_mesures() n'))).rows[0].n, 1);
 await db.query('delete from public.examens'); ok('mesures des modèles : additionnées par jour, notes des examens jointes, purge à 90 jours, invisibles aux comptes');
+// Tâches programmées et missions longues : chacun voit les siennes ; seul le serveur les crée, dans les limites.
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/066_taches.sql').split('select cron.')[0]);
+const creerT = async (qui, l) => (await as('service_role', null, () => db.query('select public.aura_tache_creer($1, $2::jsonb) r', [qui, JSON.stringify({ genre: 'programmee', titre: 'T', consigne: 'Résume', cadence: 'jour', minutes: 420, ...l })]))).rows[0].r;
+const idsT = []; for (let i = 0; i < 6; i++) idsT.push(await creerT(A, { prochaine: '2020-01-01T07:00:00Z' })); assert.equal(idsT[5].refus, 'nombre'); assert.ok(idsT[4].id);
+await creerT(B, { genre: 'longue' }); await creerT(B, { genre: 'longue' }); assert.equal((await creerT(B, { genre: 'longue' })).refus, 'jour');
+const nT = async (qui) => (await as('authenticated', qui, () => db.query('select count(*)::int n from public.taches'))).rows[0].n; assert.deepEqual([await nT(A), await nT(B)], [5, 2]);
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of [`insert into public.taches (user_id, genre, titre, consigne) values ('${A}', 'longue', 'x', 'xxx')`, `update public.taches set prochaine = now()`, 'select * from public.aura_taches_prendre(2)', `select public.aura_tache_creer('${A}', '{}')`]) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await as('anon', null, () => fails(db.query('select * from public.taches'), /permission denied/));
+const pauseT = async (qui, id, p) => (await as('authenticated', qui, () => db.query('select public.aura_tache_pause($1, $2) r', [id, p]))).rows[0].r;
+assert.deepEqual([await pauseT(B, idsT[0].id, true), await pauseT(A, idsT[0].id, true), await pauseT(A, idsT[0].id, true)], [false, true, false]); assert.equal(await pauseT(A, idsT[0].id, false), true);
+const repris = (await db.query('select prochaine p from public.taches where id = $1', [idsT[0].id])).rows[0].p; assert.ok(repris > new Date() && repris - new Date() <= 86400e3 && repris.getUTCHours() === 7);
+const prises = []; for (let i = 0; i < 4; i++) prises.push((await as('service_role', null, () => db.query('select id from public.aura_taches_prendre(2)'))).rows.length); assert.deepEqual(prises, [2, 2, 2, 0]);
+await db.query(`update public.taches set verrou = now() - interval '6 minutes' where user_id = $1`, [B]); assert.equal((await as('service_role', null, () => db.query('select id from public.aura_taches_prendre(5)'))).rows.length, 2);
+await as('authenticated', B, () => db.query('delete from public.taches')); assert.deepEqual([await nT(A), await nT(B)], [5, 0]);
+const convT = (await db.query(`insert into public.conversations (user_id, title) values ($1, 'x') returning id`, [A])).rows[0].id; await db.query('update public.taches set conversation_id = $1 where id = $2', [convT, idsT[1].id]); await as('authenticated', A, () => db.query('delete from public.conversations where id = $1', [convT])); assert.equal(await nT(A), 4);
+await db.query('delete from public.taches'); ok('tâches : limites, réservation sans doublon, reprise à une date future, invisibles et inaccessibles aux autres');
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

@@ -108,7 +108,7 @@ export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => co
 
 type Opts = { /** Métier demandé par Aura Router : il décide de l'ordre des modèles. */ metier?: Metier; /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ /** Limite du jour atteinte : les petits modèles passent en premier, les grands restent disponibles ensuite. */ eco?: boolean; leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
-  choisi?: { fournisseur: string; modele: string }; seul?: boolean; /** Question simple : le modèle le plus fort (100 réponses gratuites par jour) est laissé aux questions difficiles. */ epargne?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
+  choisi?: { fournisseur: string; modele: string }; seul?: boolean; /** Jamais de service payant (tâches de fond). */ gratuit?: boolean; /** Question simple : le modèle le plus fort (100 réponses gratuites par jour) est laissé aux questions difficiles. */ epargne?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null>;
   /** Mode d'essai « modèle Aura » : lui seul répond, aucun grand modèle n'est appelé. */
@@ -268,7 +268,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   // Un service payant ne compte que si son prix est lisible et s'il reste du budget aujourd'hui.
   const max = budgetJour(env), prixDe = (p: Provider) => p.payant ? lirePrix(env(`${p.id.toUpperCase()}_PRIX`)) : null, avecPayant = PROVIDERS.some((p) => p.payant && configured(p, env));
   if (avecPayant) await rafraichir(true); else rafraichir();
-  const active = PROVIDERS.filter((p) => configured(p, env) && (!p.payant || prixDe(p) !== null && budgetLibre(max)));
+  const active = PROVIDERS.filter((p) => configured(p, env) && (!p.payant || !opts.gratuit && prixDe(p) !== null && budgetLibre(max)));
   if (!active.length) throw new Error("aucun service hébergé configuré");
   catalog ??= discover(opts);
   const models = await catalog;

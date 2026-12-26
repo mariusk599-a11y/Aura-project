@@ -1,0 +1,89 @@
+/**
+ * Étape 7 d'Aura Core : tâches programmées et missions longues. Le serveur les fait seul ; la personne retrouve le résultat dans sa conversation.
+ * Comprendre l'horaire et découper le temps appartient à ce code, pas à un modèle.
+ */
+export type Cadence = "une_fois" | "jour" | "semaine";
+export type Tache = { id: string; user_id: string; conversation_id: string | null; genre: "programmee" | "longue"; titre: string; consigne: string; cadence: Cadence; minutes: number | null; jour_semaine: number | null; fuseau: string; prochaine: string; etat: string; donnees: Record<string, unknown>; essais: number; created_at: string };
+export type Horaire = { cadence: Cadence; minutes: number; jour: number | null; consigne: string; /** Heure choisie par Aura, faute d'indication. */ defaut: boolean; decalage: number };
+
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+/** Même longueur que l'original : les positions trouvées servent à couper le vrai texte. */
+const plat = (t: string) => t.replace(/[^\u0000-\u007f]/gu, (c) => { const x = c.normalize("NFD")[0].toLowerCase(); return c === "’" ? "'" : x.length === c.length && /[a-z]/.test(x) ? x : c; }).toLowerCase();
+const VERBE = "(?:resume|donne|envoie|fais|prepare|cherche|trouve|ecris|dis|propose|liste|verifie|raconte|pose|explique|recapitule|redige|informe|surveille|compare|traduis|cree|genere|apprends)(?:s|z|r)?";
+const DEBUT = new RegExp(`^(?:(?:bonjour|bonsoir|salut|aura|stp|s'il te plait|svp)[ ,!.]*)*(?:(?:est-ce que )?(?:tu peux|peux-tu|pourrais-tu|vous pouvez|pouvez-vous|je veux que tu|je voudrais que tu|j'aimerais que tu) )?(?:me |m'|nous )?${VERBE}(?![a-z])`);
+const HEURE = /(?<![a-z0-9])(?:a |vers |des )(?:(\d{1,2}) ?(?:h|heures?|:)(?: ?([0-5]\d))?(?![a-z0-9])|(midi|minuit)(?![a-z]))/;
+const REGLES: [RegExp, Cadence][] = [
+  [/(?<![a-z])(?:chaque|tous les) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?: (matin|midi|soir|apres-midi))?(?![a-z])/, "semaine"],
+  [/(?<![a-z])(?:chaque semaine|toutes les semaines)(?![a-z])/, "semaine"],
+  [/(?<![a-z])(?:chaque|tous les) (?:jours? )?(jour|matin|midi|soir)s?(?![a-z])/, "jour"], [/(?<![a-z])tous les jours(?: (matin|midi|soir))?(?![a-z])/, "jour"],
+  [/(?<![a-z])(demain|apres-demain|ce soir|aujourd'hui)(?: (matin|midi|soir))?(?![a-z])/, "une_fois"],
+];
+/** « Chaque matin à 7 h, résume-moi l'actualité » → horaire et consigne ; `null` si ce n'est pas une demande de tâche. */
+export function lireTache(message: string, jourCourant = 0): Horaire | null {
+  const brut = message.replace(/\s+/g, " ").trim(), p = plat(brut); if (brut.length < 12 || brut.length > 1500 || p.length !== brut.length) return null;
+  for (const [r, cadence] of REGLES) {
+    const m = r.exec(p); if (!m) continue;
+    const h = HEURE.exec(p), avant = p.slice(0, m.index).replace(/^(?:(?:bonjour|bonsoir|salut|aura|stp)[ ,!.]*)+/, "").trim(), entete = avant.length === 0;
+    // « Un programme pour chaque matin » ou « que faire tous les jours ? » : on parle d'une habitude, on ne programme rien.
+    if (!entete && /(?:pour|de|du|des|d'|qui|que|comme|a faire|a prendre|a manger|et)$/.test(avant)) return null;
+    if (!entete && (!h || Math.abs(h.index - (m.index + m[0].length)) > 3 && Math.abs(m.index - (h.index + h[0].length)) > 3)) return null;
+    // Placé ailleurs qu'au début, l'horaire doit finir la phrase : « la boutique ouvre tous les jours à 8 h et ferme tard » parle d'autre chose.
+    if (!entete && (/[:«"]/.test(avant) || p.slice(Math.max(m.index + m[0].length, h!.index + h![0].length)).replace(/s'il te plait|s'il vous plait|stp|svp|merci|du matin|du soir/g, "").replace(/[\s,.!]+/g, "").length)) return null;
+    if (cadence === "une_fois" && !h) return null;
+    // Horaire retiré du texte, du plus loin au plus près pour garder les positions justes.
+    let reste = brut; for (const [d, n] of [[m.index, m[0].length], ...(h ? [[h.index, h[0].length]] : [])].sort((a, b) => b[0] - a[0])) reste = `${reste.slice(0, d)} ${reste.slice(d + n)}`;
+    reste = reste.replace(/\s+/g, " ").replace(/^[\s,;:.-]+/, "").replace(/\s+([,.;])/g, "$1").replace(/[\s,;:-]+([.!?]?)$/, "$1").trim();
+    if (reste.length < 8 || !DEBUT.test(plat(reste))) return null;
+    const moment = [m[1], m[2]].find((x) => /^(?:matin|midi|soir|apres-midi)$/.test(x ?? "")) ?? (/soir/.test(m[0]) ? "soir" : "");
+    let minutes = h ? h[3] === "midi" ? 720 : h[3] === "minuit" ? 0 : Number(h[1]) * 60 + Number(h[2] ?? 0) : { matin: 420, midi: 720, soir: 1140, "apres-midi": 900 }[moment] ?? 480;
+    if (h && !h[3] && /soir|apres-midi/.test(moment) && minutes < 720) minutes += 720;
+    if (minutes > 1439) return null;
+    const j = JOURS.indexOf(m[1] ?? "");
+    return { cadence, minutes, jour: cadence === "semaine" ? j >= 0 ? j : jourCourant : null, consigne: reste[0].toUpperCase() + reste.slice(1), defaut: !h, decalage: /^apres-demain/.test(m[0]) ? 2 : /^demain/.test(m[0]) ? 1 : 0 };
+  }
+  return null;
+}
+
+const morceaux = (d: Date, fuseau: string) => { const x: Record<string, number> = {}; for (const p of new Intl.DateTimeFormat("en-US", { timeZone: fuseau, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" }).formatToParts(d)) if (p.type !== "literal") x[p.type] = Number(p.value); return x; };
+export const fuseauSur = (f: string | null | undefined) => { try { if (!f) return "UTC"; new Intl.DateTimeFormat("fr", { timeZone: f }); return f; } catch { return "UTC"; } };
+/** L'instant exact d'une heure locale, changement d'heure compris. */
+function instant(a: number, m: number, j: number, minutes: number, fuseau: string): Date {
+  const voulu = Date.UTC(a, m - 1, j, 0, minutes); let t = voulu;
+  for (let i = 0; i < 3; i++) { const x = morceaux(new Date(t), fuseau), ecart = voulu - Date.UTC(x.year, x.month - 1, x.day, x.hour, x.minute); if (!ecart) break; t += ecart; }
+  return new Date(t);
+}
+export const jourLocal = (d: Date, fuseau: string) => { const x = morceaux(d, fuseau); return new Date(Date.UTC(x.year, x.month - 1, x.day)).getUTCDay(); };
+/** Première fois strictement après `apres`. */
+export function prochaineFois(o: { cadence: Cadence; minutes: number; jour: number | null; fuseau: string; decalage?: number }, apres: Date): Date {
+  const l = morceaux(apres, o.fuseau);
+  for (let k = o.decalage ?? 0; k <= 9; k++) {
+    const d = new Date(Date.UTC(l.year, l.month - 1, l.day + k)), t = instant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), o.minutes, o.fuseau);
+    if (t > apres && (o.cadence !== "semaine" || d.getUTCDay() === o.jour)) return t;
+  }
+  return new Date(apres.getTime() + 86_400_000);
+}
+const heureDite = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`;
+export const cadenceDite = (h: { cadence: Cadence; minutes: number | null; jour: number | null }) => `${h.cadence === "jour" ? "chaque jour" : h.cadence === "semaine" ? `chaque ${JOURS[h.jour ?? 0]}` : "une seule fois"} à ${heureDite(h.minutes ?? 0)}`;
+const dateDite = (d: Date, fuseau: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: fuseau }).format(d);
+const ville = (f: string) => f === "UTC" ? "heure universelle" : ((v) => `heure ${/^[AEIOUÉHY]/.test(v) ? "d'" : "de "}${v}`)(f.split("/").at(-1)!.replace(/_/g, " "));
+export const titreDe = (consigne: string) => consigne.replace(/\s+/g, " ").replace(/[.!?]+$/, "").slice(0, 80);
+export const direProgramme = (h: Horaire, fuseau: string, premiere: Date) => `**C'est programmé**, ${cadenceDite(h)} (${ville(fuseau)}) : « ${h.consigne.slice(0, 300)} »\n\nPremier résultat : ${dateDite(premiere, fuseau)} à ${heureDite(h.minutes)}.${h.defaut ? " J'ai choisi cette heure ; dites-moi si vous en préférez une autre." : ""}\n\nVous pouvez fermer Aura et éteindre votre téléphone : le résultat vous attendra ici. Pour arrêter ou supprimer cette tâche : menu **Tâches**.`;
+export const REFUS: Record<string, string> = {
+  compte: "Pour programmer une tâche, il faut un compte : c'est gratuit et cela permet de garder vos résultats. Ouvrez **Mon compte** dans le menu, puis redemandez-moi.",
+  nombre: "Vous avez déjà 5 tâches programmées. Supprimez-en une dans le menu **Tâches**, puis redemandez-moi.",
+  jour: "Vous avez déjà lancé 2 missions longues aujourd'hui. La prochaine sera possible demain ; je peux vous donner une réponse plus courte tout de suite si vous préférez.",
+  site: "Trop de missions sont déjà en cours en ce moment. Réessayez un peu plus tard.",
+  panne: "Je n'ai pas réussi à enregistrer cette tâche : rien n'est programmé. Réessayez dans un instant.",
+};
+
+/** Un travail trop grand pour une seule réponse. Volontairement étroit : une demande ordinaire reçoit sa réponse tout de suite. */
+export function lireLongue(message: string): { parties: number; recherche: boolean; format: "docx" | "pdf" } | null {
+  const t = plat(message.replace(/\s+/g, " ").trim()); if (t.length < 20 || t.length > 3000 || /^(?:comment|pourquoi|qu'est|c'est quoi|quel)/.test(t)) return null;
+  const demande = /(?:^|[ ,.'])(?:fais|faites|faire|ecris|ecrire|ecrivez|redige[rz]?|prepare[rz]?|cree[rz]?|realise[rz]?|mene[rz]?|lance[rz]?|produi[st]|veux|voudrais|aimerais|besoin)(?![a-z])/.test(t); if (!demande) return null;
+  const n = (r: RegExp) => { const m = r.exec(t); return m ? Number(m[1]) || { quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, quinze: 15, vingt: 20 }[m[1]] || 0 : 0; };
+  const NB = "(\\d{1,2}|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|vingt)", chap = n(new RegExp(`(?:en|de|avec|contenant) ${NB} (?:grandes? )?(?:chapitres|parties|sections)`)), pages = n(new RegExp(`${NB} pages`));
+  const recherche = /(?:recherche|enquete|etude|analyse) (?:tres )?approfondie/.test(t);
+  if (!recherche && chap < 4 && pages < 6) return null;
+  return { parties: Math.min(10, Math.max(3, chap || (pages ? Math.ceil(pages / 1.5) : 5))), recherche, format: /(?<![a-z])pdf(?![a-z])/.test(t) ? "pdf" : "docx" };
+}
+export const direLongue = (l: { parties: number; recherche: boolean }) => `**C'est parti.** Ce travail est trop long pour une seule réponse : je le fais en ${l.parties} parties${l.recherche ? ", avec des recherches et leurs sources" : ""}, je contrôle chacune, puis je les réunis dans un fichier.\n\nVous pouvez fermer Aura et éteindre votre téléphone : le résultat vous attendra ici. Pour suivre l'avancement, mettre en pause ou arrêter : menu **Tâches**.`;

@@ -10,7 +10,7 @@ import type { ChatMessage } from "./ollama.ts";
 
 export type Plan = { but: string; difficulte: 1 | 2 | 3; recherches: string[]; calculs: { nom: string; operation: string; resultat: number }[]; points: string[]; /** Calculs proposés par le planificateur, avant contrôle. */ proposes?: number };
 
-const REQUETE = /\?|^(?:\p{L}+[\s,'’-]+){0,3}?(?:analys|étudi|examin|trouv|cherch|détect|repèr|identifi|list|vérifi|prépar|génèr|gener|cré|fais|faire|donn|écri|rédig|résum|tradui|calcul|compar|expliqu|propos|corrig|dis|montr|conseill|aid|combien|comment|pourquoi|quel|find|write|make|explain|compare|how|what|why)\p{L}*/iu;
+export const REQUETE = /\?|^(?:\p{L}+[\s,'’-]+){0,3}?(?:analys|étudi|examin|trouv|cherch|détect|repèr|identifi|list|vérifi|prépar|génèr|gener|cré|fais|faire|donn|écri|rédig|résum|tradui|calcul|compar|expliqu|propos|corrig|dis|montr|conseill|aid|combien|comment|pourquoi|quel|find|write|make|explain|compare|how|what|why)\p{L}*/iu;
 /** Le plan d'Aura Core, sans modèle : ce qui est demandé, dans l'ordre, et la difficulté. `calculs` viennent de l'outil de mise en opérations. */
 export function planDeCore(i: Intention, calculs: Plan["calculs"] = [], proposes = 0): Plan {
   const d = i.operations.filter((o) => o.tache !== "conversation" && REQUETE.test(o.texte)), points = d.length > 1 ? [...new Set(d.map((o) => o.texte.replace(/\s+/g, " ").slice(0, 120)))].slice(0, 5) : [];
