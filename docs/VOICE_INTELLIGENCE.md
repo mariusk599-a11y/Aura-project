@@ -34,4 +34,4 @@ Aura Voice n'est pas une deuxième IA. La parole devient du texte, ce texte entr
 - Aucun enregistrement n'est gardé et aucun texte n'est écrit dans les journaux.
 - Aura n'apprend rien d'une personne sans son accord, et ne modifie jamais son code ni ses droits.
 - Les langues que le moteur comprend mal sont dites comme telles (`LANGUES_AFRICAINES.md`).
-- Demande du 24/12/2026, toujours valable : aucun bouton pour couper Aura ou le micro ; parler suffit. La demande du 26/12/2026 en cite un : à trancher avec l'administrateur.
+- Aucun bouton pour couper Aura ou le micro : parler suffit (demande du 24/12/2026, confirmée le 26/12/2026).
