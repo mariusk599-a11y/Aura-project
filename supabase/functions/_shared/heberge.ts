@@ -43,7 +43,12 @@ export function parseWaitMs(h: Headers, now = Date.now()): number | null {
 const paused = new Map<string, number>();
 export function pauseLeft(key: string, now = Date.now()): number { return Math.max(0, (paused.get(key) ?? 0) - now); }
 export function pause(key: string, ms: number, now = Date.now()) { paused.set(key, now + Math.min(Math.max(ms, 1000), 86_400_000)); }
-export function resetPauses() { paused.clear(); lents.clear(); }
+export function resetPauses() { paused.clear(); lents.clear(); restes.clear(); }
+/** Réponses gratuites encore possibles aujourd'hui, annoncées par le service à chaque appel. Connues de l'instance seulement, oubliées après 30 minutes. */
+const restes = new Map<string, { n: number; vu: number }>();
+const resteConnu = (cle: string): number | null => { const r = restes.get(cle); return r && Date.now() - r.vu < 1_800_000 ? r.n : null; };
+/** En dessous, le modèle le plus fort n'est plus pris pour une question simple tant qu'un autre peut répondre. */
+export const GARDE_FORT = 25;
 /** Services muets ou en panne à l'instant : pendant 2 minutes ils passent après les autres, au lieu de faire attendre chaque question. */
 const lents = new Map<string, number>();
 const estLent = (id: string, model: string) => Math.max(lents.get(id) ?? 0, lents.get(`${id}/${model}`) ?? 0) > Date.now();
@@ -136,7 +141,7 @@ export const hostedProviderNames = (env = realEnv) => PROVIDERS.filter((p) => co
 
 type Opts = { /** Conversation orale : grands modèles de tous les services d'abord, mais un service lent à démarrer est vite abandonné pour le petit modèle rapide. */ oral?: boolean; /** Simple conversation orale : un petit modèle rapide passe avant un grand modèle lent. */ /** Limite du jour atteinte : les petits modèles passent en premier, les grands restent disponibles ensuite. */ eco?: boolean; leger?: boolean; /** Second avis : une autre famille de modèles que celle utilisée d'habitude passe d'abord. */ autre?: boolean;
   /** Modèle choisi par la personne : appelé en premier, tel quel. `seul` : aucun remplaçant (essai depuis la console). */
-  choisi?: { fournisseur: string; modele: string }; seul?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
+  choisi?: { fournisseur: string; modele: string }; seul?: boolean; /** Question simple : le modèle le plus fort (100 réponses gratuites par jour) est laissé aux questions difficiles. */ epargne?: boolean; signal?: AbortSignal; timeoutMs?: number; maxChars?: number; maxTokens?: number; fetchImpl?: typeof fetch; env?: (k: string) => string; effort?: "low" | "medium" | "high"; temperature?: number; premierMotMs?: number; firstByteMs?: number; deadlineMs?: number;
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null> };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
@@ -292,6 +297,14 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   const avis = opts.autre ? active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m) && !habituel(m)) })).filter((e) => e.noms.length) : [];
   const suite = opts.leger ? active.map((p) => ({ p, noms: [...liste(p).filter((m) => !petit(m)), ...liste(p).filter(petit)] })).filter((e) => e.noms.length) : [...active.map((p) => ({ p, noms: liste(p).filter((m) => !petit(m)) })), ...active.map((p) => ({ p, noms: liste(p).filter(petit) }))].filter((e) => e.noms.length);
   if (opts.eco) suite.sort((a, b) => Number(!a.noms.some(petit)) - Number(!b.noms.some(petit))).forEach((e) => e.noms.sort((a, b) => Number(!petit(a)) - Number(!petit(b))));
+  // Question simple : chez Groq, l'autre grand modèle répond d'abord. Si le plus fort est presque épuisé, il passe après tous les autres services.
+  if (opts.epargne) for (const e of [...suite]) {
+    const fort = e.p.id === "groq" ? e.noms.find((m) => /gpt-oss-120b/i.test(m)) : undefined;
+    if (!fort) continue;
+    const autres = e.noms.filter((m) => m !== fort), reste = resteConnu(`groq/${fort}`);
+    if (reste !== null && reste <= GARDE_FORT) { e.noms = autres; suite.push({ p: e.p, noms: [fort] }); if (!autres.length) suite.splice(suite.indexOf(e), 1); }
+    else { const i = autres.findIndex((m) => !petit(m)); e.noms = [...autres.slice(0, i + 1), fort, ...autres.slice(i + 1)]; }
+  }
   // À l'oral : grands modèles des services qui ne réutilisent pas les conversations, puis le petit modèle rapide, puis Mistral et Gemini.
   if (opts.oral) { const reserve = (e: { p: Provider }) => e.p.id === "mistral" || e.p.id === "gemini"; suite.splice(0, suite.length, ...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)); }
   const pc = opts.choisi && active.find((p) => p.id === opts.choisi!.fournisseur);
@@ -327,6 +340,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       } catch (e) { clearTimeout(startTimer); if (opts.signal?.aborted) throw e; noterLent(p.id); lastError = `${p.id} : ${e instanceof Error ? e.message.slice(0, 80) : "erreur"}`; break; }
       clearTimeout(startTimer);
       const reste = res.headers.get("x-ratelimit-remaining-requests");   // quota gratuit restant, sans rien de la conversation
+      if (reste !== null && reste !== "" && Number.isFinite(Number(reste))) restes.set(`${p.id}/${model}`, { n: Number(reste), vu: Date.now() });
       if (reste !== null) console.log("aura-quota", JSON.stringify({ modele: model, code: res.status, reste_jour: reste, reste_minute: res.headers.get("x-ratelimit-remaining-tokens"), attente: res.headers.get("retry-after") }));
       if (res.status === 429) {
         const annonce = parseWaitMs(res.headers);

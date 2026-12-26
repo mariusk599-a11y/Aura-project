@@ -55,3 +55,24 @@ Deno.test("décision personnelle : la situation est raisonnée, sans lettre tout
   for (const q of ["Je veux demissionné, deja je travail a Atinkou, j’aimerais prendre un pret a MA2E et aller au canada avec mais je fais comment ?", "Estce que MA2E NE VAS PAS ME POURSUIVRE A LA JUSTICE OU NE VONT PAS DEMANDER que je finisse de rembourser le credit avant de parti ?", "Mon propriétaire veut me faire partir, est-ce que je peux refuser ? j'ai un bail", "Should I quit my job before I pay my loan?"]) assert(decisionPersonnelle(q), q);
   for (const q of ["Rédige une lettre de démission pour mon employeur, je fais comment ?", "Qu'est-ce qu'un crédit ?", "Comment faire un gâteau au chocolat pour mon fils ?", "Bonjour, tu vas bien ?", "Quelle est la capitale du Canada ?"]) assert(!decisionPersonnelle(q), q);
 });
+
+Deno.test("modèle le plus fort : gardé pour les questions difficiles, dernier recours d'une question simple quand il est presque épuisé", async () => {
+  const appels: string[] = []; let reste = "80", panne = false;
+  const f = ((u: string, o?: RequestInit) => {
+    if (String(u).endsWith("/models")) return Promise.resolve(Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "qwen/qwen3.8-27b" }, { id: "openai/gpt-oss-20b" }] }));
+    const m = JSON.parse(String(o!.body)).model; appels.push(`${/cloudflare/.test(String(u)) ? "cf:" : ""}${m}`);
+    if (panne && !(m === "openai/gpt-oss-120b")) return Promise.resolve(new Response("", { status: 404 }));
+    return Promise.resolve(new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "ok" } }] })}\n\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream", ...(m === "openai/gpt-oss-120b" ? { "x-ratelimit-remaining-requests": reste } : {}) } }));
+  }) as typeof fetch;
+  const env = (k: string) => ["GROQ_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"].includes(k) ? "cle-de-test-0123456789" : "";
+  const dire = async (o: Record<string, unknown>) => { appels.length = 0; await hostedChat([{ role: "user", content: "a" }], () => {}, { env, fetchImpl: f, ...o } as never); return appels.join(" "); };
+  resetCatalog();
+  try {
+    assertEquals(await dire({ effort: "low", epargne: true }), "qwen/qwen3.8-27b");
+    assertEquals(await dire({ effort: "high" }), "openai/gpt-oss-120b");
+    panne = true; assertEquals(await dire({ epargne: true }), "qwen/qwen3.8-27b openai/gpt-oss-120b");   // il en reste beaucoup : il prend le relais aussitôt
+    reste = "10"; panne = false; await dire({ effort: "high" });
+    panne = true; const s = await dire({ epargne: true }); assert(s.endsWith(" openai/gpt-oss-120b") && s.includes("cf:@cf/openai/gpt-oss-120b"), s);   // presque épuisé : après tous les autres, mais jamais refusé
+    assertEquals(await dire({ effort: "high" }), "openai/gpt-oss-120b");
+  } finally { resetCatalog(); }
+});

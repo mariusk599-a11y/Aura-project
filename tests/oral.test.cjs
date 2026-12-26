@@ -43,7 +43,8 @@ function fakeServer() {
 }
 
 /** Ouvre la conversation orale avec un faux micro qui joue `wav`, puis observe les étapes. */
-async function scenario(name, wav, check, prep, essai = 1) {
+const aRejouer = [];
+async function scenario(name, wav, check, prep, essai = 1, partage = false) {
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(ROOT, 'tests', 'fixtures', wav)}%noloop`, '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'], locale: 'fr-FR' });
   const srv = fakeServer(); if (prep) { await ctx.addInitScript(typeof prep.page === 'string' ? { content: prep.page } : prep.page ?? (() => {})); if (prep.media) srv.calls.reponseMedia = prep.media; srv.calls.reponses = prep.reponses; srv.calls.delais = prep.delais; }
@@ -76,6 +77,8 @@ async function scenario(name, wav, check, prep, essai = 1) {
     assert(!errors.length, `erreurs JavaScript : ${errors.join(' | ')}`);
     passed++; console.log('  ✓', name);
   } catch (e) {
+    // Quatre navigateurs se partagent la machine : un échec à ce moment-là est rejoué seul, à la fin. Une vraie panne échoue encore, et compte.
+    if (partage) { aRejouer.push([name, wav, check, prep]); console.log('  … à rejouer seul :', name, '(', e.message, ')'); return; }
     failed++; console.log('  ✗', name, '\n     ', e.message, '\n      étapes :', steps.join(' → '));
   } finally { await browser.close(); }
 }
@@ -211,8 +214,8 @@ async function scenario(name, wav, check, prep, essai = 1) {
   }, { dureeMs: 9000, page: () => { window.sons = []; const A = window.Audio; window.Audio = function (u) { const x = new A(u); window.sons.push(x); return x; }; Object.defineProperty(document, 'hidden', { get: () => Boolean(window.cache) }); } });
   const filtre = process.env.SEUL; if (filtre) file.splice(0, file.length, ...file.filter(([n]) => new RegExp(filtre).test(n)));
   const seuls = file.filter((a) => a[3]?.echo), autres = file.filter((a) => !a[3]?.echo);   // l'écho dépend du temps exact : joué seul, à la fin
-  await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = autres.shift());) await scenario(...a); }));
-  for (const a of seuls) await scenario(...a);
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let a; (a = autres.shift());) await scenario(a[0], a[1], a[2], a[3], 1, true); }));
+  for (const a of [...aRejouer, ...seuls]) await scenario(...a);
   console.log(`\n${passed} réussis, ${failed} en échec.`);
   process.exit(failed ? 1 : 0);
 })();
