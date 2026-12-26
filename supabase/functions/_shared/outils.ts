@@ -52,7 +52,7 @@ export const OUTILS: Record<string, Outil> = {
   }),
   lire_lien: outil({
     titre: "Lecture d'une page web", effet: "lecture", delai: 20_000, max: 6,
-    entree: z.strictObject({ lien: z.string().min(4).max(2000), max: z.number().int().min(200).max(9000).default(7000) }), sortie: z.object({ page: z.looseObject({ url: z.string(), title: z.string(), text: z.string() }).nullable(), motif: z.string().nullable() }),
+    entree: z.strictObject({ lien: z.string().min(4).max(2000), max: z.number().int().min(200).max(30_000).default(7000) }), sortie: z.object({ page: z.looseObject({ url: z.string(), title: z.string(), text: z.string() }).nullable(), motif: z.string().nullable() }),
     faire: ({ lien, max }) => lireLien(lien, { maxChars: max }),
     echec: (s) => s.motif === "panne" ? "panne" : null,
   }),
