@@ -13,7 +13,7 @@ Deno.test("vérificateur : une action annoncée sans preuve est remplacée par l
   const p = { outils: [] as string[], fichier: false, boutons: true };
   const f = actionsFausses("Bonjour. J'ai créé votre fichier PDF. Bonne journée.", p); assertEquals(f.n, 1); assertEquals(f.texte, "Bonjour. Les boutons **Word** et **PDF** sous ce message vous donnent le fichier. Bonne journée.");
   assertEquals(actionsFausses("J'ai créé votre fichier PDF.", { ...p, fichier: true }).n, 0);
-  assert(actionsFausses("Je vous ai envoyé le document par e-mail.", p).texte.startsWith("Je ne peux pas envoyer")); assertEquals(actionsFausses("J'ai vérifié sur internet. Le riz se cuit 15 minutes.", p).texte, "Le riz se cuit 15 minutes.");
+  assert(actionsFausses("Je vous ai envoyé le document par e-mail.", p).texte.startsWith("Je n'ai envoyé aucun message")); assertEquals(actionsFausses("J'ai vérifié sur internet. Le riz se cuit 15 minutes.", p).texte, "Le riz se cuit 15 minutes.");
   assertEquals(actionsFausses("J'ai vérifié sur internet. Oui.", { ...p, outils: ["chercher_web"] }).n, 0);
   for (const t of ["Voici un exemple de lettre : « Je vous ai envoyé un message hier. »", "Voici comment ouvrir un fichier : appuyez dessus.", "Voici trois idées.", "Un PDF est un format de document.", "```\nj'ai créé un fichier\n```"]) assertEquals(actionsFausses(t, p).n, 0, t);
 });

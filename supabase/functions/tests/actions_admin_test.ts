@@ -51,7 +51,7 @@ Deno.test("rappel et tâche de l'administrateur : rien avant « oui », une seul
 });
 Deno.test("programmer : compte et Premium demandés, mission longue ouverte à tous", async () => {
   const m = "Chaque matin à 7h, résume-moi l'actualité du Ghana", g = monde(), p = monde({ premium: true });
-  assert(/Premium/.test(await g.dire(m)) && /Premium/.test(await g.dire("Rappelle-moi demain à 9 h de lire")) && /compte/.test(await g.dire(m, { anonyme: true }))); assertEquals(g.crees.length, 0);
+  assert(/Premium/.test(await g.dire(m)) && /Premium/.test(await g.dire("Rappelle-moi demain à 9 h de lire")) && /Premium/.test(await g.dire(m, { anonyme: true }))); assertEquals(g.crees.length, 0);
   assert(/C'est parti/.test(await g.dire("Fais une recherche approfondie sur le marché du cacao en Afrique de l'Ouest"))); assertEquals(g.crees.length, 1);
   assert(/C'est programmé/.test(await p.dire(m))); assert(/C'est noté/.test(await p.dire("Rappelle-moi demain à 9 h de lire"))); assertEquals((p.crees[1].donnees as { courriel?: boolean }).courriel, undefined);
   assert(/Quand/.test(await p.dire("Rappelle-moi d'acheter du pain"))); assertEquals(p.crees.length, 2);

@@ -83,8 +83,8 @@ export const direProgramme = (h: Horaire, fuseau: string, premiere: Date) => `**
 export const dateHeure = (d: Date, fuseau: string) => { const x = morceaux(d, fuseau); return `${dateDite(d, fuseau)} à ${heureDite(x.hour * 60 + x.minute)}`; };
 export const direRappel = (quoi: string, h: { cadence: Cadence; minutes: number; jour: number | null }, premiere: Date, fuseau: string, courriel: boolean) => `« ${quoi} », ${h.cadence === "une_fois" ? dateHeure(premiere, fuseau) : `${cadenceDite(h)}, à partir de ${dateDite(premiere, fuseau)}`} (${ville(fuseau)}). Vous le recevrez ici${courriel ? " et par e-mail" : ""}.`;
 export const REFUS: Record<string, string> = {
-  premium: "Les rappels et les tâches programmées font partie d'**Aura Premium**. Je peux faire ce travail tout de suite si vous voulez : redemandez-le-moi sans l'horaire.",
-  compte: "Pour programmer une tâche, il faut un compte : c'est gratuit et cela permet de garder vos résultats. Ouvrez **Mon compte** dans le menu, puis redemandez-moi.",
+  premium: "Les rappels et les tâches programmées font partie d'**Aura Premium**. Je peux faire un travail tout de suite : redemandez-le-moi sans l'horaire. Pour un simple rappel, le menu **Rappels** est gratuit : il s'affiche quand Aura est ouverte.",
+  compte: "Pour cette recherche en plusieurs parties, il faut un compte gratuit : c'est là que je garde vos résultats. Touchez **Se connecter** dans le menu, puis redemandez-moi.",
   nombre: "Vous avez déjà 5 tâches programmées. Supprimez-en une dans le menu **Tâches**, puis redemandez-moi.",
   jour: "Vous avez déjà lancé 2 missions longues aujourd'hui. La prochaine sera possible demain ; je peux vous donner une réponse plus courte tout de suite si vous préférez.",
   site: "Trop de missions sont déjà en cours en ce moment. Réessayez un peu plus tard.",

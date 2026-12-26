@@ -81,8 +81,20 @@ Deno.test("tâches dans la conversation : créée une fois, limites et panne dit
   };
   const m = "Chaque matin à 7h, résume-moi l'actualité de la Côte d'Ivoire";
   assert(/C'est programmé.*chaque jour à 7 h \(heure de Abidjan|C'est programmé.*heure d'Abidjan/s.test(await dire(m))); assertEquals([crees.length, crees[0].consigne, crees[0].fuseau, crees[0].conversation_id], [1, "Résume-moi l'actualité de la Côte d'Ivoire", "Africa/Abidjan", CID]);
-  assert(/il faut un compte/.test(await dire(m, { anonyme: true }))); assertEquals(crees.length, 1);
+  assert(/Aura Premium/.test(await dire(m, { anonyme: true }))); assertEquals(crees.length, 1);
   assert(/rien n'est programmé/.test(await dire(m, { rend: () => Promise.reject(new Error("panne")) }))); assert(/déjà 5 tâches/.test(await dire(m, { rend: () => Promise.resolve({ refus: "nombre" }) })));
   assert(/C'est parti/.test(await dire("Fais une recherche approfondie sur le marché du cacao en Afrique de l'Ouest", { anonyme: true }))); assertEquals(crees.at(-1)!.genre, "longue");
   const n = crees.length; await dire("Combien font 12 × 12 ?", { tache: true }); await dire("Combien font 12 × 12 ?"); assertEquals(crees.length, n);
+});
+Deno.test("e-mail demandé dans la conversation : écrit puis relu, compté une fois", async () => {
+  const { handleFiches } = await import("../aura-fiches/fiches.ts"), { resetCatalog } = await import("../_shared/heberge.ts"), { ecrits, store } = monde(), avant = globalThis.fetch; let appels = 0, comptes = 0, contenu = "";
+  Deno.env.set("GROQ_API_KEY", "gsk_essai_0000000000000000"); resetCatalog();
+  globalThis.fetch = ((u: string | URL | Request, i?: RequestInit) => { const url = String(u instanceof Request ? u.url : u); if (/\/models/.test(url)) return Promise.resolve(Response.json({ data: [{ id: "openai/gpt-oss-120b" }] })); if (!/chat\/completions/.test(url)) return Promise.resolve(new Response("", { status: 503 })); appels++; void i;
+    return Promise.resolve(new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: contenu }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } })); }) as typeof fetch;
+  try {
+    contenu = "OBJET : Demande de congé vendredi\n\nMonsieur Koné,\n\nJe vous demande un jour de congé vendredi.\n\nCordialement,\n\nMANQUE : rien"; ecrits.length = 0;
+    const s = Object.assign(Object.create(store), { isAdmin: () => Promise.resolve(false), userFromJwt: () => Promise.resolve({ id: UID, is_anonymous: true }), rateOk: () => Promise.resolve(true), history: () => Promise.resolve([]), hostedQuota: () => { comptes++; return Promise.resolve(true); } });
+    await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok", "Content-Type": "application/json" }, body: JSON.stringify({ message: "Écris un e-mail à mon responsable, Monsieur Koné, pour demander un congé vendredi", conversation_id: CID, tz: "Africa/Abidjan" }) }), { store: s, allowedOrigin: "*" })).text();
+    const dit = String(ecrits.findLast((x) => x.role === "assistant")?.content ?? ""); assert(dit.startsWith("**Objet : Demande de congé vendredi**") && !/À vérifier/.test(dit), dit); assertEquals([appels, comptes], [2, 1]);
+  } finally { globalThis.fetch = avant; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });

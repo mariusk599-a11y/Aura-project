@@ -2,7 +2,7 @@
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { fuseauSur } from "../_shared/taches.ts";
-import { CONSIGNE_COURRIEL, demandeCourriel } from "../_shared/methode_courriel.ts";
+import { avecContexte, CONSIGNE_COURRIEL, courrielAEcrire, demandeCourriel, montrer, rediger } from "../_shared/methode_courriel.ts";
 import { actionsDemandees } from "../_shared/actions_admin.ts";
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
@@ -719,6 +719,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       ecrire: async (m) => (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.3, maxTokens: 1200, maxChars: 8_000, timeoutMs: 22_000, deadlineMs: 28_000 })).text });
     if (dit) { mission = dit; fichier = null; }
   }
+  // Un e-mail à rédiger : écrit, contrôlé puis relu. En cas d'échec, la conversation ordinaire prend la suite.
+  if (!mission && !fichier && !deps.tache && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !body.attachment_text && !choix && !DISTRESS.test(body.message) && !forbiddenRequest(body.message) && courrielAEcrire(body.message, filAvant.length > 0)
+    && await (quotaP ??= (store.hostedQuota?.(user.id, false) ?? Promise.resolve(true)).catch(() => false)) === true) {
+    try {
+      const debut = Date.now(), r = await rediger(avecContexte(body.message, filAvant), prenomValable((await profileP)?.display_name), async (m) => (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.3, maxTokens: 1200, maxChars: 8_000, timeoutMs: 14_000, deadlineMs: 18_000 })).text, { envoi: false, finA: debut + 22_000 });
+      mission = montrer(r); console.log("aura-courriel", JSON.stringify({ redaction: true, reserves: r.reserves.length, ms: Date.now() - debut }));
+    } catch (e) { console.error("aura-courriel", String((e as Error)?.message ?? e).slice(0, 160)); }
+  }
   // Revue de presse par région : les nouvelles viennent de la veille, avec leurs sources ; le modèle les résume, le code contrôle.
   let sourcesRevue: PublicSource[] = [];
   const regions = !mission && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.nouvelles ? lireRevue(body.message, paysConcerne("", userTimeZone(body))?.nom ?? null) : null;
@@ -1355,7 +1363,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const rappel = discute ? rappelCourt(passees, { tz: fuseau }).slice(0, 1400) : "";
     const fixes = suivre ? dejaFixe(passees, body.message, { tz: fuseau, budget: body.voice ? 500 : 900 }) : [], noteFixe = consigneDejaFixe(fixes);
     const notePasse = dePasse && rappelPermis ? consignePasse(passees, { tz: fuseau, periode, mots: motsPasse, budget: body.voice ? 1800 : 3600 }) : "";
-    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel) })].filter(Boolean).join("\n")
+    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech })].filter(Boolean).join("\n")
       : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.

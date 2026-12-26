@@ -8,6 +8,6 @@ Code : `supabase/functions/_shared/methode_courriel.ts`. Tests : `methode_courri
 4. **Relire** : un second passage, comme un correcteur, cherche les fautes d'orthographe et de sens. Un troisième seulement si un défaut reste. Une relecture qui perd un chiffre juste ou ajoute un défaut est refusée.
 5. **Dire le reste** : ce qui manque ou reste douteux est écrit sous l'e-mail, avant « Je l'envoie ? ».
 
-Pour l'administrateur (envoi) : les cinq étapes. Pour toute personne qui demande un e-mail à rédiger : la méthode d'écriture est jointe à la demande, puis les contrôles habituels d'Aura.
+Les cinq étapes servent pour l'envoi (administrateur) et pour tout e-mail neuf demandé en français, écrit ou dicté. Modèles à remplir, corrections, plusieurs versions et autres langues restent dans la conversation ordinaire, avec la méthode d'écriture. Si la rédaction échoue, la conversation ordinaire prend la suite. Un e-mail compte pour une seule question.
 
 Limite : l'orthographe est corrigée par un modèle ; une faute peut encore passer. La personne relit avant d'envoyer.

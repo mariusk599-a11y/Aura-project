@@ -89,7 +89,7 @@ export async function actionsDemandees(message: string, o: Moyens): Promise<stri
     return cree.refus ? REFUS[cree.refus] ?? REFUS.panne : direLongue(longue);
   }
   if (!rappel && !h) return null;
-  if (user.is_anonymous) return REFUS.compte;
+  if (user.is_anonymous) return REFUS.premium;
   const admin = await estAdmin();
   if (!admin && !(await Promise.resolve(store.premiumUntil?.(user.id) ?? null).catch(() => null))) return REFUS.premium;
   if (rappel && !rappel.quand) return `Quand dois-je vous rappeler « ${rappel.quoi} » ? Redites-le-moi avec le moment, par exemple : « Rappelle-moi demain à 9 h de… ». Rien n'est programmé pour l'instant.`;

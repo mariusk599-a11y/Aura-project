@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { defauts, demandeCourriel, lireLettre, rediger } from "../_shared/methode_courriel.ts";
+import { avecContexte, courrielAEcrire, defauts, demandeCourriel, lireLettre, montrer, rediger } from "../_shared/methode_courriel.ts";
 const D = "Envoie un e-mail à a@b.fr pour dire que la réunion est lundi à 9 h, salle 4", BON = "OBJET : Réunion lundi à 9 h, salle 4\n\nBonjour,\n\nLa réunion se tiendra lundi à 9 h en salle 4.\n\nCordialement,\n\nMANQUE : rien";
 const l = (t: string) => lireLettre(t)!;
 Deno.test("e-mail : la réponse du modèle est lue, sans décoration ni ligne de service", () => {
@@ -29,4 +29,15 @@ Deno.test("e-mail : relu une fois, repris s'il reste un défaut, jamais remplac�
 Deno.test("e-mail : la méthode est jointe quand on demande une rédaction, pas ailleurs", () => {
   for (const m of ["Écris un e-mail à mon patron pour un congé", "Peux-tu rédiger un mail de relance ?", "Corrige ce mail : bonjour", "Réponds à ce courriel"]) assert(demandeCourriel(m), m);
   for (const m of ["Écris un poème", "Comment créer une adresse mail ?", "Écris un script qui envoie un e-mail", "Fais un formulaire avec un champ e-mail"]) assert(!demandeCourriel(m), m);
+});
+Deno.test("e-mail pour tous : seul un e-mail neuf et assez précis passe par la relecture", () => {
+  for (const m of ["Écris un e-mail à mon responsable, Monsieur Koné, pour demander un jour de congé vendredi", "Peux-tu rédiger un mail pour relancer un client qui n'a pas payé sa facture ?"]) assert(courrielAEcrire(m, false), m);
+  assert(courrielAEcrire("Écris-lui un mail pour ça", true)); assert(!courrielAEcrire("Écris-lui un mail", false));
+  for (const m of ["Écris-moi trois mails de relance pour des clients qui ne paient pas leur facture", "Corrige ce mail avant que je l'envoie à mon patron : bonjour je veu un congé", "Donne-moi un modèle, écris un modèle de mail pour demander un congé à son patron", "Comment écrire un mail professionnel à son patron quand on est en retard ?"]) assert(!courrielAEcrire(m, true), m);
+});
+Deno.test("e-mail pour tous : présentation, contexte et pièce jointe", async () => {
+  const r = await rediger(D, null, () => Promise.resolve(BON), { envoi: false }); assertEquals(montrer(r), "**Objet : Réunion lundi à 9 h, salle 4**\n\nBonjour,\n\nLa réunion se tiendra lundi à 9 h en salle 4.\n\nCordialement,");
+  assert(montrer({ ...r, reserves: ["la date"] }).endsWith("**À vérifier avant d'envoyer :**\n- la date")); assert(avecContexte("Écris-lui", [{ role: "user", content: "Paul est malade" }]).includes("Personne : Paul est malade")); assertEquals(avecContexte("x", []), "x");
+  const cv = { objet: "Candidature au poste de vendeuse", texte: "Madame,\n\nVous trouverez mon CV en pièce jointe.\n\nCordialement,", manque: null };
+  assertEquals(defauts(cv, "écris un mail avec mon CV joint", false), []); assert(defauts(cv, "écris un mail avec mon CV joint").length);
 });

@@ -16,7 +16,7 @@ export const parleDAura = (m: string) => SOI.test(m);
 export const prenomValable = (n: string | null | undefined): string | null => n && !/(?<!\p{L})(?:qwen|gpt|chatgpt|llama|mistral|gemini|claude|deepseek|groq)[\s-]*\d|(?<!\p{L})(?:qwen|gpt|chatgpt|llama|deepseek|aura)(?!\p{L})/iu.test(n) ? n : null;
 export const demandeAudio = (m: string) => AUDIO.test(m);
 
-export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean }): string {
+export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
   const out: string[] = [];
   if (parleDAura(message)) {
     out.push(`[La personne parle de toi. Faits exacts, qui remplacent ce que tu aurais dit plus tôt dans la conversation :
@@ -29,7 +29,7 @@ export function consigneSoi(message: string, o: { memoire: boolean; oral?: boole
 - Mémoire : ${o.memoire ? "tu retrouves seule les conversations passées de la personne sur ce compte (aujourd'hui, hier, avant-hier, plus tôt), ce qu'elle a dit d'elle et ce qu'elle avait prévu d'aborder. Elle peut l'arrêter dans le menu « Mémoire », et une conversation supprimée est oubliée." : "la personne l'a arrêtée ; elle la remet en marche dans le menu « Mémoire », interrupteur « Se souvenir de mes conversations »."}
 - Aura Core : ton moteur. Il lit la demande, prépare les étapes, choisit les outils et contrôle la réponse. Si on te demande si on parle avec lui : oui, il travaille derrière toi. Tu n'es pas qu'une assistante « textuelle ».
 - Sites : tu lis le texte public d'une page et tu écris du code ; tu ne modifies pas un site déjà en ligne et tu n'en fais pas de capture d'écran. Une mission impossible telle quelle se termine par ce que tu peux faire maintenant.
-- Vraies limites : tu ne ressens rien, tu n'agis pas hors de l'application (ni appel, ni envoi d'e-mail, ni achat), tu n'entends pas ce qui se passe autour de la personne, tu ne peux pas alerter les secours, et tu peux te tromper.
+- Vraies limites : tu ne ressens rien, tu n'agis pas hors de l'application ${o.admin ? "(ni appel, ni achat ; seule exception, pour cette personne qui administre Aura : tu envoies un e-mail après son accord, quand elle écrit « envoie un e-mail à… »)" : "(ni appel, ni envoi d'e-mail, ni achat)"}, tu n'entends pas ce qui se passe autour de la personne, tu ne peux pas alerter les secours, et tu peux te tromper.
 Réponds à ce qui est demandé, sans tout réciter. Si tu as dit l'inverse plus tôt, corrige-toi en une phrase.]`);
   }
   if (demandeSurMoi(message)) {
