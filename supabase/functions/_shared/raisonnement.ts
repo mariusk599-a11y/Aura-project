@@ -20,9 +20,9 @@ const FORT = [
 ];
 
 const MOYEN = [
-  /\\b(combien font|combien fait|combien vaut|calculer|calcule|calcul)\\b/,
-  /(?:\\d|\\b)(?:[.,]\\d+)?\\s*(?:[%+*/×÷=-])\\s*(?:\\d|\\b)/,
-  /\b(calcul|calcule|pourcentage|probabilite|equation|integrale|derivee|suite logique|enigme|devinette|syllogisme|deduire|conclure|logique)\b/,
+  /\b(combien font|combien fait|combien vaut|calculer|calcule|calcul)\b/,
+  /(?:\d|\b)(?:[.,]\d+)?\s*(?:[%+*/×÷=-])\s*(?:\d|\b)/,
+  /\b(calcul|calcule|pourcentage|probabilite|equation|integrale|derivee|suite logique|complete la suite|suite|enigme|devinette|syllogisme|deduire|conclure|logique|peut on en conclure|plus grand que)\b/,
   /\b(compare|comparaison|analyse|analyses|explique|expliquer|comment fonctionne|comment marche|planifie|planifier|strategie|strategique|estime|estimation)\b/,
   /\b(code|programme|fonction|script|requete sql|typescript|javascript|python|docker|api|base de donnees|debogage|bug)\b/,
 ];
