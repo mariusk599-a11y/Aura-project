@@ -35,3 +35,17 @@ export function comprendreDemande(message: string, o: { piece?: boolean } = {}):
     manque: !o.piece && (taches.has("donnees") || taches.has("anomalies")) && DU_FICHIER.test(t) ? ["fichier"] : [],
   };
 }
+
+/**
+ * L'information sans laquelle le travail est impossible, au tout début d'une conversation. Un détail manquant ne compte pas : Aura choisit et le dit.
+ * Une seule question, avec le moyen d'y répondre.
+ */
+export function questionEssentielle(message: string, o: { fil: boolean; piece: boolean }): string | null {
+  const t = nu(message).trim();
+  if (o.fil || o.piece || t.split(/\s+/).length > 14 || /["«“:\n]|https?:|www\.|[\w-]+\.(?:com|org|net|fr|ci|sn|io|gouv)\b/.test(message.toLowerCase().replace(/\s*:\s*$/, ""))) return null;
+  if (/\b(?:comment|pourquoi|exemple|invent\w*|ecri[st]\w*|redige\w*|peut[- ]on)\b/.test(t)) return null;
+  if (/\b(?:resum\w*|ouvr\w*|li[st]|lire|analys\w*|verifi\w*|expliqu\w*|regard\w*)\b.{0,12}\b(?:ce|cet|cette) (?:lien|site|page web|page internet|adresse)\b/.test(t)) return "Quel lien voulez-vous que je lise ? Collez son adresse ici, par exemple https://…, et je m'en occupe.";
+  if (/\b(?:corrig\w*|reformul\w*|resum\w*|tradui\w*|raccourci\w*|amelior\w*|simplifi\w*|reecri\w*)\b.{0,12}\b(?:(?:ce|cet|cette|ces|mon|ma|le) (?:petit |court |long )?(?:texte|phrases?|paragraphes?|passage|article|message|e-?mail|mail|courriel|poeme))\b(?! (?:sur|de|du|d'))/.test(t)) return "Quel texte ? Collez-le ici, ou ajoutez le fichier avec le **+**. Je m'en occupe tout de suite.";
+  if (/\bcompar\w*\b.{0,8}\bces (?:deux |trois |\d )?(?:documents?|fichiers?|textes?|contrats?|offres?|devis|versions?)\b/.test(t)) return "Ajoutez les documents à comparer avec le **+**, ou collez leurs textes ici. Je vous montrerai ce qui change.";
+  return null;
+}

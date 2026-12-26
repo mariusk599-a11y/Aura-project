@@ -1,4 +1,4 @@
-import { classer, comprendreDemande, decouper } from "../_shared/intention.ts";
+import { classer, comprendreDemande, decouper, questionEssentielle } from "../_shared/intention.ts";
 import { anomalies, date, lireTables, nombre } from "../_shared/donnees.ts";
 import { executer, menerTableau, missionTableau } from "../_shared/planificateur.ts";
 import { assert, assertEquals } from "jsr:@std/assert@1";
@@ -68,4 +68,11 @@ Deno.test("planificateur : le rapport est fabriqué et vérifié ; une étape en
     { id: "a", titre: "a", faire: () => { throw new Error("panne"); }, repli: () => { vu.push("repli"); } }, { id: "b", titre: "b", depend: ["a"], faire: () => { vu.push("b"); } },
     { id: "c", titre: "c", faire: () => { throw new Error("non"); } }, { id: "d", titre: "d", depend: ["c"], faire: () => { vu.push("d"); } }, { id: "e", titre: "e", faire: () => { vu.push("e"); } }], {});
   assertEquals(r.trace.map((e) => e.etat), ["adaptee", "faite", "echouee", "sautee", "faite"]); assertEquals(vu, ["repli", "b", "e"]); assert(r.reussie);
+});
+
+Deno.test("information indispensable : une question seulement si le travail est impossible sans elle", () => {
+  const q = (m: string, o = {}) => questionEssentielle(m, { fil: false, piece: false, ...o });
+  for (const m of ["Corrige ce texte", "Peux-tu traduire ce message en anglais ?", "Résume cet article", "résume ce lien", "Compare ces deux contrats"]) assert(q(m), m);
+  for (const m of ["Corrige ce texte : je suis aller au marché", "Traduis ce message : bonjour", "Résume cet article https://exemple.org/a", "Résume le livre Une si longue lettre", "Écris un message pour ma mère", "Comment corriger ce texte ?", "Quelle est la capitale du Kenya ?", "Compare le riz et le maïs", "Résume cet article de la Constitution", "Corrige ce texte\nje suis aller", "Reformule cette phrase « il a mangé »"]) assertEquals(q(m), null, m);
+  assertEquals(q("Corrige ce texte", { fil: true }), null); assertEquals(q("Corrige ce texte", { piece: true }), null);
 });

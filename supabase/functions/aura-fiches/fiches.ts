@@ -3,7 +3,7 @@
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
-import { comprendreDemande } from "../_shared/intention.ts";
+import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { OUTILS } from "../_shared/outils.ts";
 import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
@@ -700,6 +700,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       mission = "Je n'ai pas encore votre fichier. Appuyez sur le **+** à côté de la zone d'écriture pour l'ajouter (Excel ou CSV), puis renvoyez votre demande.\n\nJe contrôlerai les cases vides, les doublons, les dates impossibles, les calculs faux et les valeurs très écartées."; fichier = null;
     }
   }
+  // Il manque ce sur quoi travailler : une seule question, aucun modèle appelé.
+  const essentiel = mission || estCode || body.voice || !enFrancais ? null : questionEssentielle(body.message, { fil: filAvant.length > 0, piece: Boolean(donnees || body.images?.length || body.attachment_name) });
+  if (essentiel) { mission = essentiel; fichier = null; }
   console.log("aura-intention", JSON.stringify({ taches: intention.operations.map((o) => `${o.tache}:${o.sur.toFixed(2)}`), complexite: intention.complexite, manque: intention.manque, mission: mission !== null }));
   // Un document déjà rédigé sert dans toutes les conversations (réglage « mémoire » respecté) : « mets mon CV en Word », « améliore ma lettre ».
   // Rien à reprendre et rien pour l'écrire : il est demandé, jamais remplacé par un modèle vide.

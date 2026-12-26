@@ -319,6 +319,7 @@ export class RemoteBackend {
   async clearRole(id) { if (id) this.must(await this.db.from('conversations').update({ role_aura: null }).eq('id', id)); }
   async memories() { return this.must(await this.db.from('memories').select('id,content,origin,created_at').order('created_at', { ascending: false })); }
   async addMemory(content, origin = 'user') { this.must(await this.db.from('memories').insert({ user_id: this.user.id, content, origin })); }
+  async updateMemory(id, content) { this.must(await this.db.from('memories').update({ content }).eq('id', id)); }
   async deleteMemory(id) { this.must(await this.db.from('memories').delete().eq('id', id)); }
   async reminders() { return this.must(await this.db.from('reminders').select('id,title,due_at,status,origin').neq('status', 'dismissed').order('due_at')); }
   async addReminder(title, dueAt, origin = 'user') { this.must(await this.db.from('reminders').insert({ user_id: this.user.id, title, due_at: dueAt, origin })); }
@@ -444,6 +445,7 @@ export class LocalBackend {
   async deletePrompt(id) { this.s.prompts = (this.s.prompts ?? []).filter((x) => x.id !== id); this.save(); }
   async memories() { return [...this.s.memories]; }
   async addMemory(content, origin = 'user') { this.s.memories.unshift({ id: uuid(), content, origin, created_at: nowIso() }); this.save(); }
+  async updateMemory(id, content) { const m = this.s.memories.find((x) => x.id === id); if (m) m.content = content; this.save(); }
   async deleteMemory(id) { this.s.memories = this.s.memories.filter((m) => m.id !== id); this.save(); }
   async reminders() { return this.s.reminders.filter((r) => r.status !== 'dismissed').sort((a, b) => a.due_at.localeCompare(b.due_at)); }
   async addReminder(title, dueAt, origin = 'user') { this.s.reminders.push({ id: uuid(), title, due_at: dueAt, status: 'active', origin }); this.save(); }

@@ -296,7 +296,9 @@ ok('droits : paiements, crédits, réglages et rôles hors de portée ; chacun r
 await as('authenticated', A, () => db.query(`insert into public.memories (user_id, content) values ($1, 'Je suis enseignante à Bouaké')`, [A]));
 await as('authenticated', A, () => db.query(`insert into public.reminders (user_id, title, due_at, origin) values ($1, 'Déposer le dossier CNPS', now() + interval '2 days', 'suggested')`, [A]));
 assert.equal((await as('authenticated', B, () => db.query('select count(*)::int n from public.memories'))).rows[0].n, 0);
-ok('mémoire et rappels : visibles par leur seul propriétaire');
+await as('authenticated', B, () => db.query(`update public.memories set content = 'piégé'`)); await as('authenticated', A, () => db.query(`update public.memories set content = 'Je suis enseignante à Korhogo'`));
+assert.equal((await db.query('select content c from public.memories where user_id = $1', [A])).rows[0].c, 'Je suis enseignante à Korhogo');
+ok('mémoire et rappels : visibles et modifiables par leur seul propriétaire');
 await as('authenticated', A, () => db.query('select public.aura_delete_my_data()'));
 for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 'memories', 'reminders']) {
   assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);

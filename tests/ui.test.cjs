@@ -219,6 +219,9 @@ function fakeSupabase() {
       await page.fill('#memText', 'Je suis enseignante à Bouaké'); await page.click('#memForm button');
       await page.waitForSelector('.item:has-text("enseignante à Bouaké")');
       assert(await page.isChecked('#memOn'));
+      await page.click('[data-mem]'); await page.fill('#memEdit', 'Je suis enseignante à <b>Korhogo</b>'); await page.click('.item form button[type="submit"]');
+      await page.waitForSelector('.item:has-text("à <b>Korhogo</b>")'); assert(!(await page.$('.item b')), 'texte jamais interprété');
+      const [d] = await Promise.all([page.waitForEvent('download'), page.click('[data-mem-export]')]); assert(require('fs').readFileSync(await d.path(), 'utf8').includes('- Je suis enseignante à <b>Korhogo</b>'), 'mémoire téléchargée');
       const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('aura-local-v1')));
       assert(stored.memories.length === 1 && stored.reminders.length === 1);
     });
