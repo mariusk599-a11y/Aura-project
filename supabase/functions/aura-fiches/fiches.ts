@@ -5,6 +5,7 @@ import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache,
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
+import { direEchecs, echecsTus } from "../_shared/restitution.ts";
 import { choisirApresRetour, consigneRetour, rechercheCiblee, sansPreuve } from "../_shared/retour.ts";
 import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, garderOfficiels, officielRecent, seComprend, CONSIGNE_COMPRENDRE } from "../_shared/jugement.ts";
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
@@ -1524,10 +1525,6 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             if (v.corrigees || v.sansPreuve.length) console.log("aura-citations", JSON.stringify({ corrigees: v.corrigees, sansPreuve: v.sansPreuve.length }));
           }
           if (bilanParties) out.text += `\n\n${bilanParties}`;
-          if (!WRITING_KINDS.has(kind) && !intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction")) {
-            const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice });
-            if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
-          }
         }
         if (controlable) {
           // Une adresse qui ne vient ni d'une source, ni de la personne, ni d'Aura doit exister ; sinon elle est retirée.
@@ -1565,6 +1562,18 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             console.log("aura-mission", JSON.stringify({ etat: f.etat, document: fichier.format, restent: f.restent.length }));
             if (dit) out.text = `${out.text.trim().replace(/\n+(?:il (?:vous )?reste|reste)[^\n]{0,30}(?:à |a )(?:compléter|remplir)[^\n]*$/i, "")}\n\n${dit}`;   // une seule phrase dit ce qui reste
           }
+        }
+        // Aura Response Engine : aucune action annoncée sans preuve (fichier compris), aucun échec passé sous silence.
+        if (controlable) {
+          const echecs = [...new Set(agir.reprises.filter((x) => x.issue === "arretee" && !agir.faits.includes(x.outil)).map((x) => x.outil))], avant = out.text;
+          if (!WRITING_KINDS.has(kind) && !intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction") || fichier) {
+            const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice, echecs, demande: body.message });
+            if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
+          }
+          const tus = body.voice || out.coupe ? [] : echecsTus(out.text, { reprises: agir.reprises, faits: agir.faits, recent: change });
+          if (tus.length) { out.text += `\n\n${direEchecs(tus, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"))}`; constats.push({ controle: "execution", etat: "reserve" }); }
+          if (echecs.length || out.text !== avant) console.log("aura-restitution", JSON.stringify({ echecs, dits: tus.length }));
+          if (out.text !== avant && !fichier) { held = ""; sse.send({ event: "replace", data: { text: extractMemory(out.text, memories).text, seul: true } }); }
         }
         if (reecriture && (reecriture.changes.length || autres.length || reecriture.unresolved.length)) {
           const r = { ...reecriture, changes: [...reecriture.changes, ...autres] };   // le journal technique ne contient aucun texte

@@ -24,6 +24,7 @@ async function jouer(seconde: string, reprise: string, premiere = "Le SMIG au Po
   const page = (t: string) => new Response(`<html><head><title>SMIG</title></head><body><main><p>${t}</p><p>${"Le salaire minimum protège les travailleurs et change selon les pays. ".repeat(8)}</p></main></body></html>`, { headers: { "content-type": "text/html" } });
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const a = String(u instanceof Request ? u.url : u), corps = String(init?.body ?? "");
+    if (a.includes("tavily") && seconde === "PANNE") return new Response("panne", { status: 503 });
     if (a.includes("tavily")) { const q = JSON.parse(corps).query as string; recherches.push(q); return Response.json({ results: q.includes("1 150") ? (seconde ? [{ title: "Salaires", url: "https://www.ilo.org/portugal-smig", content: seconde, published_date: "2026-11-10" }] : []) : [{ title: "Organisation internationale", url: "https://www.ilo.org/smig", content: "Le tarif du SMIG actuel au Portugal est fixé par la loi.", published_date: "2026-10-02" }] }); }
     if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     if (a.includes("chat/completions")) { envois.push(corps); const t = corps.includes("Vérification d'Aura") ? reprise : premiere; return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\ndata: [DONE]\n\n`); }
@@ -42,6 +43,7 @@ Deno.test("retour, parcours complet : sans preuve, Aura cherche à nouveau et co
 });
 Deno.test("retour, parcours complet : prouvée par la nouvelle source, ou toujours sans preuve et dit", async () => {
   let r = await jouer("Le SMIG au Portugal est de 1 150 euros par mois.", "inutile"); assert(/"issue":"prouvee"/.test(etat(r.logs)), r.logs.join("\n")); assert(r.fin.includes("1 150 euros par mois [2]"), r.fin); assert(!r.envois.some((e) => e.includes("Vérification d'Aura")), "aucune réécriture de trop");
+  r = await jouer("PANNE", "inutile", "Le SMIG dépend de la loi du pays."); assert(/Fait en partie.*internet/.test(r.fin), r.fin); assert(r.logs.some((l) => /aura-restitution .*chercher_web/.test(l)), r.logs.join("\n"));
   r = await jouer("", "inutile"); assert(/"issue":"sans_source"/.test(etat(r.logs)), r.logs.join("\n")); assert(/À vérifier/.test(r.fin), r.fin);
 });
 Deno.test("retour : une réponse déjà prouvée ne coûte aucune recherche de plus", async () => {
