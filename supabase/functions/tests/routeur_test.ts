@@ -22,6 +22,7 @@ Deno.test("routeur : chaque demande reçoit le bon métier", () => {
 Deno.test("routeur : pas de recherche web pour un texte fourni, toujours pour un fait", () => {
   const w = (t: string) => webInutile(t, comprendreDemande(t));
   for (const t of ["Cherche l'erreur dans ma phrase : je suis allé", "Traduis bonjour en espagnol", "Résume ce texte : la pluie tombe", "Corrige mon message"]) assertEquals(w(t), true, t);
+  const l = (t: string) => webInutile(t, comprendreDemande(t), true); assertEquals([l("Que contient cette page ? https://example.com"), l("Ce site est-il fiable ? https://example.com"), l("Compare https://a.org avec ses concurrents")], [true, false, false]);
   for (const t of ["Cherche sur internet le prix du cacao aujourd'hui", "Qui est le président du Sénégal ?", "Résume l'histoire du Ghana", "Compare Orange et MTN actuellement", "Explique la photosynthèse"]) assertEquals(w(t), false, t);
 });
 Deno.test("routeur : l'ordre des exécutants suit le métier", () => {

@@ -24,7 +24,9 @@ const SUR_TEXTE = /(?<!\p{L})(?:corrige\p{L}*|reformule\p{L}*|r[ée]sum\p{L}*|ra
 /** Tâches qu'un petit modèle rapide fait bien. */
 const estLegere = (i: Intention): boolean => i.operations.length > 0 && i.operations.every((o) => o.tache === "conversation" ? o.sur >= 0.55 : o.sur >= 0.9 && (o.tache === "traduction" || o.tache === "resume" && TEXTE_FOURNI.test(o.texte)));
 /** Traduire, corriger ou résumer un texte fourni : une recherche web n'apporte rien et use son quota. */
-export const webInutile = (message: string, i: Intention): boolean =>
+export const webInutile = (message: string, i: Intention, lien = false): boolean =>
+  // Un lien donné est ouvert directement : le chercher en plus userait le quota pour rien.
+  lien && !/(?<!\p{L})(?:compar\p{L}*|cherch\p{L}*|avis|fiable|arnaque|r[ée]cent\p{L}*|autres?)(?!\p{L})/iu.test(message) && message.replace(/\S*[\w-]\.[a-z]{2,}\S*/gi, " ").trim().split(/\s+/).length <= 15 ||
   TEXTE_FOURNI.test(message) && SUR_TEXTE.test(message) || i.operations.length > 0 && i.operations.every((o) => o.tache === "traduction" && o.sur >= 0.9);
 
 export function aiguiller(s: Signaux): Route {

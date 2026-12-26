@@ -1187,7 +1187,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (planifier) { lap("plan"); console.log("aura-noyau", JSON.stringify({ plan: Boolean(plan), difficulte: plan?.difficulte ?? null, recherches: plan?.recherches.length ?? 0, calculs: plan?.calculs.length ?? 0, proposes: plan?.proposes ?? 0, points: plan?.points.length ?? 0, ms: Date.now() - planDebut })); }
     const planWeb = plan?.recherches ?? [];
     const titulaire = TITULAIRE.test(lisible) && chercher;
-    const knowledgeQuestion = !(webInutile(body.message, intention) && !forteDemande && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
+    const knowledgeQuestion = !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteDemande && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
