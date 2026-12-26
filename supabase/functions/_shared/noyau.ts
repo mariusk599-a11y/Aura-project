@@ -49,7 +49,7 @@ const PRIVE = /[\w.+-]+@[\w-]+\.[\w.]+|(?:\+|00)?\d(?:[\s.-]?\d){7,}/g;
 const net = (x: unknown, n: number) => typeof x === "string" ? x.replace(/[<>\[\]{}`\n\r]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n) : "";
 
 /** Lit le plan sans lui faire confiance ; `null` s'il est inutilisable. `dit` : tout ce que la personne a écrit. */
-export function lirePlanTravail(texte: string, dit: string): Plan | null {
+export function lirePlanTravail(texte: string, dit: string, calculer: (operation: string) => number | null = evaluate): Plan | null {
   const i = texte.indexOf("{"), j = texte.lastIndexOf("}");
   if (i < 0 || j <= i) return null;
   let o: Record<string, unknown>; try { o = JSON.parse(texte.slice(i, j + 1)); } catch { return null; }
@@ -61,7 +61,7 @@ export function lirePlanTravail(texte: string, dit: string): Plan | null {
     const operation = net(c?.operation, 160).replace(/=.*$/, "").replace(/(\d)[\s\u00a0\u202f](?=\d{3}(?!\d))/g, "$1").replace(/[×x]/g, "*").replace(/÷/g, "/").replace(/−/g, "-").trim(), nom = net(c?.nom, 60);
     // Un nombre inventé par le modèle donnerait un faux calcul exact : l'opération entière est écartée.
     if (!nom || !/[+\-*/]/.test(operation) || !(operation.match(/\d+(?:\.\d+)?/g) ?? []).every((n) => connus.has(Number(n)) || COURANTS.has(Number(n)) || deduit(Number(n)))) return [];
-    const resultat = evaluate(operation); if (resultat === null) return [];
+    const resultat = calculer(operation); if (resultat === null) return [];
     connus.add(Math.abs(resultat)); return [{ nom, operation, resultat }];
   });
   const d = Number(o.difficulte);

@@ -27,7 +27,9 @@ export async function executer<C>(etapes: Etape<C>[], c: C): Promise<{ trace: Tr
 
 /** Mission « tableau » : analyser, chercher les anomalies, remettre un fichier. */
 type Resultat = { t: Table; colonnes: Colonne[]; anomalies: Anomalie[] };
-export type Contexte = { nom: string; texte: string; coupe: boolean; format: "pdf" | "docx" | "xlsx" | null; aujourdhui?: number; tables: Table[]; res: Resultat[]; rapport: string; sortie: string; fichier: string };
+/** L'Executor fournit l'outil ; sans lui (tests), le fichier est écrit directement. */
+export type Fabriquer = (f: "pdf" | "docx" | "xlsx", contenu: string) => string | Promise<string>;
+export type Contexte = { nom: string; texte: string; coupe: boolean; format: "pdf" | "docx" | "xlsx" | null; aujourdhui?: number; tables: Table[]; res: Resultat[]; rapport: string; sortie: string; fichier: string; fabriquer: Fabriquer };
 const fr = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(n).replace(/[\u202f\u00a0]/g, " ");
 const c = (s: string) => s.replace(/\|/g, "/").replace(/\s+/g, " ").slice(0, 60);
 const pluriel = (n: number, m: string) => `${fr(n)} ${m}${n > 1 ? "s" : ""}`;
@@ -54,13 +56,13 @@ export function etapesTableau(i: Intention): Etape<Contexte>[] {
     { id: "synthese", titre: "Écrire la synthèse", depend: ["calculs"], indispensable: true, faire: (x) => {
       const plus = (r: Resultat) => r.anomalies.length > MAX ? `\n\n${r.anomalies.length - MAX} autres anomalies ne sont pas affichées ici.` : "";
       x.rapport = `# Rapport d'analyse : ${c(x.nom).replace(/\.[a-z]{3,4}$/i, "")}\n\n## Synthèse\n${synthese(x)}${x.coupe ? "\n\nLe fichier est très long : seul son début a été analysé." : ""}\n\n${x.res.map((r) => `## ${c(r.t.nom)}\n${pluriel(r.t.lignes.length, "ligne")}, ${pluriel(r.t.colonnes.length, "colonne")}.\n\n### Chiffres clés\n${tableColonnes(r.colonnes)}\n\n### Anomalies\n${r.anomalies.length ? tableAnomalies(r.anomalies, MAX) + plus(r) : "Aucune anomalie trouvée."}`).join("\n\n")}\n\n## Comment lire ce rapport\nLa ligne 1 est celle des titres. Une anomalie est une valeur à vérifier : elle peut être juste. Rien n'a été modifié dans votre fichier.`; } },
-    ...(veut ? [{ id: "document", titre: "Fabriquer le fichier", depend: ["synthese"], faire: (x: Contexte) => { x.fichier = bloc(x.format ?? "pdf", x.rapport); } },
+    ...(veut ? [{ id: "document", titre: "Fabriquer le fichier", depend: ["synthese"], faire: async (x: Contexte) => { x.fichier = await x.fabriquer(x.format ?? "pdf", x.rapport); } },
       { id: "verification", titre: "Vérifier le fichier", depend: ["document"], faire: (x: Contexte) => { const d = documentsDesBlocs(x.fichier)[0] ?? "", f = defautsFichier(d, x.format ?? "pdf").bloquants; if (f.length) throw new Error(f.join(" ; ")); if (x.res.some((r) => r.anomalies.slice(0, MAX).some((a) => !d.includes(c(a.valeur))))) throw new Error("une anomalie manque"); },
         repli: (x: Contexte) => { x.fichier = ""; } }] satisfies Etape<Contexte>[] : []),
   ];
 }
-export async function menerTableau(i: Intention, d: { nom: string; texte: string; coupe?: boolean; aujourdhui?: number }): Promise<{ texte: string; trace: Trace[] } | null> {
-  const x: Contexte = { nom: d.nom, texte: d.texte, coupe: Boolean(d.coupe), format: i.format, aujourdhui: d.aujourdhui, tables: [], res: [], rapport: "", sortie: "", fichier: "" };
+export async function menerTableau(i: Intention, d: { nom: string; texte: string; coupe?: boolean; aujourdhui?: number; fabriquer?: Fabriquer }): Promise<{ texte: string; trace: Trace[] } | null> {
+  const x: Contexte = { nom: d.nom, texte: d.texte, coupe: Boolean(d.coupe), format: i.format, aujourdhui: d.aujourdhui, tables: [], res: [], rapport: "", sortie: "", fichier: "", fabriquer: d.fabriquer ?? bloc };
   const { trace, reussie } = await executer(etapesTableau(i), x);
   if (!reussie || !x.res.length) return null;
   const pire = x.res.flatMap((r) => r.anomalies.map((a) => ({ ...a, colonne: x.res.length > 1 ? `${r.t.nom}, ${a.colonne}` : a.colonne }))).sort((a, b) => b.gravite - a.gravite), n = x.fichier ? 6 : 25;

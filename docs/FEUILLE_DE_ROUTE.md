@@ -37,6 +37,8 @@ Demande
 | Intent Engine | `_shared/intention.ts`, `intention_traits.ts`, `intention_poids.ts` |
 | Planner et exécution | `_shared/planificateur.ts` |
 | Router | `_shared/routeur.ts` |
+| Tool Executor | `_shared/executeur.ts` |
+| Outils et leurs droits | `_shared/outils.ts` |
 | Fiche commune des fournisseurs | `_shared/fournisseurs.ts` |
 | Outils de tableau | `_shared/donnees.ts` |
 | Contrôle de la réponse | `_shared/noyau.ts` |
@@ -61,9 +63,25 @@ Santé, démarche, actualité et fait précis ne sont jamais confiés au métier
 
 Changer de fournisseur : une fiche dans `fournisseurs.ts`. Brancher un serveur propre à Aura, au format « chat completions », sans toucher au code : secrets `AURA_SERVEUR_URL` (HTTPS), `AURA_SERVEUR_KEY`, `AURA_SERVEUR_MODELS`. Il reste dernier, sauf pour les métiers listés dans `AURA_SERVEUR_METIERS` (par exemple `rapide,redaction`) : les lui confier seulement après un examen réussi.
 
+**L'Executor est la seule porte vers les outils.** Il contrôle dans l'ordre : outil connu, permission, nombre d'appels, entrée stricte, délai, forme du résultat. La réponse est toujours `{ ok, donnees }` ou `{ ok: false, erreur: { code, message } }`.
+
+| Outil | Peut toucher | Appels par question |
+|---|---|---|
+| `calculer` | rien ; seul outil ouvert à un modèle | 12 |
+| `chercher_web` | web, avec mémoire puis quota | 4 |
+| `lire_lien` | page publique, contrôlée par `ssrf.ts` | 6 |
+| `lire_fichier` | dernier fichier de la personne, si elle l'a permis | 4 |
+| `regarder_image` | images jointes au message | 1 |
+| `analyser_tableau` | tableau joint | 1 |
+| `fabriquer_fichier` | rien ; fichier vérifié avant remise | 3 |
+| `chercher_bibliotheque` | base de données, lecture seule, sans SQL libre | 4 |
+| `meteo` | service externe fixe | 2 |
+
+Règles : l'identité vient du serveur, jamais de l'entrée ; un outil `modifie` exige l'administrateur et sa confirmation (aucun n'existe encore) ; un programme écrit par un modèle ne tourne jamais sur le serveur, seulement dans l'espace isolé du navigateur. Ajouter un outil : une fiche dans `outils.ts`.
+
 Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
 
-Journal : `aura-route`, `aura-intention`, `aura-mission`, `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
+Journal : `aura-outil`, `aura-route`, `aura-intention`, `aura-mission`, `aura-noyau`, `aura-noyau-controle`, `aura-noyau-correction` (nombres seulement, jamais le texte des personnes).
 
 Limites : les missions menées sans modèle ne couvrent que les tableaux ; l'Intent Engine comprend le français, et mal les fautes très fortes ; une seule correction par réponse ; le contrôle porte sur les calculs, les points et les sources, pas sur toute affirmation.
 

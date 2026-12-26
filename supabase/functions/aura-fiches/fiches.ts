@@ -4,6 +4,8 @@
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande } from "../_shared/intention.ts";
+import { ouvrir, valeur } from "../_shared/executeur.ts";
+import { OUTILS } from "../_shared/outils.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { faitsTableau, menerTableau, missionTableau } from "../_shared/planificateur.ts";
 import { lireTables } from "../_shared/donnees.ts";
@@ -42,15 +44,15 @@ import { calculate } from "../_shared/calcul.ts";
 import { MODELES_DEPART, modelesPublics, raisonEssai, trouverModele } from "../_shared/modeles_ligne.ts";
 import { hostedAvailable, hostedChat, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
-import { dureeWeb, empreinteWeb, needsWeb, type WebHit, webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { empreinteWeb, needsWeb, type WebHit, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
-import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu, RECONNUS } from "../_shared/modeles.ts";
+import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu } from "../_shared/modeles.ts";
 import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
 import { CONSIGNE_APERCU, consigneLien, findLinks, liensUtiles, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
-import { IMAGE_JOINTE, regarder, visionPrete, type Vue } from "../_shared/vision.ts";
+import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
 import { demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
@@ -663,15 +665,19 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const pieceNeuve = Boolean(body.attachment_text && !body.attachment_suite || body.images?.length);
   const estCode = demandeCode(body.message) && !ecritPasCode(body.message);
   let fichier = body.voice || estCode || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
+  // Aura Tool Executor : tous les outils passent par cette porte, qui contrôle droits, entrées, limites et résultats.
+  const agir = ouvrir(OUTILS, { user, store, admin: Boolean(showTech), fichiers: body.use_files !== false });
+  const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.
   const donnees = body.attachment_garde ?? body.attachment_text ?? "", tableauDuFil = donnees ? "" : filAvant.slice().reverse().find((m) => lireTables(m.content).length)?.content ?? "";
   const intention = comprendreDemande(body.message, { piece: Boolean(donnees || tableauDuFil || body.images?.length) }), enFrancais = /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr");
   let mission: string | null = null;
   if (!body.voice && !estCode && enFrancais && !body.images?.length) {
     if (missionTableau(intention) && lireTables(donnees || tableauDuFil).length) {
-      const m = await menerTableau(intention, { nom: donnees ? body.attachment_name ?? "tableau" : "tableau", texte: donnees || tableauDuFil, coupe: donnees.length >= 40_000 || !body.attachment_garde && donnees.includes("[…]") }).catch((e) => { console.log("aura-mission-echec", String((e as Error)?.message ?? e).slice(0, 160)); return null; });
+      const r = await agir("analyser_tableau", { nom: donnees ? (body.attachment_name ?? "tableau").slice(0, 300) : "tableau", texte: donnees || tableauDuFil, coupe: donnees.length >= 40_000 || !body.attachment_garde && donnees.includes("[…]"), taches: intention.operations.map((o) => o.tache), format: intention.format });
+      const m = r.ok ? r.donnees as Awaited<ReturnType<typeof menerTableau>> : null;
       if (m) { mission = m.texte; fichier = null; console.log("aura-mission", JSON.stringify(m.trace.map((e) => `${e.id}:${e.etat}`))); }
-    } else if (missionTableau(intention) && intention.manque.includes("fichier") && !(body.use_files !== false && await within((store.recentFile?.(user.id, 200) ?? Promise.resolve(null)).catch(() => null), 1200, null))) {
+    } else if (missionTableau(intention) && intention.manque.includes("fichier") && !(body.use_files !== false && await fichierRecent(200))) {
       mission = "Je n'ai pas encore votre fichier. Appuyez sur le **+** à côté de la zone d'écriture pour l'ajouter (Excel ou CSV), puis renvoyez votre demande.\n\nJe contrôlerai les cases vides, les doublons, les dates impossibles, les calculs faux et les valeurs très écartées."; fichier = null;
     }
   }
@@ -700,7 +706,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       else if (vieux) aJoindre = vieux;
       else if (!fichier) aJoindre = (await envoyeAvant(type))?.slice(0, 9000) ?? "";
       else {
-        const recu = await envoyeAvant(type), envoye = recu ? { text: recu.slice(0, 9000) } : body.use_files === false ? null : await within((store.recentFile?.(user.id, 9000) ?? Promise.resolve(null)).catch(() => null), 1500, null);
+        const recu = await envoyeAvant(type), envoye = recu ? { text: recu.slice(0, 9000) } : body.use_files === false ? null : await fichierRecent(9000);
         if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = recu || plainte || refaire || aEcrire ? envoye.text : "";
         else if (refaire) fichier = { ...fichier, source: null, modele: true };
         else if (!matiere || !aEcrire) contenuManque = demanderContenu(type.nom, fichier.format, body.lang);
@@ -728,7 +734,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const memoireSeule = resumer || dePasse && (!forteDemande || /(?<!\p{L})(de quoi|quels? sujets?|rappell?es|souviens|o[ùu] (on )?en)(?!\p{L})/iu.test(body.message));
   // Météo : relevé en direct, aucune recherche par mots.
   const deMeteo = !deSoi && !memoireSeule && demandeMeteo(body.message) && !body.attachment_text, ville = deMeteo ? villeDite(body.message) : null;
-  const meteoP = ville ? within(meteo(ville).catch(() => null), 6000, null) : Promise.resolve(null);
+  const meteoP = ville ? agir("meteo", { ville }).then((r) => r.ok ? r.donnees as Awaited<ReturnType<typeof meteo>> : null) : Promise.resolve(null);
   const chercher = !auFil && !aJoindre && !fichier?.source && !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   // Alerte à l'approche de la limite du jour ; une lecture lente ou en panne ne retarde jamais la réponse.
   const resteDuJour = async () => { if (body.voice) return {}; const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
@@ -738,13 +744,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Photos jointes : regardées d'abord ; leur description suit ensuite le même chemin qu'un document.
   let vue: Vue | null = null, vueRatee = "";
   if (body.images?.length) {
-    if (!visionPrete()) vueRatee = "Je ne peux pas regarder les images pour le moment.";
-    else if (!(await store.dailyLimit?.("vision", user.id).catch(() => false) ?? true)) vueRatee = "Vous avez atteint la limite d'images à regarder pour aujourd'hui. Revenez demain !";
+    // L'image confiée au générateur est toujours l'une de celles qui ont été regardées.
+    const aVoir = body.image_reference && (IMAGE_REQUEST.test(body.message) || imageDepuisJointe(body.message, false)) ? [body.image_reference, ...body.images.slice(1)] : body.images;
+    const r = await agir("regarder_image", { images: aVoir, demande: body.message });
+    if (r.ok) vue = r.donnees as Vue;
     else {
-      // L'image confiée au générateur est toujours l'une de celles qui ont été regardées.
-      const aVoir = body.image_reference && (IMAGE_REQUEST.test(body.message) || imageDepuisJointe(body.message, false)) ? [body.image_reference, ...body.images.slice(1)] : body.images;
-      vue = await regarder(aVoir, body.message).catch(async (e) => { await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "vision").catch(() => {}); return null; });
-      if (!vue) vueRatee = "Je n'ai pas réussi à regarder l'image cette fois-ci. Réessayez dans un instant.";
+      vueRatee = r.erreur.code === "limite" || r.erreur.code === "refuse" ? r.erreur.message : "Je n'ai pas réussi à regarder l'image cette fois-ci. Réessayez dans un instant.";
+      if (r.erreur.code === "panne" || r.erreur.code === "delai") await store.safety("erreur_fournisseur", user.id, null, "vision").catch(() => {});
     }
     if (vue) body.attachment_text = `Ce que montre l'image jointe :\n${vue.texte}${body.attachment_text ? `\n\n${body.attachment_text}` : ""}`;
   }
@@ -792,7 +798,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (!q) return null;
     const jourDit = new Intl.DateTimeFormat("fr-FR", { dateStyle: "full", timeZone: fuseau }).format(new Date());
     const r = await hostedChat(messagesPlan(body.message, echanges, { jour: jourDit, pays: paysConcerne(body.message, fuseau)?.nom ?? null }), () => {}, { eco: true, effort: "low", temperature: 0, maxTokens: 700, maxChars: 4000, timeoutMs: 4500, deadlineMs: 4500, firstByteMs: 3000 });
-    return lirePlanTravail(r.text, [body.message, ...echanges.filter((m) => m.role === "user").map((m) => m.content)].join("\n"));
+    return lirePlanTravail(r.text, [body.message, ...echanges.filter((m) => m.role === "user").map((m) => m.content)].join("\n"),
+      (operation) => { const c = agir.direct("calculer", { operation }, { origine: "modele" }); return c.ok ? (c.donnees as { resultat: number }).resultat : null; });
   }).catch(() => null);
   const calc = detresse ? null : calculate(body.message);
   if (detresse) {
@@ -890,7 +897,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Passages déjà choisis quand le délai tombe pendant leur classement fin : ils servent tels quels.
     let dejaChoisis: LocalChunk[] = [];
     const [classes, news, wiki] = await Promise.all([
-      !smallTalk && (words.length || qvec) ? within(store.matchLocal(q || searchText, qvec, 12, null).then(async (all) => {
+      !smallTalk && (words.length || qvec) ? within(agir("chercher_bibliotheque", { mots: q || searchText, sens: qvec, max: 12 }).then((r) => valeur<LocalChunk[]>(r)).then(async (all) => {
         // Un passage de bibliothèque trouvé sur un mot isolé mais éloigné par le sens est écarté (mesuré : pertinents ≥ 0,58,
         // hors sujet ≤ 0,49 ; seuil 0,55). Les fiches officielles ne sont pas filtrées.
         const chezSoi = ADMIN_QUESTION.test(searchText) || CREER_ENTREPRISE.test(searchText) ? paysDemarche(searchText, userTimeZone(body)) : null;
@@ -900,7 +907,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // (recherche sans mots-clés, pour qu'un mot isolé comme « courant » n'impose pas « Électricité ») sont proposés ;
         // le modèle juge lui-même s'ils sont utiles (il ne cite que ce qui s'y trouve).
         if (!picked.length && qvec && hostedAvailable() && !body.model_id) {
-          const bySense = (await store.matchLocal("", qvec, 4, null).catch(() => [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN && !horsCas(x) && !dAilleurs(x));
+          const bySense = (await agir("chercher_bibliotheque", { mots: "", sens: qvec, max: 4 }).then((r) => r.ok ? r.donnees as LocalChunk[] : [])).filter((x) => (x.similarity ?? 0) >= SENSE_MIN && !horsCas(x) && !dAilleurs(x));
           return bySense.slice(0, 2).map((x) => ({ ...x, parSens: true }));
         }
         dejaChoisis = picked.slice(0, 3);
@@ -1163,8 +1170,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         hits = pages.flatMap((p, i) => p && memePage(PAGES[modele.type][i], p.url) ? [{ title: p.title, url: p.url, content: corpsModele(p.text), date: null }] : []);
         if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
       }
-      if (!hits?.length && webSearchAvailable() && (await store.webQuota?.(user.id).catch(() => false) ?? true)) {
-        hits = await within(webSearch(modele.demande, { max: 6, domaines: RECONNUS }), 6000, []);
+      if (!hits?.length && webSearchAvailable()) {
+        const r = await agir("chercher_web", { demande: modele.demande, max: 6, reconnus: true, memoire: false }, { delai: 6000 });
+        hits = r.ok ? (r.donnees as { resultats: WebHit[] }).resultats : [];
         if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
       }
       for (const h of (hits ?? []).filter((h) => reconnu(h.url)).slice(0, 3)) {
@@ -1187,15 +1195,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const viser = (q: string) => `${q}${official && pays && !paysConcerne(q) ? ` ${pays.nom}` : ""}${official ? " site officiel du gouvernement" : ""}`;
       const actualite = NEWS_QUESTION.test(body.message) && !official;
       const chercherWeb = async (demande: string): Promise<WebHit[]> => {
-        // Déjà cherché récemment par quelqu'un : on réutilise le résultat, sans consommer le quota du site.
-        const cle = await empreinteWeb(demande, actualite);
-        const gardes = await store.webMemoire?.(cle, dureeWeb(actualite, titulaire || CHANGEANT.test(body.message))).catch(() => null) ?? null;
-        if (gardes) return gardes;
-        const permis = await store.webQuota?.(user.id).catch(() => false) ?? true;
-        if (!permis) { webCoupe = true; return []; }
-        const neufs = await within(webSearch(demande, { actualite, max: 7 }).then((h) => h.length || !actualite ? h : webSearch(demande, { max: 7 })), body.voice ? 3000 : 6000, []);
-        if (neufs.length) store.retenirWeb?.(cle, neufs).catch(() => {});
-        return neufs;
+        const r = await agir("chercher_web", { demande, actualite, changeant: titulaire || CHANGEANT.test(body.message) }, { delai: body.voice ? 3500 : 7000 });
+        if (!r.ok && r.erreur.code === "limite") webCoupe = true;
+        return r.ok ? (r.donnees as { resultats: WebHit[] }).resultats : [];
       };
       // Le plan écrit une recherche complète là où « et combien ça coûte ? » ne trouvait rien ; une seconde seulement pour une demande difficile.
       const demandes = planWeb.length ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(prevQuery ?? lisible)];
@@ -1234,7 +1236,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     let ownText = "", noteLien = "", pageLue = "";
     const provided = new Set<number>(modeles);
     for (const link of liensUtiles(body.message, (await historyP).slice(0, -1))) {
-      const { page, motif } = await lireLien(link, { maxChars: 7000 }).catch(() => ({ page: null, motif: "panne" as const }));
+      const { page, motif } = await agir("lire_lien", { lien: link }).then((r) => r.ok ? r.donnees as Awaited<ReturnType<typeof lireLien>> : { page: null, motif: "panne" as const });
       cleReponse = null;   // le contenu d'un lien n'est jamais gardé pour quelqu'un d'autre
       const n = found.length + 1;
       if (page) {
@@ -1253,7 +1255,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       ownText += `\n\n[${n}] ${body.attachment_document ? "Document" : "Transcription de"} « ${name} » envoyé par la personne${vue ? " (ce texte est ta vue de l'image : réponds comme si tu la voyais, sans parler de description)" : body.attachment_suite ? " plus tôt (à n'utiliser que si la demande en parle)" : ""} :\n${body.attachment_text.slice(0, 9000)}`;
     }
     if (body.use_files !== false && !body.attachment_text && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
-      const doc = await store.recentFile?.(user.id, 9000).catch(() => null);
+      const doc = await fichierRecent(9000);
       if (doc?.text) {
         const n = found.length + 1;
         found.push({ n, type: "file", title: doc.name, url: null, publisher: "Vos fichiers", snippet: doc.text.slice(0, 240), date: null, trust: 2 });
