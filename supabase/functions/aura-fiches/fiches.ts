@@ -8,7 +8,7 @@ import { consignePasse, motsSujet, parleDuPasse, type Passe, periodeDite, rappel
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { consigneMaquette, descriptionMaquette, lireMaquette, reponseMaquette } from "../_shared/maquettes.ts";
-import { consigneLibre, etapeApplication, lirePlan, messagesAppli, questionAppli, questionPrevueAppli, QUESTIONS_MAX, questionTechnique, SYSTEME_APPLI, SYSTEME_RETOUCHE, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
+import { consigneLibre, etapeApplication, lirePlan, messagesAppli, pourSite, questionAppli, questionPrevueAppli, QUESTIONS_MAX, questionTechnique, SYSTEME_APPLI, SYSTEME_RETOUCHE, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, estMaquette, garder, MAX_CORRECTIONS, messagesCorrection, nombreMaquettes, remplacer } from "../_shared/code.ts";
 import { comprendre } from "../_shared/comprendre.ts";
 import { z } from "npm:zod@4.6.7";
@@ -931,9 +931,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             const lu = await controler(SYSTEME_RETOUCHE(langue), [], `Description actuelle :\n${appli.avant}\n\nModification demandée : ${texte}`, "low", (l) => l.plan?.genre === "gestion" ? tablesPerdues(appli.avant, l.plan, body.message).map((x) => `« ${x} » a disparu alors que ce n'est pas demandé`) : l.refus || l.question ? [] : ["la description doit rester de genre gestion"]);
             text = lu.refus ?? lu.question ?? texteApplication(lu.plan, langue, appli.avant);
           } else {
-            const n = appli.etape === "entretien" ? appli.n : QUESTIONS_MAX, questions = appli.etape === "entretien" && !appli.lance && n < QUESTIONS_MAX;
+            const site = pourSite(appli.fil, body.message), n = appli.etape === "entretien" ? appli.n : QUESTIONS_MAX, questions = appli.etape === "entretien" && !appli.lance && n < QUESTIONS_MAX;
             const message = appli.etape === "replan" ? `Plan actuel :\n${appli.avant}\n\nCe que la personne veut changer : ${texte}` : texte;
-            const lu = await controler(SYSTEME_APPLI(langue, n + 1, questions, userTimeZone(body)), appli.fil, message, "low").catch((e) => { if (sse.signal.aborted || !questions || modeleSeul) throw e; return { question: questionPrevueAppli(n + 1, langue), erreurs: [] } as ReturnType<typeof lirePlan>; });
+            const lu = await controler(SYSTEME_APPLI(langue, n + 1, questions, userTimeZone(body), site), appli.fil, message, "low", (l) => site && l.plan?.genre === "gestion" ? ['un site a "genre":"libre"'] : []).catch((e) => { if (sse.signal.aborted || !questions || modeleSeul) throw e; return { question: questionPrevueAppli(n + 1, langue), erreurs: [] } as ReturnType<typeof lirePlan>; });
             if (lu.refus) throw new Refus(lu.refus);
             text = lu.question && questions ? questionAppli(n + 1, questionTechnique(lu.question) ? questionPrevueAppli(n + 1, langue) : lu.question, langue) : lu.plan ? textePlan(lu.plan, langue) : (() => { throw new Error("application : pas de plan"); })();
           }

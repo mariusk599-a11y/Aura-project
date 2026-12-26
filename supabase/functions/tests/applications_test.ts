@@ -44,6 +44,10 @@ Deno.test("applications : jamais de question technique, monnaie du pays", () => 
   for (const q of ["Que vendez-vous : du riz, du savon ?", "Quel est le nom de vos produits ?", "Quels sont vos horaires ?"]) assert(!questionTechnique(q), q);
   assert(SYSTEME_APPLI("français", 1, true, "Africa/Abidjan").includes("Africa/Abidjan") && SYSTEME_APPLI("français", 1, true).includes("Pays inconnu"));
 });
+Deno.test("applications : un site reste un site", async () => {
+  const r = await parler("Construis un site web pour mon salon : coupe 2000 F, vas-y", [], [JSON.stringify(exemple), '{"genre":"libre","titre":"Salon","ecrans":["Tarifs : coupe 2000 F"]}']);
+  assert(!r.envois[0].includes('"genre":"gestion"') && !r.envois[0].includes("Application de GESTION")); assertEquals(r.envois.length, 2); assert(r.texte.includes("Le plan de votre projet") && r.texte.includes("coupe 2000 F"), r.texte);
+});
 Deno.test("applications : plan lisible, retouche qui oublie une table repérée", () => {
   const d = lireDefinition(exemple).d, t = textePlan(d, "français");
   assert(t.includes("**Produits** : nom, prix de vente") && t.includes("Calculé automatiquement") && t.includes("restent sur cet appareil"));
