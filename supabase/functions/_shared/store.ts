@@ -25,6 +25,7 @@ export interface Store {
   profile(user: string): Promise<Profile>;
   memories(user: string): Promise<string[]>;
   passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean }): Promise<Passe[]>;
+  redactions?(user: string, sauf: string | null | undefined): Promise<string[]>;
   project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
@@ -139,6 +140,12 @@ export class SupabaseStore implements Store {
     const lots = await Promise.all([recents, dates, sujet].filter((q) => q !== null).map((q) => q.then((r) => must(r) ?? [])));
     const vus = new Set<string>();
     return (lots.flat() as Passe[]).filter((m) => { const k = m.created_at + m.role + m.conversation_id; return !vus.has(k) && Boolean(vus.add(k)); }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  /** Les longs textes rédigés par Aura pour cette personne dans ses autres conversations, du plus récent au plus ancien. */
+  async redactions(user: string, sauf: string | null | undefined) {
+    let q = this.db.from("messages").select("content").eq("user_id", user).eq("role", "assistant").eq("status", "complete").gte("created_at", new Date(Date.now() - 120 * 86_400_000).toISOString());
+    if (sauf) q = q.neq("conversation_id", sauf);
+    return ((must(await q.order("created_at", { ascending: false }).limit(150)) ?? []) as { content: string }[]).map((m) => m.content);
   }
   async project(user: string, id: string) {
     return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());

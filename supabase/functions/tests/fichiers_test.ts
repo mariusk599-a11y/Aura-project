@@ -70,15 +70,15 @@ Deno.test("fil : « c'est quoi le souci ? » parle de la conversation ; une vrai
   for (const q of ["c'est quoi la photosynthèse ?", "qu'est-ce qu'un souci ?", "alors explique-moi comment fonctionne une turbine à gaz dans une centrale", "Bonjour", "c'est quoi le problème de Fermat dans l'histoire des mathématiques modernes ?"]) assert(!renvoieAuFil(q), q);
 });
 
-async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[]) {
+async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[], autres: string[] = [], sansRappel = false) {
   const vrai = globalThis.fetch, envois: string[] = [], recherches: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponses[Math.min(envois.length, reponses.length) - 1] } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
-  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {}, redactions: async () => { recherches.push("redactions"); return autres; } } as unknown as Store;
   try {
-    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, conversation_id: "22222222-2222-4222-8222-222222222222" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, rappel: !sansRappel, conversation_id: "22222222-2222-4222-8222-222222222222" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
     return { envois, recherches, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
   } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 }
@@ -88,4 +88,16 @@ Deno.test("fichier : bout en bout, sans IA pour convertir, avec le document enti
   const b = await parler("mets ça en français en version word", h, ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"]); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("English:** Basic") && b.envois[0].includes("```fichier")); assert(b.texte.includes("```fichier\ndocx | CV\n# Mina"), b.texte);
   const e = await parler("c'est quoi le souci ?", [...h, U("en word"), A(a.texte)], []); assertEquals(e.envois.length, 0); assert(e.texte.includes("Télécharger Word"), e.texte);
   const c = await parler("c'est quoi le souci ?", h, ["Rien, votre CV est prêt."]); assert(c.envois[0].includes("Ce message parle de VOTRE conversation")); assertEquals(c.recherches, []); assertEquals(c.texte, "Rien, votre CV est prêt.");
+});
+const CREUX = "Voici une première version.\n\n```fichier\ndocx | CV – [à compléter]\n# CV – [à compléter]\n\n## Expérience professionnelle\n- Technicienne\n  *Missions :* [à compléter]\n\n## Formation\n- [à compléter]\n\n## Compétences\n- [à compléter]\n\n## Langues\n- [à compléter]\n```";
+Deno.test("fichier : « mon CV » dans une nouvelle conversation reprend le vrai CV, jamais une page vide", async () => {
+  const cv = CV.replace("**LANGUAGES**", `${"*   Another mission on the plant with instruments.\n".repeat(6)}\n**EDUCATION**\nDiploma\n\n**LANGUAGES**`) + SUITE;
+  const table = `| Plateforme | Pour un CV |\n|---|---|\n${"| Site | Offres d'emploi pour technicien |\n".repeat(20)}`;
+  const a = await parler("mets mon CV en version Word", [], [], [CREUX, table, cv]); assertEquals(a.envois.length, 0); assert(a.texte.includes("docx | MINA TOTO") && a.texte.includes("**English:** Basic") && !a.texte.includes("[à compléter]"), a.texte.slice(0, 400));
+  const plainte = [U("mets mon CV en version Word"), A(CREUX)];
+  for (const q of ["tu était sensé me livré un fichier complet", "le fichier est vide", "il manque tout dedans"]) { const b = await parler(q, plainte, [], [cv]); assertEquals(b.envois.length, 0, q); assert(b.texte.includes("docx | MINA TOTO"), q); }
+  const c = await parler("mets mon CV en version Word", [], [], [table]); assertEquals(c.envois.length, 0); assert(c.texte.includes("trombone") && !c.texte.includes("```fichier"), c.texte);
+  const d = await parler("traduis mon CV en français en version word", [], ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"], [cv]); assertEquals(d.envois.length, 1); assert(d.envois[0].includes("English:** Basic")); assert(d.texte.includes("# Mina"));
+  const e = await parler("mets mon CV en version Word", [], [], [cv], true); assert(!e.recherches.includes("redactions") && e.texte.includes("trombone"), "réglage mémoire respecté");
+  const f = await parler("Rédige un CV en word pour Mina, électricienne, CAP 2022, 3 ans chez un artisan à Abidjan", [], ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"], [cv]); assert(f.envois.length >= 1 && f.texte.includes("```fichier"), JSON.stringify([f.envois.length, f.texte.slice(0, 300)])); assert(!f.recherches.includes("redactions"));
 });
