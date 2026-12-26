@@ -17,3 +17,10 @@
 **Tests.** `tests/resoudre_test.ts` et « raisonnement » dans `tests/applications_test.ts`, avec des modèles simulés.
 
 **Limites.** Deux modèles peuvent se tromper de la même façon : « confirmé » n'est pas « prouvé ». Les équations de degré trois et plus, les inéquations et les démonstrations ne sont pas prouvées. Les genres sont reconnus en français surtout.
+
+## Retour au choix des outils (étapes 7 → 3)
+`_shared/retour.ts`. Après la correction, s'il reste un fait sans preuve, une contradiction non tranchée ou un sens déformé, Aura cherche à nouveau en visant ce passage, ouvre deux pages au plus et réécrit une seule fois.
+- Le Verifier compare les deux versions : la première est gardée si la nouvelle source la prouve ; la seconde seulement si elle a moins de défauts. Sinon, le doute est dit.
+- Pas de retour pour un calcul ou une mise en forme (corrigés sans recherche), à l'oral, en mode économe, ni quand la limite de recherches est atteinte.
+- Limite : prouver veut dire « écrit dans une source ». Une source peut se tromper.
+- Journal : `aura-retour` (nombre de passages, de sources, issue), sans texte de la personne.

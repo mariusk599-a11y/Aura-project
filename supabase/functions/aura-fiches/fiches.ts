@@ -5,6 +5,7 @@ import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache,
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
+import { choisirApresRetour, consigneRetour, rechercheCiblee, sansPreuve } from "../_shared/retour.ts";
 import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, garderOfficiels, officielRecent } from "../_shared/jugement.ts";
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
@@ -1334,7 +1335,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const recu = `${vue ? vue.texte : ""}\n${body.attachment_text ?? ""}\n${demandeSiArnaque(body.message) ? body.message : ""}`.trim();
     const securite = consigneSecurite({ recu, page: pageLue, liens: findLinks(`${body.message}\n${(body.attachment_text ?? "").slice(0, 9000)}`) });
     if (securite) { noteLien += `\n\n${securite}`; cleReponse = null; }
-    const extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
+    let extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
     const services = body.voice || ownText ? "" : consigneServices(body.message);
     const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "", notePays = pays && !body.voice ? consignePays(pays) : "";
@@ -1451,6 +1452,30 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               const garde = Boolean(mieux && !mieux.coupe && !resultatAbsent(plan, mieux.text) && graves(mieux.text) < Math.max(1, graves(r.rewritten_text))); console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
               if (garde) { r = { ...r, rewritten_text: mieux!.text, status: "rewritten", attempts: 1, model_used: `${mieux!.provider} · ${mieux!.model}`, unresolved: constater(mieux!.text, ctx).filter((i) => i.severity !== "low"), changes: [{ type: "calculation_error", old_value: `${absent.nom} : résultat absent`, new_value: `${absent.operation} = ${absent.resultat}`, evidence_used: true, evidence: `${absent.operation} = ${absent.resultat}` }] }; r = { ...r, verification: { required: true, status: r.unresolved.length ? "refused" : "accepted" } }; }
               else constats.push({ controle: "calculs", etat: "reserve" });
+            }
+            // Étape 7 → 3 : une preuve manque toujours. Retour au choix des outils : une recherche ciblée, puis une seule réécriture contrôlée.
+            const manque = factuel && demander && !reglages.eco && !webCoupe && webSearchAvailable() ? sansPreuve(r.unresolved) : [];
+            if (manque.length && !sse.signal.aborted) {
+              const t1 = Date.now(), connues = new Set(found.map((x) => x.url)), q = await agir("chercher_web", { demande: rechercheCiblee(prevQuery ?? lisible, r.rewritten_text, manque), max: 5, changeant: true }, { delai: 5000 });
+              const nouvelles = q.ok ? juger((q.donnees as { resultats: WebHit[] }).resultats.filter((h) => !connues.has(h.url) && !estDictionnaire(h.url)), { message: lisible, change, faible: lowTrust }).slice(0, 4).map((h, k) => ({ ...h, n: found.length + 1 + k })) : [];
+              let issue = "sans_source";
+              if (nouvelles.length) {
+                const pages = new Map<string, string>(), numero = (u: string) => nouvelles.find((x) => x.url === u)?.n;
+                await Promise.all(aOuvrir(nouvelles).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && passage(sanitizeSourceText(p.text), prevQuery ?? lisible); if (t) pages.set(h.url, t); }));
+                const bloc = nouvelles.map((h) => `[${h.n}]${etiquette(h, numero, change)} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${sanitizeSourceText(h.content).slice(0, 500)}${pages.has(h.url) ? `\nPage ouverte à l'instant : ${pages.get(h.url)}` : ""}`).join("\n");
+                const ctx2: Contexte = { ...ctx, extraits: `${ctx.extraits ?? ""}\n${bloc}` };
+                let neuf = "";
+                if (choisirApresRetour(r.rewritten_text, "", ctx2) !== "prouvee") neuf = keepValidCitations(await hostedChat([...messages, { role: "assistant", content: r.rewritten_text.slice(0, 6000) }, { role: "user", content: consigneRetour(manque, bloc) }], () => {}, { ...reglages, secours: undefined, effort: "low", temperature: 0.1, timeoutMs: 14_000, deadlineMs: 14_000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""), found.length + nouvelles.length);
+                issue = choisirApresRetour(r.rewritten_text, neuf, ctx2);
+                if (issue !== "inchangee") {
+                  for (const h of nouvelles) { found.push({ n: h.n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: h.niveau === "faible" ? 1 : h.niveau === "officiel" ? 3 : 2 }); textesWeb.set(h.n, `${h.title} ${h.content} ${pages.get(h.url) ?? ""} ${h.date ?? ""}`); juges.push(h); }
+                  extracts = ctx2.extraits!; ctx.extraits = ctx2.extraits;
+                  const texte = issue === "corrigee" ? neuf : r.rewritten_text;
+                  r = { ...r, rewritten_text: texte, status: "rewritten", unresolved: constater(texte, ctx).filter((i) => i.severity !== "low"), changes: [...r.changes, ...(issue === "corrigee" ? manque.map((i) => ({ type: i.type, old_value: i.original_value, new_value: "", evidence_used: true, evidence: "nouvelle recherche" })) : [])] };
+                  if (issue === "prouvee") constats.push({ controle: "sources", etat: "ok" });
+                }
+              }
+              console.log("aura-retour", JSON.stringify({ manque: manque.length, sources: nouvelles.length, issue, restent: r.unresolved.length, ms: Date.now() - t1 }));
             }
             out.text = r.rewritten_text; relu = r.changes.length > 0; reecriture = r;
             const touche = (x: { type: string }) => /calc|table|unit/.test(x.type) ? "calculs" as const : /fact|shift/.test(x.type) ? "sources" as const : "demande" as const;
