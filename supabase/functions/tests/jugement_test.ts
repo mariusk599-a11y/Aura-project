@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, independantes, juger, passage, reserveSources } from "../_shared/jugement.ts";
+import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, garderOfficiels, independantes, juger, officielRecent, passage, reserveSources } from "../_shared/jugement.ts";
 const NOW = Date.parse("2026-12-26"), h = (url: string, content: string, date: string | null = null) => ({ title: url, url, content, date }), faible = (u: string) => /facebook|reddit/.test(u);
 const J = (hits: ReturnType<typeof h>[], message = "Quel est le tarif du passeport ?", change = true) => juger(hits, { message, change, faible, now: NOW });
 const TEXTE = "Le gouvernement a annoncé mardi que le tarif du passeport ordinaire passera à quarante mille francs dès le mois de janvier prochain selon le communiqué officiel publié";
@@ -44,4 +44,10 @@ Deno.test("sources : une règle sans site officiel est dite ; un tableau court e
   assertEquals(reserveSources("L'âge est de 62 ans [1].", J([h("https://www.info-retraite.fr/1", "x", "2026-11-01")]), true, true), "");
   const p = passage("À partir de quel âge un salarié peut-il partir en retraite ?\nVous êtes né entre le 1er janvier 1963 et le 31 mars 1965\n62 ans et 9 mois\nEntre le 1er avril 1965 et le 31 décembre 1965\n63 ans\nL&#x27;âge dépend de la date de naissance.", "Quel est l'âge légal de la retraite ?")!; assert(p.includes("62 ans et 9 mois") && p.includes("63 ans") && p.includes("L'âge"), p);
   assert(consigneSources(prive, true, true).includes("n'est pas encore la loi"));
+});
+
+Deno.test("sources : l'organisme officiel écarté par le tri revient ; une page officielle ancienne ne suffit pas", () => {
+  const a = h("https://conseil.com/1", "a"), b = h("https://www.info.gouv.fr/1", "b", "2023-01-10"), c = h("https://www.service-public.gouv.fr/1", "c", "2026-08-14"), d = h("https://www.insee.fr/1", "d");
+  assertEquals(garderOfficiels([a], [c, a, b, d]).map((x) => x.url), [a.url, c.url, b.url]); assertEquals(garderOfficiels([a, b, c], [a, b, c, d]).length, 3); assertEquals(garderOfficiels([a], [a]).length, 1);
+  assert(!officielRecent([a, b, d], NOW)); assert(officielRecent([b, c], NOW)); assertEquals(J([b, a, c])[0].url, c.url);
 });

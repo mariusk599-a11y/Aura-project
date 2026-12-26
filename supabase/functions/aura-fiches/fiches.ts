@@ -5,7 +5,7 @@ import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache,
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
-import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, sansOfficiel } from "../_shared/jugement.ts";
+import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, garderOfficiels, officielRecent } from "../_shared/jugement.ts";
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
@@ -1258,14 +1258,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const demandes = planWeb.length ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(prevQuery ?? lisible)];
       const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
-      // Une règle sans aucun organisme officiel dans les résultats : une seconde recherche, limitée aux organismes reconnus.
+      // Une règle sans organisme officiel récent dans les résultats : une seconde recherche, limitée aux organismes reconnus.
       deRegle = change && !titulaire && !actualite && (official || aConfirmer(lisible));
-      if (deRegle && !body.voice && !webCoupe && sansOfficiel(trouves)) {
-        const r = await agir("chercher_web", { demande: demandes[0], reconnus: true, max: 4, changeant: true, memoire: false }, { delai: 5000 });
-        if (r.ok) for (const h of (r.donnees as { resultats: WebHit[] }).resultats) if (!dejaVus.has(h.url)) { dejaVus.add(h.url); trouves.unshift(h); }
+      if (deRegle && !body.voice && !webCoupe && !officielRecent(trouves)) {
+        const r = await agir("chercher_web", { demande: `${prevQuery ?? lisible} règle en vigueur${pays && !paysConcerne(lisible) ? ` ${pays.nom}` : ""}`, reconnus: true, max: 4, changeant: true }, { delai: 5000 });
+        if (r.ok) for (const h of (r.donnees as { resultats: WebHit[] }).resultats.toReversed()) if (!dejaVus.has(h.url)) { dejaVus.add(h.url); trouves.unshift(h); }
       }
       if (trouves.length) webCoupe = false;
-      const hits = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5);
+      const triees = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5), hits = deRegle ? garderOfficiels(triees, trouves) : triees;
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
       // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
       const wikiTitles = hits.map((h) => wikipediaTitle(h.url)).filter((x): x is { lang: string; title: string } => x !== null);

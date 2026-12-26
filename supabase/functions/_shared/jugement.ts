@@ -40,7 +40,7 @@ export function juger(hits: WebHit[], o: { message: string; change: boolean; fai
     const force = (j: number) => ({ officiel: 0, ordinaire: 1, faible: 2 })[l[j].niveau], origine = [...groupe].sort((a, b) => force(a) - force(b) || (l[b].ans ?? -1) - (l[a].ans ?? -1) || a - b)[0];
     for (const j of groupe) if (j !== origine) l[j].copieDe = l[origine].url;
   }
-  const recul = (x: Juge & { rang: number }) => x.rang + (x.niveau === "faible" ? 100 : 0) - (x.niveau === "officiel" ? 3 : 0) + (x.copieDe ? 2.5 : 0) + (x.interesse ? 2 : 0) + (o.change && x.ans !== null && x.ans > 2 ? 2 : 0);
+  const recul = (x: Juge & { rang: number }) => x.rang + (x.niveau === "faible" ? 100 : 0) - (x.niveau === "officiel" ? 3 : 0) + (x.copieDe ? 2.5 : 0) + (x.interesse ? 2 : 0) + (o.change && x.ans !== null && x.ans > 2 ? 4 : 0);
   return l.sort((a, b) => recul(a) - recul(b)).map(({ rang: _, ...x }) => x);
 }
 /** Pages à ouvrir pour de vrai : deux sources indépendantes au plus, jamais un réseau social ni un document lourd. */
@@ -66,6 +66,13 @@ export function etiquette(x: Juge, numero: (url: string) => number | undefined, 
 }
 /** Une règle (loi, âge, tarif, droit) ne se tranche pas avec des sites privés : sans organisme officiel, une recherche ciblée est faite, puis le manque est dit. */
 export const sansOfficiel = (l: { url: string }[]): boolean => !l.some((x) => reconnu(x.url));
+/** Un organisme officiel dont la page est datée de moins de deux ans : pour une règle, une page officielle ancienne décrit souvent la règle d'avant. */
+export const officielRecent = (l: WebHit[], now = Date.now()): boolean => l.some((x) => reconnu(x.url) && x.date !== null && now - Date.parse(x.date) < 2 * 31_557_600_000);
+/** Le tri par pertinence peut écarter l'organisme officiel : deux au plus reviennent, dans l'ordre où ils ont été trouvés. */
+export function garderOfficiels(tri: WebHit[], tous: WebHit[], max = 2): WebHit[] {
+  const deja = tri.filter((x) => reconnu(x.url)).length; if (deja >= max) return tri;
+  return [...tri, ...tous.filter((x) => reconnu(x.url) && !tri.some((y) => y.url === x.url)).slice(0, max - deja)];
+}
 export const independantes = (l: Juge[]): number => l.filter((x) => x.niveau !== "faible" && !x.copieDe && !x.interesse).length;
 export function consigneSources(l: Juge[], change: boolean, regle = false): string {
   if (!l.length) return "";
