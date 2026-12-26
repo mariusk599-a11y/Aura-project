@@ -105,4 +105,15 @@ Deno.test("mémoire : ce qui est déjà fixé sur un sujet revient, le plus réc
   // Une question générale n'emporte rien ; un seul mot commun sur deux ne suffit pas.
   assertEquals(sujetASoi("Comment ouvrir une boutique à Bouaké ?"), []);
   assertEquals(dejaFixe(m, "Où réparer mon ordinateur à Bouaké ?", o), []);
+  // Dans un projet, ses autres conversations comptent sans mot commun ; les autres, non.
+  const p = dejaFixe([{ ...u("p", "10", "On a choisi le nom « Riz d'Or » et finalement la couleur bleue."), projet: true }, ...m], "Fais une affiche", o);
+  assert(p.length === 1 && /Riz d'Or/.test(p[0]), p.join("\n"));
+});
+
+Deno.test("projet : ses consignes sont transmises, le mot « budget » reçoit une vraie réponse", async () => {
+  const { consigneProjet } = await import("../_shared/memoire.ts"), { demoModeOf } = await import("../../../web/src/demo.js");
+  const t = consigneProjet({ name: "Boutique", description: "Vendre du riz", instructions: "Réponds en tableau." });
+  assert(/Boutique/.test(t) && /Vendre du riz/.test(t) && /Réponds en tableau/.test(t) && /sécurité/.test(t)); assertEquals(consigneProjet(null), "");
+  for (const q of ["Quelles démarches pour ma boutique avec mon budget ?", "Mon budget est de 800 000 FCFA.", "Comment réduire mes dépenses ?", "Fais-moi un budget mensuel"]) assert(demoModeOf(q, null) !== "budget", q);
+  assertEquals(demoModeOf("Mon budget :\nLoyer 75000\nTransport 30000", null), "budget");
 });

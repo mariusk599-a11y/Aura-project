@@ -30,13 +30,13 @@ export interface Store {
   charge(user: string, credits: number, messageId: string, freePerDay: number): Promise<Balance & { charged?: number }>;
   profile(user: string): Promise<Profile>;
   memories(user: string): Promise<string[]>;
-  passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean }): Promise<Passe[]>;
+  passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean; projet?: string | null }): Promise<Passe[]>;
   retirerDepuis?(conversationId: string, user: string, texte: string, rang: number): Promise<number>;
   redactions?(user: string, sauf: string | null | undefined): Promise<string[]>;
   /** Texte d'un document envoyé dans la conversation : gardé pour la personne seule, jusqu'à ce qu'elle l'efface. */
   garderPiece?(user: string, conversation: string, nom: string, texte: string): Promise<void>;
   piecesEnvoyees?(user: string): Promise<string[]>;
-  project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
+  project(user: string, projectId: string): Promise<{ id: string; name: string; description?: string | null; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
   history(conversationId: string, limit: number): Promise<{ role: "user" | "assistant"; content: string }[]>;
@@ -140,7 +140,7 @@ export class SupabaseStore implements Store {
     return (d ?? []).map((m: { content: string }) => m.content);
   }
   /** Messages de cette personne, et d'elle seule, dans ses autres conversations : du plus récent au plus ancien. */
-  async passees(user: string, sauf: string | null | undefined, o: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean } = {}) {
+  async passees(user: string, sauf: string | null | undefined, o: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean; projet?: string | null } = {}) {
     const base = () => { let q = this.db.from("messages").select("conversation_id,role,content,created_at").eq("user_id", user).eq("status", "complete"); if (o.personne) q = q.eq("role", "user"); return sauf ? q.neq("conversation_id", sauf) : q; };
     const recents = base().order("created_at", { ascending: false }).limit(o.max ?? 120), jour = 86_400_000;
     // Une marge d'un jour de chaque côté couvre tous les fuseaux horaires ; le tri exact se fait ensuite.
@@ -148,6 +148,13 @@ export class SupabaseStore implements Store {
     const mots = (o.mots ?? []).filter((m) => /^[a-z]{4,}$/.test(m));
     const sujet = mots.length ? base().eq("role", "user").or(mots.map((m) => `content.ilike.*${m.replace(/[aceinouy]/g, "_")}*`).join(",")).order("created_at", { ascending: false }).limit(30) : null;
     const lots = await Promise.all([recents, dates, sujet].filter((q) => q !== null).map((q) => q.then((r) => must(r) ?? [])));
+    // Les autres conversations du même projet : elles comptent toujours, même sans mot commun.
+    if (o.projet) {
+      let c = this.db.from("conversations").select("id").eq("user_id", user).eq("project_id", o.projet).order("updated_at", { ascending: false }).limit(30);
+      if (sauf) c = c.neq("id", sauf);
+      const ids = (must(await c) ?? []).map((x: { id: string }) => x.id);
+      if (ids.length) lots.unshift((must(await this.db.from("messages").select("conversation_id,role,content,created_at").eq("user_id", user).eq("role", "user").eq("status", "complete").in("conversation_id", ids).order("created_at", { ascending: false }).limit(80)) ?? []).map((m: Passe) => ({ ...m, projet: true })));
+    }
     const vus = new Set<string>();
     return (lots.flat() as Passe[]).filter((m) => { const k = m.created_at + m.role + m.conversation_id; return !vus.has(k) && Boolean(vus.add(k)); }).sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
@@ -166,7 +173,7 @@ export class SupabaseStore implements Store {
     return ((must(await this.db.from("pieces_jointes").select("texte").eq("user_id", user).order("created_at", { ascending: false }).limit(20)) ?? []) as { texte: string }[]).map((x) => x.texte);
   }
   async project(user: string, id: string) {
-    return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());
+    return must(await this.db.from("projects").select("id,name,description,instructions").eq("id", id).eq("user_id", user).maybeSingle());
   }
   async conversation(user: string, id: string) {
     return must(await this.db.from("conversations").select("id,project_id,role_aura").eq("id", id).eq("user_id", user).maybeSingle());

@@ -103,3 +103,5 @@ Fonction utilisateur : `aura_delete_my_data` (droit à l'effacement).
 ## Mémoire du sujet (26 décembre 2026)
 
 Quand une demande parle des affaires de la personne (« ma boutique de riz »), `dejaFixe` (`_shared/memoire.ts`) reprend dans ses autres conversations ce qu'elle a déjà fixé sur ce sujet : budget, lieu, choix. Le plus récent passe d'abord, six éléments au plus. Cela accompagne aussi les réponses tirées de sources ou d'internet. Jamais pour une question générale, la santé, un sujet intime, ni si la personne a arrêté le souvenir de ses conversations. Rien n'est recopié ailleurs : une conversation effacée est oubliée.
+
+Projets : le nom, le but et les « Consignes pour Aura » du projet ouvert sont transmis à chaque réponse (`consigneProjet`), et ce qui est fixé dans ses autres conversations compte toujours. Une réponse donnée dans un projet n'est jamais gardée pour d'autres personnes.

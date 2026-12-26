@@ -86,3 +86,17 @@ Deno.test("applications : site accepté → code écrit d'après le plan ; servi
   assert(r.envois[0].includes("Projet accepté") && r.envois[0].includes("Salon Mina") && r.texte.includes("<title>Salon Mina</title>"));
   const q = await parler("Crée-moi une application pour ma boutique", [], ["pas de json"]); assert(q.texte.includes("question 1") && q.texte.includes("À quoi servira"));
 });
+
+Deno.test("projet : les consignes écrites par la personne arrivent jusqu'au modèle", async () => {
+  const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Bien sûr." } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  let demande: { projet?: string | null } = {};
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: ID, project_id: ID }), project: async () => ({ id: ID, name: "Riz d'Or", description: null, instructions: "Termine toujours par CONSIGNE-TEMOIN." }), passees: async (_u: string, _s: string, o: { projet?: string }) => { demande = o; return [{ conversation_id: "autre", role: "user", content: "Mon budget est de 800 000 FCFA pour la boutique.", created_at: "2026-12-01T10:00:00Z", projet: true }]; }, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [U("Que penses-tu de mon budget ?")], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  try {
+    await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message: "Que penses-tu de mon budget ?", conversation_id: ID }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text();
+  } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+  const tout = envois.join(""); assert(tout.includes("CONSIGNE-TEMOIN"), "consignes"); assert(tout.includes("800 000 FCFA"), "mémoire du projet"); assertEquals(demande.projet, ID);
+});

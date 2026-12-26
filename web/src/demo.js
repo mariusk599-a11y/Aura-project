@@ -7,7 +7,9 @@ const today = () => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', }).for
 export function demoModeOf(message, mode) {
   if (mode) return mode;
   const m = message.toLowerCase();
-  if (/budget|d[ée]penses|revenus/.test(m) || budgetTable(message).length >= 2) return 'budget';
+  // Le calculateur ne sert qu'à une vraie liste de montants : une question où figure le mot « budget » mérite une vraie réponse.
+  const postes = budgetTable(message).length;
+  if (postes >= 2 && message.split(/\n|;/).filter((l) => l.trim()).length <= postes + 2) return 'budget';
   if (/lettre|courrier|demande de|motivation/.test(m)) return 'courrier';
   if (/fiche de cours|le[çc]on|pr[ée]paration de cours/.test(m)) return 'cours';
   if (/panne|ne marche plus|ne d[ée]marre|fuite|court-circuit/.test(m)) return 'panne';
