@@ -149,7 +149,7 @@ async function discover(opts: Opts): Promise<Map<string, string[]>> {
           // Groq : quatre modèles, chacun avec son propre quota du jour (capacité multipliée quand l'un est épuisé).
           models = chooseModels(list.map((m: { id?: string; name?: string }) => String(m?.id ?? m?.name ?? "")).filter(Boolean), p, p.id === "groq" ? 4 : 2);
           report[p.id] = `liste lue (${list.length} modèles) → ${models.join(", ") || "aucun retenu"}`;
-        } else { await res.body?.cancel().catch(() => {}); report[p.id] = `liste illisible (HTTP ${res.status})`; if (res.status === 401 || res.status === 403) { report[p.id] += " : clé refusée"; return; } }
+        } else { await res.body?.cancel().catch(() => {}); report[p.id] = `liste illisible (HTTP ${res.status})`; if (res.status === 401 || res.status === 403) { report[p.id] += " : clé refusée"; result.set(p.id, []); return; } }
       } catch (e) { report[p.id] = `liste injoignable (${e instanceof Error ? e.message.slice(0, 60) : "erreur"})`; }
     } else report[p.id] = "pas de liste publiée";
     result.set(p.id, models.length ? models : p.fallback);
@@ -324,6 +324,8 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
         lastError = `${p.id}/${model} : HTTP ${res.status}`;
         if (res.status >= 500) noterLent(`${p.id}/${model}`);
         if (res.status === 401 || res.status === 403) break;   // clé refusée : service suivant
+        // Modèle retiré par le service : il n'est plus proposé jusqu'à la prochaine lecture de la liste.
+        if (res.status === 404 || res.status === 410) models.set(p.id, (models.get(p.id) ?? p.fallback).filter((m) => m !== model));
         continue;                                               // modèle indisponible ou quota : modèle suivant
       }
       let text = "", commence = false; const fin: { coupe?: boolean } = {};
