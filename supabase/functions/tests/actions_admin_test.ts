@@ -27,7 +27,7 @@ Deno.test("e-mail : demande d'envoi reconnue, simple rédaction laissée", () =>
 });
 Deno.test("les boutons de la conversation correspondent aux phrases du serveur", async () => {
   const { choixDe } = await import("../../../web/src/choix.js") as { choixDe: (t: string) => { nom: string; dire?: string }[] }, w = monde({ admin: true }), dits = async (m: string) => choixDe(await w.dire(m)).filter((c) => c.dire).map((c) => c.dire!);
-  assertEquals((await dits("Envoie un e-mail à a@b.fr pour dire bonjour")).map(lireAccord), ["oui", "reponses", "non"]); assertEquals((await dits("Rappelle-moi demain à 9 h de lire")).map(lireAccord), ["oui", "non"]);
+  assertEquals((await dits("Envoie un e-mail à a@b.fr pour dire bonjour")).map(lireAccord), ["oui", "non"]); assertEquals((await dits("Rappelle-moi demain à 9 h de lire")).map(lireAccord), ["oui", "non"]);
   const q = await dits("Rappelle-moi d'acheter du pain"); assertEquals(q.length, 3); for (const m of q) { const r = lireRappel(m, ICI, 6); assertEquals(r?.quoi, "Acheter du pain", m); assert(r?.quand, m); }
   assertEquals(choixDe("Voici un e-mail pour votre patron."), []);
 });

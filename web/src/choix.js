@@ -2,8 +2,8 @@
 /** Les phrases viennent du serveur (`_shared/actions_admin.ts`) ; un test vérifie qu'elles restent les mêmes. `ecrire` : la personne complète elle-même. */
 export function choixDe(texte) {
   const t = String(texte ?? '');
-  if (/^\*\*Voici l'e-mail\. Il n'est pas encore envoyé\.\*\*/.test(t)) return [{ nom: 'Envoyer', dire: 'Oui, envoie', fort: true }, { nom: 'Envoyer et recevoir sa réponse', dire: 'Oui, avec réponses' }, { nom: 'Modifier', ecrire: 'Change ' }, { nom: 'Annuler', dire: 'Non, annule' }];
-  if (/Rien n'est encore programmé\. Répondez \*\*oui\*\*/.test(t)) return [{ nom: 'Confirmer', dire: 'Oui, je confirme', fort: true }, { nom: 'Annuler', dire: 'Non, annule' }];
+  if (/^\*\*Voici l'e-mail\. Il n'est pas encore envoyé\.\*\*/.test(t)) return [{ nom: 'Envoyer', dire: 'Oui, envoie', fort: true }, { nom: 'Modifier', ecrire: 'Change ' }, { nom: 'Annuler', dire: 'Non, annule' }];
+  if (/Rien n'est encore programmé\. Vous confirmez \?/.test(t)) return [{ nom: 'Confirmer', dire: 'Oui, je confirme', fort: true }, { nom: 'Annuler', dire: 'Non, annule' }];
   const m = /^Quand dois-je vous rappeler « (.{1,300}?) » \?/.exec(t);
   return m ? [['Dans 1 heure', 'dans 1 heure'], ['Ce soir à 19 h', 'ce soir à 19 h'], ['Demain à 9 h', 'demain à 9 h']].map(([nom, q]) => ({ nom, dire: `Rappelle-moi ${q} : ${m[1]}` })).concat({ nom: 'Autre moment', ecrire: `Rappelle-moi  : ${m[1]}`, place: 13 }) : [];
 }

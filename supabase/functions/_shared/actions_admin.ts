@@ -49,10 +49,10 @@ export function lireAccord(message: string): "oui" | "non" | "reponses" | null {
 /** « Plus court », « change l'objet », « ajoute que… » : l'e-mail proposé est repris, pas envoyé. */
 const REPRISE = /^(?:non[ ,]+)?(?:(?:peux-tu|tu peux|il faut) )?(?:plus (?:court|long|poli|simple|direct|chaleureux|formel)|moins |change|modifie|remplace|corrige|ajoute|enleve|retire|supprime la|raccourci|rallonge|mets|met |dis |ecris |signe|traduis|refais|l'objet|l'adresse)/;
 const LETTRE = "**Voici l'e-mail. Il n'est pas encore envoyé.**";
-export const direCourriel = (c: { a: string; objet: string; texte: string }) => `${LETTRE}\n\n**À :** ${c.a}\n**Objet :** ${c.objet}\n\n${c.texte.split("\n").map((l) => `> ${l}`).join("\n")}\n\nRépondez **oui** pour l'envoyer, **non** pour l'annuler, ou dites-moi quoi changer. Pour recevoir sa réponse sur votre adresse, répondez **avec réponses** : votre adresse sera alors visible.`;
+export const direCourriel = (c: { a: string; objet: string; texte: string }) => `${LETTRE}\n\n**À :** ${c.a}\n**Objet :** ${c.objet}\n\n${c.texte.split("\n").map((l) => `> ${l}`).join("\n")}\n\nJe l'envoie ?`;
 
 /** Présente dans chaque proposition : un « oui » ne vaut que s'il répond juste après elle. */
-const ACCORD = "Rien n'est encore programmé. Répondez **oui** pour confirmer, ou **non** pour annuler.";
+const ACCORD = "Rien n'est encore programmé. Vous confirmez ?";
 type Moyens = { store: Store; user: { id: string; is_anonymous: boolean }; conversation: string; zone: string; ici: Date; dernier: string | null; prenom: string | null; ecrire: (m: ChatMessage[]) => Promise<string> };
 const quandDe = (l: Record<string, unknown>) => ({ cadence: l.cadence as Cadence, minutes: Number(l.minutes ?? 0), jour: (l.jour_semaine ?? null) as number | null });
 const dire = (l: Record<string, unknown>, premiere: Date) => (l.donnees as { rappel?: boolean })?.rappel ? direRappel(String(l.consigne), quandDe(l), premiere, String(l.fuseau), Boolean((l.donnees as { courriel?: boolean }).courriel)) : direProgramme({ ...quandDe(l), consigne: String(l.consigne), defaut: false, decalage: 0 }, String(l.fuseau), premiere);

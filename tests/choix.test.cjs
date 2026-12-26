@@ -4,7 +4,7 @@ const page0 = fs.readFileSync(path.resolve(__dirname, '..', 'dist', 'index.html'
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(page0); });
 const user = { id: '1', email: 'a@exemple.org', is_anonymous: false, aud: 'authenticated', role: 'authenticated' };
-const MAIL = "**Voici l'e-mail. Il n'est pas encore envoyé.**\n\n**À :** paul@exemple.org\n**Objet :** Réunion de lundi\n\n> Bonjour Paul,\n> La réunion est lundi à 9 h.\n\nRépondez **oui** pour l'envoyer, **non** pour l'annuler, ou dites-moi quoi changer.", RAPPEL = "**Rappel à confirmer**\n\n« Lire », demain.\n\nRien n'est encore programmé. Répondez **oui** pour confirmer, ou **non** pour annuler.";
+const MAIL = "**Voici l'e-mail. Il n'est pas encore envoyé.**\n\n**À :** paul@exemple.org\n**Objet :** Réunion de lundi\n\n> Bonjour Paul,\n> La réunion est lundi à 9 h.\n\nJe l'envoie ?", RAPPEL = "**Rappel à confirmer**\n\n« Lire », demain.\n\nRien n'est encore programmé. Vous confirmez ?";
 srv.listen(4288, async () => {
   const b = await chromium.launch();
   try {
@@ -15,7 +15,7 @@ srv.listen(4288, async () => {
     await p.goto('http://localhost:4288/'); await p.waitForTimeout(900);
     const n = (x) => p.waitForFunction((k) => document.querySelectorAll('.msg.assistant .msg-actions:not([hidden])').length === k, x), visibles = () => p.locator('.choix-action button:visible').allInnerTexts();
     await p.fill('#input', 'Envoie un e-mail à paul@exemple.org'); await p.click('#sendBtn'); await n(1);
-    check((await visibles()).join('|') === 'Envoyer|Envoyer et recevoir sa réponse|Modifier|Annuler', 'e-mail : quatre choix'); check(envois.length === 1, 'rien ne part sans appui'); if (process.env.CAPTURE) await p.screenshot({ path: process.env.CAPTURE });
+    check((await visibles()).join('|') === 'Envoyer|Modifier|Annuler', 'e-mail : trois choix'); check(envois.length === 1, 'rien ne part sans appui'); if (process.env.CAPTURE) await p.screenshot({ path: process.env.CAPTURE });
     await p.click('.choix-action >> text="Modifier"'); check(await p.inputValue('#input') === 'Change ' && envois.length === 1, '« Modifier » laisse écrire, sans envoyer');
     reponse = RAPPEL; await p.click('.choix-action button.primary'); await n(2); check(envois[1] === 'Oui, envoie', 'un appui répond à ma place'); check(await p.inputValue('#input') === 'Change ', 'le brouillon est gardé');
     check((await visibles()).join('|') === 'Confirmer|Annuler', 'les anciens boutons disparaissent'); await p.fill('#input', '');

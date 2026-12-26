@@ -9,7 +9,7 @@
 ## Déroulement pour l'administrateur
 1. Le serveur (`_shared/actions_admin.ts`) reconnaît la demande, sans modèle, et vérifie le rôle.
 2. L'action est enregistrée comme **proposée** (table `actions_admin`, migration `070_actions_admin.sql`) et montrée en entier.
-3. Tout se passe dans la conversation : « oui » juste après la proposition, « non » pour annuler. Un e-mail peut être corrigé avant (« plus court », « change l'objet »). Un modèle peut écrire le texte, jamais choisir le destinataire ni envoyer.
+3. Tout se passe dans la conversation : « oui » juste après la proposition, « non » pour annuler. Un e-mail peut être corrigé avant (« plus court », « change l'objet »). « Oui, avec réponses » donne aussi l'adresse de l'administrateur au destinataire. Les choix sont des boutons sous la réponse (`web/src/choix.js`). Un modèle peut écrire le texte, jamais choisir le destinataire ni envoyer.
 4. `aura_action_prendre` réserve l'action : une seule exécution, dans la journée. L'exécuteur refuse tout outil `modifie` sans administrateur et confirmation.
 5. Le résultat est vrai : fait (avec la référence du service), refusé, ou inconnu si le service n'a pas répondu.
 
