@@ -28,7 +28,10 @@ function fakeServer() {
     if (url.pathname === '/functions/v1/aura-media') { calls.media++; const buf = req.postDataBuffer() || Buffer.alloc(0); calls.mediaSizes.push(buf.length); calls.lastMediaBody = buf.toString('latin1'); return json(200, { text: 'Ça va bien, et toi ?', language: 'french', name: 'oral.webm' }); }
     if (url.pathname === '/functions/v1/aura-fiches') {
       const body = JSON.parse(req.postData() || '{}'); calls.fiches.push(body);
-      const ev = [['state', { state: 'writing' }], ['delta', { text: 'Très bien, merci ! Et toi, ta journée ?' }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: 'Très bien, merci ! Et toi, ta journée ?' }]];
+      // Test de voix : deux phrases, puis le résultat.
+      const phrase = (n) => `**Phrase ${n} sur 2**\n\n**« Phrase à lire numéro ${n}. »**`, lues = calls.fiches.filter((b) => b.message !== 'Teste ma voix').length;
+      const dit = !calls.fiches.some((b) => b.message === 'Teste ma voix') ? 'Très bien, merci ! Et toi, ta journée ?' : lues < 2 ? `Tout entendu.\n\n${phrase(lues + 1)}` : '**Test de voix terminé.**';
+      const ev = [['state', { state: 'writing' }], ['delta', { text: dit }], ['done', { message_id: '22222222-2222-4222-8222-222222222222', conversation_id: '33333333-3333-4333-8333-333333333333', cited: [], charged: 0, final_text: dit }]];
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: ev.map(([e, d]) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`).join('') });
     }
     if (url.pathname.startsWith('/rest/v1/profiles')) return /vnd\.pgrst\.object/.test(req.headers().accept || '') ? json(200, { display_name: 'Awa', is_anonymous: true }) : json(200, [{ display_name: 'Awa' }]);
@@ -105,6 +108,16 @@ const repos = (page) => page.evaluate(() => document.querySelector('#micBtn').ge
     }),
     scenario('micro refusé : message clair et bouton remis au repos', 'refus', async (page, calls, attendre) => {
       await page.click('#micBtn'); await attendre(() => page.evaluate(() => /Micro refusé/.test(document.body.innerText)), 'aucun message'); assert(await repos(page), 'le micro reste allumé');
+    }),
+    scenario('test de voix : un seul toucher, le micro s’arrête seul, la phrase suivante s’écoute, rien n’est soufflé à l’écoute', 'marche', async (page, calls, attendre) => {
+      await page.fill('#input', 'Teste ma voix'); await page.click('#sendBtn'); await page.waitForSelector('.msg:last-child [data-lire]');
+      assert(await micro(page) === 0, 'micro ouvert avant l’accord'); assert(await page.evaluate(() => [...document.querySelectorAll('.msg:last-child .choix-action button')].map((b) => b.textContent).join()) === 'Lire la phrase,Passer,Arrêter', 'boutons');
+      if (process.env.CAPTURE) await page.screenshot({ path: process.env.CAPTURE + '-essai-voix.png' });
+      await page.click('.msg:last-child [data-lire]'); await attendre(() => page.evaluate(() => /Test de voix terminé/.test(document.querySelector('.msg:last-child').textContent)), 'le test ne se termine pas seul', 45000);
+      assert(calls.media === 2 && calls.fiches.length === 3 && calls.fiches[1].message === 'Ça va bien, et toi ?', `${calls.media} écoutes, ${calls.fiches.length} messages`); assert(!/name="contexte"/.test(calls.lastMediaBody), 'la phrase affichée est soufflée à l’écoute');
+      await page.waitForTimeout(1500); assert(await micro(page) === 2 && await repos(page), 'micro rouvert après la fin');
+      // La dictée ordinaire n'a pas changé : relue avant l'envoi, avec l'aide du contexte.
+      await page.click('#micBtn'); await page.waitForTimeout(1500); await page.click('#micBtn'); await attendre(async () => /toi/.test(await page.inputValue('#input')), 'dictée ordinaire'); await page.waitForTimeout(400); assert(calls.fiches.length === 3 && /name="contexte"/.test(calls.lastMediaBody), 'dictée ordinaire modifiée');
     }),
     scenario('conversation orale : un micro muet est rouvert et la phrase part', 'muet', async (page, calls, attendre) => {
       await page.click('#oralBtn'); await attendre(() => calls.fiches.length, 'rien envoyé'); assert(await micro(page) >= 2, 'micro non rouvert');

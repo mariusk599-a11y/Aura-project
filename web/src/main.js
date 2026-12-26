@@ -95,7 +95,7 @@ async function boot() {
   });
   dictation = new Dictation({
     // Le texte dicté s'affiche dans la zone de saisie, après ce qui y était déjà : la personne relit, corrige, puis envoie elle-même.
-    onText: (text, final) => { const el = $('#input'); el.value = [S.avantDictee, text].filter(Boolean).join(' '); autosize(); el.scrollTop = el.scrollHeight; if (final && text && localStorage.getItem('aura-voice-send') === 'oui') send(); },
+    onText: (text, final) => { const el = $('#input'); el.value = [S.avantDictee, text].filter(Boolean).join(' '); autosize(); el.scrollTop = el.scrollHeight; if (final && text && (S.lecture || localStorage.getItem('aura-voice-send') === 'oui')) { S.lectureSuite = S.lecture; S.lecture = false; send(); } },
     onLevel: (lvl) => { engine.setMicLevel(lvl / 3); vagueMicro(lvl); },
     onState: (st, msg) => {
       setAura(st === 'listening' ? 'listening' : st === 'transcribing' ? 'thinking' : 'idle');
@@ -103,7 +103,7 @@ async function boot() {
     },
     onTemps: (s) => { $('#recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
     peutTranscrire: () => S.backend?.kind === 'remote',
-    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion()), contexteDiscussion()),
+    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion()), S.lecture ? '' : contexteDiscussion()),   // test de voix : la phrase affichée ne doit pas être soufflée à l'écoute
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -197,6 +197,12 @@ function vagueMicro(n) {
   const w = $('#recWave'), i = w.firstElementChild;
   if (i && $('#recBar').dataset.etat === 'listening') { i.style.height = `${Math.round(10 + n * 90)}%`; w.append(i); }
 }
+/** Test de voix : une phrase à lire ; le micro s'arrête seul après le silence et le texte entendu part tel quel. */
+async function lirePhrase() {
+  if (S.streaming || dictation.active) return;
+  speaker.stop(); S.avantDictee = ''; S.lecture = true;
+  try { await dictation.start({ silenceMs: 1500, courtMs: 2200, attenteMs: 25000, maxMs: 30000 }); } catch (e) { toast(e.message, true); } finally { S.lecture = false; }
+}
 function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, innerHeight * 0.4)}px`; }
 
 // ------------------------------------------------------------------ Accueil
@@ -286,10 +292,12 @@ function bindUi() {
   });
   $('#micBtn').addEventListener('click', async () => {
     if (dictation.active) return dictation.stop();
+    if (document.querySelector('#messages .msg:last-child [data-lire]')) return lirePhrase();
+    S.lecture = false;
     speaker.stop(); S.avantDictee = $('#input').value.trim();
     try { await dictation.start(); } catch (e) { toast(e.message, true); }
   });
-  $('#recCancel').addEventListener('click', () => dictation.cancel());
+  $('#recCancel').addEventListener('click', () => { S.lecture = false; dictation.cancel(); });
   $('#attachBtn').addEventListener('click', () => { if (S.backend.kind === 'local') return toast('L’import de fichiers nécessite la connexion au serveur Aura.', true); S.versFichiers = false; $('#fileInput').click(); });
   $('#fileInput').addEventListener('change', async (e) => { const l = [...e.target.files]; e.target.value = ''; const garder = S.versFichiers; S.versFichiers = false; if (garder) { for (const f of l) await uploadFile(f); } else joindre(l); });
   // Une image copiée ou un fichier déposé sur la discussion se joint de la même façon.
@@ -568,7 +576,9 @@ function fillAssistant(li, text, sources, final) {
   hydrateImages(body);
   if (final) {
     hydraterCreations(li);
-    poserChoix(li, text, { dire: (t) => { if (S.streaming) return; const e = $('#input'), brouillon = e.value; e.value = t; send(); if (brouillon && !e.value) { e.value = brouillon; autosize(); } }, ecrire: (t, i) => { const e = $('#input'); e.value = t; autosize(); e.focus(); e.setSelectionRange(i, i); } });
+    poserChoix(li, text, { dire: (t) => { if (S.streaming) return; const e = $('#input'), brouillon = e.value; e.value = t; send(); if (brouillon && !e.value) { e.value = brouillon; autosize(); } }, ecrire: (t, i) => { const e = $('#input'); e.value = t; autosize(); e.focus(); e.setSelectionRange(i, i); }, lire: lirePhrase });
+    // Test de voix : après une phrase lue, la suivante s'écoute sans nouveau toucher.
+    if (S.lectureSuite) { S.lectureSuite = false; if (li.querySelector('[data-lire]')) setTimeout(() => { if (li.isConnected && !li.nextElementSibling && !document.hidden && !S.streaming && !dictation.active) lirePhrase(); }, 700); }
   }
   if (li._essais) for (const i of Object.keys(li._essais)) peindreEssai(li, i);
   li._codes?.forEach((i) => deplierCode(li.querySelector(`figure.code[data-block="${i}"]`), true));

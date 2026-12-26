@@ -2,6 +2,7 @@
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { fuseauSur } from "../_shared/taches.ts";
+import { attendLecture, demandeEssaiVoix, menerEssaiVoix } from "../_shared/essai_voix.ts";
 import { degres, direCertitude, type Lue } from "../_shared/certitude.ts";
 import { consigneObjectif, CONSIGNE_PLAN_B, demandePlanB, suivreObjectif } from "../_shared/objectif.ts";
 import { avecContexte, CONSIGNE_COURRIEL, courrielAEcrire, demandeCourriel, montrer, rediger } from "../_shared/methode_courriel.ts";
@@ -703,7 +704,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const donnees = body.attachment_garde ?? body.attachment_text ?? "", tableauDuFil = donnees ? "" : filAvant.slice().reverse().find((m) => lireTables(m.content).length)?.content ?? "";
   const intention = comprendreDemande(body.message, { piece: Boolean(donnees || tableauDuFil || body.images?.length) }), enFrancais = /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr");
   let mission: string | null = null;
-  if (!body.voice && !estCode && enFrancais && !body.images?.length) {
+  // Test de voix : Aura dirige la lecture. Une phrase lue n'est jamais prise pour une demande.
+  const dernierDit = filAvant.at(-1)?.role === "assistant" ? filAvant.at(-1)!.content : null;
+  const essaiVoix = !body.voice && !examen && !deps.tache && !pieceNeuve && !body.modifie && !DISTRESS.test(body.message) && !forbiddenRequest(body.message) && (attendLecture(dernierDit) || demandeEssaiVoix(body.message));
+  if (essaiVoix) {
+    mission = await menerEssaiVoix(body.message, { dernier: dernierDit, fil: async () => { const l = await store.history(conversationId!, 80); return l.at(-1)?.role === "user" ? l : [...l, { role: "user" as const, content: body.message }]; } });
+    fichier = null;
+  }
+  if (!mission && !body.voice && !estCode && enFrancais && !body.images?.length) {
     if (missionTableau(intention) && lireTables(donnees || tableauDuFil).length) {
       const r = await agir("analyser_tableau", { nom: donnees ? (body.attachment_name ?? "tableau").slice(0, 300) : "tableau", texte: donnees || tableauDuFil, coupe: donnees.length >= 40_000 || !body.attachment_garde && donnees.includes("[…]"), taches: intention.operations.map((o) => o.tache), format: intention.format });
       const m = r.ok ? r.donnees as Awaited<ReturnType<typeof menerTableau>> : null;
@@ -870,7 +878,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return lirePlanTravail(r.text, [body.message, ...echanges.filter((m) => m.role === "user").map((m) => m.content)].join("\n"),
       (operation) => { const c = agir.direct("calculer", { operation }, { origine: "modele" }); return c.ok ? (c.donnees as { resultat: number }).resultat : null; });
   }).catch(() => null);
-  const calc = detresse ? null : calculate(body.message);
+  const calc = detresse || essaiVoix ? null : calculate(body.message);
   if (detresse) {
     answer = distressAnswer(paysConcerne(body.message, userTimeZone(body)));
     used = "detresse";

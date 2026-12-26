@@ -22,9 +22,10 @@ export class Dictation {
   }
   get active() { return Boolean(this.rec || this.prise || this.occupe); }
 
-  async start() {
+  /** `reglages` : options de la prise de son (arrêt seul après un silence, pour le test de voix). */
+  async start(reglages) {
     const { Rec } = voiceSupport();
-    if (this.peutTranscrire() && typeof MediaRecorder !== 'undefined') return this.enregistrer();
+    if (this.peutTranscrire() && typeof MediaRecorder !== 'undefined') return this.enregistrer(reglages);
     if (!Rec) throw new Error('Le message vocal n’est pas disponible sur ce navigateur. Essayez Chrome.');
     const rec = new Rec(); let texte = '', erreur = '', entendu = false;
     rec.lang = navigator.language || 'fr-FR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
@@ -51,12 +52,12 @@ export class Dictation {
     this.onState('listening');
   }
 
-  async enregistrer() {
+  async enregistrer(reglages) {
     const jeton = ++this.jeton; this.occupe = this.ouverture = true; this.onState('opening');
     try {
       const stream = await ouvrirMicro(); if (jeton === this.jeton) this.ouverture = false;
       if (jeton !== this.jeton) return stream.getTracks().forEach((t) => t.stop());
-      this.prise = enregistrerPhrase(stream, { onLevel: (n, seuil) => this.onLevel(niveauVisible(n, seuil)), onTemps: this.onTemps });
+      this.prise = enregistrerPhrase(stream, { onLevel: (n, seuil) => this.onLevel(niveauVisible(n, seuil)), onTemps: this.onTemps, ...reglages });
       this.onState('listening');
       const son = await this.prise.fini; this.prise = null;
       if (jeton !== this.jeton) return;
