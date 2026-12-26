@@ -40,13 +40,35 @@ const CONTINENTS = ["Afrique", "Europe", "Amérique", "Asie", "Océanie", "Sujet
 
 /** Sujets : reconnus par le fil, sinon par les mots de la nouvelle. */
 const THEMES: { nom: string; demande: string; fil: RegExp; r: RegExp }[] = [
-  { nom: "Économie", demande: "economi\\w*|financi\\w*|finances?|bourse|affaires", fil: /economi|%C3%A9conomi|\/business/i, r: mots("economi\\w+|economy|bourse|inflation|croissance|banques?|banks?|marches? financiers?|petrole|oil|cacao|impots?|emplois?|chomage|usines?|milliards?|billions?|commerce|tariffs?|droits de douane|entreprises?") },
-  { nom: "Santé", demande: "sante|sanitaires?|medicale?s?", fil: /sante|health|who\.int/, r: mots("sante|health|epidemi\\w+|epidemics?|ebola|cholera|covid|grippe|virus|vaccin\\w*|vaccines?|cancers?|hopita\\w+|hospitals?|medicaments?|maladies?|diseases?") },
-  { nom: "Sciences et technologie", demande: "sciences?|scientifiques?|technologi\\w*|tech|numeriques?|environnement|climat\\w*", fil: /science|pixels|eco-tech|%C3%A9co-tech|technolog|nature\.com/, r: mots("sciences?|scientifi\\w+|scientists?|chercheurs?|researchers?|intelligence artificielle|ia|ai|astronautes?|astronauts?|spatiale?s?|nasa|fusee|robots?|quantique|cyber\\w+|climat\\w*|climate|smartphones?|google|openai|donnees") },
-  { nom: "Culture", demande: "culture|culturelle?s?|cinema|musique|people", fil: /culture|entertainment/, r: mots("cinema|films?|musi\\w+|chant\\w+|albums?|festivals?|livres?|romans?|theatre|musees?|museums?|expositions?|acteurs?|actrices?|actors?|singers?|artistes?|series? televisee?s?") },
-  { nom: "Sport", demande: "sports?|sportive?s?|foot|football", fil: /sport/, r: /(?!)/ },
+  { nom: "Économie", demande: "economi\\w*|financi\\w*|finances?|bourse|affaires", fil: /economi|%C3%A9conomi|\/business\b/i, r: mots("economi\\w+|economy|bourse|inflation|croissance|banques?|banks?|marches? financiers?|petrole|oil|cacao|impots?|emplois?|chomage|usines?|milliards?|billions?|commerce|tariffs?|droits de douane|entreprises?") },
+  { nom: "Santé", demande: "sante|sanitaires?|medicale?s?", fil: /sante|[Hh]ealth|who\.int/, r: mots("sante|health|epidemi\\w+|epidemics?|ebola|cholera|covid|grippe|virus|vaccin\\w*|vaccines?|cancers?|hopita\\w+|hospitals?|medicaments?|maladies?|diseases?") },
+  { nom: "Sciences et technologie", demande: "sciences?|scientifiques?|technologi\\w*|tech|numeriques?|internet|informatique", fil: /[Ss]cience|pixels|eco-tech|%C3%A9co-tech|technolog|nature\.com/, r: mots("sciences?|scientifi\\w+|scientists?|chercheurs?|researchers?|intelligence artificielle|ia|ai|astronautes?|astronauts?|spatiale?s?|nasa|fusee|robots?|quantique|cyber\\w+|climat\\w*|climate|smartphones?|google|openai|donnees") },
+  { nom: "Culture", demande: "culture|culturelle?s?", fil: /culture|entertainment/, r: mots("cinema|films?|musi\\w+|chant\\w+|albums?|festivals?|livres?|romans?|theatre|musees?|museums?|expositions?|acteurs?|actrices?|actors?|singers?|artistes?|series? televisee?s?") },
+  { nom: "Sport", demande: "sports?|sportive?s?", fil: /sport/, r: /(?!)/ },
+  // Sujets reconnus par leur fil spécialisé seulement : pas de mot à deviner.
+  { nom: "Football", demande: "foot|football", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Environnement", demande: "environnement|climat\\w*|ecologi\\w*|nature", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Société", demande: "societe|sociale?s?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Justice et faits divers", demande: "justice|faits? divers|police", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Éducation", demande: "education|scolaires?|ecoles?|universites?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Agriculture", demande: "agriculture|agricoles?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Argent et vie pratique", demande: "argent|vie pratique|consommation", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Cryptomonnaies", demande: "crypto\\w*|bitcoin", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Espace", demande: "espace|spatiale?s?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Cinéma, séries et célébrités", demande: "cinema|series?|celebrites?|stars?|people", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Musique", demande: "musique|musicale?s?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Livres", demande: "livres?|litterature|litteraires?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Arts et patrimoine", demande: "arts?|patrimoine", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Jeux vidéo", demande: "jeux? video|gaming", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Automobile", demande: "automobiles?|auto|voitures?", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Mode et beauté", demande: "mode|beaute", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Cuisine", demande: "cuisine|gastronomie|gastronomique", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Voyage et transport", demande: "voyages?|tourisme|transports?|aviation", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Religions", demande: "religions?|religieuse?s?|foi", fil: /(?!)/, r: /(?!)/ },
+  { nom: "Insolite et découvertes", demande: "insolites?|decouvertes?", fil: /(?!)/, r: /(?!)/ },
 ];
-const themeDe = (n: Nouvelle) => { const p = plat(`${propre(n.title)} ${(n.summary ?? "").slice(0, 200)}`); return THEMES.find((t) => t.nom === "Sport" && (t.fil.test(n.feed) || SPORT.test(p)))?.nom ?? THEMES.find((t) => t.fil.test(n.feed))?.nom ?? THEMES.find((t) => t.r.test(plat(propre(n.title))))?.nom ?? null; };
+const PRINCIPAUX = 5;
+const themeDe = (n: Nouvelle) => { if (n.theme && THEMES.some((t) => t.nom === n.theme)) return n.theme; const p = plat(`${propre(n.title)} ${(n.summary ?? "").slice(0, 200)}`); return THEMES.find((t) => t.nom === "Sport" && (t.fil.test(n.feed) || SPORT.test(p)))?.nom ?? THEMES.find((t) => t.fil.test(n.feed))?.nom ?? THEMES.find((t) => t.r.test(plat(propre(n.title))))?.nom ?? null; };
 
 // ─── Lire la demande ────────────────────────────────────────────────────────────────────────────────────────────────
 /** `parties` couvre des morceaux de continent ; `pays`, des pays précis. */
@@ -94,7 +116,7 @@ export function lireRevue(message: string, paysIci: string | null = null): Deman
 export const nomRevue = (d: Demande) => d.monde ? "du monde" : [...d.themes, ...d.pays, ...CONTINENTS.slice(0, 5).flatMap((c) => { const l = PARTIES.filter((p) => p.continent === c), v = l.filter((p) => d.parties.includes(p.nom)); return v.length && v.length === l.length ? [c] : v.map((p) => p.nom); })].slice(0, 6).join(", ");
 
 // ─── Choisir les nouvelles ──────────────────────────────────────────────────────────────────────────────────────────
-export type Nouvelle = { id: string; title: string; summary: string | null; url: string; published_at: string; publisher: string; trust: number; official: boolean; corroboration: number; feed: string };
+export type Nouvelle = { id: string; title: string; summary: string | null; url: string; published_at: string; publisher: string; trust: number; official: boolean; corroboration: number; feed: string; theme?: string | null };
 const propre = (t: string) => t.replace(/^(?:Côte d[’']Ivoire|[\p{Lu}][\p{L} -]{2,20})[ -]*AIP ?\/ *(?:Inter ?\/ *)?/u, "").replace(/^(?:en )?direct(?: ?[-:,]| )\s*/i, "").replace(/\s+/g, " ").trim();
 const SPORT = /football|(?<![a-z])(?:nba|can 20\d\d|ligue 1|soccer|basket|knicks|spurs|record holder|match|tournoi|olympi\w+|rugby|tennis)(?![a-z])/;
 const BRUIT = /^(?:a la une|en direct|podcast|quiz|horoscope|best of|the best|watch|video|photos?|in pictures|revue de presse|journal de|week in)|(?:barometre|horoscope|recette|mots croises|newsletter)/;
@@ -120,12 +142,12 @@ export function choisir(d: Demande, toutes: Nouvelle[], maintenant = Date.now())
   for (const v of voulues) {
     const l: Nouvelle[] = [];
     // Le premier pays cité est celui de l'histoire ; un lieu seulement déduit du fil passe après.
-    const premier = (x: typeof pool[number]) => x.ou.pays[0] === v.titre || PAYS.find((p) => p.nom === x.ou.pays[0])?.partie === v.titre, classe = pool.filter(v.ok).map((x) => ({ x, k: x.note - (premier(x) ? 0 : 4) - (x.ou.sur ? 0 : 3) })).sort((a, b) => b.k - a.k);
+    const premier = (x: typeof pool[number]) => x.ou.pays[0] === v.titre || PAYS.find((p) => p.nom === x.ou.pays[0])?.partie === v.titre, classe = pool.filter(v.ok).map((x) => ({ x, k: x.note - (premier(x) ? 0 : 4) - (x.ou.sur ? 0 : 3) - (x.n.theme ? 3 : 0) })).sort((a, b) => b.k - a.k);
     for (const { x } of classe) { if (l.length >= max) break; if (pris.includes(x) || pris.some((y) => pareil(x, y))) continue; pris.push(x); l.push(x.n); }
     if (l.length) rubriques.push({ titre: v.titre, continent: v.continent, nouvelles: l }); else vides.push(v.titre);
   }
   for (const nom of d.themes) {
-    const l: Nouvelle[] = [], nb = d.monde ? 3 : d.themes.length === 1 ? 10 : 5;
+    const l: Nouvelle[] = [], nb = d.monde ? THEMES.findIndex((t) => t.nom === nom) < PRINCIPAUX ? 3 : 1 : d.themes.length === 1 ? 10 : 5;
     for (const x of pool) { if (l.length >= nb) break; if (pris.includes(x) || themeDe(x.n) !== nom || pris.some((y) => pareil(x, y))) continue; pris.push(x); l.push(x.n); }
     if (l.length) rubriques.push({ titre: nom, continent: "Sujets", nouvelles: l }); else vides.push(nom);
   }

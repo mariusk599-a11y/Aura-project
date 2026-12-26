@@ -12,7 +12,7 @@ const ATOM = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atome</tit
 Deno.test("lecture RSS : texte propre, liens https seulement, dates", () => {
   const now = new Date("2026-12-21T12:00:00Z");
   const items = parseFeed(RSS, now);
-  assertEquals(items.length, 2, "le lien http est écarté");
+  assertEquals(items.length, 3); assert(items.every((i) => i.url.startsWith("https://")), "le lien http devient https");
   assertEquals(items[0].title, "Côte d'Ivoire : lancement de la campagne de vaccination");
   assertEquals(items[0].summary, "Le ministère a lancé la campagne.");
   assertEquals(items[0].published_at, "2026-12-21T08:00:00.000Z");
@@ -31,7 +31,7 @@ Deno.test("passage de veille : enregistrement, erreurs isolées, anti-répétiti
   };
   const fetchImpl = ((u: string) => Promise.resolve(u.includes("ok") ? new Response(RSS) : new Response("x", { status: 503 }))) as unknown as typeof fetch;
   const r = await runVeille(db, fetchImpl);
-  assertEquals(r, { skipped: false, feeds: 2, added: 2, errors: 1, recoupes: 1 });
+  assertEquals(r, { skipped: false, feeds: 2, added: 3, errors: 1, recoupes: 1 });
   assert(marks.some(([id, e]) => id === "f2" && e === "HTTP 503"));
   lastFetched = new Date().toISOString();
   assertEquals((await runVeille(db, fetchImpl)).skipped, true, "relancé moins de 10 min après : ignoré");

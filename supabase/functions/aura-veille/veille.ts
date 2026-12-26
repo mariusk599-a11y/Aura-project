@@ -1,5 +1,5 @@
 // AURA — veille d'actualités : lecture des fils RSS des médias reconnus, nettoyage, enregistrement, recoupement.
-// Aucune clé requise. Déclenchée toutes les 30 minutes par pg_cron (et à la demande depuis la console).
+// Aucune clé requise. Déclenchée toutes les 10 minutes par pg_cron, par groupes (et à la demande depuis la console).
 export interface FeedItem { url: string; title: string; summary: string | null; published_at: string }
 
 const decode = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -18,6 +18,8 @@ export function parseFeed(xml: string, now = new Date()): FeedItem[] {
     if (!link) link = /<link[^>]*href="([^"]+)"/i.exec(b)?.[1] ?? "";
     let url: URL;
     try { url = new URL(decode(link).trim()); } catch { continue; }
+    // Certains médias écrivent encore « http » alors que leur site est en https.
+    if (url.protocol === "http:" && !url.port) url.protocol = "https:";
     if (url.protocol !== "https:" || title.length < 3) continue;
     const rawDate = clean(tag(b, "pubDate") || tag(b, "dc:date") || tag(b, "published") || tag(b, "updated"));
     const t = Date.parse(rawDate);
@@ -36,11 +38,14 @@ export interface VeilleDb {
   recluster(): Promise<number>;
 }
 
-/** Un passage de veille. Ignoré si le dernier relevé date de moins de 10 minutes (protection contre les appels répétés). */
+export const PAR_PASSAGE = 55;
+/** Un passage de veille. Ignoré si le dernier relevé date de moins de 5 minutes (protection contre les appels répétés). */
 export async function runVeille(db: VeilleDb, fetchImpl: typeof fetch = fetch, force = false) {
-  const feeds = await db.feeds();
-  const last = Math.max(0, ...feeds.map((f) => (f.last_fetched_at ? Date.parse(f.last_fetched_at) : 0)));
-  if (!force && Date.now() - last < 10 * 60e3) return { skipped: true, feeds: feeds.length, added: 0, errors: 0, recoupes: 0 };
+  const tous = await db.feeds(), age = (f: { last_fetched_at: string | null }) => f.last_fetched_at ? Date.parse(f.last_fetched_at) : 0;
+  // Un groupe à la fois, les plus anciens d'abord : le serveur n'est jamais surchargé.
+  const feeds = [...tous].sort((a, b) => age(a) - age(b)).slice(0, PAR_PASSAGE);
+  const last = Math.max(0, ...tous.map(age));
+  if (!force && Date.now() - last < 5 * 60e3) return { skipped: true, feeds: feeds.length, added: 0, errors: 0, recoupes: 0 };
   let added = 0, errors = 0;
   await Promise.all(feeds.map(async (f) => {
     try {
