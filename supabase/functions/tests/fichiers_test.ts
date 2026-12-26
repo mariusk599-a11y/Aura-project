@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, demandeRefaire, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -133,4 +133,17 @@ Deno.test("fichier : titres en gras et dates remis en forme", () => {
   const d = mettreEnForme("# [Prénom Nom]\n## Technicien de Maintenance\n**Coordonnées**\n[Téléphone]\n**Expériences Professionnelles**\n**Technicien, [Entreprise], [Ville] | [Début] – [Fin]**\n- Répare.\n**Langues :**\n- Français");
   assertEquals(d, "# [Prénom Nom]\n**Technicien de Maintenance**\n\n## Coordonnées\n[Téléphone]\n\n## Expériences Professionnelles\n**Technicien, [Entreprise], [Ville]** | [Début] – [Fin]\n- Répare.\n\n## Langues\n- Français");
   assertEquals(mettreEnForme("# Rapport\n\n## Ventes de mars\n\nLes ventes montent."), "# Rapport\n\n## Ventes de mars\n\nLes ventes montent.");
+});
+Deno.test("fichier : une version refusée est refaite en vrai fichier, avec le vrai CV, sans phrase d'excuse", async () => {
+  const cv = CV.replace("**LANGUAGES**", `${"*   Another mission on the plant with instruments.\n".repeat(6)}\n**EDUCATION**\nDiploma\n\n**LANGUAGES**`) + SUITE;
+  const generique = `Je suis désolée pour le contre-temps. Voici une autre version de votre CV, prête à être copiée dans un document Word :\n\n---\n\n**[Votre prénom] [Votre nom]**  \n[Adresse] • [Téléphone] • [E-mail]  \n\n## Objectif  \nTechnicienne de maintenance, je souhaite contribuer à la performance d'une équipe industrielle.\n\n## Expérience professionnelle\n**Technicienne**  \n*Dates :* [mm/aaaa – mm/aaaa]\n- Maintenance préventive et corrective.\n\n## Formation\n- **[Diplôme]** – [Année]\n\nVous pouvez copier ce texte dans un nouveau document Word.`;
+  const d = isolerDocument(generique); assert(d.startsWith("# [Votre prénom] [Votre nom]") && !/désolée|copier/.test(d), d);
+  assert(defautsFichier(`# CV\n${generique}`, "docx").bloquants.some((x) => x.includes("conversation")));
+  const fil = [U("mets mon CV en version Word"), A(CREUX), U("renvoie moi uen autre version de cv comme je tes demandé"), A(generique)];
+  const refus = ["renvoie moi uen autre version de cv comme je tes demandé", "je veux des models de dèrnière génération bien structuré et crée en version word 100% bien rédigé", "ca ce n'est pas de vrai models de cv et je ne suis pas daccord", "ça ne me plait pas", "refais le"];
+  for (const q of refus) { assert(demandeRefaire(q, fil), q); const a = await parler(q, fil, [], [cv]); assertEquals(a.envois.length, 0, q); assert(a.texte.includes("docx | MINA TOTO") && a.texte.includes("Moderne") && !a.texte.includes("désolée"), a.texte.slice(0, 300)); }
+  const b = await parler(refus[1], fil, [ANONYME], []); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("MODÈLE ANONYME") && b.texte.includes("```fichier"), b.texte);
+  const c = await parler("ça ne me plait pas, fais mieux", [U("rédige mon CV en word, vendeuse à Bouaké"), A(PLEIN.includes("```fichier") ? PLEIN : `\`\`\`fichier\ndocx | CV\n${PLEIN}\n\`\`\``)], [PLEIN], []); assert(c.envois[0].includes("n'a pas plu"), c.texte);
+  for (const q of ["merci beaucoup", "comment faire un bon CV ?", "rédige une autre lettre de motivation", "quel temps fait-il ?"]) assert(!demandeRefaire(q, fil), q);
+  assert(!demandeRefaire("ça ne me plait pas", [U("bonjour"), A("Bonjour !")]));
 });

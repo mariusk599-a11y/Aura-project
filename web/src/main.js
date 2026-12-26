@@ -9,7 +9,7 @@ import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
-import { deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
+import { apercuFichier, deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { controler as controlerFichier } from './securite.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
@@ -522,10 +522,10 @@ const sansCode = (t) => deballer(t).replace(/```[\s\S]*?```/g, '');
 const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
 const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '') && !/^Modèle consulté/.test(x.publisher ?? '')); const f = li._blocks?.filter((b) => b.lang === 'fichier') ?? []; if (f.length) return f.map((b) => lireFichier(b.code).texte).join('\n\n---\n\n');
-  return li._text.replace(/^\s*(?:Voici|Voilà|Here is|Here's)[^\n]{0,240}[:.]\s*\n\s*\n(?=[\s\S]{200})/i, '') + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
-function fabriquerDocument(format, texte, titre, soin = false) {
+  return li._text.replace(/^\s*(?:(?:Je (?:suis|comprends)|Désolée?|Toutes mes)[^\n]{0,300}[.!:]\s*)?(?:Voici|Voilà|Here is|Here's)[^\n]{0,240}[:.]\s*\n\s*\n(?=[\s\S]{200})/i, '') + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
+function fabriquerDocument(format, texte, titre, soin = false, modele) {
   try {
-    if (format === 'pdf') donner(versPdf(texte, titre, soin), `${nomSur(titre.replace(/\//g, '-'))}.pdf`, 'application/pdf'); else donner(versDocx(texte, soin), `${nomSur(titre.replace(/\//g, '-'))}.docx`);
+    if (format === 'pdf') donner(versPdf(texte, titre, soin, modele), `${nomSur(titre.replace(/\//g, '-'))}.pdf`, 'application/pdf'); else donner(versDocx(texte, soin, modele), `${nomSur(titre.replace(/\//g, '-'))}.docx`);
     toast('Fichier prêt dans vos téléchargements.');
   } catch (e) { toast(e.message, true); }
 }
@@ -534,7 +534,7 @@ async function donnerCreation(act, btn, li, block) {
     if (act === 'telecharger') donner(block.code, nomFichier(block));
     if (act === 'png') donner(await svgEnPng(block.code), nomFichier(block).replace(/\.svg$/i, '') + '.png');
     if (act === 'zip') donner(archive(li._blocks.filter((b) => !b.objet && !b.musique)), 'aura-projet.zip');
-    if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li), Boolean(li._blocks?.some((b) => b.lang === 'fichier')));
+    if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li), true, li.querySelector('.fichier')?.dataset.style);
     if (act === 'pptx') { const t = titreDe(li); donner(versPptx(li._text), `${nomSur(t.replace(/\//g, '-'))}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
     if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
     if (act === 'stl') donner(versStl(block.objet), `${nomSur(block.objet.titre)}.stl`, 'model/stl');
@@ -862,10 +862,14 @@ async function onMessageClick(e) {
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
   if (act === 'app-construire') { if (li !== $('#messages').lastElementChild) return toast('Ce plan n’est plus le dernier message : écrivez « oui » sous le plan le plus récent.', true); if (S.streaming) return; btn.disabled = true; $('#input').value = 'Oui, construis l’application'; send(); return; }
+  if (act === 'fichier-style' && block) {
+    const s = btn.dataset.style; fig.dataset.style = s; fig.querySelectorAll('[data-act="fichier-style"]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+    fig.querySelector('.fichier-texte').innerHTML = apercuFichier(lireFichier(block.code).texte, s); return;
+  }
   if (act === 'fichier' && block) {
     const f = lireFichier(block.code), voulu = btn.dataset.format, format = voulu === 'pdf' && !pdfPossible(f.texte) ? 'docx' : voulu;
     if (format === 'xlsx') { const t = [...fig.querySelectorAll('table')]; donner(versXlsx(t.map((x, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...x.rows].map((r) => [...r.cells].map((c) => c.textContent)) }))), `${nomSur(f.titre.replace(/\//g, '-'))}.xlsx`); toast('Fichier prêt dans vos téléchargements.'); }
-    else { fabriquerDocument(format, f.texte, f.titre, true); if (format !== voulu) toast('Cette écriture n’est pas possible en PDF : voici le fichier Word.'); }
+    else { fabriquerDocument(format, f.texte, f.titre, true, fig.dataset.style); if (format !== voulu) toast('Cette écriture n’est pas possible en PDF : voici le fichier Word.'); }
     return;
   }
   if (act === 'app-plein') { pleinEcran(btn.closest('[data-creation]'), btn); return; }

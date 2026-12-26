@@ -660,25 +660,29 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Un document déjà rédigé sert dans toutes les conversations (réglage « mémoire » respecté) : « mets mon CV en Word », « améliore ma lettre ».
   // Rien à reprendre et rien pour l'écrire : il est demandé, jamais remplacé par un modèle vide.
   let aJoindre = "", retrouve: string | undefined, contenuManque: string | null = null, genre = fichier ? typeDocument(body.message) : null;
+  const refaire = fichier?.refaire === true;
   const plainte = Boolean(fichier) && reclameComplet(body.message), aEcrire = fichier !== null && !fichier.modele && sansMatiere(body.message);
   const sansSource = fichier ? !fichier.modele && (!fichier.source || estCreux(fichier.source)) : !body.voice && !pieceNeuve && !estCode && travailleSur(body.message);
   if (sansSource && !pieceNeuve) {
-    const dits = [body.message, ...(plainte ? filAvant.filter((m) => m.role === "user").map((m) => m.content).reverse() : [])], dit = dits.find((x) => typeDocument(x)), type = dit ? typeDocument(dit) : null;
+    const dits = [body.message, ...(plainte || refaire ? filAvant.filter((m) => m.role === "user").map((m) => m.content).reverse() : [])], dit = (refaire ? dits.find((x) => possede(x) && typeDocument(x)) : undefined) ?? dits.find((x) => typeDocument(x)), type = dit ? typeDocument(dit) : null;
     genre = type ?? genre;
     const dansLeFil = type && !fichier && filAvant.some((m) => m.role === "assistant" && estDocument(m.content) && estDuType(m.content, type));
     const matiere = filAvant.filter((m) => m.role === "user").map((m) => m.content).join(" ").length > 160;
     if (type && !dansLeFil && (possede(dit!) || !fichier || aEcrire)) {
       const permis = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false;
       const vieux = permis ? retrouverDocument(await within((store.redactions?.(user.id, body.conversation_id) ?? Promise.resolve([])).catch(() => [] as string[]), 2500, [] as string[]), type, dit!) : null;
-      if (vieux && fichier && !aEcrire) { fichier = { ...fichier, source: vieux, convertir: plainte || !demandeChange(body.message) }; retrouve = type.nom; if (!fichier.convertir) aJoindre = vieux; }
+      if (vieux && fichier && !aEcrire) { fichier = { ...fichier, source: vieux, convertir: plainte || refaire || !demandeChange(body.message) }; retrouve = type.nom; if (!fichier.convertir) aJoindre = vieux; }
       else if (vieux) aJoindre = vieux;
       else if (fichier) {
         const envoye = body.use_files === false ? null : await within((store.recentFile?.(user.id, 9000) ?? Promise.resolve(null)).catch(() => null), 1500, null);
-        if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = plainte || aEcrire ? envoye.text : "";
+        if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = plainte || refaire || aEcrire ? envoye.text : "";
+        else if (refaire) fichier = { ...fichier, source: null, modele: true };
         else if (!matiere || !aEcrire) contenuManque = demanderContenu(type.nom, fichier.format, body.lang);
       }
     }
   }
+  // Une version trop vide qui n'a pas plu : un vrai modèle rédigé pour le métier dit dans la conversation.
+  if (fichier && refaire && !fichier.convertir && !fichier.modele && (!fichier.source || estCreux(fichier.source))) fichier = { ...fichier, source: null, modele: true };
   if (fichier?.convertir && !contenuManque && defautsFichier(isolerDocument(fichier.source!), fichier.format).bloquants.length) contenuManque = demanderContenu(genre?.nom ?? "le contenu complet de ce document", fichier.format, body.lang);
   const auFil = !fichier && !pieceNeuve && filAvant.length > 0 && renvoieAuFil(body.message);
   const deSoi = !auFil && !fichier && parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;

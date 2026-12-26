@@ -39,12 +39,15 @@ srv.listen(4232, async () => {
     await p.goto('http://localhost:4232/'); await p.waitForTimeout(1000);
     await demander('adapte ca en version word', `Voici votre fichier **Word**.\n\n${B}fichier\ndocx | MINA TOTO\n${CV}\n${B}`);
     const z = p.locator('.fichier'), t = await p.locator('#messages').innerText();
-    check(await z.count() === 1 && /WORK EXPERIENCE/.test(t) && !/docx \||```/.test(t), 'le document se lit, sans aucun code'); check((await z.locator('.btn').allInnerTexts()).join() === 'Télécharger Word,PDF', 'boutons Word et PDF visibles tout de suite');
+    check(await z.count() === 1 && /WORK EXPERIENCE/.test(t) && !/docx \||```/.test(t), 'le document se lit, sans aucun code'); check((await z.locator('.fichier-actions .btn').allInnerTexts()).join() === 'Télécharger Word,PDF', 'boutons Word et PDF visibles tout de suite');
     await z.locator('.fichier-tete').scrollIntoViewIfNeeded(); await photo('fichier');
     const prendre = async (clic) => { const [d] = await Promise.all([p.waitForEvent('download'), clic()]); const c = await d.path(); if (process.env.CAPTURE) fs.copyFileSync(c, `${process.env.CAPTURE}/${d.suggestedFilename()}`); return { nom: d.suggestedFilename(), o: fs.readFileSync(c).toString('latin1') }; };
     const w = await prendre(() => z.locator('[data-format="docx"]').click()); check(w.nom === 'MINA TOTO.docx' && w.o.startsWith('PK') && w.o.includes('word/document.xml'), 'un vrai fichier Word est téléchargé');
     const pdf = await prendre(() => z.locator('[data-format="pdf"]').click()); check(pdf.nom === 'MINA TOTO.pdf' && pdf.o.startsWith('%PDF'), 'un vrai PDF est téléchargé');
     check(await z.locator('mark').count() === 2 && /en jaune/.test(await z.innerText()), 'les passages à modifier sont en jaune');
+    check((await z.locator('.fichier-styles .btn').allInnerTexts()).join() === 'Moderne,Sobre,Élégant' && await z.locator('.docu.moderne .docu-cote').count() === 1, 'un CV propose trois modèles, Moderne d’abord'); const tailles = new Set([w.o.length]);
+    for (const s of ['sobre', 'elegant']) { await z.locator(`[data-style="${s}"].btn`).click(); check(await z.locator(`.docu.${s}`).count() === 1 && /WORK EXPERIENCE/.test(await z.innerText()), `aperçu ${s}`); await photo(s); const y = await prendre(() => z.locator('[data-format="docx"]').click()); tailles.add(y.o.length); }
+    check(tailles.size === 3, 'chaque modèle donne un fichier Word différent'); await z.locator('[data-style="moderne"].btn').click();
     const m = await p.evaluate(() => ({ l: document.documentElement.scrollWidth, h: [...document.querySelectorAll('.fichier .btn')].map((x) => x.getBoundingClientRect().height) })); check(m.l <= 390 && m.h.every((h) => h >= 32), 'aucun débordement sur téléphone');
     await p.locator('[data-act="suite"]').last().click(); const w2 = await prendre(() => p.locator('.msg-suite [data-act="word"]').last().click()); check(w2.o === w.o || w2.o.length === w.o.length, 'le menu « ⋯ » donne aussi le document');
     await demander('un tableau de budget en excel', `Voici.\n\n${B}fichier\nxlsx | Budget\n| Poste | Montant |\n|---|---|\n| Loyer | 50000 |\n${B}`); const x = await prendre(() => p.locator('[data-format="xlsx"]').click()); check(x.nom === 'Budget.xlsx' && x.o.startsWith('PK'), 'un vrai fichier Excel est téléchargé');

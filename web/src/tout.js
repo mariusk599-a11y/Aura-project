@@ -45,7 +45,7 @@ export async function preparerTout(fil, { image } = {}) {
     if (tables.length) await ajouter(`Documents/${sujet}.xlsx`, () => versXlsx(tables.map((t, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }))));
     for (const b of blocks) {
       if (b.lang === 'film' || b.lang === 'montage') films++;
-      else if (b.lang === 'fichier') { const f = lireFichier(b.code); await ajouter(`Documents/${base(f.titre, sujet)}.docx`, () => versDocx(f.texte, true)); }
+      else if (b.lang === 'fichier') { const f = lireFichier(b.code); await ajouter(`Documents/${base(f.titre, sujet)}.docx`, () => versDocx(f.texte, true, 'moderne')); }
       else if (b.lang === 'application') await ajouter(`Applications/${sujet}.html`, () => new TextEncoder().encode(fabriquerApplication(b.code)));
       else if (b.lang === 'scene3d') await ajouter(`Objets 3D/${sujet}.stl`, () => versStl(fabriquer(b.code)));
       else if (b.lang === 'partition') { await ajouter(`Musiques/${sujet}.wav`, () => versWav(lire(b.code))); await ajouter(`Musiques/${sujet}.mid`, () => versMidi(lire(b.code))); }

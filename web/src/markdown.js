@@ -1,3 +1,4 @@
+import { colonnesCv, estCv, STYLES_CV } from './creer/documents.js';
 // Rendu Markdown sûr : tout le texte est échappé AVANT la mise en forme ; seuls les liens http(s) sont acceptés.
 // Les citations [n] deviennent des pastilles cliquables reliées aux sources de la réponse.
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -59,8 +60,8 @@ export function renderMarkdown(md, sourceCount = 0) {
         continue;
       }
       if (lang === 'fichier') {   // document à télécharger : montré ici, fabriqué sur l'appareil à la demande
-        const f = lireFichier(code), boutons = [f.format, ...['docx', 'pdf'].filter((x) => x !== f.format)].filter((x) => x !== 'xlsx' || /^\s*\|.+\|\s*$/m.test(f.texte));
-        out.push(`<section class="fichier" data-block="${idx}"><div class="fichier-tete"><strong>${esc(f.titre)}</strong><span class="fichier-actions">${boutons.map((x, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-act="fichier" data-format="${x}">${k ? '' : 'Télécharger '}${{ docx: 'Word', pdf: 'PDF', xlsx: 'Excel' }[x]}</button>`).join('')}</span></div>${/\[[^\]\n]{2,60}\](?!\()/.test(f.texte) ? '<p class="fichier-aide">Les passages en jaune sont à modifier.</p>' : ''}<div class="fichier-texte">${renderMarkdown(f.texte.replace(/^```.*$/gm, '')).html.replace(/>([^<]*)</g, (_, t) => `>${t.replace(/\[[^\]\n]{2,60}\]/g, '<mark>$&</mark>')}<`)}</div></section>`);
+        const f = lireFichier(code), boutons = [f.format, ...['docx', 'pdf'].filter((x) => x !== f.format)].filter((x) => x !== 'xlsx' || /^\s*\|.+\|\s*$/m.test(f.texte)), cv = f.format !== 'xlsx' && estCv(f.texte);
+        out.push(`<section class="fichier" data-block="${idx}"${cv ? ' data-style="moderne"' : ''}><div class="fichier-tete"><strong>${esc(f.titre)}</strong><span class="fichier-actions">${boutons.map((x, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-act="fichier" data-format="${x}">${k ? '' : 'Télécharger '}${{ docx: 'Word', pdf: 'PDF', xlsx: 'Excel' }[x]}</button>`).join('')}</span></div>${cv ? `<div class="fichier-styles" role="group" aria-label="Modèle de CV"><span>Modèle</span>${Object.entries(STYLES_CV).map(([k, n]) => `<button type="button" class="btn small" data-act="fichier-style" data-style="${k}" aria-pressed="${k === 'moderne'}">${n}</button>`).join('')}</div>` : ''}${/\[[^\]\n]{2,60}\](?!\()/.test(f.texte) ? '<p class="fichier-aide">Les passages en jaune sont à modifier.</p>' : ''}<div class="fichier-texte">${apercuFichier(f.texte, cv ? 'moderne' : '')}</div></section>`);
         continue;
       }
       if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie
@@ -104,6 +105,13 @@ export function renderMarkdown(md, sourceCount = 0) {
   return { html: out.join(''), blocks };
 }
 
+const enJaune = (h) => h.replace(/>([^<]*)</g, (_, t) => `>${t.replace(/\[[^\]\n]{2,60}\]/g, '<mark>$&</mark>')}<`);
+/** Le document tel qu'il sortira : une feuille blanche, dans la mise en page choisie. */
+export function apercuFichier(texte, style = '') {
+  const md = (t) => enJaune(renderMarkdown(t.replace(/^```.*$/gm, '').replace(/^(\*\*[^*|\n]+\*\*[^|\n]*?)[ \t]+\|[ \t]+([^|\n]{3,40})$/gm, '$1  \n*$2*')).html);
+  if (style !== 'moderne') return `<div class="docu ${style === 'elegant' ? 'elegant' : 'sobre'}">${md(texte)}</div>`;
+  const c = colonnesCv(texte); return `<div class="docu moderne"><div class="docu-cote">${md(c.cote)}</div><div class="docu-corps">${md(`# ${c.nom}\n${c.metier}\n\n${c.corps}`)}</div></div>`;
+}
 /** Bloc « fichier » : première ligne « format | titre », puis le document. */
 export function lireFichier(code) {
   const [tete = '', ...reste] = String(code ?? '').split('\n'), m = /^\s*(docx|pdf|xlsx)\s*\|\s*(.+)$/i.exec(tete);

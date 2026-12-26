@@ -22,3 +22,8 @@ Tests : `supabase/functions/tests/fichiers_test.ts`, `tests/fichier.test.cjs`.
 - « Modèle de CV anonyme » : tout est rédigé pour le métier, les champs personnels restent entre crochets et apparaissent en jaune (écran, Word, PDF).
 - « Un CV et une lettre » : un fichier par document, trois au plus par réponse.
 - Mise en page soignée : `versDocx(texte, true)`, `versPdf(texte, titre, true)`.
+
+## Modèles de CV et version refusée (26/12/2026)
+- Un CV propose trois modèles sous son titre : **Moderne** (deux colonnes), **Sobre**, **Élégant**. L'aperçu, le Word et le PDF suivent le modèle choisi (`STYLES_CV`, `colonnesCv` dans `web/src/creer/documents.js`).
+- « Une autre version », « ce n'est pas un vrai modèle », « ça ne me plaît pas » (`demandeRefaire`) : un nouveau fichier est livré. « Mon CV » : le vrai CV est repris des autres conversations ; sinon un modèle rédigé pour le métier.
+- Une phrase d'excuse ou un conseil resté dans le document bloque la livraison.
