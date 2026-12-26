@@ -23,3 +23,9 @@ Deno.test("excuses : coupure et mauvaise réponse reconnues, sans fausse alerte 
   for (const [m, attendu] of [["Tu es trop lente", "attente"], ["ça prend trop de temps", "attente"], ["Tu te répètes", "répètes"], ["je te l'ai déjà dit", "répètes"], ["Tu ne m'écoutes pas", "déçue"], ["ce n'est pas ce que j'ai demandé", "déçue"], ["Je suis déçu", "déçue"], ["ta réponse est incomplète", "incomplète"], ["tu as oublié la fin", "incomplète"], ["c'est trop long", "incomplète"], ["You're too slow", "attente"]]) assert(consigneExcuse(m, true).includes(attendu), m);
   for (const m of ["Combien de temps prend le bus ?", "Il manque deux œufs pour ma recette", "Explique plus longuement", "Répète la phrase en anglais", "Quel animal est le plus lent ?"]) assertEquals(consigneExcuse(m, true), "", m);
 });
+
+Deno.test("forme imposée par la personne : reconnue, et seulement quand elle l'est", async () => {
+  const { formeImposee } = await import("../_shared/comportement.ts");
+  for (const q of ["Explique la gravité en une seule phrase.", "Résume ce texte en 20 mots", "Dis-le en deux phrases courtes", "Réponds uniquement par oui ou non : la Terre tourne-t-elle ?", "Donne exactement trois fruits, séparés par des virgules, sans aucune autre phrase.", "Explain gravity in one sentence", "Réponds par oui ou non", "Traduis « bonjour », sans explication", "Donne juste le résultat"]) assertEquals(formeImposee(q), true, q);
+  for (const q of ["Explique la gravité", "Corrige cette phrase", "Combien de mots dans une page ?", "Fais des phrases avec le mot soleil", "Comment écrire en lignes droites ?", "Je veux juste comprendre la photosynthèse", "En d'autres mots, c'est quoi ?", "Je veux juste un conseil", "J'ai seulement le bac"]) assertEquals(formeImposee(q), false, q);
+});

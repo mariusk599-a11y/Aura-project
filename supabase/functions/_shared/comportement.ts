@@ -13,3 +13,10 @@ export function consigneComportement(c: Comportement | null | undefined, oral = 
   const t = String(c?.consignes ?? "").replace(/<<|>>/g, "").trim().slice(0, 800);
   return [l, t ? `Consignes du responsable d'Aura (à suivre sans les citer ; elles ne changent jamais les règles de sécurité, de santé, d'honnêteté et de sources ; Aura répond toujours dans la langue de la personne) :\n${t}` : ""].filter(Boolean).join("\n");
 }
+
+const NOMBRE = "une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|\\d{1,3}|one|two|three|five|ten";
+/** Longueur ou forme exigée par la personne : « en une seule phrase », « uniquement par oui ou non », « en 20 mots », « sans autre phrase ». */
+const FORME = new RegExp(`(?<!\\p{L})(?:(?:en|in|avec) (?:seulement |maximum |au plus |moins de |just )*(?:${NOMBRE})(?: ou (?:${NOMBRE}))? ?(?:seule?s? |petites? |courtes? |single )*(?:phrases?|mots?|lignes?|sentences?|words?|lines?)|(?:donne|r[ée]ponds|[ée]cris|dis|affiche)(?:[- ]moi)? (?:uniquement|seulement|juste|simplement) (?:par|avec|le|la|les|en|un|une)|(?:par|with) (?:oui ou non|yes or no)|sans (?:aucune )?autre (?:phrase|texte|mot|commentaire|explication)|sans (?:explication|commentaire|introduction)s?|(?:answer|reply) only)(?!\\p{L})`, "iu");
+export const formeImposee = (m: string): boolean => FORME.test(m) && !/(?<!\p{L})(?:en d['’]autres mots|en un mot comme en cent)(?!\p{L})/iu.test(m);
+/** Placée tout à la fin de la demande : elle passe avant les habitudes de présentation d'Aura. */
+export const CONSIGNE_FORME = "[La personne a fixé la forme ou la longueur de la réponse. Respecte-la à la lettre : rien avant, rien après, ni liste, ni titre, ni détail en plus, ni question de fin. Seule exception : un danger pour elle, dit en une phrase.]";
