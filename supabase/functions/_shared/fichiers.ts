@@ -152,8 +152,13 @@ function suiteFichier(t: string, echanges: Msg[]): DemandeFichier | null {
   if (remis && /\b(?:version|format|sur|pour)\s+(?:l'|un |mon )?(?:ordinateur|pc|telechargeable|imprimable|fichier)\b/.test(t)) return { format: f, source: remis, convertir: true };
   const promesse = plat(derniere.slice(-700)), genre = echanges.slice(-10).some((m) => m.role === "user" && typeDocument(m.content)?.methode);
   if (genre && !aUnFichier(derniere) && /\bje (?:vous |te )?(?:genere|cree|prepare|livre|remets?|envoie|donne|redige|fournis|finalise)\w*\b[^]{0,90}\b(?:fichier|word|pdf|document)\b/.test(promesse) && !/trombone/.test(promesse) && (OUI.test(t) || /^(?:(?:oui|ok|okay|d'accord|vas-y|alors|bon)[ ,]+)*(?:envoi\w*|donne\w*|livre\w*|genere\w*|cree\w*|fais|remets?|je confirme|confirme\w*|je veux|montre\w*)\b/.test(t))) { const v = VISE.exec(promesse); return { format: format(v?.[1] ?? ""), source: remis ?? null, convertir: false, refaire: true }; }
+  // Aura vient d'écrire le document en texte (sans fichier) et demande s'il faut autre chose : « envoie-le-moi » = ce document, en vrai fichier.
+  // Mais « oui » à « voulez-vous aussi une lettre ? » répond à cette question.
+  const propose = /\b(?:voulez-vous|souhaitez-vous|veux-tu|souhaites-tu|dois-je|would you like)\b[^?]*\?/.exec(plat(derniere.slice(-400)))?.[0] ?? "";
+  if (!aUnFichier(derniere) && estDocument(derniere) && (ENVOIE.test(t) || OUI.test(t) && (!propose || /\b(?:fichier|word|pdf)\b/.test(propose)))) return { format: format(VISE.exec(t)?.[1] ?? ""), source: derniere, convertir: true };
   return null;
 }
+const ENVOIE = /^(?:(?:oui|ok|okay|d'accord|vas-y|alors|bon|stp|svp)[ ,]+)*(?:envoi\w*|donne\w*|livre\w*|genere\w*|cree\w*|fais|remets?|telecharge\w*|je (?:le |la )?veux)(?:[- ](?:le|la|les|moi|me|m'|nous|ca|cela|maintenant|stp|svp|en|word|pdf|fichier|un|le fichier)\b)*[ .!]*$/;
 /** Ce que la personne veut comme fichier, et à partir de quoi. Null : ce n'est pas une demande de fichier. */
 export function demandeFichier(message: string, echanges: Msg[] = []): DemandeFichier | null {
   const t = plat(message); if (t.length > 1500) return null;

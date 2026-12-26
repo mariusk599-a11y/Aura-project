@@ -194,3 +194,15 @@ Deno.test("fichier envoyé : gardé pour la personne, réutilisé dans une autre
   // Une panne de la base n'empêche pas la réponse.
   assertEquals((await parler("lis mon document", [], ["Lu."], [], false, envoi, { garderPiece: async () => { throw new Error("panne"); } })).texte, "Lu.");
 });
+
+Deno.test("fichier : « envoie-le-moi » juste après un CV écrit en texte donne le fichier (cas du 26/12, 03 h 58)", () => {
+  const cv = `Voici une version plus structurée et professionnelle de votre CV :\n\n# Mina Toto\n**Électromécanicien**\nBouaké | 01 02 03 04 05 | mina@example.org\n\n## Profil\n${"Technicien de maintenance expérimenté sur presses industrielles. ".repeat(4)}\n\n## Expérience professionnelle\n**Technicien de maintenance** | 2017 – 2025\n*TARINKOU – Usine de Bouaké*\n- Maintenance préventive de 12 presses.\n\n## Formation\n**DUT** | 2016\n\nAvez-vous d'autres réalisations à intégrer ?`;
+  const fil = [U("tu peux rendre mon CV plus professionnel ?"), A(cv)];
+  for (const q of ["envoie le moi", "envoie-le-moi", "ok envoie", "donne le moi en pdf", "vas-y", "je le veux"]) {
+    const d = demandeFichier(q, fil); assert(d && d.convertir && d.source?.includes("TARINKOU"), q);
+  }
+  assertEquals(demandeFichier("donne le moi en pdf", fil)?.format, "pdf");
+  const lettre = [fil[0], A(cv.replace("Avez-vous d'autres réalisations à intégrer ?", "Voulez-vous aussi une lettre de motivation ?"))]; assertEquals(demandeFichier("oui", lettre), null); assert(demandeFichier("envoie-le moi", lettre)?.convertir);
+  for (const q of ["envoie-moi une photo de chat", "merci", "comment envoyer un colis ?"]) assertEquals(demandeFichier(q, fil), null, q);
+  assertEquals(demandeFichier("envoie le moi", [U("bonjour"), A("Bonjour ! Que puis-je faire pour vous ?")]), null);
+});

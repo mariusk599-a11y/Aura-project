@@ -36,5 +36,6 @@ Le crayon à côté d'un message l'ouvre sur place. À l'envoi, `modifie {texte,
 - Un document envoyé plus tôt dans la conversation sert de base au fichier demandé.
 - « Tu te souviens ? », « mes coordonnées » : le document connu est donné au modèle, qui ne redemande rien (`parleDeCeQuiEstConnu`, réglage « mémoire » respecté).
 - `nomsExacts` : un nom en capitales déformé d'une lettre par la réécriture reprend son orthographe d'origine. Au-delà d'une lettre, rien n'est corrigé.
-- Limite : le texte d'un fichier envoyé vit dans la page ouverte ; il n'est pas gardé après un rechargement.
+- Document envoyé : son texte (40 000 caractères au plus, pas le fichier d'origine) est gardé dans `pieces_jointes` (migration 061), lisible et effaçable par son seul propriétaire, écrit par le serveur. Rechargé avec la conversation, réutilisé ailleurs (« mon CV »). Rien n'est gardé si « Se souvenir de mes conversations » est coupé. Aucun effacement automatique, sauf comptes invités. Test : `tests/pieces.test.cjs`, `tests/db.test.mjs`.
+- « Envoie-le-moi » après un document écrit en texte le convertit en fichier (demande de fusion n° 1).
 - `faitsPerdus` : un nom, un contact ou une année perdus ou inventés par la réécriture déclenchent une seule reprise avant livraison.

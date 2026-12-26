@@ -22,7 +22,7 @@ srv.listen(4234, async () => {
       check(envois.at(-1)?.attachment_name === 'mon-cv.docx' && /TARINKOU/.test(envois.at(-1).attachment_text) && envois.at(-1).attachment_suite === true, `${nom} : après un rechargement, le document envoyé est toujours connu`);
       await p.evaluate(() => (document.querySelector('[data-panel="files"], [data-sheet="files"], [data-open="files"]') ?? [...document.querySelectorAll('button')].find((x) => /^(Mes f|F)ichiers$/.test(x.textContent.trim()))).click()); await p.waitForSelector('[data-piece]');
       if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/pieces-${nom}.png` });
-      check(await p.locator('[data-piece]').count() === 2 && /Vous seul y avez accès/.test(await p.innerText('#sheetBody')) && !(await p.evaluate(() => window.pirate)), `${nom} : documents envoyés listés, nom piégé inoffensif`);
+      check(await p.locator('[data-piece]').count() === 2 && /Seul votre compte peut les voir/.test(await p.innerText('#sheetBody')) && !(await p.evaluate(() => window.pirate)), `${nom} : documents envoyés listés, nom piégé inoffensif`);
       check(await p.evaluate(() => document.documentElement.scrollWidth) <= w, `${nom} : rien ne dépasse`);
       await p.click('[data-piece="p1"]'); await p.waitForFunction(() => document.querySelectorAll('[data-piece]').length === 1); check(effaces.length === 1 && /p1/.test(effaces[0]), `${nom} : un document s’efface seul`);
       await p.evaluate(() => document.querySelector('#sheet [data-close]').click()); await p.fill('#input', 'et maintenant ?'); await p.click('#sendBtn'); await p.waitForFunction(() => document.querySelectorAll('.msg.assistant').length === 3);

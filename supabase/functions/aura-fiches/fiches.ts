@@ -691,7 +691,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       else if (!fichier) aJoindre = (await envoyeAvant(type))?.slice(0, 9000) ?? "";
       else {
         const recu = await envoyeAvant(type), envoye = recu ? { text: recu.slice(0, 9000) } : body.use_files === false ? null : await within((store.recentFile?.(user.id, 9000) ?? Promise.resolve(null)).catch(() => null), 1500, null);
-        if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = plainte || refaire || aEcrire ? envoye.text : "";
+        if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = recu || plainte || refaire || aEcrire ? envoye.text : "";
         else if (refaire) fichier = { ...fichier, source: null, modele: true };
         else if (!matiere || !aEcrire) contenuManque = demanderContenu(type.nom, fichier.format, body.lang);
       }
