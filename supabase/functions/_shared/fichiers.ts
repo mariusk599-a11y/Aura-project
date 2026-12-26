@@ -181,8 +181,20 @@ le document COMPLET et final : # pour son titre, ## pour les rubriques, listes e
 \`\`\`
 Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? "Pars du document déjà rédigé dans la conversation : garde tous ses faits et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
 
+const RUBRIQUE = /^(?:coordonnees|contacts?|profil\b.*|objectifs?\b.*|resume\b.*|(?:professional )?summary|profile|experiences?\b.*|work experience|parcours\b.*|formations?\b.*|education\b.*|diplomes?\b.*|(?:technical |core )?skills|competences?\b.*|certifications?\b.*|habilitations?\b.*|langues?|languages?|permis\b.*|centres? d'interets?|loisirs|references?|realisations?\b.*|introduction|conclusion|contexte\b.*|recommandations?)$/;
+/** Titres et dates remis en ordre quand le modèle les a seulement mis en gras : la mise en page en dépend. */
+export function mettreEnForme(doc: string): string {
+  const l = doc.split("\n").filter((x) => !/^\s*[-*_]{3,}\s*$/.test(x)).map((x) => {
+    const m = /^\s*\*\*([^*]{3,60}?)\s*:?\*\*\s*:?\s*$/.exec(x); if (m && RUBRIQUE.test(plat(m[1]))) return `## ${m[1].trim()}`;
+    return x.replace(/^\s*\*\*([^*|]+?)\s*\|\s*([^*|]{3,40}?)\s*\*\*\s*$/, "**$1** | $2").replace(/^(\s*\*\*[^*|]+?)\s*\|\s*\*\*\s*/, "$1** | ");
+  });
+  // Le métier écrit en rubrique juste sous le nom n'est pas une rubrique.
+  const un = l.findIndex((x) => x.trim()), deux = l.findIndex((x, i) => i > un && x.trim() !== "");
+  if (/^#\s/.test(l[un] ?? "") && /^##\s/.test(l[deux] ?? "") && !RUBRIQUE.test(plat(l[deux].slice(3))) && /^(?:#|\*\*)/.test(l.slice(deux + 1).find((x) => x.trim()) ?? "")) l[deux] = `**${l[deux].slice(3).replace(/\*/g, "").trim()}**`;
+  return l.join("\n").replace(/([^\n])\n(## )/g, "$1\n\n$2").trim();
+}
 const titreDe = (doc: string) => (/^#{1,3}\s+(.+)$/m.exec(doc)?.[1] ?? doc.split("\n").find((x) => x.trim()) ?? "Document").replace(/[*_`#|]/g, "").trim().slice(0, 70) || "Document";
-export const bloc = (f: Format, doc: string, titre = titreDe(doc)) => `\`\`\`fichier\n${f} | ${titre}\n${doc.replace(/^```.*$/gm, "").trim()}\n\`\`\``;
+export const bloc = (f: Format, doc: string, titre = titreDe(doc)) => `\`\`\`fichier\n${f} | ${titre}\n${f === "xlsx" ? doc.trim() : mettreEnForme(doc.replace(/^```.*$/gm, ""))}\n\`\`\``;
 const estFrancais = (l?: string | null) => !l || /^fr/i.test(l);
 /** Document déjà rédigé : le fichier est donné tout de suite, sans appeler d'IA. */
 export function donnerFichier(d: DemandeFichier, langue?: string | null, retrouve?: string): string {

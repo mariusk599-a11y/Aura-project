@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -128,4 +128,9 @@ Deno.test("modèle anonyme et plusieurs documents : rédigés en entier, champs 
   const deux = `${ANONYME}\n\n\`\`\`fichier\ndocx | Lettre\nObjet : candidature\n\nMadame, Monsieur,\n\n${"Je vous propose ma candidature au poste de vendeuse dans votre boutique, avec mon expérience. ".repeat(6)}\n\n[Signature], [Ville], [Date]\n\`\`\``;
   const b = await parler("fais-moi un modèle anonyme de CV et une lettre de motivation pour vendeuse", [], [deux]); assertEquals(b.texte.match(/```fichier/g)!.length, 2); assert(b.envois.at(-1)!.includes("CHACUN"));
   const c = await parler("mets ça en pdf", [U("x"), A(ANONYME)], []); assertEquals(c.envois.length, 0); assert(c.texte.includes("pdf | "), c.texte);
+});
+Deno.test("fichier : titres en gras et dates remis en forme", () => {
+  const d = mettreEnForme("# [Prénom Nom]\n## Technicien de Maintenance\n**Coordonnées**\n[Téléphone]\n**Expériences Professionnelles**\n**Technicien, [Entreprise], [Ville] | [Début] – [Fin]**\n- Répare.\n**Langues :**\n- Français");
+  assertEquals(d, "# [Prénom Nom]\n**Technicien de Maintenance**\n\n## Coordonnées\n[Téléphone]\n\n## Expériences Professionnelles\n**Technicien, [Entreprise], [Ville]** | [Début] – [Fin]\n- Répare.\n\n## Langues\n- Français");
+  assertEquals(mettreEnForme("# Rapport\n\n## Ventes de mars\n\nLes ventes montent."), "# Rapport\n\n## Ventes de mars\n\nLes ventes montent.");
 });
