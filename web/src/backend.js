@@ -298,6 +298,10 @@ export class RemoteBackend {
     return data;
   }
   async imageUrl(path) { return URL.createObjectURL(await this.imageBlob(path)); }
+  /** Documents envoyés dans les conversations (texte seul), visibles et effaçables par la personne seule. */
+  async pieces() { return this.must(await this.db.from('pieces_jointes').select('id,nom,created_at').order('created_at', { ascending: false }).limit(100)); }
+  async pieceDe(conversationId) { return this.must(await this.db.from('pieces_jointes').select('nom,texte').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(1))[0] ?? null; }
+  async deletePieces(ids) { this.must(await this.db.from('pieces_jointes').delete().in('id', ids)); }
   async deleteFile(f) {
     const path = this.must(await this.db.from('files').select('storage_path').eq('id', f.id).single()).storage_path;
     await this.db.storage.from('aura-files').remove([path]);
@@ -430,6 +434,9 @@ export class LocalBackend {
   async renameDocument(id, title) { this.s.documents.find((d) => d.id === id).title = title; this.save(); }
   async deleteDocument(id) { this.s.documents = this.s.documents.filter((d) => d.id !== id); this.s.versions = this.s.versions.filter((v) => v.document_id !== id); this.save(); }
   async files() { return []; }
+  async pieces() { return []; }
+  async pieceDe() { return null; }
+  async deletePieces() {}
   async uploadFile() { throw new Error('L’import de fichiers nécessite la connexion au serveur Aura.'); }
   async deleteFile() {}
   async prompts() { return [...(this.s.prompts ?? [])]; }

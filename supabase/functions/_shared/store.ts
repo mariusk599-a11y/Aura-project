@@ -33,6 +33,9 @@ export interface Store {
   passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean }): Promise<Passe[]>;
   retirerDepuis?(conversationId: string, user: string, texte: string, rang: number): Promise<number>;
   redactions?(user: string, sauf: string | null | undefined): Promise<string[]>;
+  /** Texte d'un document envoyé dans la conversation : gardé pour la personne seule, jusqu'à ce qu'elle l'efface. */
+  garderPiece?(user: string, conversation: string, nom: string, texte: string): Promise<void>;
+  piecesEnvoyees?(user: string): Promise<string[]>;
   project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
@@ -153,6 +156,14 @@ export class SupabaseStore implements Store {
     let q = this.db.from("messages").select("content").eq("user_id", user).eq("role", "assistant").eq("status", "complete").gte("created_at", new Date(Date.now() - 120 * 86_400_000).toISOString());
     if (sauf) q = q.neq("conversation_id", sauf);
     return ((must(await q.order("created_at", { ascending: false }).limit(150)) ?? []) as { content: string }[]).map((m) => m.content);
+  }
+  async garderPiece(user: string, conversation: string, nom: string, texte: string) {
+    // Les caractères nuls sont refusés par la base.
+    const { error } = await this.db.from("pieces_jointes").upsert({ user_id: user, conversation_id: conversation, nom: nom.replaceAll("\u0000", "").slice(0, 200) || "document", texte: texte.replaceAll("\u0000", "").slice(0, 40000), created_at: new Date().toISOString() }, { onConflict: "conversation_id,nom" });
+    if (error) throw error;
+  }
+  async piecesEnvoyees(user: string) {
+    return ((must(await this.db.from("pieces_jointes").select("texte").eq("user_id", user).order("created_at", { ascending: false }).limit(20)) ?? []) as { texte: string }[]).map((x) => x.texte);
   }
   async project(user: string, id: string) {
     return must(await this.db.from("projects").select("id,name,instructions").eq("id", id).eq("user_id", user).maybeSingle());

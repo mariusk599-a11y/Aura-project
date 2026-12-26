@@ -71,13 +71,13 @@ Deno.test("fil : « c'est quoi le souci ? » parle de la conversation ; une vrai
   for (const q of ["c'est quoi la photosynthèse ?", "qu'est-ce qu'un souci ?", "alors explique-moi comment fonctionne une turbine à gaz dans une centrale", "Bonjour", "c'est quoi le problème de Fermat dans l'histoire des mathématiques modernes ?"]) assert(!renvoieAuFil(q), q);
 });
 
-async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[], autres: string[] = [], sansRappel = false, plus: Record<string, unknown> = {}) {
+async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[], autres: string[] = [], sansRappel = false, plus: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
   const vrai = globalThis.fetch, envois: string[] = [], recherches: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponses[Math.min(envois.length, reponses.length) - 1] } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
-  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {}, redactions: async () => { recherches.push("redactions"); return autres; } } as unknown as Store;
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {}, redactions: async () => { recherches.push("redactions"); return autres; }, ...extra } as unknown as Store;
   try {
     const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, rappel: !sansRappel, conversation_id: "22222222-2222-4222-8222-222222222222", ...plus }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
     return { envois, recherches, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
@@ -182,4 +182,15 @@ Deno.test("fichier : une réécriture ne perd ni nom, ni contact, ni année, et 
   const f = (x: string) => "```fichier\ndocx | CV\n" + x + "\n```", envoye = { attachment_name: "cv.docx", attachment_text: cv, attachment_document: true, attachment_suite: true };
   const a = await parler("je veux un modèle de mon CV en Word", [U("voici mon CV"), A("Bien reçu.")], [f(cv.replace(", centrale NORDEL 5", "")), f(cv)], [], false, envoye); assertEquals(a.envois.length, 2); assert(a.envois[1].includes("NORDEL 5") && a.texte.includes("NORDEL 5"));
   assertEquals((await parler("je veux un modèle de mon CV en Word", [U("voici mon CV"), A("Bien reçu.")], [f(cv)], [], false, envoye)).envois.length, 1);
+});
+Deno.test("fichier envoyé : gardé pour la personne, réutilisé dans une autre conversation, jamais si la mémoire est coupée", async () => {
+  const cv = `# MINA TOTO\nBouaké | mina@example.org\n\n## PROFIL\n${"Technicienne de maintenance avec une solide pratique du terrain. ".repeat(6)}\n\n## EXPÉRIENCE\n**Technicienne** | avril 2025 – Présent\n\n## FORMATION\n**DUT** | 2021–2023\n\n## COMPÉTENCES\n- Maintenance`;
+  const gardes: string[] = [], store = { garderPiece: async (_u: string, _c: string, nom: string, texte: string) => { gardes.push(`${nom}:${texte.length}`); }, piecesEnvoyees: async () => ["une facture sans rapport ".repeat(20), cv] }, envoi = { attachment_name: "cv.docx", attachment_text: cv, attachment_document: true };
+  await parler("lis mon document", [], ["Lu."], [], false, envoi, store); assertEquals(gardes, [`cv.docx:${cv.trim().length}`]);
+  await parler("lis mon document", [], ["Lu."], [], false, { ...envoi, attachment_garde: "x".repeat(20000) }, store); assertEquals(gardes[1], "cv.docx:20000");
+  await parler("lis mon document", [], ["Lu."], [], true, envoi, store); await parler("et la suite ?", [], ["Oui."], [], false, { ...envoi, attachment_suite: true }, store); assertEquals(gardes.length, 2);
+  const r = await parler("mets mon CV en Word", [], ["```fichier\ndocx | CV\n" + cv + "\n```"], [], false, {}, store); assert(r.envois[0].includes("mina@example.org") && r.texte.includes("```fichier"), r.texte.slice(0, 300));
+  const n = await parler("mets mon CV en Word", [], [], [], true, {}, store); assertEquals(n.envois.length, 0); assert(n.texte.includes("trombone"));
+  // Une panne de la base n'empêche pas la réponse.
+  assertEquals((await parler("lis mon document", [], ["Lu."], [], false, envoi, { garderPiece: async () => { throw new Error("panne"); } })).texte, "Lu.");
 });

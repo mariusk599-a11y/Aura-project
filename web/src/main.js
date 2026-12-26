@@ -451,7 +451,10 @@ async function loadConversation(id) {
   try {
     const msgs = await S.backend.messages(id);
     S.pieces = []; S.contexte = null; S.medias = []; renderContext();
-    S.conversationId = id; paintRole(null); S.backend.conversationRole?.(id).then((r) => { if (S.conversationId === id) paintRole(r); }).catch(() => {}); $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
+    S.conversationId = id;
+    // Le document envoyé dans cette conversation reste connu après un rechargement.
+    S.pieceP = S.backend.pieceDe?.(id).then((p) => { if (p && S.conversationId === id && !S.contexte) S.contexte = { nom: p.nom, texte: p.texte, images: [], vue: '' }; }).catch(() => {});
+    paintRole(null); S.backend.conversationRole?.(id).then((r) => { if (S.conversationId === id) paintRole(r); }).catch(() => {}); $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
     for (const m of msgs) {
       if (m.role === 'user') addUser(m.content);
       else { const li = addAssistant(m.id); fillAssistant(li, m.content, m.sources ?? [], true); if (m.failed) li.querySelector('.body').insertAdjacentHTML('beforeend', '<p class="notice error">Réponse interrompue.</p>'); }
@@ -656,6 +659,7 @@ async function send() {
   const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majBasBtn(); };
   // Long document : préparé avant l'envoi ; « Arrêter » reste possible.
   if (payload.attachment_text?.length > 8600) {
+    if (payload.attachment_document && !payload.attachment_suite) payload.attachment_garde = payload.attachment_text.slice(0, 40000);
     const arret = new AbortController(); st.abort = () => arret.abort(); setAura('searching');
     const etat = li.querySelector('.notices');
     payload.attachment_text = await texteUtile(payload.attachment_text, text, { faire: (c, sig) => S.backend.document(c, sig), signal: arret.signal, progres: (n, t) => { etat.innerHTML = `<p class="notice" role="status">Lecture de tout le document : ${Math.round((n / t) * 100)} %</p>`; } }).catch(() => null);
@@ -1122,12 +1126,19 @@ function renderProjectForm(body, p) {
 }
 
 async function renderFiles(body) {
-  const files = await S.backend.files();
+  const [files, pieces] = await Promise.all([S.backend.files(), S.backend.pieces().catch(() => [])]);
   const st = { ready: 'Prêt', processing: 'Analyse…', uploaded: 'Envoyé', failed: 'Échec' };
   body.innerHTML = `<p class="small muted">PDF, Word, texte, CSV ou HTML — 10 Mo maximum. Vos fichiers sont privés : seul votre compte peut les lire, et Aura ne les consulte que si « Mes fichiers » est coché.</p>
     <button type="button" class="btn primary" data-up ${S.backend.kind === 'local' ? 'disabled' : ''}>Importer un fichier</button>
-    <ul class="list" style="margin-top:12px">${files.map((f) => `<li class="item"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${st[f.status] ?? f.status} · ${Math.max(1, Math.round(f.size_bytes / 1024))} Ko${f.status === 'ready' ? ` · ${f.chunk_count} passages` : ''}${f.error ? ` · ${esc(f.error)}` : ''}</div></div><button type="button" class="btn small danger" data-del="${f.id}" aria-label="Supprimer ${esc(f.name)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucun fichier.</li>'}</ul>`;
+    <ul class="list" style="margin-top:12px">${files.map((f) => `<li class="item"><div class="grow"><div class="t">${esc(f.name)}</div><div class="s">${st[f.status] ?? f.status} · ${Math.max(1, Math.round(f.size_bytes / 1024))} Ko${f.status === 'ready' ? ` · ${f.chunk_count} passages` : ''}${f.error ? ` · ${esc(f.error)}` : ''}</div></div><button type="button" class="btn small danger" data-del="${f.id}" aria-label="Supprimer ${esc(f.name)}">Supprimer</button></li>`).join('') || '<li class="muted small">Aucun fichier.</li>'}</ul>
+    ${pieces.length ? `<h3 class="pieces-titre">Envoyés dans vos conversations</h3><p class="small muted">Aura garde le texte de ces documents pour s’en souvenir. Vous seul y avez accès.</p>
+    <ul class="list">${pieces.map((p) => `<li class="item"><div class="grow"><div class="t">${esc(p.nom)}</div><div class="s">${new Date(p.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</div></div><button type="button" class="btn small danger" data-piece="${p.id}" aria-label="Supprimer ${esc(p.nom)}">Supprimer</button></li>`).join('')}</ul>${pieces.length > 1 ? '<button type="button" class="btn danger" data-pieces style="margin-top:12px">Tout supprimer</button>' : ''}` : ''}`;
   body.onclick = async (e) => {
+    const une = e.target.closest('[data-piece]'), toutes = e.target.closest('[data-pieces]');
+    if ((une || toutes) && confirm(une ? 'Supprimer ce document ? Aura ne s’en souviendra plus.' : 'Supprimer tous ces documents ? Aura ne s’en souviendra plus.')) {
+      try { await S.backend.deletePieces(une ? [une.dataset.piece] : pieces.map((p) => p.id)); S.contexte = null; toast('Supprimé.'); } catch (x) { toast(`Suppression impossible : ${x.message}`, true); }
+      return renderFiles(body);
+    }
     if (e.target.closest('[data-up]')) { S.versFichiers = true; $('#fileInput').click(); }
     const d = e.target.closest('[data-del]');
     if (d && confirm('Supprimer définitivement ce fichier ?')) { await S.backend.deleteFile(files.find((f) => f.id === d.dataset.del)); renderFiles(body); }

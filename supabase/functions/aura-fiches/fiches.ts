@@ -141,6 +141,7 @@ const Body = z.object({
   // Transcription d'un audio ou d'une vidéo envoyé(e) juste avant (fonction aura-media).
   attachment_name: z.string().max(200).nullish(),
   attachment_text: z.string().max(40000).nullish(),
+  attachment_garde: z.string().max(40000).nullish(),   // texte entier d'un long document (attachment_text n'en contient alors que l'utile)
   attachment_suite: z.boolean().optional(),   // pièce jointe à un message précédent : utile seulement si la question en parle
   images: z.array(z.string().max(1_600_000).regex(IMAGE_JOINTE)).max(3).optional(),   // photos jointes, réduites sur l'appareil
   image_reference: z.string().max(200_000).regex(IMAGE_JOINTE).optional(),   // la première, en petit, pour le générateur
@@ -657,6 +658,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const passe = body.conversation_id && body.message.trim().split(/\s+/).length <= 2 ? (await historyP).slice(0, -1) : [];
   // Un fichier à donner (« mets ça en Word »), ou un message qui parle de la conversation elle-même (« c'est quoi le souci ? »).
   const filAvant = body.conversation_id && !body.voice ? (await historyP).slice(0, -1) : [];
+  // Document envoyé : son texte est gardé pour la suite, sauf si la personne a coupé la mémoire.
+  const gardeMemoire = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false, texteEnvoye = body.attachment_document && !body.attachment_suite ? (body.attachment_garde ?? body.attachment_text ?? "").trim() : "";
+  const gardeP = texteEnvoye && gardeMemoire ? (store.garderPiece?.(user.id, conversationId!, body.attachment_name ?? "document", texteEnvoye) ?? Promise.resolve()).catch((e) => console.log("aura-piece-echec", String((e as Error)?.message ?? e).slice(0, 160))) : null;
+  if (gardeP) (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(gardeP);
+  const envoyeAvant = async (t: { contenu: RegExp }) => !gardeMemoire ? null : (await within((store.piecesEnvoyees?.(user.id) ?? Promise.resolve([])).catch(() => [] as string[]), 1500, [] as string[])).find((x) => x.length > 200 && estDuType(x, t)) ?? null;
   const pieceNeuve = Boolean(body.attachment_text && !body.attachment_suite || body.images?.length);
   const estCode = demandeCode(body.message) && !ecritPasCode(body.message);
   let fichier = body.voice || estCode || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
@@ -682,8 +688,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const vieux = permis ? retrouverDocument(await within((store.redactions?.(user.id, body.conversation_id) ?? Promise.resolve([])).catch(() => [] as string[]), 2500, [] as string[]), type, dit!) : null;
       if (vieux && fichier && !aEcrire) { fichier = { ...fichier, source: vieux, convertir: plainte || refaire || !demandeChange(body.message) }; retrouve = type.nom; if (!fichier.convertir) aJoindre = vieux; }
       else if (vieux) aJoindre = vieux;
-      else if (fichier) {
-        const envoye = body.use_files === false ? null : await within((store.recentFile?.(user.id, 9000) ?? Promise.resolve(null)).catch(() => null), 1500, null);
+      else if (!fichier) aJoindre = (await envoyeAvant(type))?.slice(0, 9000) ?? "";
+      else {
+        const recu = await envoyeAvant(type), envoye = recu ? { text: recu.slice(0, 9000) } : body.use_files === false ? null : await within((store.recentFile?.(user.id, 9000) ?? Promise.resolve(null)).catch(() => null), 1500, null);
         if (envoye?.text && estDuType(envoye.text, type)) fichier = { ...fichier, source: envoye.text, convertir: false }, aJoindre = plainte || refaire || aEcrire ? envoye.text : "";
         else if (refaire) fichier = { ...fichier, source: null, modele: true };
         else if (!matiere || !aEcrire) contenuManque = demanderContenu(type.nom, fichier.format, body.lang);
@@ -694,7 +701,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (!fichier && !aJoindre && !pieceNeuve && !plusTot && !body.voice && !estCode && !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false && parleDeCeQuiEstConnu(body.message)) {
     const dit = filAvant.filter((m) => m.role === "user").slice(-8).map((m) => m.content).reverse().find((x) => possede(x) && typeDocument(x)), type = dit ? typeDocument(dit) : null;
     const vieux = type ? retrouverDocument(await within((store.redactions?.(user.id, body.conversation_id) ?? Promise.resolve([])).catch(() => [] as string[]), 2500, [] as string[]), type, dit!) : null;
-    if (vieux) { aJoindre = isolerDocument(vieux).slice(0, 5000); connu = true; }
+    const su = vieux ? isolerDocument(vieux) : type ? await envoyeAvant(type) : null;
+    if (su) { aJoindre = su.slice(0, 5000); connu = true; }
   }
   // Une version trop vide qui n'a pas plu : un vrai modèle rédigé pour le métier dit dans la conversation.
   if (fichier && refaire && !fichier.convertir && !fichier.modele && (!fichier.source || estCreux(fichier.source))) fichier = { ...fichier, source: null, modele: true };

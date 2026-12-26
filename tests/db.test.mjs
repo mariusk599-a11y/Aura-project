@@ -237,6 +237,20 @@ await as('anon', null, () => fails(db.query(`insert into public.news_items (feed
 await as('authenticated', A, () => fails(db.query(`select * from public.aura_match_news('x', 14, 5)`), /permission denied/));
 ok('veille : même sujet chez 2 médias = recoupé (2), sujet isolé = 1 ; lecture publique, écriture serveur');
 
+// Documents envoyés dans une conversation : gardés pour la personne seule
+await db.exec(read('../supabase/migrations/061_pieces_jointes.sql'));
+const piece = async (u, nom) => { const c = (await db.query(`insert into public.conversations (user_id, title) values ($1, 'pièce') returning id`, [u])).rows[0].id; await as('service_role', null, () => db.query(`insert into public.pieces_jointes (user_id, conversation_id, nom, texte) values ($1, $2, $3, 'texte')`, [u, c, nom])); return c; };
+const pA = await piece(A, 'a.docx'), pA2 = await piece(A, 'a2.docx'); await piece(B, 'b.docx');
+const nPieces = async (u) => (await db.query(`select count(*)::int n from public.pieces_jointes where user_id = $1`, [u])).rows[0].n;
+assert.deepEqual((await as('authenticated', A, () => db.query('select nom from public.pieces_jointes order by nom'))).rows.map((r) => r.nom), ['a.docx', 'a2.docx']);
+await as('authenticated', A, () => db.query('delete from public.pieces_jointes where nom = $1', ['b.docx'])); assert.equal(await nPieces(B), 1);
+await as('authenticated', A, () => db.query('delete from public.pieces_jointes where nom = $1', ['a2.docx'])); assert.equal(await nPieces(A), 1);
+await as('authenticated', A, () => fails(db.query(`insert into public.pieces_jointes (user_id, conversation_id, nom, texte) values ($1, $2, 'x', 'x')`, [A, pA2]), /permission denied|row-level/));
+await as('anon', null, () => fails(db.query('select * from public.pieces_jointes'), /permission denied/));
+await as('authenticated', A, () => db.query('delete from public.conversations where id = $1', [pA])); assert.equal(await nPieces(A), 0);
+await piece(A, 'a3.docx');
+ok('documents envoyés : lus et effacés par leur seul propriétaire, écrits par le serveur, effacés avec la conversation');
+
 // Mémoire, rappels, effacement
 await as('authenticated', A, () => db.query(`insert into public.memories (user_id, content) values ($1, 'Je suis enseignante à Bouaké')`, [A]));
 await as('authenticated', A, () => db.query(`insert into public.reminders (user_id, title, due_at, origin) values ($1, 'Déposer le dossier CNPS', now() + interval '2 days', 'suggested')`, [A]));
@@ -247,6 +261,7 @@ for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 
   assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);
 }
 assert.equal((await db.query(`select count(*)::int n from public.files where user_id = $1`, [B])).rows[0].n, 1);
+assert.equal(await nPieces(A), 0); assert.equal(await nPieces(B), 1);
 ok('droit à l\'effacement : toutes les données de A supprimées, celles de B intactes');
 
 console.log(`\n${passed} vérifications réussies.`);
