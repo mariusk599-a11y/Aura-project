@@ -60,3 +60,6 @@ content_path = "./supabase/templates/reauthentication.html"
 
 [functions.aura-reserve]
 verify_jwt = false   # tâche planifiée (secret Vault vérifié dans la fonction)
+
+[functions.aura-examen]
+verify_jwt = false   # tâche planifiée (secret Vault vérifié dans la fonction)

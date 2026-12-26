@@ -256,6 +256,16 @@ Deno.serve(async (req) => {
         await log(user.id, "revue_pro_retirer", { professionnel: body.id, fiches: data }); return json({ fiches: data }, 200, cors);
       }
 
+      case "examen_lire": return json({ examens: must(await db.from("examens").select("id,debut,fin,origine,serie,etat,position,justes,notees,lignes").order("debut", { ascending: false }).limit(40)) }, 200, cors);
+      case "examen_lancer": {
+        const jour = must(await db.from("examens").select("etat,origine").gte("debut", new Date(Date.now() - 86400e3).toISOString())) as { etat: string; origine: string }[];
+        if (jour.some((x) => x.etat === "en_cours")) return json({ error: "Un examen est déjà en cours." }, 409, cors);
+        if (jour.filter((x) => x.origine === "console").length >= 3) return json({ error: "Trois examens ont déjà été lancés en 24 heures. Revenez demain, pour garder des réponses aux visiteurs." }, 429, cors);
+        const avant = must(await db.from("examens").select("serie").order("debut", { ascending: false }).limit(1).maybeSingle()) as { serie: number } | null;
+        // La tâche de chaque minute pose les questions : il suffit d'inscrire l'examen.
+        must(await db.from("examens").insert({ serie: avant ? (avant.serie + 1) % 3 : 0, origine: "console" }));
+        await log(user.id, "examen_lancer", {}); return json({ ok: true }, 200, cors);
+      }
       case "sauvegarde_etat": {
         const l = must(await db.from("sauvegardes").select("id,debut,fin,etat,position,tables,erreur,telechargee_le,fichiers").order("debut", { ascending: false }).limit(5)) as { id: string; tables: string[]; fichiers: { n: number; octets: number }[] }[];
         return json({ copies: l.map(({ tables, fichiers, ...c }) => ({ ...c, tables: tables.length, fichiers: fichiers.length, lignes: fichiers.reduce((t, f) => t + f.n, 0), octets: fichiers.reduce((t, f) => t + f.octets, 0) })) }, 200, cors);

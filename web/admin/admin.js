@@ -5,6 +5,7 @@ import { esc } from '../src/markdown.js';
 import { zip } from './zip.js';
 import { audit } from './audit.js';
 import { suivi } from './suivi.js';
+import { examen } from './examen.js';
 import { vueApparence } from './apparence.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -16,7 +17,7 @@ const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' 
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
 const GROUPES = [
-  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
+  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
   ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
   ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
   ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
@@ -815,6 +816,7 @@ const VIEWS = {
     el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2><p class="muted small">Les abonnements par carte sont visibles dans « Utilisateurs » (filtre Abonnés Premium) et dans votre espace Lemon Squeezy.</p>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
   },
   feedback: (el) => suivi(el, { api, table, dt, toast }),
+  examen: (el) => examen(el, { api, dt, toast }),
   async safety(el) {
     const list = await api('safety_list');
     const k = { injection_suspectee: 'Injection suspectée', refus_modele: 'Refus du modèle', limite_debit: 'Limite de débit', contenu_bloque: 'Contenu bloqué', erreur_fournisseur: 'Erreur fournisseur' };

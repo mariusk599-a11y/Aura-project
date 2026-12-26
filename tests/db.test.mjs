@@ -252,6 +252,14 @@ await as('authenticated', A, () => db.query('delete from public.conversations wh
 await piece(A, 'a3.docx');
 ok('documents envoyés : lus et effacés par leur seul propriétaire, écrits par le serveur, effacés avec la conversation');
 
+// Examen de nuit : résultats réservés au serveur, un seul examen à la fois (les tâches planifiées n'existent pas dans ce test)
+await db.exec(read('../supabase/migrations/063_examen_de_nuit.sql').split('select cron.')[0]);
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
+await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
+await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));
+await as('service_role', null, () => db.query(`update public.examens set etat = 'termine'`)); await as('service_role', null, () => db.query('insert into public.examens (serie) values (1)'));
+ok('examen de nuit : lu et écrit par le serveur seul, un à la fois');
+
 // Droits d'écriture : ni un compte ni un visiteur ne touche aux paiements, crédits, réglages ou rôles.
 for (const [role, qui] of [['authenticated', B], ['anon', null]]) for (const q of [
   `insert into public.credit_ledger (user_id, delta, reason, idempotency_key) values ('${B}', 999, 'purchase', 'triche')`, `update public.payments set status = 'paid'`, `delete from public.payments`,
