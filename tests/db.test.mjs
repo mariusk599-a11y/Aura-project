@@ -239,6 +239,7 @@ ok('veille : même sujet chez 2 médias = recoupé (2), sujet isolé = 1 ; lectu
 
 // Documents envoyés dans une conversation : gardés pour la personne seule
 await db.exec(read('../supabase/migrations/061_pieces_jointes.sql'));
+await db.exec(read('../supabase/migrations/062_droits_ecriture.sql'));
 const piece = async (u, nom) => { const c = (await db.query(`insert into public.conversations (user_id, title) values ($1, 'pièce') returning id`, [u])).rows[0].id; await as('service_role', null, () => db.query(`insert into public.pieces_jointes (user_id, conversation_id, nom, texte) values ($1, $2, $3, 'texte')`, [u, c, nom])); return c; };
 const pA = await piece(A, 'a.docx'), pA2 = await piece(A, 'a2.docx'); await piece(B, 'b.docx');
 const nPieces = async (u) => (await db.query(`select count(*)::int n from public.pieces_jointes where user_id = $1`, [u])).rows[0].n;
@@ -250,6 +251,16 @@ await as('anon', null, () => fails(db.query('select * from public.pieces_jointes
 await as('authenticated', A, () => db.query('delete from public.conversations where id = $1', [pA])); assert.equal(await nPieces(A), 0);
 await piece(A, 'a3.docx');
 ok('documents envoyés : lus et effacés par leur seul propriétaire, écrits par le serveur, effacés avec la conversation');
+
+// Droits d'écriture : ni un compte ni un visiteur ne touche aux paiements, crédits, réglages ou rôles.
+for (const [role, qui] of [['authenticated', B], ['anon', null]]) for (const q of [
+  `insert into public.credit_ledger (user_id, delta, reason, idempotency_key) values ('${B}', 999, 'purchase', 'triche')`, `update public.payments set status = 'paid'`, `delete from public.payments`,
+  `insert into public.app_settings (key, value) values ('triche', '1')`, `update public.app_settings set value = '1'`, `update public.plans set price_xof = 0`, `update public.profiles set role = 'admin' where id = '${B}'`,
+  `insert into public.profiles (id, role) values ('${B}', 'admin')`, `truncate public.memories`, `delete from public.admin_log`,
+]) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await as('authenticated', B, () => db.query(`update public.profiles set display_name = 'B' where id = $1`, [B]));
+assert.equal((await db.query(`select display_name n, role r from public.profiles where id = $1`, [B])).rows[0].n, 'B');
+ok('droits : paiements, crédits, réglages et rôles hors de portée ; chacun règle toujours son profil');
 
 // Mémoire, rappels, effacement
 await as('authenticated', A, () => db.query(`insert into public.memories (user_id, content) values ($1, 'Je suis enseignante à Bouaké')`, [A]));
