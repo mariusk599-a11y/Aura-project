@@ -87,13 +87,14 @@ export function resultatAbsent(p: Plan | null, reponse: string): Plan["calculs"]
 }
 export const consigneRecalcul = (c: Plan["calculs"][number]) => `Un calculateur exact donne, pour « ${c.nom} » : ${c.operation} = ${fr(c.resultat)}. Ta réponse n'arrive pas à ce résultat. Relis l'énoncé. Si cette opération est la bonne, récris toute la réponse, corrigée, sans parler de cette correction. Si elle ne correspond pas à l'énoncé, redonne ta réponse sans la changer.`;
 
-const VIDE = new Set("avec dans pour sans plus moins comment quel quelle quels quelles expliquer donner calculer proposer indiquer preciser conseil conseils liste points entre leur cette selon etre avoir faire savoir demande reponse information informations".split(" "));
+const VIDE = new Set("avec dans pour sans plus moins comment quel quelle quels quelles expliquer donner calculer proposer indiquer preciser conseil conseils liste points entre leur cette selon etre avoir faire savoir demande reponse information informations fournir formuler lister enumerer presenter rediger repondre determiner trouver suggerer ajouter aider deux trois quatre cinq sept huit neuf douze pratique pratiques utile utiles concret concrets concretes personne personnalise personnalises adapte adaptes ameliorer aussi mon notre votre total montant".split(" "));
 const cles = (t: string) => [...new Set(nu(t).match(/[a-z]{4,}/g) ?? [])].filter((x) => !VIDE.has(x)).map((x) => x.slice(0, 5));
 /** Points du plan dont presque aucun mot n'apparaît dans la réponse. Gratuit : un second modèle n'est appelé que s'il en reste. */
 export function pointsOublies(p: Plan | null, reponse: string): string[] {
   if (!p || p.points.length < 2) return [];
-  const t = nu(reponse);
-  return p.points.filter((x) => { const c = cles(x); return c.length > 0 && c.filter((k) => t.includes(k)).length < Math.ceil(c.length / 3); });
+  const t = nu(reponse), chiffre = p.calculs.length > 0 && !resultatAbsent(p, reponse);
+  // Le résultat exact est dans la réponse : le point qui demandait ce calcul est traité.
+  return p.points.filter((x) => { if (chiffre && /calcul|combien|benefice|marge|cout|prix|somme|resultat/.test(nu(x))) return false; const c = cles(x); return c.length > 0 && c.filter((k) => t.includes(k)).length < Math.ceil(c.length / 3); });
 }
 export const messagesControle = (message: string, reponse: string, oublies: string[], extraits: string): ChatMessage[] => [
   { role: "system", content: "Tu contrôles la réponse d'un assistant avant sa livraison. Si les points indiqués y sont déjà traités, même avec d'autres mots, ou si la personne ne les demande pas, écris exactement : OK. Sinon, écris SEULEMENT le passage qui manque : 90 mots au plus, dans la langue de la réponse, commençant par un court titre en gras. Ne répète rien, ne parle ni du contrôle ni d'un oubli. N'invente ni chiffre, ni organisme : si l'information n'est pas connue, dis simplement qu'elle est à vérifier." },

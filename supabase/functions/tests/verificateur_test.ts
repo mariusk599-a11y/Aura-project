@@ -108,3 +108,10 @@ Deno.test("vérificateur : écritures réelles (articles libres, heures, unités
     "Dose : 500 mg x 3 = 1,5 g par jour",
   ]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
 });
+
+Deno.test("vérificateur : une réponse complète ne fait pas appeler un modèle pour rien", async () => {
+  const { pointsOublies } = await import("../_shared/noyau.ts"), rep = "**Bénéfice** : 35 150 F.\n\n1. **Négocier les achats** : cherchez un prix inférieur.\n2. **Optimiser le transport** : regroupez.\n3. **Suivre les marges** : un tableau.";
+  const plan = (points: string[]) => ({ points, calculs: [{ nom: "bénéfice", operation: "37 * (13750 - 12300) - 18500", resultat: 35150 }] }) as unknown as Parameters<typeof pointsOublies>[0];
+  assertEquals(pointsOublies(plan(["Calculer le bénéfice net de la vente", "Fournir trois conseils pratiques"]), rep), []);
+  assertEquals(pointsOublies(plan(["Calculer le bénéfice net", "Expliquer la déclaration fiscale obligatoire"]), rep), ["Expliquer la déclaration fiscale obligatoire"]);
+});
