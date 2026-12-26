@@ -28,6 +28,41 @@ export function langueMessage(message: string): string | null {
   return a[1] > b[1] && (a[1] >= 2 || mots.length <= 4 && b[1] === 0 && uniques.some((m) => m.length >= 3 && LISTES.find(([l]) => l === a[0])![1].has(m))) ? a[0] : null;
 }
 
+// ─── Langues africaines : reconnues pour ne jamais prendre un de leurs mots pour un nom, une plante ou un produit ───
+const sansSigne = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ɛ/g, "e").replace(/ɔ/g, "o").replace(/ŋ/g, "n").replace(/ɖ/g, "d").replace(/ƙ/g, "k").replace(/ɗ/g, "d").replace(/ɓ/g, "b").replace(/[’‘ʼ]/g, "'");
+/** Petits mots propres à chaque langue, écrits sans accents. `sure` : les modèles gratuits y répondent de façon compréhensible (essai du 26/12/2026, à confirmer par des personnes qui la parlent). */
+const LOCALES: { nom: string; sure: boolean; mots: string }[] = [
+  { nom: "bambara (ou dioula)", sure: false, mots: "ka fe mun folo ke cogo sogoma baara joli kosebe nka walasa sene wari muso ce barika hakili dugu somogo be ye" },
+  { nom: "wolof", sure: false, mots: "nanga nangadef def dama begg lan laa wara njekk mangi maangi rekk jamm waaw deedeet nga ngi dafa amul ndax naka jerejef liggeey xaalis sama fan tambali mbay" },
+  { nom: "fon", sure: false, mots: "jlo ganji fon kudo ete azo akwe nukon enyi gle glesi mi un do wa na bo nu" },
+  { nom: "éwé", sure: false, mots: "ndi mele nuka aleke woezo akpe enye megbe dzi kple gbagbe medekuku efoa nyuie be didim" },
+  { nom: "mooré", sure: false, mots: "yibeogo mam laafi barka yaa segd ligdi boe wend tara tuuma dat sing kibare" },
+  { nom: "twi (akan)", sure: false, mots: "maakye mepe medaase akwaaba edeen sika adwuma ete wo ho mefi ase ese kyere pa kyew" },
+  { nom: "lingala", sure: false, mots: "mbote nalingi kobanda nini nasengeli kosala liboso ndenge boni matondi melesi mosala mbongo ezali nazali wapi yo ngai" },
+  { nom: "oromo", sure: false, mots: "akkam jirtu nan barbaada maal gochuu qaba dura irra keessa jira nagaa galatoomi eessa maaliif isaan jalqabuu jalqabuuf akka hin" },
+  { nom: "peul", sure: false, mots: "jaraama yidi fuddude mbadda ndemri hono tan jam on mido ko honto golle" },
+  { nom: "yoruba", sure: true, mots: "mo fe bere ise kini bawo nibo elo ojo ati jowo owo pelu awon eni koko agbe naa se ki ni n le" },
+  { nom: "haoussa", sure: true, mots: "ina kwana yaya kake kina so fara noma zan yi gode sannu akwai wannan yaushe nawa kudi aiki domin saboda yadda da na" },
+  { nom: "igbo", sure: true, mots: "kedu mere biko achoro imalite gini ga eme nwere ndi nke daalu oru ego ebe ka m" },
+  { nom: "kinyarwanda", sure: true, mots: "muraho ndashaka gutangira iki nakora mbere murakoze amakuru gute kuki ubuhinzi ese ni" },
+  { nom: "zoulou", sure: true, mots: "sawubona ngifuna ukuqala ngicela kufanele ngenze ini kuqala ngiyabonga unjani yini kanjani" },
+  { nom: "somali", sure: true, mots: "waan inaan rabaa bilaabo maxaan sameeyaa mahadsanid sidee waa maxay iyo ka ku" },
+  { nom: "malgache", sure: true, mots: "salama te hanomboka aho inona no tokony hataoko voalohany misaotra manao ahoana ny dia" },
+];
+const LOC = LOCALES.map((l) => ({ ...l, s: new Set(l.mots.split(" ")) }));
+export type Locale = { nom: string; sure: boolean };
+/** Langue africaine d'un message, si ses mots y ressemblent plus qu'à toute langue déjà connue d'Aura. */
+export function langueLocale(message: string): Locale | null {
+  const t = String(message ?? "").replace(/(?:https?:\/\/|www\.)\S+/gi, " "); if (/[\u1200-\u137f]{4}/.test(t)) return { nom: "amharique (ou tigrigna)", sure: true };
+  const mots = [...new Set(sansSigne(t).match(/\p{L}+/gu) ?? [])]; if (mots.length < 3) return null;
+  const l = LOC.map((x) => ({ x, n: mots.filter((m) => x.s.has(m)).length })).sort((a, b) => b.n - a.n), bruts = [...new Set(t.toLowerCase().match(/\p{L}+/gu) ?? [])];
+  const connu = Math.max(...LISTES.map(([, s]) => bruts.filter((m) => s.has(m)).length));
+  return l[0].n >= 3 && l[0].n >= mots.length * 0.3 && l[0].n > connu && l[0].n > l[1].n ? { nom: l[0].x.nom, sure: l[0].x.sure } : null;
+}
+export const consigneLocale = (l: Locale): string => l.sure
+  ? `[Langue : ce message est en ${l.nom}. Réponds dans cette langue, avec des phrases courtes et simples, jamais en anglais. N'explique pas la langue et ne prends aucun de ses mots pour un nom propre ou un produit. Si tu n'es pas sûre du sens, dis-le et pose une question au lieu de deviner.]`
+  : `[Langue : ce message est en ${l.nom}. Tu comprends un peu cette langue mais tu ne l'écris pas assez bien : réponds en français simple, jamais en anglais. Première ligne, obligatoire : « Si j'ai bien compris votre message en ${l.nom} : … », avec le sens en une phrase, puis réponds à cette demande. N'explique pas la langue, ne donne pas de cours, et ne prends aucun de ses mots pour un nom propre, une plante ou un produit. Si tu ne comprends pas la demande, écris-le simplement et demande de la redire en français : n'invente aucun sens.]`;
+
 const NOMMEES: [string, string][] = [["français", "fran[çc]ais|french"], ["anglais", "anglais|english"], ["espagnol", "espagnol|spanish|espa[ñn]ol"], ["portugais", "portugais|portuguese|portugu[êe]s"], ["allemand", "allemand|german|deutsch"], ["italien", "italien|italian|italiano"], ["arabe", "arabe|arabic"], ["swahili", "swahili|kiswahili"], ["chinois", "chinois|chinese"], ["russe", "russe|russian"], ["turc", "turc|turkish"], ["néerlandais", "n[ée]erlandais|dutch"]];
 const VERBE = "(?:parle|parlez|parler|parles|r[ée]pond[sz]?|r[ée]pondez|r[ée]pondre|continue[zr]?|speak|talk|answer|reply|respond|habla|h[áa]blame|responde|fala|fale)";
 /** « Parle-moi en français », « please speak in french » : langue demandée pour la suite. Une traduction n'en est pas une. */
@@ -50,6 +85,7 @@ export function langueDemandee(message: string): string | null {
 export function langueReponse(message: string, precedents: string[] = [], appareil?: string | null): string | null {
   const avant = [...precedents].reverse().slice(0, 6);
   for (const m of [message, ...avant]) { const d = langueDemandee(m); if (d) return d; }
+  const locale = langueLocale(message); if (locale) return locale.sure ? locale.nom : "français";
   const ici = langueMessage(message);
   if (ici) return ici;
   // Une langue entendue que cette liste ne connaît pas (« yoruba ») reste celle annoncée par l'écoute.

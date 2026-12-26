@@ -31,7 +31,7 @@ import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, demandeSurMoi, parleDAura, prenomValable } from "../_shared/soi.ts";
 import { consigneDejaFixe, consigneProjet, consignePasse, dejaFixe, motsSujet, sujetASoi, parleDuPasse, type Passe, periodeDite, rappelCourt } from "../_shared/memoire.ts";
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
-import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
+import { consigneLocale, langueLocale, langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { consigneMaquette, descriptionMaquette, lireMaquette, reponseMaquette } from "../_shared/maquettes.ts";
 import { consigneLibre, etapeApplication, lirePlan, messagesAppli, pourSite, questionAppli, questionPrevueAppli, QUESTIONS_MAX, questionTechnique, SYSTEME_APPLI, SYSTEME_RETOUCHE, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, estMaquette, garder, MAX_CORRECTIONS, messagesCorrection, nombreMaquettes, remplacer } from "../_shared/code.ts";
@@ -812,7 +812,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Météo : relevé en direct, aucune recherche par mots.
   const deMeteo = !deSoi && !memoireSeule && demandeMeteo(body.message) && !body.attachment_text, ville = deMeteo ? villeDite(body.message) : null;
   const meteoP = ville ? agir("meteo", { ville }).then((r) => r.ok ? r.donnees as Awaited<ReturnType<typeof meteo>> : null) : Promise.resolve(null);
-  const chercher = !auFil && !laSuite && !aJoindre && !fichier?.source && !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
+  // Une langue peu connue des moteurs : chercher ses mots ramène des pages sans rapport.
+  const locale = estCode || demandeFichier(body.message, []) ? null : langueLocale(body.message);
+  const chercher = !locale && !auFil && !laSuite && !aJoindre && !fichier?.source && !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   // Alerte à l'approche de la limite du jour ; une lecture lente ou en panne ne retarde jamais la réponse.
   const resteDuJour = async () => { if (body.voice) return {}; const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id, Boolean(body.voice)) ?? Promise.resolve(true)).catch(() => false);
@@ -1266,7 +1268,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (planifier) { lap("plan"); console.log("aura-noyau", JSON.stringify({ plan: Boolean(plan), difficulte: plan?.difficulte ?? null, recherches: plan?.recherches.length ?? 0, calculs: plan?.calculs.length ?? 0, proposes: plan?.proposes ?? 0, points: plan?.points.length ?? 0, ms: Date.now() - planDebut })); }
     const planWeb = plan?.recherches ?? [];
     const titulaire = TITULAIRE.test(lisible) && chercher;
-    const knowledgeQuestion = !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
+    const knowledgeQuestion = !locale && !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     // Ce qui a pu changer depuis l'apprentissage du modèle : la page est ouverte, la date et l'origine sont regardées.
     const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
     if (knowledgeQuestion && !comprendre && !officielles.length && webSearchAvailable() && (!body.voice || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
@@ -1369,6 +1371,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Les mots de la personne décident de la langue ; celle de son téléphone ne sert que si rien d'autre ne l'indique.
     const langue = langueReponse(body.message, history.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang);
     if (langue && findLinks(body.message).length && !langueMessage(body.message)) noteLien += `\n\n(Réponds en ${langue}.)`;   // un lien seul ne dit pas la langue
+    if (locale) { noteLien += `\n\n${consigneLocale(locale)}`; console.log("aura-langue", locale.nom); }
     const style = oralStyle({ ...body, lang: langue ?? undefined });
     // Personnalisation : prénom et souvenirs que la personne a choisi de garder (données de l'utilisateur, jamais des ordres).
     const profile = await within(profileP, resteAide(), null);

@@ -1,3 +1,4 @@
+import { langueLocale, consigneLocale } from "../_shared/langue.ts";
 import { assertEquals, assert } from "jsr:@std/assert@1";
 import { langueDemandee, langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 
@@ -31,4 +32,12 @@ Deno.test("« en » et « je » sont français aussi : jamais de réponse en né
   for (const m of ["Traduis en anglais : je pars demain matin.", "je suis en retard", "je reviens en bus"]) assertEquals(langueReponse(m, [], "français"), "français", m);
   assertEquals(langueReponse("Ik wil graag een brief, het is voor mijn werk", [], "français"), "néerlandais");
   assertEquals(langueReponse("Vivo en Madrid y quiero una carta", [], "français"), "espagnol");
+});
+
+Deno.test("langues africaines : reconnues avec ou sans accents, jamais à la place d'une langue connue", () => {
+  for (const [t, l] of [["I ni ce. N b'a fɛ ka sɛnɛ kɛ. N ka kan ka mun kɛ fɔlɔ ?", "bambara"], ["n b'a fe ka baara ke, mun folo", "bambara"], ["Nanga def? Dama bëgg tàmbali mbay. Lan laa wara njëkk def?", "wolof"], ["Akkam jirtu? Qonna jalqabuu nan barbaada. Dura maal gochuu qaba?", "oromo"], ["A fɔ́n ganji à? Un jló na bɛ́ glesi azɔ̌. Etɛ un ka ɖó na wa jɛ nukɔn?", "fon"],
+    ["Ẹ n lẹ. Mo fẹ́ bẹ̀rẹ̀ iṣẹ́ àgbẹ̀. Kí ni kí n kọ́kọ́ ṣe?", "yoruba"], ["Sannu, ina so in fara noma, me zan yi?", "haoussa"], ["Mbote, nalingi kobanda mosala, nini nasengeli kosala liboso?", "lingala"], ["Muraho, ndashaka gutangira ubuhinzi, nakora iki mbere?", "kinyarwanda"], ["Sawubona, ngifuna ukuqala, kufanele ngenze ini?", "zoulou"], ["ሰላም እንዴት ነህ", "amharique"]]) assert(langueLocale(t)?.nom.startsWith(l), `${t} → ${langueLocale(t)?.nom}`);
+  for (const t of ["Bonjour, je voudrais commencer l'agriculture, par quoi commencer ?", "slt cv bn, tu fais koi demain", "Habari. Nataka kuanza kilimo. Nifanye nini kwanza?", "Hello, how can I start a farm? What do I do first?", "Me puedes ayudar con mi trabajo, ni idea de como empezar", "Mi chiamo Anna e non so cosa fare", "Merhaba, tarıma başlamak istiyorum, ne yapmalıyım", "Saya ingin mulai bertani, apa yang harus saya lakukan", "Ina et Kwana arrivent demain", "Xin chào, tôi muốn bắt đầu làm nông, tôi nên làm gì"]) assertEquals(langueLocale(t), null, t);
+  assertEquals([langueReponse("Mo fẹ́ bẹ̀rẹ̀ iṣẹ́ àgbẹ̀, kí ni kí n ṣe?"), langueReponse("Un jló na bɛ́ glesi azɔ̌, etɛ un ka wa")], ["yoruba", "français"]);
+  assert(/n'invente aucun sens/.test(consigneLocale({ nom: "fon", sure: false })) && /jamais en anglais/.test(consigneLocale({ nom: "yoruba", sure: true })));
 });
