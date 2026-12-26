@@ -34,7 +34,9 @@ srv.listen(4241, async () => {
     taches.push({ ...taches[0], id: 't4', titre: 'Résultat du jour', derniere: '2026-02-01T07:00:00Z', conversation_id: '33333333-3333-4333-8333-333333333333' });
     await p.click('[data-tache="t1"] [data-t="reprendre"]'); await p.waitForSelector('[data-tache="t4"] [data-t="ouvrir"]'); const lue = p.waitForRequest((q) => q.url().includes('/messages') && q.url().includes('33333333'), { timeout: 4000 });
     await p.click('[data-tache="t4"] [data-t="ouvrir"]'); check(Boolean(await lue.catch(() => null)), '« Voir le résultat » ouvre la conversation'); await p.waitForTimeout(400); await ouvrir();
-    await p.click('[data-ex="0"]'); check(/^Chaque matin à 7 h/.test(await p.inputValue('#input')), 'un exemple est écrit dans la zone de saisie, sans être envoyé');
+    await p.click('[data-ex="0"]'); check(/^Tous les lundis à 8 h/.test(await p.inputValue('#input')), 'un exemple est écrit dans la zone de saisie, sans être envoyé');
+    await ouvrir(); await p.selectOption('#tRegion', { label: 'Afrique de l’Ouest' }); await p.selectOption('#tHeure', 'minuit'); await p.click('[data-t="actualite"]');
+    check(await p.inputValue('#input') === 'Chaque jour à minuit, résume-moi toute l’actualité de l’Afrique de l’Ouest', 'région et heure choisies : la demande est écrite, sans être envoyée');
     check(errors.length === 0, 'aucune erreur' + (errors[0] ? ` (${errors[0]})` : ''));
   } catch (e) { fails++; console.log('  ✗ ' + e.message.slice(0, 400)); }
   await b.close(); srv.close(); console.log(`${passes} réussis, ${fails} échoués`); process.exit(fails ? 1 : 0);

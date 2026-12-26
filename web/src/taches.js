@@ -2,7 +2,18 @@
 import { esc } from './markdown.js';
 
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
-const EXEMPLES = ['Chaque matin à 7 h, résume-moi l’actualité de mon pays', 'Tous les lundis à 8 h, donne-moi trois idées de publication pour ma boutique', 'Fais une recherche approfondie sur '];
+const EXEMPLES = ['Tous les lundis à 8 h, donne-moi trois idées de publication pour ma boutique', 'Fais une recherche approfondie sur '];
+// Revue de presse : ce qui est demandé à Aura, mot pour mot.
+const REGIONS = { 'Le plus demandé': { 'Le monde entier': 'du monde entier', 'Mon pays': 'de mon pays', 'Côte d’Ivoire': 'de la Côte d’Ivoire', 'Occident': 'de l’Occident', 'États-Unis': 'des États-Unis', 'Canada': 'du Canada' },
+  Afrique: { 'Toute l’Afrique': 'de l’Afrique', 'Afrique du Nord': 'de l’Afrique du Nord', 'Afrique de l’Ouest': 'de l’Afrique de l’Ouest', 'Afrique centrale': 'de l’Afrique centrale', 'Afrique de l’Est': 'de l’Afrique de l’Est', 'Afrique australe (Sud)': 'de l’Afrique australe' },
+  Amérique: { 'Toute l’Amérique': 'de l’Amérique', 'Amérique du Nord': 'de l’Amérique du Nord', 'Amérique centrale et Caraïbes': 'de l’Amérique centrale', 'Amérique du Sud': 'de l’Amérique du Sud' },
+  Europe: { 'Toute l’Europe': 'de l’Europe', 'Europe du Nord': 'de l’Europe du Nord', 'Europe de l’Ouest': 'de l’Europe de l’Ouest', 'Europe centrale': 'de l’Europe centrale', 'Europe de l’Est': 'de l’Europe de l’Est', 'Europe du Sud': 'de l’Europe du Sud' },
+  'Asie et Océanie': { 'Toute l’Asie': 'de l’Asie', 'Asie du Nord et de l’Est': 'de l’Asie du Nord', 'Asie du Sud-Est': 'de l’Asie du Sud-Est', 'Asie du Sud': 'de l’Asie du Sud', 'Asie centrale': 'de l’Asie centrale', 'Moyen-Orient (Asie de l’Ouest)': 'du Moyen-Orient', 'Océanie': 'de l’Océanie' } };
+const HEURES = ['minuit', ...Array.from({ length: 23 }, (_, i) => `${i + 1} h`)];
+const formulaire = () => `<div class="item" style="display:block"><div class="t">Recevoir l’actualité chaque jour</div>
+  <div class="row-gap" style="margin-top:10px"><label class="grow">Région<select id="tRegion">${Object.entries(REGIONS).map(([g, l]) => `<optgroup label="${esc(g)}">${Object.entries(l).map(([n, v]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+  <label>Heure<select id="tHeure">${HEURES.map((h) => `<option${h === '6 h' ? ' selected' : ''}>${h}</option>`).join('')}</select></label></div>
+  <button type="button" class="btn small" data-t="actualite" style="margin-top:10px">Préparer la demande</button></div>`;
 const quand = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const heure = (m) => `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`;
 export function etatTache(t) {
@@ -21,6 +32,7 @@ export function etatTache(t) {
 export async function renderTaches(body, { backend, toast, ouvrir, ecrire }) {
   const liste = await backend.taches();
   body.innerHTML = `<p class="small muted">Aura travaille même quand votre téléphone est éteint, et dépose le résultat dans votre conversation. Pour ajouter une tâche, demandez-la simplement à Aura.</p>
+    ${formulaire()}
     ${liste.length ? `<ul class="list">${liste.map((t) => `<li class="item" data-tache="${esc(t.id)}"><div class="grow"><div class="t">${esc(t.titre)}</div><div class="s">${esc(etatTache(t))}</div>
       <div class="row-gap" style="margin-top:8px">${t.conversation_id && t.derniere ? '<button type="button" class="btn small" data-t="ouvrir">Voir le résultat</button>' : ''}${t.etat === 'active' ? '<button type="button" class="btn small" data-t="pause">Mettre en pause</button>' : t.etat === 'pause' ? '<button type="button" class="btn small" data-t="reprendre">Reprendre</button>' : ''}<button type="button" class="btn small" data-t="supprimer">Supprimer</button></div></div></li>`).join('')}</ul>`
     : '<p><strong>Aucune tâche pour le moment.</strong></p>'}
@@ -28,6 +40,7 @@ export async function renderTaches(body, { backend, toast, ouvrir, ecrire }) {
   body.onclick = async (e) => {
     const ex = e.target.closest('[data-ex]'); if (ex) return ecrire(EXEMPLES[Number(ex.dataset.ex)]);
     const b = e.target.closest('[data-t]'); if (!b) return;
+    if (b.dataset.t === 'actualite') return ecrire(`Chaque jour à ${body.querySelector('#tHeure').value}, résume-moi toute l’actualité ${body.querySelector('#tRegion').value}`);
     const t = liste.find((x) => x.id === b.closest('[data-tache]').dataset.tache), quoi = b.dataset.t;
     if (quoi === 'ouvrir') return ouvrir(t.conversation_id);
     if (quoi === 'supprimer' && b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Confirmer la suppression'; return; }

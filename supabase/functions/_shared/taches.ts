@@ -15,7 +15,7 @@ const HEURE = /(?<![a-z0-9])(?:a |vers |des )(?:(\d{1,2}) ?(?:h|heures?|:)(?: ?(
 const REGLES: [RegExp, Cadence][] = [
   [/(?<![a-z])(?:chaque|tous les) (lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)s?(?: (matin|midi|soir|apres-midi))?(?![a-z])/, "semaine"],
   [/(?<![a-z])(?:chaque semaine|toutes les semaines)(?![a-z])/, "semaine"],
-  [/(?<![a-z])(?:chaque|tous les) (?:jours? )?(jour|matin|midi|soir)s?(?![a-z])/, "jour"], [/(?<![a-z])tous les jours(?: (matin|midi|soir))?(?![a-z])/, "jour"],
+  [/(?<![a-z])(?:chaque|tous les|toutes les) (?:jours? )?(jour|matin|midi|soir|nuit)s?(?![a-z])/, "jour"], [/(?<![a-z])tous les jours(?: (matin|midi|soir))?(?![a-z])/, "jour"],
   [/(?<![a-z])(demain|apres-demain|ce soir|aujourd'hui)(?: (matin|midi|soir))?(?![a-z])/, "une_fois"],
 ];
 /** « Chaque matin à 7 h, résume-moi l'actualité » → horaire et consigne ; `null` si ce n'est pas une demande de tâche. */
@@ -34,8 +34,8 @@ export function lireTache(message: string, jourCourant = 0): Horaire | null {
     let reste = brut; for (const [d, n] of [[m.index, m[0].length], ...(h ? [[h.index, h[0].length]] : [])].sort((a, b) => b[0] - a[0])) reste = `${reste.slice(0, d)} ${reste.slice(d + n)}`;
     reste = reste.replace(/\s+/g, " ").replace(/^[\s,;:.-]+/, "").replace(/\s+([,.;])/g, "$1").replace(/[\s,;:-]+([.!?]?)$/, "$1").trim();
     if (reste.length < 8 || !DEBUT.test(plat(reste))) return null;
-    const moment = [m[1], m[2]].find((x) => /^(?:matin|midi|soir|apres-midi)$/.test(x ?? "")) ?? (/soir/.test(m[0]) ? "soir" : "");
-    let minutes = h ? h[3] === "midi" ? 720 : h[3] === "minuit" ? 0 : Number(h[1]) * 60 + Number(h[2] ?? 0) : { matin: 420, midi: 720, soir: 1140, "apres-midi": 900 }[moment] ?? 480;
+    const moment = [m[1], m[2]].find((x) => /^(?:matin|midi|soir|nuit|apres-midi)$/.test(x ?? "")) ?? (/soir/.test(m[0]) ? "soir" : "");
+    let minutes = h ? h[3] === "midi" ? 720 : h[3] === "minuit" ? 0 : Number(h[1]) * 60 + Number(h[2] ?? 0) : { nuit: 0, matin: 420, midi: 720, soir: 1140, "apres-midi": 900 }[moment] ?? 480;
     if (h && !h[3] && /soir|apres-midi/.test(moment) && minutes < 720) minutes += 720;
     if (minutes > 1439) return null;
     const j = JOURS.indexOf(m[1] ?? "");

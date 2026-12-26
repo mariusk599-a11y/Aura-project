@@ -53,6 +53,8 @@ export interface Store {
   safety(kind: string, user: string | null, messageId: string | null, detail: string): Promise<void>;
   spentToday(): Promise<number>;
   matchNews(query: string, days: number, count: number): Promise<import("./savoir.ts").NewsHit[]>;
+  /** Nouvelles relevées par la veille depuis tant d'heures, pour la revue de presse. */
+  nouvelles?(heures: number): Promise<import("./revue.ts").Nouvelle[]>;
   settings(): Promise<Record<string, unknown>>;
   /** Toutes les sections d'une fiche, dans l'ordre (pour répondre à une question de démarche). */
   sourceSections?(sourceId: string): Promise<{ heading: string | null; content: string }[]>;
@@ -416,6 +418,13 @@ export class SupabaseStore implements Store {
   }
   async matchNews(query: string, days: number, count: number) {
     return (must(await this.db.rpc("aura_match_news", { query_text: query, p_days: days, match_count: count })) ?? []) as import("./savoir.ts").NewsHit[];
+  }
+  async nouvelles(heures: number) {
+    const depuis = new Date(Date.now() - heures * 3_600_000).toISOString();
+    const page = async (de: number) => must(await this.db.from("news_items").select("id,title,summary,url,published_at,corroboration,news_feeds!inner(publisher,trust,official,url,enabled)").eq("news_feeds.enabled", true).gte("published_at", depuis).lte("published_at", new Date(Date.now() + 3_600_000).toISOString())
+      .order("corroboration", { ascending: false }).order("published_at", { ascending: false }).range(de, de + 999)) as unknown as (Record<string, unknown> & { news_feeds: { publisher: string; trust: number; official: boolean; url: string } })[];
+    const l = await page(0); if (l.length === 1000) l.push(...await page(1000));
+    return l.map(({ news_feeds: f, ...n }) => ({ ...n, publisher: f.publisher, trust: f.trust, official: f.official, feed: f.url })) as unknown as import("./revue.ts").Nouvelle[];
   }
   async spentToday() { return Number(must(await this.db.rpc("aura_spent_today")) ?? 0); }
   async document(user: string, id: string) {

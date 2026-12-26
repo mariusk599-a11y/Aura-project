@@ -13,6 +13,13 @@
 - **Suivre, mettre en pause, supprimer** : menu « Tâches ». Table `taches`, migration `066_taches.sql`.
 - **Tout arrêter** : `select cron.unschedule('aura-taches');`
 
+## Revue de presse par région
+« Chaque jour à minuit, résume-moi l'actualité de l'Afrique de l'Ouest » : `_shared/revue.ts`. Monde entier, Occident, continents, 24 parties de continent, ou pays nommés ; aussi dans la conversation, sans programmer.
+- Les nouvelles viennent de la veille (`news_items`, relevée toutes les 30 minutes), pas du modèle. Le code les range par lieu, écarte les doublons et choisit les plus reprises.
+- Le modèle les résume en français. Une ligne contenant un chiffre absent de la dépêche est refusée : le titre d'origine est donné à la place.
+- « ◦ » marque une nouvelle donnée par un seul média. Une région sans nouvelle est nommée.
+- Le même résumé sert à tous pendant trois heures. Fils par région : migration `067_actualites_regions.sql`.
+
 ## Relecture finale (étape 9)
 `_shared/coherence.ts` relit la réponse comme un tout. Sans modèle : numérotation, nombre annoncé, idée en double. Avec un modèle, si besoin : « tu » et « vous » mélangés, passage dans une autre langue, renvoi à un tableau absent, phrase coupée. La réécriture n'est gardée que si nombres, liens et sources sont inchangés.
 

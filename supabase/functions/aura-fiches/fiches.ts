@@ -31,6 +31,7 @@ import { z } from "npm:zod@4.6.7";
 import { corsHeaders, json, type PublicSource, sseStream } from "../_shared/sse.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
 import { type ChatMessage, ollamaChat } from "../_shared/ollama.ts";
+import { lireRevue, revue } from "../_shared/revue.ts";
 import { salutRedresse, casParticulier, GREETING, politesse, TRADUCTION, NEWS_QUESTION, type NewsHit, newsLine, type WikiResult, wikipediaLookup } from "../_shared/savoir.ts";
 // @ts-ignore module JavaScript partagé avec l'application (outils locaux)
 import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
@@ -716,6 +717,18 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       mission = cree.refus ? REFUS[cree.refus] ?? REFUS.panne : h ? direProgramme(h, zone, premiere) : direLongue(longue!); fichier = null;
     }
   }
+  // Revue de presse par région : les nouvelles viennent de la veille, avec leurs sources ; le modèle les résume, le code contrôle.
+  let sourcesRevue: PublicSource[] = [];
+  const regions = !mission && !estCode && !body.voice && enFrancais && !examen && !pieceNeuve && !choix && store.nouvelles ? lireRevue(body.message, paysConcerne("", userTimeZone(body))?.nom ?? null) : null;
+  if (regions) {
+    const l = await store.nouvelles!(regions.semaine ? 168 : 24).catch((e) => { console.error("aura-revue", String((e as Error)?.message ?? e).slice(0, 160)); return []; });
+    if (l.length) {
+      const patience = deps.tache ? 50_000 : 28_000, finA = Date.now() + patience;
+      const r = await revue(regions, l, { finA: finA - 6_000, demander: async (m) => { const reste = Math.max(5_000, finA - Date.now()); return (await hostedChat(m, () => {}, { gratuit: true, effort: "low", temperature: 0.2, maxTokens: 1800, maxChars: 9_000, timeoutMs: Math.min(22_000, reste), deadlineMs: Math.min(22_000, reste) })).text; },
+        memoire: store.webMemoire && store.retenirWeb ? { lire: (c) => store.webMemoire!(c, 3 * 3_600_000), garder: (c, h) => store.retenirWeb!(c, h) } : undefined });
+      mission = r.texte; sourcesRevue = r.sources; fichier = null; console.log("aura-revue", JSON.stringify({ rubriques: regions.parties.length + regions.pays.length, nouvelles: r.total, resumees: r.resumees }));
+    }
+  }
   console.log("aura-intention", JSON.stringify({ taches: intention.operations.map((o) => `${o.tache}:${o.sur.toFixed(2)}`), complexite: intention.complexite, manque: intention.manque, mission: mission !== null }));
   // Un document déjà rédigé sert dans toutes les conversations (réglage « mémoire » respecté) : « mets mon CV en Word », « améliore ma lettre ».
   // Rien à reprendre et rien pour l'écrire : il est demandé, jamais remplacé par un modèle vide.
@@ -846,7 +859,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     answer = calc as { text: string; sources: PublicSource[] };
     used = "calcul";
   } else if (mission) {
-    answer = { text: mission, sources: [] };
+    answer = { text: mission, sources: sourcesRevue };
     used = "fichier";
   } else if (contenuManque) {
     answer = { text: contenuManque, sources: [] };
