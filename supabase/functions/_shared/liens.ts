@@ -7,10 +7,12 @@ import { assertPublicHttpsUrl, type Resolver } from "./ssrf.ts";
 /** `apercu` : la page se construit dans le navigateur ; seul ce que le site publie sur lui-même a été lu. */
 export type LinkPage = { url: string; title: string; text: string; apercu?: boolean };
 
+/** Adresse coupée par le clavier (« https://site.vercel app/ ») : le point manquant est remis, seulement quand l'adresse serait incomplète sans lui. */
+const recoller = (m: string) => m.replace(/(https?:\/\/(?:[\w-]+|(?:[\w-]+\.)+(?:vercel|netlify|github|pages|web|herokuapp|onrender|lovable|base44|supabase|wixsite|blogspot)))[ .]{1,2}(app|com|io|dev|net|org|ci|fr|site|co)(?=[\/\s?#]|$)/gi, "$1.$2");
 /** Liens https présents dans un message (au plus 2), sans la ponctuation finale. */
 export function findLinks(message: string): string[] {
   const out: string[] = [];
-  for (const m of message.matchAll(/(?:https?:\/\/|(?<![\p{L}\d@./-])www\.)[^\s<>"'`]+/giu)) {
+  for (const m of recoller(message).matchAll(/(?:https?:\/\/|(?<![\p{L}\d@./-])www\.)[^\s<>"'`]+/giu)) {
     const u = m[0].replace(/[).,;:!?»\]]+$/, "").replace(/^(?:http:\/\/)?(?!https:)/i, "https://");   // toujours en version sûre
     if (!out.includes(u)) out.push(u);
     if (out.length >= 2) break;
@@ -73,10 +75,19 @@ async function descriptionPubliee(html: string, page: URL, opts: Options): Promi
 }
 
 const DU_LIEN = /(?<!\p{L})(ce lien|le lien|cette page|la page|ce site|le site|cet article|l['’]article|dedans|dessus|(?:ce )?qui s['’]y (?:trouve|passe)|ce qu['’]il y a|ce qu['’]elle (?:dit|contient)|ce qu['’]il (?:dit|contient)|this (?:link|page|site)|the (?:link|page|site)|what['’]s (?:in|on) it)(?!\p{L})/iu;
+/** « Essaie de la modifier », « améliore mon site », « les images que tu vois » : la demande porte sur le site dont on vient de donner l'adresse. */
+const DU_SITE = /(?<!\p{L})(?:(?:mon|notre|l['’]) ?(?:site|appli(?:cation)?|boutique|page)|(?:la|le|l['’]) ?(?:modifier|am[ée]liorer|corriger|changer|refaire)|(?:modifi|am[ée]lior|corrig|chang)\p{L}*[- ](?:la|le)(?!\s+\p{L})|(?:images?|photos?) que tu (?:y )?vois)(?!\p{L})/iu;
+export const parleDuSite = (m: string) => m.length < 400 && DU_SITE.test(m);
+/** L'adresse d'un site donnée par la personne dans la conversation, la plus récente. */
+export const siteDuFil = (avant: { role: string; content: string }[]): string | null => avant.filter((x) => x.role === "user").slice(-12).reverse().map((m) => findLinks(m.content)[0]).find(Boolean) ?? null;
+/** Du code pour un site qui existe déjà : rien ne s'invente sur ce que la personne a construit. */
+export const consigneSite = (lien: string) => `[La personne a déjà un site en ligne : ${lien}. Tu peux lire le texte public de ses pages ; tu n'as pas vu son code, tu ne peux ni modifier le site hébergé ni en faire des captures d'écran. Dis ce que tu n'as pas pu faire en une phrase, sans t'excuser longuement ni dire que tu es « textuelle ».
+N'invente jamais sa technologie, ses fichiers, ses pages, ses produits ni ses prix, et ne dis jamais de remplacer un fichier existant : cela pourrait casser son site.
+Avance quand même : propose des améliorations tirées de ce que tu as lu. Si elle veut du code, donne une page de démonstration séparée, présentée comme telle, avec des textes entre crochets [nom du produit] au lieu de faux produits, puis dis quel fichier joindre avec le bouton + pour modifier le vrai site.]`;
 /** « Vérifie ce qui s'y trouve » après un lien : le lien vient des trois derniers messages de la personne. */
 export function liensUtiles(message: string, avant: { role: string; content: string }[]): string[] {
   const ici = findLinks(message);
-  if (ici.length || message.trim().split(/\s+/).length > 25 || !DU_LIEN.test(message)) return ici;
+  if (ici.length || message.trim().split(/\s+/).length > 25 || !DU_LIEN.test(message) && !DU_SITE.test(message)) return ici;
   for (const m of avant.filter((x) => x.role === "user").slice(-3).reverse()) { const l = findLinks(m.content); if (l.length) return l; }
   return [];
 }

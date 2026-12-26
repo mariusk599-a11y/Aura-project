@@ -191,6 +191,17 @@ export function renvoieAuFil(message: string): boolean {
 }
 export const CONSIGNE_FIL = "[Ce message parle de VOTRE conversation, pas d'un sujet général ni du sens d'un mot. Relis les derniers échanges. Si ta réponse précédente n'a pas fait ce qui était demandé, dis-le simplement en une phrase, puis fais-le maintenant, en entier. Sinon, dis où vous en êtes. Aucune définition, aucune source.]";
 
+/** « Pourquoi ? », « oui fais-le » : la phrase n'a de sens que par le message d'avant. Constaté le 26/12/2026 : « Pourquoi ? » lançait une recherche et répondait sur Google. */
+export function suiteDuFil(message: string): "pourquoi" | "faire" | null {
+  const t = plat(message).replace(/[?!.\s]+$/, ""); if (t.split(" ").length > 12) return null;
+  if (/^(?:(?:mais|et|bon|alors|ah|non) )*(?:pourquoi|pour quoi|comment ca|why)(?: (?:ca|donc|pas|cela|not))?$/.test(t) || /^(?:(?:mais|et|alors) )*pourquoi (?:(?:est[- ]ce que )?tu |(?:ne |n'?)?(?:refuses?|dis|fais|reponds?|veux|peux|as|es|me|m')[- ]?(?:tu)?(?![a-z]))/.test(t)) return "pourquoi";
+  return /^(?:(?:oui|ok|okay|d'accord|daccord|bien sur|allez|yes),? )*(?:fais[- ](?:le|la|les|ca)|vas[- ]?y|continue|go|do it|lance[- ](?:le|la|toi))(?: (?:stp|svp|maintenant|alors))?$/.test(t) ? "faire" : null;
+}
+export const CONSIGNE_SUITE = {
+  pourquoi: "[Cette question porte sur ta réponse précédente, et sur rien d'autre. Donne la vraie raison de ce que tu viens d'écrire, directement. Si tu avais refusé ou mal compris, dis-le en une phrase et propose ce que tu peux faire tout de suite.]",
+  faire: "[La personne accepte ce que tu viens de proposer : fais-le maintenant, en entier, en respectant tout ce qu'elle a dit plus haut. Ne redemande pas ce qu'elle a déjà donné, et n'annonce comme fait que ce qui est vraiment dans ta réponse.]",
+};
+
 /** Le sens d'un mot n'est donné que s'il est demandé (demande de l'administrateur, 26/12/2026). */
 export const demandeDefinition = (message: string) => /\b(?:defini\w*|dictionnaire|signifi\w*|sens (?:du|de|d'un)|veut dire|veulent dire|synonymes?|antonymes?|contraire (?:de|du)|orthographe|s'ecri\w*|ecrit[- ]on|conjugu\w*|etymolog\w*|quel genre|le mot|du mot|mean(?:s|ing)?|definition|define|spell\w*)\b/.test(plat(message)) || /^(?:c'?est quoi|qu'est[- ]ce qu(?:e|'))[- ]*(?:c'?est )?(?:qu')?(?:un|une)\b/.test(plat(message));
 export const DICTIONNAIRE = /(?:^|\.)(?:projet-voltaire|larousse|lerobert|robert|wiktionary|cnrtl|digischool|linternaute|le-dictionnaire|dictionnaire[\w-]*|synonymo|synonymes?|crisco[\w-]*|orthographe[\w-]*|leconjugueur|bescherelle|reverso|wordreference|cordial|lalanguefrancaise|dictionary|merriam-webster|thesaurus|toutsurlesmots|orthodidacte|scribbr)\.[a-z.]+$/i;
