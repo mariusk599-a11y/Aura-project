@@ -17,6 +17,7 @@ import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type 
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
+import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { OUTILS } from "../_shared/outils.ts";
 import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
@@ -580,6 +581,9 @@ async function corrigerCode(req: Request, donnees: unknown, user: { id: string; 
 }
 
 export async function handleFiches(req: Request, deps: { store: Store; allowedOrigin: string; maxPerMinute?: number; fetchImpl?: typeof fetch; /** Appel de « aura-taches » : la consigne est faite, jamais reprogrammée. */ tache?: boolean }): Promise<Response> {
+  // Banc d'essai (serveur seulement) : configuration B ou C, avec un modèle imposé. Absent pour toute autre demande.
+  const cleServeur = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", examen = cleServeur.length > 20 && req.headers.get("x-essai-aura") === cleServeur, banc = lireBanc(req.headers, examen);
+  if (banc) deps = { ...deps, store: magasinBanc(deps.store, banc.config), ...(banc.config === "B" ? { fetchImpl: reseauVide } : {}) };
   const { store } = deps;
   const cors = corsHeaders(deps.allowedOrigin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
@@ -626,10 +630,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Modèle du sélecteur : seulement un modèle activé dans la console et dont le service a sa clé.
   // Mode d'essai : le modèle Aura rédige seul, Aura Core contrôle. L'administrateur, ou l'examen automatique du serveur.
-  const cleServeur = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", examen = cleServeur.length > 20 && req.headers.get("x-essai-aura") === cleServeur;
   const essaiAura = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
   // Comme en secours : jamais sur la santé, un danger, le droit ou l'argent. Aura donne alors sa propre réponse, sans modèle.
-  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null }) : appelerModele;
+  const hostedChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null })
+    // Banc d'essai : le même modèle pour chaque étape, sans aucun remplaçant.
+    : banc ? (m, d, o = {}) => appelerModele(m, d, { ...o, choisi: banc.modele, seul: true, secours: undefined }) : appelerModele;
   const choix = essaiAura ?? (body.modele && !body.voice && !body.model_id ? trouverModele(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? [], body.modele) : null);
   if (body.modele && !body.voice && !body.model_id && !choix) return json({ code: "modele", error: "Ce modèle n'est plus proposé. Choisissez-en un autre." }, 409, cors);
   const modeleSeul = Boolean(choix && !essaiAura && body.modele_seul && showTech && !body.as_public);
@@ -698,7 +703,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // L'examen automatique n'entame pas la limite de recherches web des visiteurs.
   const magasin = examen && essaiAura ? Object.assign(Object.create(store) as Store, { webQuota: async () => false }) : store;
   // Toute panne d'outil passe par Aura Recovery : un second essai adapté si cela a un sens, dans une limite de temps, sinon un arrêt propre.
-  const agir = reprendre(ouvrir(OUTILS, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false }), OUTILS, { limites: body.voice ? LIMITES_ORAL : LIMITES, arrete: () => req.signal.aborted });
+  const outils = banc ? outilsBanc(OUTILS, banc.config) : OUTILS;
+  const agir = reprendre(ouvrir(outils, { user, store: magasin, admin: Boolean(showTech), fichiers: body.use_files !== false }), outils, { limites: body.voice ? LIMITES_ORAL : LIMITES, arrete: () => req.signal.aborted });
   const pageParOutil = async (lien: string, max: number, delai: number) => { const r = await agir("lire_lien", { lien, max }, { delai }); return r.ok ? (r.donnees as Awaited<ReturnType<typeof lireLien>>).page : null; };
   const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.
@@ -1217,7 +1223,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const comportement = await within(comportementP, resteAide(), null), regle = consigneComportement(comportement, Boolean(body.voice));
     // Réponses déjà faites : gardées et redonnées à l'administrateur seulement. Pour les autres comptes, Aura répond à neuf.
     const gardeAdmin = showTech && !body.as_public;
-    const officielles = raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
+    const officielles = banc?.config === "B" || raisonne || codeDemande || body.attachment_text ? [] : pagesDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body));
     const demarche = (competence?.id.startsWith("administration-") === true || CREER_ENTREPRISE.test(lisible) || formalitesCommerce(lisible) || officielles.length > 0) && !["detresse", "refus"].includes(used);
     const pays = demarche || projetCommerce(lisible) ? paysDemarche(`${prevQuery ?? ""} ${lisible}`, userTimeZone(body)) : null;
     // Même démarche, déjà répondue avec sa page officielle : la réponse est redonnée sans appeler d'IA (quotas préservés).
