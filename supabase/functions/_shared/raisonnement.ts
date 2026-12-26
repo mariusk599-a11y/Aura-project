@@ -21,7 +21,7 @@ const FORT = [
 
 const MOYEN = [
   /\b(combien font|combien fait|combien vaut|calculer|calcule|calcul)\b/,
-  /(?:\d|\b)(?:[.,]\d+)?\s*(?:[%+*/×÷=-])\s*(?:\d|\b)/,
+  /(?:\d|\b)(?:[.,]\d+)?\s*(?:[%+*\/×÷=-])\s*(?:\d|\b)/,
   /\b(calcul|calcule|pourcentage|probabilite|equation|integrale|derivee|suite logique|complete la suite|suite|enigme|devinette|syllogisme|deduire|conclure|logique|peut on en conclure|plus grand que)\b/,
   /\b(compare|comparaison|analyse|analyses|explique|expliquer|comment fonctionne|comment marche|planifie|planifier|strategie|strategique|estime|estimation)\b/,
   /\b(code|programme|fonction|script|requete sql|typescript|javascript|python|docker|api|base de donnees|debogage|bug)\b/,
@@ -37,7 +37,7 @@ export function effortRaisonnement(message: string, voice = false): EffortRaison
 
   const forts = FORT.filter((signal) => signal.test(m)).length;
   const moyens = MOYEN.filter((signal) => signal.test(m)).length;
-  const calculNumerique = /\b\d+(?:[.,]\d+)?\s*(?:[%+*/×÷=-])\s*(?:de\s*)?\d+(?:[.,]\d+)?\b/i.test(message);
+  const calculNumerique = /\b\d+(?:[.,]\d+)?\s*(?:[%+*\/×÷=-])\s*(?:de\s*)?\d+(?:[.,]\d+)?\b/i.test(message);
   const mots = m.split(/\s+/).length;
 
   // Les tâches explicitement complexes ou longues méritent le meilleur budget.
