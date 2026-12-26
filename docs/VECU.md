@@ -4,7 +4,7 @@ Code : `_shared/vecu.ts`, branché dans `aura-fiches/fiches.ts` et `_shared/obje
 
 1. **Relever** : « J'ai essayé X, ça n'a pas marché parce que… », « J'ai réussi à… ». La phrase est gardée dans les mots de la personne. Aucun modèle ne juge.
 2. **Demander** : si « Retenir des informations sur moi » est activé, c'est gardé ; sinon, ou si le sujet est intime (santé, banque, crédit, visa…), Aura demande d'abord.
-3. **Rappeler** : quand le sujet revient, Aura en tient compte dans sa réponse. Dans un plan, elle l'affiche en tête.
+3. **Rappeler** : quand le sujet revient, Aura en tient compte dans sa réponse. Un souvenir proche du sujet est affiché en tête par le programme, dans une réponse comme dans un plan.
 4. **Objectifs** : un blocage expliqué et un objectif atteint sont aussi proposés à la mémoire.
 5. **Relire** : « Qu'est-ce qui a déjà marché pour moi ? ».
 

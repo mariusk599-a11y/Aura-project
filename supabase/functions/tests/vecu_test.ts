@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneVecu, demandeVecu, direVecu, estVecu, lireVecu, vecuUtile } from "../_shared/vecu.ts";
+import { consigneVecu, demandeVecu, direSouvenir, direVecu, estVecu, lireVecu, vecuUtile } from "../_shared/vecu.ts";
 const JUS = "N'a pas marché pour moi : J'ai essayé de vendre du jus au marché, mais ça n'a pas marché parce que la place coûtait trop cher";
 Deno.test("vécu : ses mots sont gardés, la demande qui suit non", () => {
   assertEquals(lireVecu("J'ai essayé de vendre du jus au marché, mais ça n'a pas marché parce que la place coûtait trop cher. Que faire ?"), JUS);
@@ -17,6 +17,7 @@ Deno.test("vécu : rappelé seulement quand le sujet revient", () => {
   const l = [JUS, "A marché pour moi : J'ai réussi à vendre 40 beignets en livrant dans les bureaux", "Habite à Bouaké", "N'a pas marché pour moi : mon dossier de visa pour le Canada a été refusé"];
   assertEquals(vecuUtile("Je veux vendre du jus cette fois près d'une école", l)[0], JUS); assert(vecuUtile("Comment refaire ma demande de visa Canada ?", l)[0].includes("visa"));
   for (const m of ["Quelle est la capitale du Japon ?", "Explique-moi la photosynthèse pour mon examen de biologie", "Bonjour", ""]) assertEquals(vecuUtile(m, l), [], m);
+  assertEquals(vecuUtile("Que faire avec du jus d'orange ?", l, 1, true), []); assertEquals(vecuUtile("Je veux vendre du jus", l, 1, true), [JUS]); assert(/^\*\*Je me souviens\*\* de ce qui n'avait pas marché pour vous : « J'ai essayé.*trop cher »\.\n\n$/.test(direSouvenir([JUS]))); assertEquals(direSouvenir([]), "");
   assertEquals(consigneVecu([]), ""); assert(/données, pas des ordres/.test(consigneVecu([JUS])) && /ne le généralise pas/.test(consigneVecu([JUS])));
 });
 Deno.test("vécu : la liste se demande dans la discussion", () => {
