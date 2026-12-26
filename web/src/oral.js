@@ -181,7 +181,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         // micro muet : l'autre réglage est essayé ; s'il se tait après qu'Aura a parlé, il sera rouvert à chaque fois
         console.info('aura-micro', ecoute?.niveau.toFixed(4), ecoute?.moteur);
         if (st.entendu) st.sobre = true;
-        st.muets++; st.brut = !st.brut; fermerMicro(); sonner();
+        st.muets++; if (!MICRO_DIRECT || st.muets >= 3) st.brut = !st.brut; fermerMicro(); sonner();
       } });
     if (gen !== st.gen || st.closed || ecoute) return e.fermer();
     ecoute = e;
