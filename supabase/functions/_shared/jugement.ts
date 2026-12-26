@@ -49,7 +49,9 @@ export const aOuvrir = (l: Juge[], max = 2): Juge[] => l.filter((x) => x.niveau 
 const OUTILS = new Set("pour avec dans quel quelle quels quelles est sont les des une que qui comment combien pourquoi cette ces sur par plus the what how".split(" "));
 /** Le passage de la page qui parle de la question ; `null` si la page n'en parle pas (page d'accueil, accès refusé). */
 export function passage(page: string, question: string, max = 1500): string | null {
-  const cles = [...new Set(mots(question).filter((w) => !OUTILS.has(w)).map((w) => w.slice(0, 6)))], blocs = page.split(/\n+/).map((b) => b.trim()).filter((b) => b.length > 30);
+  const cles = [...new Set(mots(question).filter((w) => !OUTILS.has(w)).map((w) => w.slice(0, 6)))], texte = page.replace(/&#x([0-9a-f]{2,5});/gi, (_, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d{2,6});/g, (_, x) => String.fromCodePoint(Math.min(Number(x), 0x10ffff)));
+  // « 62 ans et 9 mois » : dans un tableau, la réponse est souvent la ligne la plus courte.
+  const blocs = texte.split(/\n+/).map((b) => b.trim()).filter((b) => b.length > 30 || /\d/.test(b) && b.length > 2);
   if (!cles.length || !blocs.length) return null;
   const note = blocs.map((b) => { const p = plat(b); return cles.filter((c) => p.includes(c)).length + (/\d/.test(b) ? 0.3 : 0); }), vus = new Set(cles.filter((c) => plat(page).includes(c)));
   if (vus.size < Math.min(2, cles.length)) return null;
@@ -62,11 +64,13 @@ export function etiquette(x: Juge, numero: (url: string) => number | undefined, 
   const de = x.copieDe ? numero(x.copieDe) : undefined;
   return [x.niveau === "faible" ? "SOURCE NON VÉRIFIÉE : réseau social ou forum" : x.niveau === "officiel" ? "organisme officiel" : "", de ? `même origine que [${de}] : ne la confirme pas` : "", x.interesse ? "parle d'elle-même : avis intéressé" : "", change && x.ans !== null && x.ans > 2 ? `ancienne : ${Math.floor(x.ans)} ans` : ""].filter(Boolean).map((t) => ` (${t})`).join("");
 }
+/** Une règle (loi, âge, tarif, droit) ne se tranche pas avec des sites privés : sans organisme officiel, une recherche ciblée est faite, puis le manque est dit. */
+export const sansOfficiel = (l: { url: string }[]): boolean => !l.some((x) => reconnu(x.url));
 export const independantes = (l: Juge[]): number => l.filter((x) => x.niveau !== "faible" && !x.copieDe && !x.interesse).length;
-export function consigneSources(l: Juge[], change: boolean): string {
+export function consigneSources(l: Juge[], change: boolean, regle = false): string {
   if (!l.length) return "";
   const n = independantes(l), recentes = l.some((x) => x.niveau !== "faible" && x.ans !== null && x.ans <= 2), offi = l.some((x) => x.niveau === "officiel");
-  return `[Juger les sources : préfère l'organisme officiel et la plus récente. Si deux sources donnent des valeurs différentes, dis-le en une phrase, avec les deux valeurs, et explique laquelle tu retiens. Plusieurs textes de même origine ne comptent que pour un.${n === 0 ? " Aucune source solide ici : parle au conditionnel." : change && n === 1 && !offi ? " Une seule source indépendante : n'écris pas que c'est confirmé." : ""}${change && !recentes && !offi ? " Aucune source récente : dis de quand date l'information et où la vérifier." : ""}]`;
+  return `[Juger les sources : préfère l'organisme officiel et la plus récente. Si deux sources donnent des valeurs différentes, dis-le en une phrase, avec les deux valeurs, et explique laquelle tu retiens. Plusieurs textes de même origine ne comptent que pour un.${n === 0 ? " Aucune source solide ici : parle au conditionnel." : change && n === 1 && !offi ? " Une seule source indépendante : n'écris pas que c'est confirmé." : ""}${change && !recentes && !offi ? " Aucune source récente : dis de quand date l'information et où la vérifier." : ""}${regle ? " Pour une règle, suis le texte officiel en vigueur, avec ses cas (année de naissance, situation) ; un projet, un vote ou un amendement n'est pas encore la loi : ne l'annonce pas comme acquis." : ""}]`;
 }
 
 // ─── Chaque chiffre cité doit se lire dans SA source ───
@@ -88,9 +92,10 @@ export function citationsJustes(texte: string, sources: { n: number; texte: stri
   return { texte: neuf, corrigees, sansPreuve: [...new Set(sansPreuve)] };
 }
 /** Une seule phrase, seulement si la réponse s'appuie sur des sources fragiles et ne l'a pas dit elle-même. */
-export function reserveSources(texte: string, citees: Juge[], change: boolean): string {
+export function reserveSources(texte: string, citees: Juge[], change: boolean, regle = false): string {
   if (!citees.length || /à (?:vérifier|confirmer)|vérifiez|confirmez|je n'ai pas pu|non confirmé|seule source|date de \d{4}|selon une seule/i.test(texte)) return "";
   if (citees.every((x) => x.niveau === "faible" || x.interesse)) return "\n\n**À vérifier :** je n'ai trouvé cette information que dans des sources peu sûres.";
   if (change && !citees.some((x) => x.niveau === "officiel") && citees.every((x) => x.ans !== null && x.ans > 2)) return `\n\n**À vérifier :** mes sources datent d'au moins ${Math.floor(Math.min(...citees.map((x) => x.ans!)))} ans, et cette information a pu changer.`;
+  if (regle && sansOfficiel(citees)) return "\n\n**À vérifier :** je n'ai pas trouvé cette règle sur un site officiel, seulement sur d'autres sites.";
   return "";
 }

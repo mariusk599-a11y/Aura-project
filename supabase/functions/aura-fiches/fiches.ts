@@ -5,7 +5,7 @@ import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache,
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
-import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources } from "../_shared/jugement.ts";
+import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, sansOfficiel } from "../_shared/jugement.ts";
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
@@ -1242,7 +1242,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const titulaire = TITULAIRE.test(lisible) && chercher;
     const knowledgeQuestion = !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     // Ce qui a pu changer depuis l'apprentissage du modèle : la page est ouverte, la date et l'origine sont regardées.
-    const change = titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible); let juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
+    const change = titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible); let deRegle = false, juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
     if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -1258,6 +1258,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const demandes = planWeb.length ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(prevQuery ?? lisible)];
       const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
+      // Une règle sans aucun organisme officiel dans les résultats : une seconde recherche, limitée aux organismes reconnus.
+      deRegle = change && !titulaire && !actualite && (official || aConfirmer(lisible));
+      if (deRegle && !body.voice && !webCoupe && sansOfficiel(trouves)) {
+        const r = await agir("chercher_web", { demande: demandes[0], reconnus: true, max: 4, changeant: true, memoire: false }, { delai: 5000 });
+        if (r.ok) for (const h of (r.donnees as { resultats: WebHit[] }).resultats) if (!dejaVus.has(h.url)) { dejaVus.add(h.url); trouves.unshift(h); }
+      }
       if (trouves.length) webCoupe = false;
       const hits = body.voice ? trouves.slice(0, 5) : await trier(prevQuery ?? body.message, trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5);
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
@@ -1355,7 +1361,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
     const sien = codeDemande || laSuite || parleDuSite(body.message) ? siteDuFil((await historyP).slice(0, -1)) ?? (parleDuSite(body.message) ? findLinks(body.message)[0] : null) : null;
     if (sien && !body.voice) noteLien += `\n\n${consigneSite(sien)}`;
-    if (juges.length && !body.voice) noteLien += `\n\n${consigneSources(juges, change)}`;
+    if (juges.length && !body.voice) noteLien += `\n\n${consigneSources(juges, change, deRegle)}`;
     if (pb && !decision) noteLien += `\n\n${consigneProbleme(pb, exact)}`;
     const echecs = body.voice ? "" : consigneEchecs(agir.reprises); if (echecs) noteLien += `\n\n${echecs}`;
     if (laSuite) noteLien += `\n\n${CONSIGNE_SUITE[laSuite]}`;
@@ -1488,7 +1494,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             const v = citationsJustes(out.text, [...textesWeb].map(([n, texte]) => ({ n, texte })));
             if (v.corrigees) { out.text = v.texte; constats.push({ controle: "sources", etat: "corrige" }); }
             const appui = juges.filter((x) => citees(out.text).includes(x.n)), autresSources = citees(out.text).some((n) => !textesWeb.has(n));
-            if (!autresSources && !out.coupe && /^fr/i.test(langue ?? "fr")) { const doute = reserveSources(out.text, appui, change); if (doute) { out.text += doute; constats.push({ controle: "sources", etat: "reserve" }); } }
+            if (!autresSources && !out.coupe && /^fr/i.test(langue ?? "fr")) { const doute = reserveSources(out.text, appui, change, deRegle); if (doute) { out.text += doute; constats.push({ controle: "sources", etat: "reserve" }); } }
             if (v.corrigees || v.sansPreuve.length) console.log("aura-citations", JSON.stringify({ corrigees: v.corrigees, sansPreuve: v.sansPreuve.length }));
           }
           if (bilanParties) out.text += `\n\n${bilanParties}`;

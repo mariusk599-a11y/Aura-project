@@ -38,3 +38,10 @@ Deno.test("sources 7 : le doute est dit une fois, seulement s'il existe", () => 
   assertEquals([reserveSources("Vrai [1].", sur, true), reserveSources("Vrai [1].", vieux, false), reserveSources("Vrai [1]. À vérifier au guichet.", vieux, true), reserveSources("Vrai.", [], true)], ["", "", "", ""]);
   assert(consigneSources(vieux, true).includes("Une seule source indépendante")); assert(consigneSources(fb, true).includes("conditionnel")); assertEquals(consigneSources([], true), "");
 });
+
+Deno.test("sources : une règle sans site officiel est dite ; un tableau court est lu en entier", () => {
+  const prive = J([h("https://conseil-retraite.com/1", "x", "2026-11-01")]); assert(/pas trouvé cette règle sur un site officiel/.test(reserveSources("L'âge est de 62 ans [1].", prive, true, true))); assertEquals(reserveSources("L'âge est de 62 ans [1].", prive, true), "");
+  assertEquals(reserveSources("L'âge est de 62 ans [1].", J([h("https://www.info-retraite.fr/1", "x", "2026-11-01")]), true, true), "");
+  const p = passage("À partir de quel âge un salarié peut-il partir en retraite ?\nVous êtes né entre le 1er janvier 1963 et le 31 mars 1965\n62 ans et 9 mois\nEntre le 1er avril 1965 et le 31 décembre 1965\n63 ans\nL&#x27;âge dépend de la date de naissance.", "Quel est l'âge légal de la retraite ?")!; assert(p.includes("62 ans et 9 mois") && p.includes("63 ans") && p.includes("L'âge"), p);
+  assert(consigneSources(prive, true, true).includes("n'est pas encore la loi"));
+});
