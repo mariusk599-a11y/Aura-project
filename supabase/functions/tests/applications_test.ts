@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { applicationDe, etapeApplication, lirePlan, numeroAppli, planDe, questionAppli, SYSTEME_APPLI, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
+import { applicationDe, etapeApplication, lirePlan, numeroAppli, planDe, questionAppli, questionTechnique, SYSTEME_APPLI, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
 // @ts-ignore module JavaScript partagé
 import { lireDefinition, lireFormule } from "../../../web/src/creer/definition.js";
 import { handleFiches } from "../aura-fiches/fiches.ts";
@@ -38,6 +38,11 @@ Deno.test("applications : demande, réponses, accord, changement et retouche son
   assertEquals(etapeApplication("Quel est le prix du riz ?", fait), null);
   assertEquals(etapeApplication("change la couleur de l'application", [...fait, U("merci"), A("Avec plaisir.")])?.etape, "modifier");
   assertEquals(etapeApplication("ajoute un paragraphe", [...fait, U("écris un mot"), A("Voici un mot.")]), null);
+});
+Deno.test("applications : jamais de question technique, monnaie du pays", () => {
+  for (const q of ["Quelle couleur principale (exemple : #ff6600) ?", "Quelle monnaie utilisez-vous ?", "Quel nom pour l'application ?"]) assert(questionTechnique(q), q);
+  for (const q of ["Que vendez-vous : du riz, du savon ?", "Quel est le nom de vos produits ?", "Quels sont vos horaires ?"]) assert(!questionTechnique(q), q);
+  assert(SYSTEME_APPLI("français", 1, true, "Africa/Abidjan").includes("Africa/Abidjan") && SYSTEME_APPLI("français", 1, true).includes("Pays inconnu"));
 });
 Deno.test("applications : plan lisible, retouche qui oublie une table repérée", () => {
   const d = lireDefinition(exemple).d, t = textePlan(d, "français");
