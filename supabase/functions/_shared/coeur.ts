@@ -15,6 +15,9 @@ export const questionsCoeur = () => questionsModele().filter((q) => q.matiere !=
 export const enCours = (c: Coeur | null, now = Date.now()) => Boolean(c && !c.clos && c.lignes.length < questionsCoeur().length && now - Date.parse(c.debut) < HEURE);
 export const libre = (c: Coeur, now = Date.now()) => !c.verrou || now - Date.parse(c.verrou) > VERROU;
 
+/** État à garder à la fin d'un passage : verrou levé, et examen clos s'il n'a pas avancé (jamais de boucle sans fin). Null si un autre examen a pris la place. */
+export const apresPassage = (lu: Coeur | null, avant: Coeur): Coeur | null => !lu || lu.debut !== avant.debut ? null : { ...lu, verrou: null, clos: lu.lignes.length <= avant.lignes.length };
+
 /** Prépare un nouvel examen, ou dit pourquoi c'est impossible. */
 export function lancer(avant: Coeur | null, v: { id: string; nom: string }, version: Coeur["version"], now = Date.now()): Coeur | string {
   if (enCours(avant, now)) return "Un examen avec Aura Core est déjà en cours.";
@@ -25,7 +28,7 @@ export function lancer(avant: Coeur | null, v: { id: string; nom: string }, vers
 
 /** Pose des questions deux par deux jusqu'à la fin du temps donné ; `garder` est appelé après chaque lot. */
 export async function avancerCoeur(c: Coeur, demander: AppelCoeur, garder: (c: Coeur) => Promise<void>, o: { dureeMs?: number; paceMs?: number } = {}): Promise<{ coeur: Coeur; conversations: Map<string, number> }> {
-  const toutes = questionsCoeur(), fin = Date.now() + (o.dureeMs ?? 90_000), pace = o.paceMs ?? 10_500, conversations = new Map<string, number>();
+  const toutes = questionsCoeur(), fin = Date.now() + (o.dureeMs ?? 75_000), pace = o.paceMs ?? 10_500, conversations = new Map<string, number>();
   while (c.lignes.length < toutes.length && Date.now() < fin) {
     const t0 = Date.now(), depart = c.lignes.length;
     const faites = await Promise.all(toutes.slice(depart, depart + LOT).map(async (q, i): Promise<LigneCoeur> => {

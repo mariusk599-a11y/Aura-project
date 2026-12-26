@@ -379,10 +379,11 @@ Deno.serve(async (req) => {
           [actif, precedent] = [precedent, actif];
         } else if (action === "modele_coeur") {
           const v = body.version === "essai" ? essai : actif; if (!v) return refus("Aucun modèle de ce type.");
-          // La tâche de chaque minute pose les questions : il suffit d'inscrire l'examen.
           const c = lancer(coeur, v, body.version === "essai" ? "essai" : "service"); if (typeof c === "string") return refus(c);
           must(await db.from("app_settings").upsert({ key: CLE_COEUR, value: c, updated_at: new Date().toISOString() }).select("key")); coeur = c;
           await log(user.id, "modele_coeur", { nom: v.nom });
+          const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/aura-examen`, { method: "POST", headers: { Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+          if (!r?.ok) { coeur = { ...c, clos: true, lances: c.lances.slice(0, -1) }; must(await db.from("app_settings").upsert({ key: CLE_COEUR, value: coeur }).select("key")); return refus("L'examen n'a pas démarré. Réessayez dans un instant."); }
         } else if (action !== "modele_etat") {
           if (!essai) return refus("Aucun modèle en essai.");
           if (body.id !== essai.id) return refus("Le modèle en essai a changé : rechargez la page.");

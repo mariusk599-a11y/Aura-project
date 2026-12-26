@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
-import { avancerCoeur, bilanCoeur, type Coeur, enCours, lancer, libre, questionsCoeur } from "../_shared/coeur.ts";
+import { apresPassage, avancerCoeur, bilanCoeur, type Coeur, enCours, lancer, libre, questionsCoeur } from "../_shared/coeur.ts";
 
 const v = { id: "a", nom: "aura-v2" }, T = Date.parse("2026-12-26T10:00:00Z");
 Deno.test("examen avec Aura Core : 40 questions, jamais deux à la fois, deux par jour", () => {
@@ -17,4 +17,9 @@ Deno.test("examen avec Aura Core : gardé après chaque lot, repris où il s'est
   while (enCours(c)) await avancerCoeur(c, demander, garder, { dureeMs: 5, paceMs: 1 });
   assertEquals([c.lignes.length, sauves], [40, 20]); assertEquals(new Set(c.lignes.map((l) => l.question)).size, 40);
   assertEquals(c.lignes[1].ok, null); const b = bilanCoeur(c); assertEquals([b.notees, b.encours, b.justes >= 1], [39, false, true]);
+});
+Deno.test("examen avec Aura Core : s'enchaîne seul, s'arrête si un passage n'ajoute rien", () => {
+  const c = { ...(lancer(null, v, "service", T) as Coeur), verrou: "x" }, plus = { ...c, lignes: [{ matiere: "calcul", question: "q", ok: true, ms: 1, modele: null, reponse: "r", corrections: [] }] };
+  const suite = apresPassage(plus, c)!; assertEquals([suite.verrou, suite.clos, enCours(suite, T + 1000)], [null, false, true]);
+  assert(apresPassage(c, c)!.clos); assertEquals(apresPassage({ ...plus, debut: "autre" }, c), null);
 });

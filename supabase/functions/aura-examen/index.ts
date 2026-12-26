@@ -1,7 +1,7 @@
 // « aura-examen » : l'examen de nuit. Réservée au serveur (secret pg_cron ou clé de service). Explications : docs/EXAMEN.md
 import { adminClient } from "../_shared/store.ts";
 import { avancer, lireReponse, SERIES, type Ligne } from "../_shared/examen.ts";
-import { avancerCoeur, CLE_COEUR, type Coeur, enCours, lancer, libre as coeurLibre } from "../_shared/coeur.ts";
+import { apresPassage, avancerCoeur, CLE_COEUR, type Coeur, enCours, lancer, libre as coeurLibre } from "../_shared/coeur.ts";
 
 const db = adminClient(), cle = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", base = Deno.env.get("SUPABASE_URL") ?? "", publique = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
@@ -28,8 +28,12 @@ async function passerCoeur(c: Coeur) {
     for (const x of faites) coeur.lignes[conversations.get(x.conversation_id)!].corrections.push({ types: x.correction_type, statut: x.verification_status, avant: x.original_text.slice(0, 400), apres: x.rewritten_text.slice(0, 400) });
     await poserCoeur({ ...coeur, verrou: null });
   } catch (x) {
-    console.error(`[coeur] ${(x as Error).message.slice(0, 200)}`);   // le verrou se libère seul après trois minutes
+    console.error(`[coeur] ${(x as Error).message.slice(0, 200)}`);
   } finally { if (invite) await db.auth.admin.deleteUser(invite).catch(() => {}); }
+  // La tâche de chaque minute ne sert que l'examen de nuit : celui-ci s'enchaîne lui-même, et s'arrête si un passage n'a rien ajouté.
+  const suite = apresPassage(await lireCoeur(), c); if (!suite) return;
+  await poserCoeur(suite);
+  if (enCours(suite)) await fetch(`${base}/functions/v1/aura-examen`, { method: "POST", headers: { Authorization: `Bearer ${cle}`, "Content-Type": "application/json" }, body: "{}", signal: AbortSignal.timeout(20_000) }).then((r) => r.body?.cancel()).catch((x) => console.error(`[coeur] suite : ${(x as Error).message.slice(0, 120)}`));
 }
 
 async function passer(e: Examen) {
