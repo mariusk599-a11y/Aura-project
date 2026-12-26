@@ -195,3 +195,22 @@ Deno.test("vérificateur : parcours complet, calcul réparé sans modèle, actio
     const b = await poser("Aide-moi à préparer ma journée de vente au marché", "Votre recette : 40 × 14000 = 530000 francs."); assertEquals(chats, 3); assert(b.includes("À vérifier"), b);
   } finally { globalThis.fetch = vrai; (Deno as unknown as { resolveDns: unknown }).resolveDns = dns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
 });
+
+Deno.test("raisonnement : une équation mal résolue est refaite avant la réponse finale ; une énigme est contrôlée par une seconde résolution", async () => {
+  const jouer = async (message: string, dits: (b: string) => string) => {
+    const vrai = globalThis.fetch, envois: string[] = [], logs: string[] = [], dit = console.log; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog(); console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
+    globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+      if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "qwen/qwen3-32b" }] });
+      const b = String(init?.body); envois.push(b); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: dits(b) } }] })}\n\ndata: [DONE]\n\n`); }) as typeof fetch;
+    const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+    try { const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); return { fin: JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text as string, envois, logs }; }
+    finally { console.log = dit; globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+  };
+  let r = await jouer("Résous l'équation 2x + 3 = 11", (b) => b.includes("Un calculateur exact donne") ? "x = 4 : on retire 3, puis on divise par 2." : "La solution est x = 7.");
+  assert(r.fin.includes("x = 4") && !r.fin.includes("x = 7"), r.fin); assert(r.envois.some((e) => e.includes("a déjà résolu : x = 4")), "résultat exact donné avant de rédiger"); assert(r.logs.some((l) => /aura-raisonnement .*"etat":"corrige"/.test(l)), r.logs.join("\n"));
+  const enigme = "Paul est plus grand que Jean, et Jean est plus grand que Luc. Qui est le plus petit ?";
+  r = await jouer(enigme, (b) => b.includes("Tu résous un problème seul") ? "CONCLUSION : Luc" : b.includes("ne concordent pas") ? "VERDICT : B\nLuc est le plus petit : Jean le dépasse." : "Jean est le plus petit.");
+  assert(r.fin.startsWith("Luc est le plus petit"), r.fin); assert(!/VERDICT|CONCLUSION/.test(r.fin)); assertEquals(r.envois.length, 3);
+  r = await jouer(enigme, (b) => b.includes("Tu résous un problème seul") ? "CONCLUSION : Luc" : "Luc est le plus petit des trois."); assertEquals(r.envois.length, 2); assert(/"etat":"confirme"/.test(r.logs.join()));
+  r = await jouer("Comment fidéliser mes clients ?", () => "Offrez un petit geste."); assert(!r.logs.some((l) => l.startsWith("aura-raisonnement")), "aucun coût de plus pour une question courante");
+});

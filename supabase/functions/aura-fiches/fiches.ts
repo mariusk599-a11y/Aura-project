@@ -5,6 +5,7 @@ import { direLongue, direProgramme, fuseauSur, jourLocal, lireLongue, lireTache,
 import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/parties.ts";
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
+import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
@@ -99,7 +100,7 @@ export function officialOnTopic(x: LocalChunk, words: string[]): boolean {
   return hits >= (stems.length >= 3 ? 2 : 1);
 }
 /** Niveau de réflexion : `_shared/raisonnement.ts`, complété par les calculs et raisonnements déjà reconnus ici. */
-export const reasoningEffort = (message: string, voice = false) => effortRaisonnement(message, voice, COMPUTATION.test(message) || RAISONNEMENT.test(message));
+export const reasoningEffort = (message: string, voice = false) => effortRaisonnement(message, voice, COMPUTATION.test(message) || RAISONNEMENT.test(message) || probleme(message) !== null);
 
 /** Raisonnement pur (syllogisme, suite, énigme) : la réponse est dans l'énoncé, une recherche ne ferait qu'égarer. */
 export const RAISONNEMENT = /(en conclure|en d[ée]duire|peut-on (conclure|d[ée]duire)|syllogisme|compl[èe]te la suite|suite logique|[ée]nigme|devinette|\btous les [^.?!]{2,40} sont [^?!]{2,80}\. ?(certain|tous|aucun|or)|(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que [^?!]{2,80}\b(plus|moins) (grand|petit|[âa]g[ée]|jeune|lourd|rapide|vite)e?s? que)/i;
@@ -1163,7 +1164,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const modeles = new Set<number>();
     // « Résume le roman « … » » ressemble à une rédaction, mais porte sur une œuvre à retrouver : on la cherche.
     const oeuvre = oeuvreCitee(body.message) !== null;
-    const raisonne = RAISONNEMENT.test(body.message);
+    // Aura Reasoning : le genre de problème décide de la méthode et du contrôle ; une équation est résolue exactement tout de suite.
+    const pb = body.voice || codeDemande || fichier || presentation || body.attachment_text || ["detresse", "refus"].includes(used) || used.startsWith("sante") ? null : probleme(body.message), exact = pb?.genre === "maths" ? resoudreEquations(body.message) : null;
+    const raisonne = RAISONNEMENT.test(body.message) || pb?.genre === "logique" || exact !== null;
     const decision = !codeDemande && !body.attachment_text && decisionPersonnelle(body.message);
     // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
     const competence = raisonne || decision || auFil || aJoindre || fichier?.source ? null : await within(competenceP, resteAide(), null);
@@ -1343,6 +1346,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
     const sien = codeDemande || laSuite || parleDuSite(body.message) ? siteDuFil((await historyP).slice(0, -1)) ?? (parleDuSite(body.message) ? findLinks(body.message)[0] : null) : null;
     if (sien && !body.voice) noteLien += `\n\n${consigneSite(sien)}`;
+    if (pb && !decision) noteLien += `\n\n${consigneProbleme(pb, exact)}`;
     const echecs = body.voice ? "" : consigneEchecs(agir.reprises); if (echecs) noteLien += `\n\n${echecs}`;
     if (laSuite) noteLien += `\n\n${CONSIGNE_SUITE[laSuite]}`;
     const prenom = prenomValable(profile?.display_name);
@@ -1403,6 +1407,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         // Aura Verifier : le travail est contrôlé par des preuves (calculateur, journal des outils, pages réelles), jamais par l'avis d'un modèle.
         const constats: Constat[] = [], controlable = !creation && !codeDemande && !modeleSeul && !sse.signal.aborted, avantControle = out.text;
         let relu = false, reecriture: Awaited<ReturnType<typeof reecrire>> | null = null; const autres: Changement[] = [];
+        // Aura Reasoning : résultat exact ou seconde résolution par une autre famille de modèles. Inutile si le calculateur du plan a déjà prouvé le résultat.
+        if (controlable && !fichier && pb && (exact || pb.fige && !reglages.eco && !plan?.calculs.length) && !out.coupe && out.provider !== "Aura") {
+          const fin = Date.now() + 24_000, t1 = Date.now();
+          const c = await controler({ enonce: body.message, reponse: out.text, p: pb, exact }, async (m, quoi) => {
+            const reste = Math.min(14_000, fin - Date.now()); if (reste < 2000 || sse.signal.aborted) return "";
+            return await hostedChat(quoi === "reprise" ? [messages[0], ...m] : m, () => {}, { signal: sse.signal, metier: "raisonnement", autre: quoi === "seconde", effort: quoi === "seconde" ? "medium" : "high", temperature: 0.1, maxTokens: 2500, maxChars: 8000, timeoutMs: reste, deadlineMs: reste }).then((x) => x.coupe ? "" : x.text).catch(() => "");
+          });
+          out.text = c.texte; console.log("aura-raisonnement", JSON.stringify({ genre: pb.genre, exact: Boolean(exact), etat: c.etat, ms: Date.now() - t1 }));
+          if (c.etat !== "non_controle") constats.push({ controle: "calculs", etat: c.etat === "corrige" ? "corrige" : c.etat === "doute" ? "reserve" : "ok" });
+        }
         if (controlable && !fichier) {
           // Aura Rewriter corrige ce que le Verifier a trouvé ; le Verifier repasse ensuite sur le texte entier et décide seul.
           const absent = notePlan ? resultatAbsent(plan, out.text) : null, t0 = keepValidCitations(out.text, found.length), cites = citees(t0);

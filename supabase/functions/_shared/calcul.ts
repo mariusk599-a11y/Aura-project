@@ -14,13 +14,13 @@ export function evaluate(expr: string): number | null {
   const prim = (): number => {
     const t = next();
     if (t === "(") { const v = add(); if (next() !== ")") throw 0; return v; }
-    if (t === "-") return -prim();
-    if (t === "+") return prim();
     if (t !== undefined && /^\d/.test(t)) return Number(t);
     throw 0;
   };
-  const pow = (): number => { const b = prim(); if (peek() === "^") { next(); return b ** pow(); } return b; };
-  const mul = (): number => { let v = pow(); while (peek() === "*" || peek() === "/") { const op = next(); const r = pow(); if (op === "/" && r === 0) throw 0; v = op === "*" ? v * r : v / r; } return v; };
+  // Le signe passe après la puissance : −3² vaut −9.
+  const signe = (): number => peek() === "-" ? (next(), -signe()) : peek() === "+" ? (next(), signe()) : pow();
+  const pow = (): number => { const b = prim(); if (peek() === "^") { next(); return b ** signe(); } return b; };
+  const mul = (): number => { let v = signe(); while (peek() === "*" || peek() === "/") { const op = next(); const r = signe(); if (op === "/" && r === 0) throw 0; v = op === "*" ? v * r : v / r; } return v; };
   const add = (): number => { let v = mul(); while (peek() === "+" || peek() === "-") { const op = next(); const r = mul(); v = op === "+" ? v + r : v - r; } return v; };
   try { const v = add(); return i === toks.length && Number.isFinite(v) ? Math.round(v * 1e9) / 1e9 : null; } catch { return null; }
 }
