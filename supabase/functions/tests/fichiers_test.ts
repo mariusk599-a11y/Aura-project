@@ -183,3 +183,14 @@ Deno.test("fichier : une réécriture ne perd ni nom, ni contact, ni année, et 
   const a = await parler("je veux un modèle de mon CV en Word", [U("voici mon CV"), A("Bien reçu.")], [f(cv.replace(", centrale NORDEL 5", "")), f(cv)], [], false, envoye); assertEquals(a.envois.length, 2); assert(a.envois[1].includes("NORDEL 5") && a.texte.includes("NORDEL 5"));
   assertEquals((await parler("je veux un modèle de mon CV en Word", [U("voici mon CV"), A("Bien reçu.")], [f(cv)], [], false, envoye)).envois.length, 1);
 });
+
+Deno.test("fichier : « envoie-le-moi » juste après un CV écrit en texte donne le fichier (cas du 26/12, 03 h 58)", () => {
+  const cv = `Voici une version plus structurée et professionnelle de votre CV :\n\n# Kouassi Ange Brou\n**Électromécanicien**\nSan-Pedro | 01 02 03 04 05 | ange.brou@exemple.ci\n\n## Profil\n${"Technicien de maintenance expérimenté sur presses industrielles. ".repeat(4)}\n\n## Expérience professionnelle\n**Technicien de maintenance** | 2017 – 2025\n*SIFCA – Usine de San-Pedro*\n- Maintenance préventive de 12 presses.\n\n## Formation\n**BTS Électromécanique** | 2016\n\nAvez-vous d'autres réalisations à intégrer ?`;
+  const fil = [U("tu peux rendre mon CV plus professionnel ?"), A(cv)];
+  for (const q of ["envoie le moi", "envoie-le-moi", "ok envoie", "donne le moi en pdf", "vas-y", "je le veux"]) {
+    const d = demandeFichier(q, fil); assert(d && d.convertir && d.source?.includes("SIFCA"), q);
+  }
+  assertEquals(demandeFichier("donne le moi en pdf", fil)?.format, "pdf");
+  for (const q of ["envoie-moi une photo de chat", "merci", "comment envoyer un colis ?"]) assertEquals(demandeFichier(q, fil), null, q);
+  assertEquals(demandeFichier("envoie le moi", [U("bonjour"), A("Bonjour ! Que puis-je faire pour vous ?")]), null);
+});
