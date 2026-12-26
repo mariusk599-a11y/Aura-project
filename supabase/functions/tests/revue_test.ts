@@ -27,12 +27,22 @@ Deno.test("revue : chaque nouvelle va dans sa région, en français comme en ang
 });
 const LISTE = [n("Pakistan shuts Al Jazeera bureau in Islamabad", { corroboration: 4 }), n("Pakistan Shuts Down Al Jazeera’s Islamabad Bureau", { corroboration: 3 }), n("At least 14 killed in retirement home fire in southern Brazil", { corroboration: 3, summary: "Fourteen dead." }), n("Mali : une attaque fait 7 morts à Bamako"), n("À la Une: en Serbie, des arrestations")];
 Deno.test("revue : jamais deux fois la même, les régions sans nouvelle sont dites", () => {
-  const r = choisir(lireRevue("Résume l'actualité du monde entier")!, LISTE, T); assertEquals(r.rubriques.map((x) => [x.titre, x.nouvelles.length]), [["Afrique de l'Ouest", 1], ["Amérique du Sud", 1], ["Asie du Sud", 1]]); assert(r.vides.includes("Europe du Sud") && r.vides.length === parties().length - 3);
+  const r = choisir(lireRevue("Résume l'actualité du monde entier")!, LISTE, T); assertEquals(r.rubriques.map((x) => [x.titre, x.nouvelles.length]), [["Afrique de l'Ouest", 1], ["Amérique du Sud", 1], ["Asie du Sud", 1]]); assert(r.vides.includes("Europe du Sud") && r.vides.length === parties().length - 3 + 5);
 });
 Deno.test("revue : un chiffre inventé, un numéro inconnu ou un lien sont refusés", () => {
   const l = [LISTE[2], LISTE[3]], ok = lireResume("1 | Incendie au Brésil | Au moins 14 personnes sont mortes dans une maison de retraite du sud du Brésil.\n2 | Attaque au Mali | L'attaque a fait 9 morts à Bamako, selon la dépêche.\n8 | Rien | Une phrase assez longue pour passer.", l);
   assertEquals([...ok.keys()], [0]); assertEquals(lireResume("2 | Attaque au Mali | Voir https://pirate.org pour la suite de cette affaire.", l).size, 0);
   assertEquals([...lireResume("1+2 | Deux drames | Des morts au Brésil et au Mali, selon les dépêches reçues.", l).values()].map((x) => x.refs.length), [2, 0]);
+});
+Deno.test("revue : le bilan du titre l'emporte, en chiffres comme en lettres ; mises en forme voisines acceptées", () => {
+  const e = [n("Équateur : au moins 17 morts dans des glissements de terrain", { summary: "Au moins huit personnes sont mortes en Équateur, dont un mineur." })];
+  assertEquals(lireResume("1 | Équateur | Les glissements de terrain ont tué huit personnes, dont un mineur.", e).size, 0); assertEquals(lireResume("| 1. | Équateur | Au moins 17 personnes sont mortes dans des glissements de terrain. |", e).size, 1); assertEquals(lireResume("**1** | Équateur | Au moins 17 morts dans des glissements de terrain.", e).size, 1);
+  assertEquals(lireResume("1 | Attaque au Mali | L'attaque a fait neuf morts dans la capitale du pays.", [LISTE[3]]).size, 0); assertEquals(lireResume("1 | Attaque au Mali | L'attaque a fait sept morts dans la capitale du pays.", [LISTE[3]]).size, 1);
+});
+Deno.test("revue : tous les sujets sont là, et se demandent seuls", () => {
+  const l = [...LISTE, n("La Bourse de Paris en forte hausse"), n("Un vaccin contre le paludisme autorisé"), n("Un robot sur la Lune", { feed: "https://www.rfi.fr/fr/sciences/rss" }), n("Le festival annonce son programme"), n("Le tournoi reprend demain", { feed: "https://www.rfi.fr/fr/sports/rss" })];
+  const t = choisir(lireRevue("Résume toute l'actualité du monde entier")!, l, T).rubriques.map((x) => x.titre); for (const x of ["Santé", "Sciences et technologie", "Culture", "Sport"]) assert(t.includes(x), x);
+  assertEquals(lireRevue("Résume-moi l'actualité sportive")?.themes, ["Sport"]); assertEquals(lireRevue("Donne-moi l'actualité économique et culturelle")?.themes, ["Économie", "Culture"]); assertEquals(lireRevue("Résume l'actualité du monde entier")?.themes.length, 5);
 });
 Deno.test("revue : résumé sourcé ; sans modèle, les titres d'origine sont donnés et c'est dit ; gardée pour tous", async () => {
   const d = lireRevue("Résume l'actualité du monde entier")!, bon = (m: { content: string }[]) => Promise.resolve(/Brazil/.test(m[1].content) ? "1 | Incendie au Brésil | Au moins 14 personnes sont mortes dans une maison de retraite." : /Mali/.test(m[1].content) ? "1 | Attaque au Mali | Une attaque a fait 7 morts à Bamako." : "1 | Al Jazeera fermée au Pakistan | Le Pakistan a fermé le bureau de la chaîne à Islamabad.");
@@ -43,6 +53,6 @@ Deno.test("revue : résumé sourcé ; sans modèle, les titres d'origine sont do
   assert(/aucune nouvelle/.test((await revue(lireRevue("Résume l'actualité du Bhoutan")!, LISTE, m)).texte));
 });
 Deno.test("revue : toutes les régions proposées à l'écran sont comprises, à toute heure", async () => {
-  const ecran = await Deno.readTextFile(new URL("../../../web/src/taches.js", import.meta.url)), bloc = ecran.slice(ecran.indexOf("const REGIONS"), ecran.indexOf("const HEURES")), l = [...bloc.matchAll(/: '((?:de |du |des )[^']+)'/g)].map((x) => x[1]); assertEquals(l.length, 29);
-  for (const x of l) for (const h of ["minuit", "6 h", "23 h"]) { const t = lireTache(`Chaque jour à ${h}, résume-moi toute l’actualité ${x}`); assert(t, x); const d = lireRevue(t.consigne, "Côte d'Ivoire"); assert(d && (d.monde || d.parties.length + d.pays.length > 0), x); }
+  const ecran = await Deno.readTextFile(new URL("../../../web/src/taches.js", import.meta.url)), bloc = ecran.slice(ecran.indexOf("const REGIONS"), ecran.indexOf("const HEURES")), l = [...bloc.matchAll(/: '((?:de |du |des )[^']+)'/g)].map((x) => x[1]); assertEquals(l.length, 34);
+  for (const x of l) for (const h of ["minuit", "6 h", "23 h"]) { const t = lireTache(`Chaque jour à ${h}, résume-moi toute l’actualité ${x}`); assert(t, x); const d = lireRevue(t.consigne, "Côte d'Ivoire"); assert(d && (d.monde || d.parties.length + d.pays.length + d.themes.length > 0), x); }
 });

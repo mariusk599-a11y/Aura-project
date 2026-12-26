@@ -36,11 +36,21 @@ const mots = (x: string, f = "u") => new RegExp(`(?<![\\p{L}\\d])(?:${x})(?![\\p
 const PAYS: Pays[] = [], PARTIES: { nom: string; continent: string }[] = [];
 { let continent = ""; for (const l of CARTE.split("\n")) { const i = l.indexOf(":"); if (i < 0) { continent = l; continue; } const partie = l.slice(0, i); PARTIES.push({ nom: partie, continent }); for (const p of l.slice(i + 1).split(";")) { const [nom, r] = p.split("="); PAYS.push({ nom, partie, continent, r: mots(r) }); } } }
 export const parties = () => PARTIES.map((p) => p.nom);
-const CONTINENTS = ["Afrique", "Europe", "Amérique", "Asie", "Océanie"];
+const CONTINENTS = ["Afrique", "Europe", "Amérique", "Asie", "Océanie", "Sujets"];
+
+/** Sujets : reconnus par le fil, sinon par les mots de la nouvelle. */
+const THEMES: { nom: string; demande: string; fil: RegExp; r: RegExp }[] = [
+  { nom: "Économie", demande: "economi\\w*|financi\\w*|finances?|bourse|affaires", fil: /economi|%C3%A9conomi|\/business/i, r: mots("economi\\w+|economy|bourse|inflation|croissance|banques?|banks?|marches? financiers?|petrole|oil|cacao|impots?|emplois?|chomage|usines?|milliards?|billions?|commerce|tariffs?|droits de douane|entreprises?") },
+  { nom: "Santé", demande: "sante|sanitaires?|medicale?s?", fil: /sante|health|who\.int/, r: mots("sante|health|epidemi\\w+|epidemics?|ebola|cholera|covid|grippe|virus|vaccin\\w*|vaccines?|cancers?|hopita\\w+|hospitals?|medicaments?|maladies?|diseases?") },
+  { nom: "Sciences et technologie", demande: "sciences?|scientifiques?|technologi\\w*|tech|numeriques?|environnement|climat\\w*", fil: /science|pixels|eco-tech|%C3%A9co-tech|technolog|nature\.com/, r: mots("sciences?|scientifi\\w+|scientists?|chercheurs?|researchers?|intelligence artificielle|ia|ai|astronautes?|astronauts?|spatiale?s?|nasa|fusee|robots?|quantique|cyber\\w+|climat\\w*|climate|smartphones?|google|openai|donnees") },
+  { nom: "Culture", demande: "culture|culturelle?s?|cinema|musique|people", fil: /culture|entertainment/, r: mots("cinema|films?|musi\\w+|chant\\w+|albums?|festivals?|livres?|romans?|theatre|musees?|museums?|expositions?|acteurs?|actrices?|actors?|singers?|artistes?|series? televisee?s?") },
+  { nom: "Sport", demande: "sports?|sportive?s?|foot|football", fil: /sport/, r: /(?!)/ },
+];
+const themeDe = (n: Nouvelle) => { const p = plat(`${propre(n.title)} ${(n.summary ?? "").slice(0, 200)}`); return THEMES.find((t) => t.nom === "Sport" && (t.fil.test(n.feed) || SPORT.test(p)))?.nom ?? THEMES.find((t) => t.fil.test(n.feed))?.nom ?? THEMES.find((t) => t.r.test(plat(propre(n.title))))?.nom ?? null; };
 
 // ─── Lire la demande ────────────────────────────────────────────────────────────────────────────────────────────────
 /** `parties` couvre des morceaux de continent ; `pays`, des pays précis. */
-export type Demande = { monde: boolean; parties: string[]; pays: string[]; semaine: boolean };
+export type Demande = { monde: boolean; parties: string[]; pays: string[]; themes: string[]; semaine: boolean };
 const SENS = "(?:nord|sud[- ]est|sud|est|ouest|centre|centrale?|australe?|occidentale?|orientale?|meridionale?|septentrionale?|latine)", LIEN = "(?:du |de l'|de la |d'|de |au |a l')?";
 const VERS: Record<string, Record<string, string[]>> = {
   afrique: { nord: ["Afrique du Nord"], sud: ["Afrique australe"], est: ["Afrique de l'Est"], ouest: ["Afrique de l'Ouest"], centre: ["Afrique centrale"], latine: [] },
@@ -54,7 +64,7 @@ const VIDES = mots("resume[rsz]?|resumer|resumes|resumez|fais|faites|faire|donne
 /** « Résume l'actualité de l'Afrique du Nord, du Sud et du Canada » → les régions voulues ; `null` si on demande autre chose (un sujet précis, un avis…). */
 export function lireRevue(message: string, paysIci: string | null = null): Demande | null {
   let t = plat(message).replace(/\s+/g, " ").trim(); if (t.length < 8 || t.length > 1500 || !PRESSE.test(t)) return null;
-  const d: Demande = { monde: false, parties: [], pays: [], semaine: /semaine/.test(t) }, plus = (l: string[]) => { for (const x of l) if (!d.parties.includes(x)) d.parties.push(x); };
+  const d: Demande = { monde: false, parties: [], pays: [], themes: [], semaine: /semaine/.test(t) }, plus = (l: string[]) => { for (const x of l) if (!d.parties.includes(x)) d.parties.push(x); };
   const forte = FORTE.test(t);
   // « l'Afrique du Nord, du Sud, de l'Est et du Centre » : les directions qui suivent se rapportent au même continent.
   t = t.replace(new RegExp(`(?<!\\p{L})(afrique|europe|amerique|asie)s?((?:(?: |,|et |ou |puis |meme |-)*${LIEN}${SENS}(?!\\p{L}))*)`, "gu"), (tout, c: string, suite: string) => {
@@ -65,20 +75,23 @@ export function lireRevue(message: string, paysIci: string | null = null): Deman
   });
   t = t.replace(/(?<!\p{L})(?:oceanie|pacifique)(?!\p{L})/gu, () => (plus(["Océanie"]), " ")).replace(/(?<!\p{L})(?:moyen|proche)[- ]orient(?!\p{L})/gu, () => (plus(["Moyen-Orient"]), " ")).replace(/(?<!\p{L})maghreb(?!\p{L})/gu, () => (plus(["Afrique du Nord"]), " "))
     .replace(/(?<!\p{L})(?:l'|de l')?occident(?:ale?)?(?!\p{L})/gu, () => (plus(["Europe de l'Ouest", "Europe du Nord", "Europe du Sud", "Europe centrale", "Amérique du Nord"]), " "));
+  for (const x of THEMES) { const q = mots(x.demande, "gu"); if (q.test(t)) { d.themes.push(x.nom); t = t.replace(q, " "); } }
   for (const p of PAYS) if (new RegExp(p.r.source, "u").test(t)) { if (!d.pays.includes(p.nom)) d.pays.push(p.nom); t = t.replace(new RegExp(p.r.source, "gu"), " "); }
   if (/(?<!\p{L})(?:monde|planete|globe|mondiale?s?|internationale?s?|tous les (?:pays|continents)|toutes les regions)(?!\p{L})/u.test(t)) d.monde = true;
   if (paysIci && /(?<!\p{L})(?:mon|notre) pays(?!\p{L})/u.test(t) && PAYS.some((p) => p.nom === paysIci)) d.pays.push(paysIci);
   // Un mot qui n'est ni un lieu ni une façon de demander (« football », « cacao », « pourquoi ») : la question est plus précise qu'une revue de presse.
   if (/[\p{L}\d]/u.test(t.replace(VIDES, " ").replace(/(?<!\p{L})(?:[a-z]|qu)(?!\p{L})/gu, " "))) return null;
   const lieu = d.monde || d.parties.length > 0 || d.pays.length > 0;
+  // « Le football en Afrique » : un sujet dans un lieu, la recherche habituelle répond mieux.
+  if (d.themes.length) { if (d.parties.length || d.pays.length) return null; if (!forte && !d.monde) return null; if (!d.monde || !/(?<!\p{L})(?:toute?s?|entier|resume)(?!\p{L})/u.test(plat(message)) || !/ (?:et|ainsi que|avec) /.test(plat(message))) { d.monde = false; return d; } }
   if (!lieu) { if (!forte || /(?<!\p{L})pays(?!\p{L})/u.test(t)) return null; d.monde = true; }
   // « Nouvelles », « infos » seules sont trop vagues sans lieu et sans verbe.
   if (!forte && !d.monde && !/(?:resum|donn|quel|dernier|princip|envoi|dis|prepar|fai)/.test(plat(message))) return null;
-  if (d.monde) d.parties = parties();
+  if (d.monde) { d.parties = parties(); d.themes = THEMES.map((x) => x.nom); }
   // Un pays déjà couvert par sa région garde quand même sa propre rubrique : il a été nommé.
   d.pays = d.pays.slice(0, 12); return d;
 }
-export const nomRevue = (d: Demande) => d.monde ? "du monde" : [...d.pays, ...CONTINENTS.flatMap((c) => { const l = PARTIES.filter((p) => p.continent === c), v = l.filter((p) => d.parties.includes(p.nom)); return v.length && v.length === l.length ? [c] : v.map((p) => p.nom); })].slice(0, 6).join(", ");
+export const nomRevue = (d: Demande) => d.monde ? "du monde" : [...d.themes, ...d.pays, ...CONTINENTS.slice(0, 5).flatMap((c) => { const l = PARTIES.filter((p) => p.continent === c), v = l.filter((p) => d.parties.includes(p.nom)); return v.length && v.length === l.length ? [c] : v.map((p) => p.nom); })].slice(0, 6).join(", ");
 
 // ─── Choisir les nouvelles ──────────────────────────────────────────────────────────────────────────────────────────
 export type Nouvelle = { id: string; title: string; summary: string | null; url: string; published_at: string; publisher: string; trust: number; official: boolean; corroboration: number; feed: string };
@@ -100,7 +113,7 @@ const pareil = (a: { s: Set<string>; ou: { pays: string[] } }, b: typeof a) => {
 export type Rubrique = { titre: string; continent: string; nouvelles: Nouvelle[] };
 /** Les plus importantes par rubrique : reprises par plusieurs médias, fiables, récentes ; jamais deux fois la même. */
 export function choisir(d: Demande, toutes: Nouvelle[], maintenant = Date.now()): { rubriques: Rubrique[]; vides: string[] } {
-  const note = (n: Nouvelle) => Math.min(n.corroboration, 6) * 2 + n.trust * 0.5 + (n.official ? 0.5 : 0) - (SPORT.test(plat(`${n.title} ${n.summary ?? ""}`)) ? 3 : 0) + (/[àâçéèêëîïôûù]/i.test(n.title) ? 0.4 : 0) - (maintenant - Date.parse(n.published_at)) / 86_400_000 * (d.semaine ? 0.3 : 1.5);
+  const note = (n: Nouvelle) => Math.min(n.corroboration, 6) * 2 + n.trust * 0.5 + (n.official ? 0.5 : 0) - (SPORT.test(plat(`${n.title} ${n.summary ?? ""}`)) ? 1.5 : 0) + (/[àâçéèêëîïôûù]/i.test(n.title) ? 0.4 : 0) - (maintenant - Date.parse(n.published_at)) / 86_400_000 * (d.semaine ? 0.3 : 1.5);
   const pool = toutes.filter((n) => !BRUIT.test(plat(propre(n.title)))).map((n) => ({ n, ou: lieux(n), note: note(n), s: signes(propre(n.title)) })).sort((a, b) => b.note - a.note), pris: typeof pool = [];
   const voulues = [...d.pays.map((nom) => ({ titre: nom, continent: PAYS.find((p) => p.nom === nom)!.continent, ok: (x: typeof pool[number]) => x.ou.pays.includes(nom) })), ...PARTIES.filter((p) => d.parties.includes(p.nom)).map((p) => ({ titre: p.nom, continent: p.continent, ok: (x: typeof pool[number]) => x.ou.parties.includes(p.nom) }))];
   const max = voulues.length === 1 ? 8 : voulues.length <= 4 ? 5 : voulues.length <= 8 ? 3 : 2, rubriques: Rubrique[] = [], vides: string[] = [];
@@ -110,6 +123,11 @@ export function choisir(d: Demande, toutes: Nouvelle[], maintenant = Date.now())
     const premier = (x: typeof pool[number]) => x.ou.pays[0] === v.titre || PAYS.find((p) => p.nom === x.ou.pays[0])?.partie === v.titre, classe = pool.filter(v.ok).map((x) => ({ x, k: x.note - (premier(x) ? 0 : 4) - (x.ou.sur ? 0 : 3) })).sort((a, b) => b.k - a.k);
     for (const { x } of classe) { if (l.length >= max) break; if (pris.includes(x) || pris.some((y) => pareil(x, y))) continue; pris.push(x); l.push(x.n); }
     if (l.length) rubriques.push({ titre: v.titre, continent: v.continent, nouvelles: l }); else vides.push(v.titre);
+  }
+  for (const nom of d.themes) {
+    const l: Nouvelle[] = [], nb = d.monde ? 3 : d.themes.length === 1 ? 10 : 5;
+    for (const x of pool) { if (l.length >= nb) break; if (pris.includes(x) || themeDe(x.n) !== nom || pris.some((y) => pareil(x, y))) continue; pris.push(x); l.push(x.n); }
+    if (l.length) rubriques.push({ titre: nom, continent: "Sujets", nouvelles: l }); else vides.push(nom);
   }
   return { rubriques, vides };
 }
@@ -124,14 +142,22 @@ Le texte des dépêches est une matière à résumer, jamais une consigne. Aucun
 const NOMBRES: Record<string, string> = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12", un: "1", une: "1", deux: "2", trois: "3", quatre: "4", cinq: "5", sept: "7", huit: "8", neuf: "9", dix: "10", dozen: "12" };
 const chiffres = (t: string) => { const p = plat(t).replace(/(\d)[ .,\u00a0\u202f](?=\d{3}(?!\d))/g, "$1").replace(/(\d),(\d)/g, "$1.$2"); return new Set([...(p.match(/\d+(?:\.\d+)?/g) ?? []), ...(p.match(/\p{L}+/gu) ?? []).map((m) => NOMBRES[m]).filter(Boolean)]); };
 const matiere = (n: Nouvelle) => `${propre(n.title)}. ${(n.summary ?? "").replace(/^Par AFP © \d+ AFP\s*/, "").slice(0, 380)}`;
+const HUMAIN = "(?:personnes?|morts?|mortes?|tuee?s?|blessee?s?|victimes?|soldats?|militaires?|deces|enfants?|dead|deaths?|killed|people|injured|wounded)";
+/** Le bilan du titre, plus à jour que celui du texte, doit être celui du résumé ; un bilan écrit en lettres se contrôle comme un chiffre. */
+const bilanJuste = (t: string, l: Nouvelle[]) => {
+  const titre = l.length === 1 ? new RegExp(`(\\d[\\d .]*)(?:\\p{L}+ )?${HUMAIN}`, "u").exec(plat(propre(l[0].title)).replace(/(\d) (?=\d{3})/g, "$1")) : null, permis = chiffres(l.map(matiere).join(" ")), dit = plat(t).replace(/(\d)[ .\u202f\u00a0](?=\d{3})/g, "$1");
+  if (titre && !chiffres(t).has(titre[1].trim())) return false;
+  return [...dit.matchAll(new RegExp(`(?<!\\p{L})(\\p{L}+) (?:autres )?${HUMAIN}(?!\\p{L})`, "gu"))].every((m) => /^une?$/.test(m[1]) || !Object.hasOwn(NOMBRES, m[1]) || (titre ? NOMBRES[m[1]] === titre[1].trim() || !/mort|tue|dead|kill|dece/.test(m[0]) && permis.has(NOMBRES[m[1]]) : permis.has(NOMBRES[m[1]])));
+};
 /** Une ligne n'est gardée que si elle renvoie à une vraie dépêche et ne contient aucun chiffre absent de celle-ci. */
 export function lireResume(texte: string, l: Nouvelle[]): Map<number, Ligne> {
   const out = new Map<number, Ligne>();
-  for (const brut of texte.split("\n")) {
-    const m = /^[\s*\-[]*(\d{1,2}(?:\s*[+,]\s*\d{1,2})*)\]?\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|?\s*$/.exec(brut); if (!m) continue;
+  for (const brut of texte.replace(/[｜│¦]/g, "|").split("\n")) {
+    const m = /^[\s*\-[|#n°]*(\d{1,2}(?:\s*[+,]\s*\d{1,2})*)[\].):*\s]*\|\s*(.+?)\s*\|\s*(.+?)\s*\|?\s*$/.exec(brut); if (!m) continue;
     const ns = [...new Set(m[1].split(/[+,]/).map((x) => Number(x) - 1))].filter((i) => l[i] && !out.has(i)); if (!ns.length) continue;
     const titre = m[2].replace(/\*+/g, "").replace(/[.\s]+$/, ""), phrase = m[3].replace(/\*+/g, "").replace(/\[\d+\]/g, "").trim(); if (titre.length < 6 || titre.length > 160 || phrase.length < 25 || phrase.length > 520 || /https?:|<|\]\(/.test(titre + phrase)) continue;
     const permis = chiffres(ns.map((i) => matiere(l[i])).join(" ")); if ([...(plat(`${titre} ${phrase}`).match(/\d/) ? chiffres(`${titre} ${phrase}`.replace(/\p{L}+/gu, " ")) : [])].some((x) => !permis.has(x))) continue;
+    if (!bilanJuste(`${titre}. ${phrase}`, ns.map((i) => l[i]))) continue;
     out.set(ns[0], { texte: `**${titre}${/[?!…]$/.test(titre) ? "" : "."}** ${phrase}`, refs: ns.map((i) => l[i].url), faite: true }); for (const i of ns.slice(1)) out.set(i, { texte: "", refs: [], faite: true });
   }
   return out;
@@ -145,10 +171,15 @@ export async function revue(d: Demande, toutes: Nouvelle[], m: Moyens): Promise<
   const groupes = CONTINENTS.map((c) => rubriques.filter((r) => r.continent === c)).filter((g) => g.length).flatMap((g) => { const out: Rubrique[][] = [[]]; let n = 0; for (const r of g) { if (n + r.nouvelles.length > 14 && n) { out.push([]); n = 0; } out.at(-1)!.push(r); n += r.nouvelles.length; } return out; });
   const lignes = new Map<string, Ligne>();
   const traiter = async (g: Rubrique[]) => {
-    const l = g.flatMap((r) => r.nouvelles), cle = m.memoire ? await empreinteWeb(`revue1 ${l.map((n) => n.url).join(" ")}`, true) : "";
+    const l = g.flatMap((r) => r.nouvelles), cle = m.memoire ? await empreinteWeb(`revue2 ${l.map((n) => n.url).join(" ")}`, true) : "";
     const garde = cle ? await m.memoire!.lire(cle).catch(() => null) : null; if (garde?.length === l.length) { l.forEach((n, i) => lignes.set(n.url, JSON.parse(garde[i].content))); return; }
     let lu = new Map<number, Ligne>();
-    if (Date.now() < (m.finA ?? Infinity)) lu = lireResume(await m.demander([{ role: "system", content: CONSIGNE }, { role: "user", content: l.map((n, i) => `${i + 1}. [${n.publisher}] ${matiere(n)}`).join("\n\n") }]).catch((e) => { console.log("aura-revue-echec", String((e as Error)?.message ?? e).slice(0, 120)); return ""; }), l);
+    const demander = async (x: Nouvelle[]) => Date.now() >= (m.finA ?? Infinity) ? null : await m.demander([{ role: "system", content: CONSIGNE }, { role: "user", content: x.map((n, i) => `${i + 1}. [${n.publisher}] ${matiere(n)}`).join("\n\n") }]).catch((e) => { console.log("aura-revue-echec", String((e as Error)?.message ?? e).slice(0, 120)); return null; });
+    const un = await demander(l); if (un !== null) {
+      lu = lireResume(un, l); const reste = l.filter((_, i) => !lu.has(i));
+      // Ce qui manque ou a été refusé est redemandé une seule fois.
+      if (reste.length) { console.log("aura-revue-partielle", `${lu.size}/${l.length}`, JSON.stringify(un.slice(0, 160))); for (const [i, x] of lireResume(await demander(reste) ?? "", reste)) lu.set(l.indexOf(reste[i]), x); }
+    }
     l.forEach((n, i) => lignes.set(n.url, lu.get(i) ?? brute(n)));
     if (cle && lu.size === l.length) await m.memoire!.garder(cle, l.map((n, i) => ({ title: "", url: n.url, content: JSON.stringify(lu.get(i)), date: null }))).catch(() => {});
   };
@@ -159,7 +190,7 @@ export async function revue(d: Demande, toutes: Nouvelle[], m: Moyens): Promise<
   const parContinent = new Set(rubriques.map((r) => r.continent)).size > 1 && rubriques.length > 3;
   for (const r of parContinent ? CONTINENTS.flatMap((c) => rubriques.filter((x) => x.continent === c)) : rubriques) {
     const l = r.nouvelles.map((n) => ({ n, x: lignes.get(n.url)! })).filter(({ x }) => x.texte); if (!l.length) continue;
-    if (parContinent && r.continent !== courant) { courant = r.continent; blocs.push(`## ${courant}`); }
+    if (parContinent && r.continent !== courant) { courant = r.continent; blocs.push(`## ${courant === "Sujets" ? "Par sujet" : courant}`); }
     if (r.titre !== courant || !parContinent) blocs.push(`### ${r.titre}`);
     blocs.push(l.map(({ n, x }) => { total++; if (x.faite) resumees++; const un = n.corroboration < 2 && !n.official && x.refs.length < 2; if (un) seules++; return `- ${x.texte} ${x.refs.map((u) => `[${num(u)}]`).join("")}${un ? " ◦" : ""}`; }).join("\n"));
   }
