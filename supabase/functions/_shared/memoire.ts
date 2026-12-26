@@ -23,7 +23,12 @@ export function periodeDite(m: string, now = new Date(), tz = "UTC"): Periode | 
   const d = new RegExp(`(?<!\\d)(\\d{1,2})(?:er)? (${MOIS.join("|")})`, "iu").exec(m);
   if (d) {
     const mois = MOIS.findIndex((x) => new RegExp(`^${x}$`, "iu").test(d[2])), an = new Date(auj * J).getUTCFullYear();
-    let n = auj - Date.UTC(an, mois, Number(d[1])) / J; if (n < 0) n = auj - Date.UTC(an - 1, mois, Number(d[1])) / J;
+    const date = new Date(Date.UTC(an, mois, Number(d[1])));
+    // Refuser les dates impossibles (ex. 31 février) et les dates futures :
+    // une date future ne doit pas être transformée silencieusement en date de l'année précédente.
+    if (date.getUTCMonth() !== mois || date.getUTCDate() !== Number(d[1])) return null;
+    const n = auj - date.getTime() / J;
+    if (n < 0) return null;
     return { de: n, a: n, nom: `le ${d[0].toLowerCase()}` };
   }
   const s = SEMAINE.findIndex((x) => mot(x).test(m));
