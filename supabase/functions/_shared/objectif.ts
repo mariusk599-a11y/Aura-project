@@ -6,7 +6,7 @@ import type { ChatMessage } from "./ollama.ts";
 import type { Store } from "./store.ts";
 import { prochaineFois } from "./taches.ts";
 
-export type Etape = { texte: string; comment: string; etat: "a_faire" | "faite" };
+export type Etape = { texte: string; comment: string; /** Plan B : « Si … , … » : le blocage probable et quoi faire. */ secours?: string; etat: "a_faire" | "faite" };
 export type Objectif = { id: string; user_id: string; conversation_id: string; but: string; echeance: string | null; reussi: string; etapes: Etape[]; etat: "propose" | "actif" | "atteint" | "arrete"; modifie: string };
 export type Plan = Pick<Objectif, "but" | "echeance" | "reussi" | "etapes">;
 const plat = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'");
@@ -18,8 +18,8 @@ const DATE = /^(?:aura[ ,]+)?(?:bonjour[ ,]+)?je (?:veux|voudrais|souhaite|dois|
 /** Un objectif à suivre : dit tel quel, ou « je veux obtenir… avant… ». Une simple question n'en est jamais un. */
 export const lireObjectif = (m: string) => { const p = plat(m.trim()); return m.length <= 800 && m.trim().split(/\s+/).length >= 6 && !/\?\s*$/.test(m) && (EXPLICITE.test(p) || DATE.test(p) && !/(?<![a-z])(?:cv|lettre|image|photo|video|pdf|word|logo|code|affiche)(?![a-z])/.test(p)); };
 
-const REGLES = "Règles : 3 à 6 étapes, dans l'ordre, chacune faisable et vérifiable par la personne, sans jargon. Chaque étape commence par un verbe à l'infinitif. N'écris aucun prix, délai officiel, adresse, lien ni chiffre qui n'est pas dans la demande : dis plutôt « vérifier… ». Pour la santé, le droit ou l'argent risqué, une étape demande l'avis d'un professionnel. N'invente rien sur la personne.";
-const FORME = "Réponds seulement ainsi :\nBUT : (l'objectif, en quelques mots, à l'infinitif)\nDATE : (les mots exacts de la personne, ou « aucune »)\nREUSSI : (la preuve concrète que c'est réussi)\n1. (étape) | (comment faire, une phrase)\n2. …";
+const REGLES = "Règles : 3 à 6 étapes, dans l'ordre, chacune faisable et vérifiable par la personne, sans jargon. Chaque étape commence par un verbe à l'infinitif. N'écris aucun prix, délai officiel, adresse, lien ni chiffre qui n'est pas dans la demande : dis plutôt « vérifier… ». Pour la santé, le droit ou l'argent risqué, une étape demande l'avis d'un professionnel. N'invente rien sur la personne. Plan B : pour chaque étape, pense au blocage le plus probable (pièce manquante, refus, retard, argent, transport) et à une solution concrète.";
+const FORME = "Réponds seulement ainsi :\nBUT : (l'objectif, en quelques mots, à l'infinitif)\nDATE : (les mots exacts de la personne, ou « aucune »)\nREUSSI : (la preuve concrète que c'est réussi)\n1. (étape) | (comment faire, une phrase) | (plan B, une phrase : « Si …, … »)\n2. …";
 export const messagesPlan = (demande: string): ChatMessage[] => [{ role: "system", content: `Tu prépares un plan court pour atteindre l'objectif d'une personne, en français simple, en la vouvoyant.\n${REGLES}\n\n${FORME}` }, { role: "user", content: demande }];
 const nombres = (t: string) => new Set((t.replace(/(\d)[\s\u00a0\u202f.](?=\d{3}(?!\d))/g, "$1").match(/\d+/g) ?? []).map(Number));
 const propre = (t: string, max: number) => t.replace(/[*_`#|<>[\]]+/g, "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -27,7 +27,7 @@ const propre = (t: string, max: number) => t.replace(/[*_`#|<>[\]]+/g, "").repla
 export function lirePlan(brut: string, demande: string): Plan | null {
   const champ = (n: string) => propre(new RegExp(`^\\W*${n}\\W*:(.+)$`, "imu").exec(brut)?.[1] ?? "", 280), nd = nombres(demande), sur = (t: string) => !/https?:|www\.|@/.test(t) && [...nombres(t)].every((x) => nd.has(x));
   const etapes: Etape[] = [];
-  for (const m of brut.matchAll(/^\s*\**\d{1,2}[.)]\**\s*(.+)$/gm)) { const [a, ...b] = m[1].split("|"), texte = propre(a, 160).replace(/[.;:]$/, ""), comment = propre(b.join(" "), 260); if (texte.length > 4 && sur(texte) && etapes.length < 6) etapes.push({ texte, comment: sur(comment) ? comment : "", etat: "a_faire" }); }
+  for (const m of brut.matchAll(/^\s*\**\d{1,2}[.)]\**\s*(.+)$/gm)) { const [a, b = "", c = ""] = m[1].split("|"), texte = propre(a, 160).replace(/[.;:]$/, ""), comment = propre(b, 260), si = propre(c, 260).replace(/^plan b\s*:\s*/i, ""), secours = /^s(?:i|['’]il)(?!\p{L})/iu.test(si) && si.length > 15 && sur(si) ? si : ""; if (texte.length > 4 && sur(texte) && etapes.length < 6) etapes.push({ texte, comment: sur(comment) ? comment : "", ...(secours ? { secours } : {}), etat: "a_faire" }); }
   const but = champ("BUT"), reussi = champ("R[ÉE]USSI"), date = champ("DATE"), echeance = date && !/^aucune?/i.test(date) && plat(demande).includes(plat(date).replace(/[ .]+$/, "")) ? date.slice(0, 80) : null;
   return but.length > 2 && sur(but) && reussi.length > 2 && sur(reussi) && etapes.length >= 2 ? { but, reussi, echeance, etapes } : null;
 }
@@ -37,7 +37,7 @@ export const direPlan = (o: Plan) => `**🎯 Votre objectif : ${fin(o.but)}**\n\
 export function direEtape(o: Plan): string {
   const i = o.etapes.findIndex((e) => e.etat !== "faite");
   if (i < 0) return `Toutes les étapes sont faites pour « ${fin(o.but)} ».\n\nPour rappel, c'est réussi quand : ${fin(o.reussi)}.\n\n${ATTEINT}`;
-  return `**Étape ${i + 1} sur ${o.etapes.length} : ${o.etapes[i].texte}**${o.etapes[i].comment ? `\n\n${o.etapes[i].comment}` : ""}\n\n${OU}`;
+  return `**Étape ${i + 1} sur ${o.etapes.length} : ${o.etapes[i].texte}**${o.etapes[i].comment ? `\n\n${o.etapes[i].comment}` : ""}${o.etapes[i].secours ? `\n\n**Si ça bloque :** ${o.etapes[i].secours}` : ""}\n\n${OU}`;
 }
 export const direAvancement = (o: Plan) => `**🎯 ${fin(o.but)}** : ${avance(o)}${o.echeance ? `, ${fin(o.echeance)}` : ""}\n\n${o.etapes.map((e) => `- ${e.etat === "faite" ? "✅" : "⬜"} ${e.texte}`).join("\n")}\n\n${direEtape(o)}`;
 /** Pour la conversation ordinaire : ce qu'Aura doit garder en tête, sans rien déclarer fait. */
@@ -82,7 +82,7 @@ export async function suivreObjectif(message: string, o: MoyensObjectif): Promis
       const reste = a.etapes.findIndex((e) => e.etat !== "faite");
       if (reste < 0 && atteint && (OUI.test(p) || fait)) { await store.majObjectif(a.id, o.user, { etat: "atteint" }); return `**Bravo ! Objectif atteint : ${fin(a.but)}** 🎉\n\nC'est noté, d'après ce que vous me dites. Quel est votre prochain objectif ?`; }
       if (fait) { if (reste < 0) return direEtape(a); a.etapes[reste].etat = "faite"; await store.majObjectif(a.id, o.user, { etapes: a.etapes }); return `C'est noté : ${avance(a)}.\n\n${direEtape(a)}`; }
-      if (pasEncore || coince && p.split(/\s+/).length < 6) return BLOQUE;
+      if (pasEncore || coince && p.split(/\s+/).length < 6) { const b = a.etapes[reste]?.secours; return b ? `Voici le plan B prévu : ${fin(b)}.\n\nSi ce n'est pas cela, dites-le-moi. ${BLOQUE}` : BLOQUE; }
       if (debloquer || coince) {
         const deja = a.etapes.filter((e) => e.etat === "faite"), pl = await planifier(`Objectif : ${a.but}${a.echeance ? ` (${a.echeance})` : ""}\nDéjà fait, à ne pas refaire :\n${deja.map((e) => `- ${e.texte}`).join("\n") || "- rien"}\nÉtapes qui restaient :\n${a.etapes.slice(deja.length).map((e) => `- ${e.texte}`).join("\n") || "- aucune"}\n\nCe qui bloque : ${message.slice(0, 600)}\nDonne un nouveau plan pour la suite : la première étape doit lever ce blocage.`, a.reussi); if (!pl) return null;
         // Le but et la preuve de réussite restent ceux que la personne a acceptés.
@@ -95,3 +95,7 @@ export async function suivreObjectif(message: string, o: MoyensObjectif): Promis
     await store.creerObjectif(o.user, o.conversation, pl); return direPlan(pl);
   } catch (e) { return lireObjectif(message) ? (panne(e), null) : panne(e); }
 }
+
+/** Conversation ordinaire : une démarche concrète mérite son plan B, une explication non. */
+export const demandePlanB = (m: string) => { const p = plat(m); return m.length < 1500 && /(?<![a-z])(?:comment (?:faire|puis-je|je peux|obtenir|avoir|ouvrir|creer|deposer|renouveler|demander|recuperer|inscrire|m'inscrire|contester|declarer|trouver|vendre|importer|exporter)|quelles? (?:sont les )?(?:etapes?|demarches?)|(?:demarches?|etapes?) pour|que (?:faire|dois-je faire) (?:pour|si))(?![a-z])/.test(p) && !/(?<![a-z])(?:recette|cuire|code|python|javascript|excel|phrase|traduire|dessin)(?![a-z])/.test(p); };
+export const CONSIGNE_PLAN_B = "[Plan B : après les étapes, ajoute une seule ligne « **Si ça bloque :** » avec l'obstacle le plus probable dans ce cas précis et ce qu'il faut faire alors. Rien d'inventé : pas de service, de recours ni de délai dont tu n'es pas sûre. Pas de ligne si aucun obstacle réel ne se présente.]";
