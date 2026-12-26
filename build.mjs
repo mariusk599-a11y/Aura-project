@@ -33,7 +33,7 @@ writeFileSync(out, html);
 if (!process.env.AURA_OUT) writeFileSync('dist/index.html', html); // page d'accueil du site (Vercel, tout hébergeur statique)
 if (!process.env.AURA_OUT) writeFileSync('dist/connexion.html', html); // lien reçu par e-mail : …/connexion?token_hash=…
 if (!process.env.AURA_OUT) { mkdirSync('dist/assets/aura', { recursive: true }); for (const f of readdirSync('web/assets/aura')) copyFileSync(`web/assets/aura/${f}`, `dist/assets/aura/${f}`); } // visuels d'Aura
-if (!process.env.AURA_OUT) for (const d of ['planetes', 'apparences']) if (existsSync(`web/assets/${d}`)) { mkdirSync(`dist/assets/${d}`, { recursive: true }); for (const f of readdirSync(`web/assets/${d}`)) copyFileSync(`web/assets/${d}/${f}`, `dist/assets/${d}/${f}`); } // décor et miniatures de la console
+if (!process.env.AURA_OUT) for (const d of ['planetes', 'apparences', 'police']) if (existsSync(`web/assets/${d}`)) { mkdirSync(`dist/assets/${d}`, { recursive: true }); for (const f of readdirSync(`web/assets/${d}`)) copyFileSync(`web/assets/${d}/${f}`, `dist/assets/${d}/${f}`); } // décor et miniatures de la console
 console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
 
 // IA locale : module chargé seulement à l'activation (dist/ia/worker.js) + moteur ONNX servi par le site lui-même.
@@ -81,7 +81,7 @@ if (!process.env.AURA_OUT) {
   const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
   const acss = readFileSync('web/src/style.css', 'utf8') + '\n' + readFileSync('web/admin/admin.css', 'utf8');
   const acssMin = (await build({ stdin: { contents: acss, loader: 'css' }, minify: true, write: false })).outputFiles[0].text;
-  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'");
+  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'").replace("default-src 'none'", "default-src 'none'; font-src 'self'");
   const ahtml = readFileSync('web/admin/index.html', 'utf8')
     .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${adminCsp}">\n<meta name="referrer" content="no-referrer">`)
     .replace('/*CSS*/', () => acssMin)

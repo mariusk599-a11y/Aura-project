@@ -15,7 +15,12 @@ const CATS = { demarche: 'Démarches', travail: 'Travail', ohada: 'OHADA', fisca
 const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' };
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
-const TABS = [['dash', 'Tableau de bord'], ['kb', 'Base de connaissances'], ['veille', 'Veille'], ['competences', 'Compétences'], ['modeles', 'Modèles d’IA'], ['plans', 'Offres'], ['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['users', 'Utilisateurs'], ['audit', 'Audit'], ['payments', 'Paiements'], ['feedback', 'À améliorer'], ['safety', 'Sécurité'], ['log', 'Journal']];
+const GROUPES = [
+  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
+  ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
+  ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
+  ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
+];
 let db, me = { role: 'user' };
 
 function toast(text, error = false) { const t = $('#toast'); t.textContent = text; t.classList.toggle('error', error); t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -70,8 +75,8 @@ async function enter() {
     $('#claim').onclick = async () => { const { error } = await db.rpc('aura_claim_admin'); if (error) return toast(error.message, true); toast('Vous êtes administrateur.'); enter(); };
     return;
   }
-  const allowed = me.role === 'admin' ? TABS : TABS.filter(([k]) => k === 'kb');
-  $('#nav').innerHTML = allowed.map(([k, l]) => `<button type="button" data-tab="${k}">${l}</button>`).join('');
+  const permis = GROUPES.map(([g, l]) => [g, me.role === 'admin' ? l : l.filter(([k]) => k === 'kb')]).filter(([, l]) => l.length), allowed = permis.flatMap(([, l]) => l);
+  $('#nav').innerHTML = permis.map(([g, l]) => `<p class="nav-groupe">${g}</p>${l.map(([k, n]) => `<button type="button" data-tab="${k}">${n}</button>`).join('')}`).join('');
   $('#nav').hidden = false;
   $('#nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
   go(location.hash.slice(1) && allowed.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : allowed[0][0]);
