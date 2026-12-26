@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consigneFichier, deballer, demandeFichier, demandeDefinition, documentPersonnel, donnerFichier, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
+import { consigneFichier, deballer, demandeFichier, defautsFichier, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -23,6 +23,7 @@ Technician with experience in industrial plants, preventive and corrective maint
 **LANGUAGES**
 *   **French:** Fluent
 *   **English:** Basic`;
+const PLEIN = "Voici.\n\n```fichier\ndocx | CV\n# Mina\n\n## Profil\nÉlectricienne avec trois ans de pratique chez un artisan, à l'aise en dépannage et en pose de tableaux.\n\n## Expérience\n- Pose de prises, de tableaux et de luminaires dans des logements.\n- Dépannage chez les particuliers et contrôle des installations.\n\n## Formation\nCAP électricité, 2022.\n```";
 const SUITE = `\n\n---\n\n**Conseil important :**\nTransformez ce texte en fichier Word.\n\nSouhaitez-vous une lettre ?\n\n---\n\n**[Votre nom]**\n\nDear Hiring Manager,\n\n**Question :** quel poste visez-vous ?`;
 const fil = [U("daccord alors fais ca"), A(CV + SUITE)];
 
@@ -85,7 +86,7 @@ async function parler(message: string, histoire: { role: string; content: string
 Deno.test("fichier : bout en bout, sans IA pour convertir, avec le document entier pour le changer", async () => {
   const long = CV.replace("**LANGUAGES**", `${"*   Another mission on the plant.\n".repeat(120)}\n**LANGUAGES**`) + SUITE, h = [U("fais mon cv"), A(long)];
    const a = await parler("adapte ca en version word", h, []); assertEquals(a.envois.length, 0); assert(a.texte.includes("```fichier\ndocx | MINA TOTO") && a.texte.includes("**English:** Basic"), a.texte.slice(0, 300));
-  const b = await parler("mets ça en français en version word", h, ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"]); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("English:** Basic") && b.envois[0].includes("```fichier")); assert(b.texte.includes("```fichier\ndocx | CV\n# Mina"), b.texte);
+  const b = await parler("mets ça en français en version word", h, [PLEIN]); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("English:** Basic") && b.envois[0].includes("```fichier")); assert(b.texte.includes("```fichier\ndocx | CV\n# Mina"), b.texte);
   const e = await parler("c'est quoi le souci ?", [...h, U("en word"), A(a.texte)], []); assertEquals(e.envois.length, 0); assert(e.texte.includes("Télécharger Word"), e.texte);
   const c = await parler("c'est quoi le souci ?", h, ["Rien, votre CV est prêt."]); assert(c.envois[0].includes("Ce message parle de VOTRE conversation")); assertEquals(c.recherches, []); assertEquals(c.texte, "Rien, votre CV est prêt.");
 });
@@ -97,7 +98,24 @@ Deno.test("fichier : « mon CV » dans une nouvelle conversation reprend le vrai
   const plainte = [U("mets mon CV en version Word"), A(CREUX)];
   for (const q of ["tu était sensé me livré un fichier complet", "le fichier est vide", "il manque tout dedans"]) { const b = await parler(q, plainte, [], [cv]); assertEquals(b.envois.length, 0, q); assert(b.texte.includes("docx | MINA TOTO"), q); }
   const c = await parler("mets mon CV en version Word", [], [], [table]); assertEquals(c.envois.length, 0); assert(c.texte.includes("trombone") && !c.texte.includes("```fichier"), c.texte);
-  const d = await parler("traduis mon CV en français en version word", [], ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"], [cv]); assertEquals(d.envois.length, 1); assert(d.envois[0].includes("English:** Basic")); assert(d.texte.includes("# Mina"));
+  const d = await parler("traduis mon CV en français en version word", [], [PLEIN], [cv]); assertEquals(d.envois.length, 1); assert(d.envois[0].includes("English:** Basic")); assert(d.texte.includes("# Mina"));
   const e = await parler("mets mon CV en version Word", [], [], [cv], true); assert(!e.recherches.includes("redactions") && e.texte.includes("trombone"), "réglage mémoire respecté");
-  const f = await parler("Rédige un CV en word pour Mina, électricienne, CAP 2022, 3 ans chez un artisan à Abidjan", [], ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"], [cv]); assert(f.envois.length >= 1 && f.texte.includes("```fichier"), JSON.stringify([f.envois.length, f.texte.slice(0, 300)])); assert(!f.recherches.includes("redactions"));
+  const f = await parler("Rédige un CV en word pour Mina, électricienne, CAP 2022, 3 ans chez un artisan à Abidjan", [], [PLEIN], [cv]); assert(f.envois.length >= 1 && f.texte.includes("```fichier"), JSON.stringify([f.envois.length, f.texte.slice(0, 300)])); assert(!f.recherches.includes("redactions"));
+});
+Deno.test("fichier : contrôle avant livraison, une reprise puis une demande de renseignements", async () => {
+  assert(defautsFichier(isolerDocument(CREUX), "docx").bloquants.length); assertEquals(defautsFichier(isolerDocument(PLEIN), "docx"), { bloquants: [], forme: [] }); assertEquals(defautsFichier(isolerDocument(CV + SUITE), "docx").bloquants, []);
+  assertEquals(defautsFichier("Mina Toto\n[Adresse]\n[Ville], le [date]\n\nObjet : démission\n\nMadame, Monsieur,\n\n" + "Je vous informe de ma décision de quitter mon poste et je respecterai le préavis prévu. ".repeat(7) + "\n\n[Signature]", "docx").bloquants, []);
+  assert(defautsFichier("| Poste | Montant |\n|---|---|\n| [à compléter] | |", "xlsx").bloquants.length);
+  const q = "Rédige en word le programme de ma formation en couture du lundi au vendredi";
+  const a = await parler(q, [], [CREUX, PLEIN]); assert(a.texte.includes("## Profil") && !a.texte.includes("[à compléter]") && a.envois.at(-1)!.includes("Contrôle avant livraison"), a.texte);
+  const b = await parler(q, [], [CREUX, CREUX]); assert(!b.texte.includes("```fichier") && b.texte.includes("fichier vide"), b.texte);
+  assert(ecritPasCode(q)); for (const x of ["écris un programme Python qui crée un pdf en word", "un programme en C++ version pdf", "écris un programme qui lit un fichier word"]) assert(!ecritPasCode(x), x);
+  const c = await parler("fais-moi un CV en word", [], []); assertEquals(c.envois.length, 0); assert(c.texte.includes("trombone"), c.texte);
+});
+Deno.test("mémoire : un document déjà écrit sert dans toutes les conversations, tous types confondus", async () => {
+  const lettre = (sujet: string) => `Voici votre lettre.\n\n**LETTRE**\n\nObjet : ${sujet}\n\nMadame, Monsieur,\n\n${"Je vous présente ma demande avec les pièces utiles et je reste disponible pour un entretien. ".repeat(6)}\n\n**SIGNATURE**\nMina Toto`;
+  const a = await parler("mets ma lettre pour la banque en pdf", [], [], [lettre("candidature à un poste"), lettre("prêt de la banque")]); assertEquals(a.envois.length, 0); assert(a.texte.includes("prêt de la banque") && a.texte.includes("pdf |"), a.texte.slice(0, 300));
+  const b = await parler("améliore ma lettre pour la banque", [], ["Voici."], [lettre("prêt de la banque")]); assert(b.envois[0].includes("prêt de la banque") && !b.envois[0].includes("```fichier")); assert(!b.recherches.includes("web"));
+  for (const q of ["améliore mon CV", "ajoute le permis B à mon cv", "traduis ma lettre de motivation en anglais", "relis mon rapport"]) assert(travailleSur(q), q);
+  for (const q of ["améliore mon anglais", "comment améliorer mon CV ?", "Bonjour", "quel est le budget de la Côte d'Ivoire ?", "écris une lettre de motivation"]) assert(!travailleSur(q), q);
 });

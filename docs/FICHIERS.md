@@ -10,3 +10,9 @@
 - **Dictionnaire** : les sites de définitions et d'orthographe ne servent que si le sens d'un mot est demandé.
 
 Tests : `supabase/functions/tests/fichiers_test.ts`, `tests/fichier.test.cjs`.
+
+## Règles de livraison
+
+- **Mémoire** : CV, lettre, contrat, rapport, budget, planning… déjà rédigés servent dans toutes les conversations de la même personne, pour un fichier comme pour une amélioration.
+- **Méthode** : chaque type de document a son ordre de rubriques (`GENRES`).
+- **Contrôle** (`defautsFichier`) : vide, trop court, trop de passages à compléter, rubriques vides ou sans structure → une seule reprise. Si le document reste incomplet, aucun fichier n'est remis : les renseignements manquants sont demandés.
