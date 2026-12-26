@@ -2,6 +2,8 @@
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
 import { versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
+import { fabriquerApplication, montrerApplication, pleinEcran } from './creer/application.js';
+import { lireDefinition } from './creer/definition.js';
 import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
@@ -500,6 +502,7 @@ function hydraterCreations(li) {
     const b = li._blocks[Number(z.closest('[data-block]').dataset.block)];
     try {
       if (z.dataset.creation === 'film') renderFilm(z, JSON.parse(b.code), { backend: S.backend, toast, auto: Boolean(li._neuf) && pythonAuto() });
+      else if (z.dataset.creation === 'application') montrerApplication(z, b.code);
       else if (z.dataset.creation === 'montage') renderStudio(z, toast, S.medias);
       else if (z.dataset.creation === 'scene3d') {
         const m = fabriquer(b.code), n = (v) => Number(v.toFixed(1)).toLocaleString('fr-FR'); b.objet = m;
@@ -514,7 +517,7 @@ function hydraterCreations(li) {
   li._blocks.forEach((b, i) => { const r = b.code.includes('\n') && !li._essais?.[i] ? controler(b.lang, b.code) : null; if (r) peindreEssai(li, i, r); });
 }
 /** Texte à copier, partager ou garder : sans la description technique d'une vidéo. */
-const sansFilm = (t) => (t ?? '').replace(/\n*```(?:film|montage)\n[\s\S]*?```/g, '');
+const sansFilm = (t) => (t ?? '').replace(/\n*```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '');
 const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
 const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
@@ -833,7 +836,7 @@ async function onMessageClick(e) {
   }
   const btn = e.target.closest('[data-act]'); if (!btn) return;
   const act = btn.dataset.act;
-  const fig = btn.closest('figure.code');
+  const fig = btn.closest('[data-block]');
   const block = fig ? li._blocks?.[Number(fig.dataset.block)] : null;
   if (act === 'plier') {
     const z = li.querySelector('.bubble, .body'), ferme = !z.classList.contains('replie'); li._ouvert = !ferme; plier(li, z, ferme);
@@ -857,6 +860,9 @@ async function onMessageClick(e) {
   if (act === 'copy-code' && block) { await copy(block.code); return; }
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
+  if (act === 'app-construire') { if (li !== $('#messages').lastElementChild) return toast('Ce plan n’est plus le dernier message : écrivez « oui » sous le plan le plus récent.', true); if (S.streaming) return; btn.disabled = true; $('#input').value = 'Oui, construis l’application'; send(); return; }
+  if (act === 'app-plein') { pleinEcran(btn.closest('[data-creation]'), btn); return; }
+  if (act === 'app-donner' && block) { const t = lireDefinition(block.code).d?.titre ?? 'Application'; donner(fabriquerApplication(block.code), `${nomSur(t.replace(/\//g, '-'))}.html`, 'text/html;charset=utf-8'); toast('Téléchargée. Ce fichier démarre vide : vos données restent dans Aura.'); return; }
   if (act === 'preview' && block) { openPreview(block.code, 'Aperçu'); return; }
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
   if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }

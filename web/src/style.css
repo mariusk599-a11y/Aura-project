@@ -765,3 +765,9 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 body.pinned .app > .bas-btn { width: 44px; margin-left: -22px; margin-right: 0; }
 .code-bas { flex-wrap: wrap; justify-content: space-between; } .code-bas button { min-height: 40px; }
 .code-actions .apercu { background: #cfe0ff; color: #0d1219; font-weight: 600; } .code-actions .apercu:hover { background: #fff; }
+
+/* Application créée par Aura, à essayer dans la réponse */
+.application [data-creation] { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--surface, #fff); }
+.application p { margin: 0; padding: 12px; } .app-barre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; } .app-barre strong { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.application iframe { display: block; width: 100%; height: clamp(330px, 44dvh, 560px); border: 0; border-top: 1px solid var(--line); background: #fff; }
+html.app-ouverte :is(.dock, .tabbar) { visibility: hidden; } .application .plein { position: fixed; inset: 0; z-index: 200; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; color: var(--text); border: 0; border-radius: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } .application .plein iframe { flex: 1; height: auto; min-height: 0; } html.app-ouverte { overflow: hidden; }

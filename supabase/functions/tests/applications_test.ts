@@ -1,0 +1,79 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { applicationDe, etapeApplication, lirePlan, numeroAppli, planDe, questionAppli, SYSTEME_APPLI, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
+// @ts-ignore module JavaScript partagé
+import { lireDefinition, lireFormule } from "../../../web/src/creer/definition.js";
+import { handleFiches } from "../aura-fiches/fiches.ts";
+import type { Store } from "../_shared/store.ts";
+import { resetCatalog } from "../_shared/heberge.ts";
+
+// L'exemple donné au modèle doit lui-même être juste.
+const exemple = JSON.parse(/\{"genre":"gestion".*\}\]?\}?/.exec(SYSTEME_APPLI("français", 1, true))![0]);
+const U = (content: string) => ({ role: "user", content }), A = (content: string) => ({ role: "assistant", content });
+
+Deno.test("applications : l'exemple du modèle est valide, les descriptions fausses sont refusées avec la raison", () => {
+  const { d, erreurs } = lireDefinition(exemple); assertEquals(erreurs, []); assertEquals(d.tables.length, 2); assertEquals(d.indicateurs.length, 1); assert(d.graphique);
+  const faux = (f: (o: typeof exemple) => void) => { const o = structuredClone(exemple); f(o); return lireDefinition(o).erreurs.join(" "); };
+  assert(faux((o) => o.tables[1].champs[2].formule = "quantite * produit.inconnu").includes("inconnu"));
+  assert(faux((o) => o.tables[1].champs[2].formule = "alert(1)").length > 0);
+  assert(faux((o) => o.tables[1].champs[0].table = "rien").includes("n'existe pas"));
+  assert(faux((o) => { o.tables[0].champs[4].formule = "stock + 1"; }).includes("lui-même"));
+  assert(faux((o) => { o.tables = []; }).includes("aucune table"));
+  assertEquals(lireDefinition("pas du json").d, null);
+  assertEquals(lireFormule("2 + 3 * (a - b.c)"), ["+", ["n", 2], ["*", ["n", 3], ["-", ["v", "a"], ["l", "b", "c"]]]]);
+  const o = structuredClone(exemple); o.indicateurs.push({ nom: "Faux", table: "rien", champ: "x" }); assertEquals(lireDefinition(o).d.indicateurs.length, 1);
+});
+Deno.test("applications : demande, réponses, accord, changement et retouche sont reconnus ; le reste ne l'est pas", () => {
+  for (const q of ["Crée-moi une application pour gérer les ventes de ma boutique", "je voudrais une application pour suivre mes dépenses", "Construis un site web pour mon salon de coiffure", "J'ai besoin d'une appli pour mes élèves"]) assertEquals(etapeApplication(q, [])?.etape, "entretien", q);
+  for (const q of ["Crée un jeu de serpent en JavaScript", "Crée une application React", "Comment créer une application ?", "Écris une lettre de motivation", "Quelle application pour apprendre l'anglais ?", "Bonjour"]) assertEquals(etapeApplication(q, []), null, q);
+  const fil = [U("Crée-moi une application pour ma boutique"), A(questionAppli(1, "Que vendez-vous ?", "français"))];
+  assertEquals(numeroAppli(fil[1].content), 1);
+  const r = etapeApplication("Du riz et du savon", fil); assert(r?.etape === "entretien" && r.n === 1 && r.fil.length === 2);
+  assertEquals(etapeApplication("laisse tomber", fil), null); assertEquals(etapeApplication("C'est quoi la photosynthèse ?", fil), null);
+  const plan = [...fil, U("Du riz"), A(textePlan(lireDefinition(exemple).d, "français"))]; assert(planDe(plan.at(-1)!.content));
+  for (const q of ["oui", "Oui, construis l'application", "ok vas-y", "C'est bon", "je valide", "D'accord"]) assertEquals(etapeApplication(q, plan)?.etape, "construire", q);
+  const ch = etapeApplication("Ajoute aussi les dépenses", plan); assert(ch?.etape === "replan" && ch.fil.length === 4 && ch.fil[0].content.startsWith("Crée-moi"));
+  assertEquals(etapeApplication("Écris une lettre de motivation", plan), null);
+  const fait = [...plan, U("oui"), A(texteApplication(lireDefinition(exemple).d, "français"))]; assert(applicationDe(fait.at(-1)!.content));
+  assertEquals(etapeApplication("ajoute le téléphone des clients", fait)?.etape, "modifier");
+  assertEquals(etapeApplication("Quel est le prix du riz ?", fait), null);
+  assertEquals(etapeApplication("change la couleur de l'application", [...fait, U("merci"), A("Avec plaisir.")])?.etape, "modifier");
+  assertEquals(etapeApplication("ajoute un paragraphe", [...fait, U("écris un mot"), A("Voici un mot.")]), null);
+});
+Deno.test("applications : plan lisible, retouche qui oublie une table repérée", () => {
+  const d = lireDefinition(exemple).d, t = textePlan(d, "français");
+  assert(t.includes("**Produits** : nom, prix de vente") && t.includes("Calculé automatiquement") && t.includes("restent sur cet appareil"));
+  const sans = structuredClone(d); sans.tables.pop(); assertEquals(tablesPerdues(JSON.stringify(d), sans, "change la couleur"), ["ventes"]); assertEquals(tablesPerdues(JSON.stringify(d), sans, "supprime les ventes"), []);
+  assertEquals(lirePlan('{"question":"Pour qui ?"}').question, "Pour qui ?"); assert(lirePlan('{"genre":"libre","titre":"Salon","ecrans":["Accueil"]}').plan); assert(lirePlan("rien").erreurs.length);
+});
+
+const ID = "22222222-2222-4222-8222-222222222222";
+async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[]) {
+  const vrai = globalThis.fetch, envois: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponses[Math.min(envois.length, reponses.length) - 1] } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: ID, project_id: null }), project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  try {
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, conversation_id: ID }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text();
+    return { envois, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
+  } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+}
+Deno.test("applications : de la demande à l'application, conversation complète rejouée", async () => {
+  const h: { role: string; content: string }[] = [], tour = async (m: string, r: string[]) => { const x = await parler(m, h, r); h.push(U(m), A(x.texte)); return x; };
+  const a = await tour("Crée-moi une application pour ma boutique", ['{"question":"Que vendez-vous ?"}']); assert(a.texte.startsWith("**Votre application · question 1**"), a.texte); assert(a.envois[0].includes("question 1 sur 3"));
+  // Première description fausse : corrigée sans être montrée.
+  const faux = structuredClone(exemple); faux.tables[1].champs[0].table = "rien";
+  const b = await tour("Du riz et du savon", [JSON.stringify(faux), JSON.stringify(exemple)]); assertEquals(b.envois.length, 2); assert(b.envois[1].includes("n'existe pas")); assert(planDe(b.texte), b.texte);
+  const c = await tour("oui", ["jamais appelé"]); assertEquals(c.envois.length, 0); assert(applicationDe(c.texte));
+  const plus = structuredClone(exemple); plus.tables[1].champs.push({ id: "client", nom: "Client", type: "texte" });
+  const uid = lireDefinition(applicationDe(c.texte)).d.uid; assert(/^[a-z0-9]{16}$/.test(uid));
+  const d = await tour("ajoute le nom du client", [JSON.stringify(plus)]); assert(applicationDe(d.texte).includes('"client"') && d.texte.includes("conservé")); assertEquals(lireDefinition(applicationDe(d.texte)).d.uid, uid);
+  const e = await tour("change la couleur en rouge", ["n'importe quoi"]); assert(e.texte.includes("application précédente est intacte"));
+});
+Deno.test("applications : site accepté → code écrit d'après le plan ; service en panne → question prévue", async () => {
+  const p = lirePlan('{"genre":"libre","titre":"Salon Mina","description":"Un salon","ecrans":["Accueil : horaires"],"fonctions":["Voir les tarifs"],"style":"rose"}').plan;
+  const r = await parler("oui", [U("Construis un site web pour mon salon"), A(textePlan(p, "français"))], ["Voici.\n```html\n<!doctype html><title>Salon Mina</title>\n```"]);
+  assert(r.envois[0].includes("Projet accepté") && r.envois[0].includes("Salon Mina") && r.texte.includes("<title>Salon Mina</title>"));
+  const q = await parler("Crée-moi une application pour ma boutique", [], ["pas de json"]); assert(q.texte.includes("question 1") && q.texte.includes("À quoi servira"));
+});

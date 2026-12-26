@@ -3,13 +3,14 @@ import { zip } from '../admin/zip.js';
 import { donner, nomSur, tous } from './creer/fichiers.js';
 import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
+import { fabriquerApplication } from './creer/application.js';
 import { fabriquer, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { renderMarkdown } from './markdown.js';
 import { filEnDocument, filEnTexte, sansTechnique, titreDuFil } from './partage.js';
 
 const POIDS_MAX = 300 * 1024 * 1024;   // au-delà, un téléphone manque de mémoire
-const SPECIAUX = ['film', 'montage', 'scene3d', 'partition'];
+const SPECIAUX = ['film', 'montage', 'application', 'plan-application', 'scene3d', 'partition'];
 const base = (t, defaut) => nomSur(String(t ?? '').replace(/[*`_#]/g, '').replace(/\//g, '-')).slice(0, 60).trim() || defaut;
 const octets = async (c) => c instanceof Uint8Array ? c : new Uint8Array(await new Blob([c]).arrayBuffer());
 
@@ -44,6 +45,7 @@ export async function preparerTout(fil, { image } = {}) {
     if (tables.length) await ajouter(`Documents/${sujet}.xlsx`, () => versXlsx(tables.map((t, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }))));
     for (const b of blocks) {
       if (b.lang === 'film' || b.lang === 'montage') films++;
+      else if (b.lang === 'application') await ajouter(`Applications/${sujet}.html`, () => new TextEncoder().encode(fabriquerApplication(b.code)));
       else if (b.lang === 'scene3d') await ajouter(`Objets 3D/${sujet}.stl`, () => versStl(fabriquer(b.code)));
       else if (b.lang === 'partition') { await ajouter(`Musiques/${sujet}.wav`, () => versWav(lire(b.code))); await ajouter(`Musiques/${sujet}.mid`, () => versMidi(lire(b.code))); }
       else if (b.code.trim()) codes.push(b);

@@ -109,7 +109,7 @@ export const REPONSE_CAPACITE = `Oui, ici même dans la conversation. Dites-moi 
 Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez-vous créer ?`;
 
 /** Ce que le modèle de conversation relit : ni le détail technique d'un film, ni l'adresse d'une image. */
-export const alleger = (t: string) => t.replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[(Photo existante[^\]]*)\]\(aura-file:[^)]*\)/g, "[$1]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
+export const alleger = (t: string) => t.replace(/```plan-application\n[\s\S]*?```/g, "[Plan de l'application affiché]").replace(/```application\n[\s\S]*?```/g, "[Application créée dans la conversation]").replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[(Photo existante[^\]]*)\]\(aura-file:[^)]*\)/g, "[$1]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
 
 export const CAPACITES = `L'application crée images, vidéos, musiques, objets 3D, documents et PowerPoint ; ne le nie jamais. Si on en veut, propose « Crée une image de… » ou « Crée une vidéo sur… ».`;
 

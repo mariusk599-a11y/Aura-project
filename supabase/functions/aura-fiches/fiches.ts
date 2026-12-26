@@ -8,6 +8,7 @@ import { consignePasse, motsSujet, parleDuPasse, type Passe, periodeDite, rappel
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
 import { consigneMaquette, descriptionMaquette, lireMaquette, reponseMaquette } from "../_shared/maquettes.ts";
+import { consigneLibre, etapeApplication, lirePlan, messagesAppli, questionAppli, questionPrevueAppli, QUESTIONS_MAX, SYSTEME_APPLI, SYSTEME_RETOUCHE, tablesPerdues, texteApplication, textePlan } from "../_shared/applications.ts";
 import { SUITE_CODE, blocs, CONSIGNE_CODE, CONSIGNES_CREATION, demandeCode, demandeCreation, DESSIN_VECTORIEL, estMaquette, garder, MAX_CORRECTIONS, messagesCorrection, nombreMaquettes, remplacer } from "../_shared/code.ts";
 import { comprendre } from "../_shared/comprendre.ts";
 import { z } from "npm:zod@4.6.7";
@@ -712,6 +713,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return second;
   };
   let planSuite: ImagePlan | null = null;
+  // Créer une application : quelques questions, un plan à valider, puis la fabrication.
+  const appli = body.voice || body.images?.length || !hostedAvailable() ? null : etapeApplication(compris && !avant.aura ? compris : body.message, echanges);
+  const planLibre = appli?.etape === "construire" && appli.plan.genre === "libre" ? appli.plan : null;
   const detresse = DISTRESS.test(body.message) || DISTRESS.test(compris);
   const calc = detresse ? null : calculate(body.message);
   if (detresse) {
@@ -724,6 +728,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (vueRatee) {
     answer = { text: vueRatee, sources: [] };
     used = "refus";
+  } else if (appli) {
+    answer = planLibre ? noFicheAnswer() : { text: "", sources: [] };
+    used = planLibre ? "aucune_source" : "application";
   } else if (!film && !IMAGE_REQUEST.test(body.message) && !body.images?.length && HEALTH.test(body.message) && !TOOL_KINDS.has(kind)) {
     // Santé : explication du symptôme (encyclopédie) + conduite à tenir, sans diagnostic.
     const topic = symptomTopic(body.message);
@@ -894,6 +901,55 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return new Response(sse.stream, { headers });
   }
 
+  // Application : question, plan, fabrication ou retouche. L'accord sur un plan de gestion ne consomme aucun appel d'IA.
+  if (used === "application" && appli) {
+    (async () => {
+      sse.send({ event: "state", data: { state: "thinking" } });
+      const langue = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
+      const texte = body.attachment_text ? `${body.attachment_text.slice(0, 5000)}\n\nDemande : ${body.message}` : body.message;
+      const demanderPlan = async (systeme: string, fil: { role: string; content: string }[], message: string, effort: "low" | "medium") => {
+        const r = await patienter(() => hostedChat(messagesAppli(systeme, fil, message), () => {}, { signal: sse.signal, timeoutMs: 60000, maxChars: 16000, maxTokens: 3600, temperature: 0.3, effort, ...(choix ? { choisi: { fournisseur: choix.fournisseur, modele: choix.modele }, ...(modeleSeul ? { seul: true } : {}) } : {}) }), { budgetMs: 25_000, signal: sse.signal });
+        if (!r) throw new Error("application : service indisponible");
+        return r.text;
+      };
+      /** Une description fausse est renvoyée une fois au modèle, avec ce qui ne va pas ; elle n'est jamais montrée. */
+      const controler = async (systeme: string, fil: { role: string; content: string }[], message: string, effort: "low" | "medium", autre: (l: ReturnType<typeof lirePlan>) => string[] = () => []) => {
+        const brut = await demanderPlan(systeme, fil, message, effort), lu = lirePlan(brut), faux = [...lu.erreurs, ...autre(lu)];
+        if (!faux.length) return lu;
+        console.log("aura-application", "à corriger", faux.join(" | ").slice(0, 300));
+        const second = lirePlan(await demanderPlan(systeme, [...fil, { role: "user", content: message }, { role: "assistant", content: brut.slice(0, 9000) }], `Ta description contient des erreurs : ${faux.join(" ; ")}. Renvoie la description JSON complète, corrigée.`, effort));
+        if (second.erreurs.length || autre(second).length) throw new Error(`application : ${[...second.erreurs, ...autre(second)].join(" ; ")}`);
+        return second;
+      };
+      let text: string;
+      try {
+        if (forbiddenRequest(body.message)) throw new Refus("Je ne peux pas créer ce type d'application.");
+        if (appli.etape === "construire") text = texteApplication(appli.plan, langue);
+        else {
+          if (!await quota()) throw new Refus("Vous avez atteint la limite du jour. Votre projet reste dans cette conversation : nous le reprendrons demain.");
+          if (appli.etape === "modifier") {
+            const lu = await controler(SYSTEME_RETOUCHE(langue), [], `Description actuelle :\n${appli.avant}\n\nModification demandée : ${texte}`, "low", (l) => l.plan?.genre === "gestion" ? tablesPerdues(appli.avant, l.plan, body.message).map((x) => `« ${x} » a disparu alors que ce n'est pas demandé`) : l.refus || l.question ? [] : ["la description doit rester de genre gestion"]);
+            text = lu.refus ?? lu.question ?? texteApplication(lu.plan, langue, appli.avant);
+          } else {
+            const n = appli.etape === "entretien" ? appli.n : QUESTIONS_MAX, questions = appli.etape === "entretien" && !appli.lance && n < QUESTIONS_MAX;
+            const message = appli.etape === "replan" ? `Plan actuel :\n${appli.avant}\n\nCe que la personne veut changer : ${texte}` : texte;
+            const lu = await controler(SYSTEME_APPLI(langue, n + 1, questions), appli.fil, message, "low").catch((e) => { if (sse.signal.aborted || !questions || modeleSeul) throw e; return { question: questionPrevueAppli(n + 1, langue), erreurs: [] } as ReturnType<typeof lirePlan>; });
+            if (lu.refus) throw new Refus(lu.refus);
+            text = lu.question && questions ? questionAppli(n + 1, lu.question, langue) : lu.plan ? textePlan(lu.plan, langue) : (() => { throw new Error("application : pas de plan"); })();
+          }
+        }
+      } catch (e) {
+        text = e instanceof Refus ? e.message : appli.etape === "modifier" ? "Je n'ai pas réussi à faire cette modification. Votre application précédente est intacte : redites-moi le changement avec d'autres mots." : "Je n'ai pas réussi à préparer le plan cette fois-ci. Renvoyez votre message dans une minute : tout ce que vous m'avez dit est gardé dans la conversation.";
+        if (!(e instanceof Refus)) { console.log("aura-application-echec", e instanceof Error ? e.message.slice(0, 300) : ""); await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "application").catch(() => {}); }
+      }
+      sse.send({ event: "delta", data: { text } });
+      const id = await save(text, [], "application", "Aura (applications)");
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: tech("applications"), fallback: false, intent: "application", ...await resteDuJour(), suggestions: {}, final_text: text, ...piece } });
+      sse.close();
+    })();
+    return new Response(sse.stream, { headers });
+  }
+
   // Création d'image : demande réécrite par le modèle (garde-fous compris), image produite par Cloudflare, rangée dans
   // l'espace privé de la personne et affichée dans la conversation.
   if (used === "image" && !model && hostedAvailable() && imagesAvailable()) {
@@ -935,7 +991,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
-  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage"].includes(used) &&
+  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage", "application"].includes(used) &&
     generating < maxGenerations() && await quota();
   if (canConverse) {
     generating++;
@@ -945,12 +1001,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Une suite (« ajoute un menu », « ça ne marche pas ») après une réponse avec du code compte aussi.
     const dernier = (await historyP).slice(0, -1).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
     // Objet 3D ou musique : demandé maintenant, ou suite de celui qu'Aura vient de donner.
-    const creation = body.voice ? null : demandeCreation(body.message) ?? (SUITE_CODE.test(body.message) ? (/^```(scene3d|partition)\s*$/m.exec(dernier)?.[1] as "scene3d" | "partition" | undefined) ?? (estMaquette(dernier) ? "maquette" : null) : null);
+    const creation = body.voice || planLibre ? null : demandeCreation(body.message) ?? (SUITE_CODE.test(body.message) ? (/^```(scene3d|partition)\s*$/m.exec(dernier)?.[1] as "scene3d" | "partition" | undefined) ?? (estMaquette(dernier) ? "maquette" : null) : null);
     // Maquettes : le nombre demandé maintenant, sinon celui de la maquette ou de la demande précédente.
     const maquetteAvant = creation === "maquette" && !demandeCreation(body.message) ? descriptionMaquette(dernier) : "";
     const nbStyles = creation !== "maquette" ? 0 : demandeCreation(body.message) ? nombreMaquettes(body.message) : lireMaquette(maquetteAvant, 1) ? (JSON.parse(maquetteAvant).styles?.length || 1) : nombreMaquettes((await historyP).filter((m) => m.role === "user").slice(-4, -1).map((m) => m.content).join(" "));
     const presentation = !body.voice && creation === null && (demandePresentation(body.message) || EST_PRESENTATION.test(dernier) && SUITE_CODE.test(body.message));
-    const codeDemande = !body.voice && !presentation && (creation !== null || DESSIN_VECTORIEL.test(body.message) && IMAGE_REQUEST.test(body.message) || demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
+    const codeDemande = !body.voice && !presentation && (planLibre !== null || creation !== null || DESSIN_VECTORIEL.test(body.message) && IMAGE_REQUEST.test(body.message) || demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
     const found = answer.sources.filter((x) => (!decisionPersonnelle(body.message) || traiteLeSujet(body.message, { text: x.snippet ?? "", sources: [x] })) && asks && chercher && !codeDemande && !["aucune_source", "accueil", "traduction"].includes(used));
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "", webCoupe = false;
@@ -1129,7 +1185,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (regle ? `\n${regle}` : "") + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}${body.voice || used.startsWith("sante") || ["detresse", "refus"].includes(used) ? "" : `\n${niveauExpert(competence.id.split("-")[0])}${reperes(competence.id)}`}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
       ...(resumer ? toutLeFil(history.slice(0, -1)) as ChatMessage[] : history.slice(0, -1).slice(body.voice ? -10 : -12)).map((m) => ({ role: m.role, content: m.content.slice(0, resumer ? 1500 : body.voice ? 500 : (codeDemande || presentation) && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${titulaire ? `\n\n${CONSIGNE_TITULAIRE}` : ""}${webCoupe && !webText && !found.length ? `\n\n${CONSIGNE_WEB_COUPE}` : ""}${soi ? `\n\n${soi}` : ""}${services ? `\n\n${services}` : ""}${noteLien}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation === "maquette" ? consigneMaquette(nbStyles, maquetteAvant) : creation ? CONSIGNES_CREATION[creation] : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !decision && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${decision && !body.voice ? `\n\n${CONSIGNE_DECISION}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${titulaire ? `\n\n${CONSIGNE_TITULAIRE}` : ""}${webCoupe && !webText && !found.length ? `\n\n${CONSIGNE_WEB_COUPE}` : ""}${soi ? `\n\n${soi}` : ""}${services ? `\n\n${services}` : ""}${noteLien}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation === "maquette" ? consigneMaquette(nbStyles, maquetteAvant) : creation ? CONSIGNES_CREATION[creation] : planLibre ? consigneLibre(planLibre).slice(1, -1) : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !decision && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${decision && !body.voice ? `\n\n${CONSIGNE_DECISION}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));
@@ -1305,7 +1361,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   }
 
   // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
-  if (used === "aucune_source" && (demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
+  if (used === "aucune_source" && (planLibre || demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
   else if (!model && hostedAvailable()) answer = sansModele(answer, used, body.message, langueReponse(body.message, (await historyP).slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang));
   // Limite du jour et réserve épuisées : on ne prétend pas qu'il suffit de réessayer tout de suite.
   if (quotaP && answer.text === messageAttente("français") && await quota() === false && (await resteDuJour() as { quota?: { reste: number } }).quota?.reste === 0) answer = { ...answer, text: "Cette question demande que j'y réfléchisse vraiment, et je ne peux plus le faire aujourd'hui. Je préfère vous le dire plutôt que de vous répondre à côté. Elle est gardée ici : reposez-la dès que le compteur repart." };

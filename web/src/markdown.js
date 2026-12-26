@@ -50,6 +50,14 @@ export function renderMarkdown(md, sourceCount = 0) {
         out.push(`<section class="film" data-block="${idx}"><div data-creation="${lang}"><p>Préparation de la vidéo…</p></div></section>`);
         continue;
       }
+      if (lang === 'plan-application') {   // plan proposé : une touche suffit pour l'accepter
+        out.push(`<p class="plan-ok" data-block="${idx}"><button type="button" class="btn primary" data-act="app-construire">Construire l’application</button></p>`);
+        continue;
+      }
+      if (lang === 'application') {   // application de gestion : fabriquée ici et prête à essayer
+        out.push(`<section class="application" data-block="${idx}"><div data-creation="application"><p>Préparation de l’application…</p></div></section>`);
+        continue;
+      }
       if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie
         out.push(`<figure class="code creation" data-block="${idx}"><figcaption><span>${lang === 'scene3d' ? 'Objet 3D' : 'Musique'}</span><span class="code-actions"><button type="button" data-act="to-workshop">Atelier</button></span></figcaption><div class="creation-zone" data-creation="${lang}"><p>Préparation…</p></div><details><summary>Voir la description</summary><pre><code>${esc(code)}</code></pre></details></figure>`);
         continue;
@@ -93,6 +101,6 @@ export function renderMarkdown(md, sourceCount = 0) {
 
 /** Texte brut pour la lecture à voix haute (sans code, sans balises, sans numéros de source). */
 export function speakable(md) {
-  return String(md ?? '').replace(/```(?:film|montage)\n[\s\S]*?```/g, '').replace(/```[\s\S]*?```/g, ' (bloc de code) ').replace(/`([^`]+)`/g, '$1').replace(/\[(\d{1,2}(,\s*\d{1,2})*)\]/g, '')
+  return String(md ?? '').replace(/```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '').replace(/```[\s\S]*?```/g, ' (bloc de code) ').replace(/`([^`]+)`/g, '$1').replace(/\[(\d{1,2}(,\s*\d{1,2})*)\]/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[#>*_|]/g, ' ').replace(/\s+/g, ' ').trim();
 }
