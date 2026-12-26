@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { faitsPerdus, nomsExacts, consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, demandeRefaire, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { enLettre, faitsPerdus, nomsExacts, consigneFichier, deballer, demandeFichier, defautsFichier, demandeModele, demandePlusieurs, demandeDefinition, documentPersonnel, donnerFichier, ecritPasCode, estDictionnaire, estDocument, isolerDocument, mettreEnForme, demandeRefaire, rangerFichier, renvoieAuFil, travailleSur } from "../_shared/fichiers.ts";
+import { METHODE_CORRIGER, methodeWord } from "../_shared/methode_word.ts";
 import { handleFiches } from "../aura-fiches/fiches.ts";
 import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
@@ -205,4 +206,16 @@ Deno.test("fichier : « envoie-le-moi » juste après un CV écrit en texte donn
   const lettre = [fil[0], A(cv.replace("Avez-vous d'autres réalisations à intégrer ?", "Voulez-vous aussi une lettre de motivation ?"))]; assertEquals(demandeFichier("oui", lettre), null); assert(demandeFichier("envoie-le moi", lettre)?.convertir);
   for (const q of ["envoie-moi une photo de chat", "merci", "comment envoyer un colis ?"]) assertEquals(demandeFichier(q, fil), null, q);
   assertEquals(demandeFichier("envoie le moi", [U("bonjour"), A("Bonjour ! Que puis-je faire pour vous ?")]), null);
+});
+
+// La lettre reçue en vrai le 26/12/2026 : des étiquettes « Motif », « Demande »… au milieu d'une lettre.
+Deno.test("Word : une lettre n'a pas de rubriques ; un rapport garde les siennes", () => {
+  const l = "# Demande de congé\n\n## Expéditeur\n[Votre nom]\n[Votre adresse]\n\n## Destinataire\nMonsieur le Directeur\n\n## Lieu et date\n[Ville], le [date]\n\n## Objet\nDemande de congé du 11 au 15 janvier 2027\n\n## Formule d’appel\nMadame, Monsieur,\n\n## Motif du congé\nJe sollicite cinq jours.\n\n## Formule de politesse\nJe vous prie d’agréer mes salutations distinguées.\n\n## Signature\n[Votre nom]";
+  const v = enLettre(l); assert(!/^#/m.test(v) && v.includes("**Objet :** Demande de congé du 11") && v.includes("Je sollicite cinq jours.") && v.startsWith("[Votre nom]") && !/Motif|Expéditeur/.test(v), v); assertEquals(enLettre(v), v);
+  assert(!/^#/m.test(rangerFichier(`Voici.\n\n\`\`\`fichier\ndocx | Congé\n${l}\n\`\`\``, { format: "docx" } as Parameters<typeof rangerFichier>[1])));
+  const r = "# Rapport\n\n## Contexte\nObjet : suivi. Monsieur Koné.\n\n## Résultats\nBons.\n\n## Analyse\nSalutations reçues.\n\n## Recommandations\nContinuer."; assertEquals(enLettre(r), r);
+});
+Deno.test("Word : la méthode envoyée dépend du travail demandé", () => {
+  const e = methodeWord("ecrire"), m = methodeWord("modifier"), l = methodeWord("ecrire", true);
+  assert(!e.includes("LETTRE") && l.includes("LETTRE") && m.includes("mot pour mot") && !e.includes("mot pour mot")); for (const x of [e, m, l, METHODE_CORRIGER]) assert(x.length < 2200, String(x.length));
 });

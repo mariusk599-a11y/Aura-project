@@ -1,4 +1,5 @@
 // Document entier, passage par passage : traduire, corriger ou prendre des notes. Chaque passage est numéroté, donc rien n'est oublié en silence.
+import { METHODE_CORRIGER } from "./methode_word.ts";
 export type Action = "traduire" | "corriger" | "notes";
 export const MAX_PASSAGES = 40, MAX_LOT = 3200, MAX_NOTES = 9000;
 export const langueValide = (l: string) => /^[\p{L}][\p{L}\p{M} '’()-]{1,39}$/u.test(l);
@@ -12,7 +13,7 @@ export function consigne(action: Action, passages: string[], o: { langue?: strin
   }
   const tache = action === "traduire"
     ? `Tu es un traducteur professionnel. Traduis chaque passage en ${o.langue}, dans une langue naturelle et correcte, avec le même registre et le vocabulaire du métier. Écris dans l'écriture habituelle de cette langue. Ne résume pas, n'explique pas, n'ajoute rien. Un passage déjà en ${o.langue} est recopié.`
-    : `Tu es un correcteur professionnel. Corrige l'orthographe, la grammaire, la conjugaison, les accords et la ponctuation de chaque passage, dans sa propre langue. Ne change ni le sens, ni le style, ni la mise en forme. Un passage juste est recopié tel quel.`;
+    : `Tu es un correcteur professionnel. Corrige chaque passage dans sa propre langue. ${METHODE_CORRIGER} Ne change ni le sens, ni la mise en forme. Un passage juste est recopié tel quel.`;
   return [{ role: "system" as const, content: `${tache}
 Règles : garde chaque numéro [[n]] au début de son passage, un seul passage par numéro, tous les numéros, dans l'ordre. Garde à l'identique les nombres, dates chiffrées, noms propres, adresses, liens, codes, et les signes de mise en forme (**, *, \`, |, ⏎). Dans un tableau, garde le même nombre de « | ». Réponds seulement avec les passages. ${REGLE}` },
     { role: "user" as const, content: `${o.avant ? `Passage précédent, déjà traité (pour garder les mêmes mots, ne pas le répéter) : ${neutre(o.avant).slice(-400)}\n\n` : ""}<document>\n${passages.map((p, i) => `[[${i + 1}]] ${neutre(p)}`).join("\n")}\n</document>` }];

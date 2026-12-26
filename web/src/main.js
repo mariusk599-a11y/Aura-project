@@ -12,7 +12,7 @@ import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visa
 import { apercuFichier, deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { controler as controlerFichier } from './securite.js';
-import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
+import { corrigeSeulement, estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
 import { oublierFacture, renderFacture } from './facture.js';
 import { oublierArgent, renderArgent } from './argent.js';
 import { copierTexte, envoyer, filEnDocument, filEnTexte, htmlCopie, ouvrirPartage, texteCopie } from './partage.js';
@@ -637,6 +637,8 @@ async function send() {
   if (pieces.some((p) => !p.pret)) return toast('Un instant : votre fichier se prépare encore.');
   const text = input.value.trim() || (pieces.length ? (pieces.every((p) => p.images) ? 'Regarde et dis-moi ce que tu vois.' : pieces.every((p) => p.son) ? 'Résume ce que dit cet enregistrement.' : 'Lis ce document et dis-moi l’essentiel.') : '');
   if (!text) return;
+  // « Corrige les fautes » avec un Word joint : corrigé dans son fichier, sans refaire sa mise en page.
+  if (pieces.length === 1 && /\.doc[xm]$/i.test(pieces[0].nom) && pieces[0].original && corrigeSeulement(text)) { input.value = ''; autosize(); S.pieces = []; renderContext(); return openPanel('document', [pieces[0].original], { corriger: true }); }
   if (dictation.active) dictation.stop();
   speaker.stop(); if (!S.oral) S.vocal?.taire();   // question écrite pendant la conversation orale
   input.value = ''; autosize();
@@ -1068,7 +1070,7 @@ async function openVersionReview(li) {
 }
 
 // ------------------------------------------------------------------ Panneaux
-async function openPanel(name, fichiers = null) {
+async function openPanel(name, fichiers = null, options = {}) {
   markPanel(name); markTab({ files: 'files', settings: 'settings' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
@@ -1081,7 +1083,7 @@ async function openPanel(name, fichiers = null) {
       return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, account: { anonymous: S.user?.anonymous !== false, email: S.user?.email ?? null, get digest() { return Boolean(S.profile.email_digest); }, set digest(v) { S.profile.email_digest = v; } }, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
     }
     if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
-    if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers,
+    if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers, ...options,
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
     if (name === 'argent') return renderArgent(openSheet('Gagner de l’argent', '', { wide: true }), { toast, partager, copier: copy, demander: (t) => { closeSheet(); $('#input').value = t; autosize(); send(); }, facture: () => openPanel('facture'), demarches: () => openPanel('demarches') });

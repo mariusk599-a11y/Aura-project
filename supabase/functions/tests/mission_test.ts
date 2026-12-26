@@ -25,8 +25,9 @@ Deno.test("mission : temps maximum, l'indispensable reste fait et le reste est d
 });
 Deno.test("mission document : les défauts de fond encore présents sont dits, les autres non", () => {
   assertEquals(ficheDocument("docx", ["# CV\nTexte complet."], ["il manque des rubriques avec des titres ##"]).etat, "fait");
-  const f = ficheDocument("pdf", ["Texte [Nom] et [Ville]"], ["calcul faux : 2 + 2 = 4", "il manque des informations du document d'origine, à remettre à leur place : 2019"], { coupe: true }), t = direFiche(f);
+  const f = ficheDocument("pdf", ["Texte [montant du loyer] et [durée du bail]"], ["calcul faux : 2 + 2 = 4", "il manque des informations du document d'origine, à remettre à leur place : 2019"], { coupe: true }), t = direFiche(f);
   assertEquals([f.etat, f.restent.length], ["partie", 4]); assert(t.includes("2 passages entre crochets") && t.includes("2019") && t.includes("2 + 2 = 4"), t);
+  const l = ficheDocument("docx", ["Lettre [Votre nom], [Ville]"], []); assertEquals(l.etat, "fait"); assert(direFiche(l).includes("À remplir par vous : votre nom, ville"), direFiche(l));   // elle seule connaît son nom
   const m = ficheDocument("docx", ["[Prénom Nom] [Ville] [Téléphone]"], [], { modele: true }); assertEquals(m.etat, "fait"); assert(direFiche(m).includes("3 champs entre crochets à remplir"));
 });
 Deno.test("mission démarche : enregistrée sans doublon ; non enregistrée, elle est dite en partie faite", async () => {

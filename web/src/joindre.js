@@ -36,6 +36,9 @@ export async function preparer(f, { transcrire }) {
   return { images: await Promise.all(pages.map((o) => reduire(new Blob([o], { type: 'image/jpeg' }), 1400, 0.8))), note: (d.pages ?? r.pages) > pages.length ? `PDF scanné : Aura regarde les ${pages.length} premières pages.` : '' };
 }
 
+/** « Corrige les fautes de ce document » et rien d'autre : ni réécriture, ni traduction, ni question. */
+export const corrigeSeulement = (t) => { const p = t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return p.split(/\s+/).length <= 16 && /\bcorrig\w*|\bcorrection\b|\bfautes?\b|\borthograph\w*|\bcorrect (?:the|my|this)\b|\bproofread\b/.test(p) && !/\b(?:amelior|reformul|reecri|resum|tradui|translat|moderni|explique|combien|exercice|devoir|calcul|reponse|copie|note|ajout|supprim|chang|remplac|cv|curriculum|code|pourquoi|comment)\w*/.test(p); };
+
 const TOUT = /(?<!\p{L})(r[ée]sum|synth[èe]|analys|expliqu|interrog|quiz|fiche|points? (?:cl[ée]s?|importants?)|de quoi (?:parle|s['’]agit)|summar|explain)/iu;
 const simple = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Un long document ne tient pas dans une question : le début et les passages qui parlent de la demande, dans l'ordre. */

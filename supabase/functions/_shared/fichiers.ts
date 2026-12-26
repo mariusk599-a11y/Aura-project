@@ -1,3 +1,4 @@
+import { methodeWord } from "./methode_word.ts";
 // « Mets ça en version Word », « génère le document » : la conversation donne un vrai fichier, pas une promesse (constaté le 26/12/2026).
 // Le document est placé dans un bloc ```fichier (première ligne : format | titre) ; l'application le montre et fabrique le Word, le PDF ou l'Excel sur l'appareil.
 export type Format = "docx" | "pdf" | "xlsx";
@@ -71,7 +72,7 @@ const tete = (mot: string) => new RegExp(`^[^]{0,300}\\b(?:${mot})\\b`);
 // Chaque document a sa méthode : l'ordre des rubriques et ce qui le rend complet.
 const GENRES: Genre[] = [
   { nom: "votre CV", dit: /\b(?:cv|curriculum(?: vitae)?|resume professionnel)\b/, contenu: /(?=[^]*(?:experience|work history|parcours professionnel))(?=[^]*(?:formation|education|competences|skills|diplome))/, methode: "nom et métier visé ; coordonnées ; profil en 2 ou 3 lignes ; expériences de la plus récente à la plus ancienne, avec pour chacune poste, lieu, dates et 3 à 5 missions qui commencent par un verbe ; formation ; compétences groupées ; langues avec niveau" },
-  { nom: "votre lettre", dit: /\b(?:lettre|courrier|cover letter)\b/, contenu: /\b(?:madame|monsieur|dear|objet ?:)/, methode: "expéditeur, destinataire, lieu et date ; objet précis ; formule d'appel ; un paragraphe pour la raison, un pour les arguments ou les faits, un pour la demande ; formule de politesse ; signature" },
+  { nom: "votre lettre", dit: /\b(?:lettre|courrier|cover letter)\b/, contenu: /\b(?:madame|monsieur|dear|objet ?:)/, methode: "un paragraphe pour la raison, un pour les faits ou les arguments, un pour la demande précise" },
   { nom: "votre contrat", dit: /\b(?:contrat|convention)\b/, contenu: /\b(?:contrat|convention)\b[^]*\barticle\b/, methode: "titre ; parties ; articles numérotés (objet, durée, obligations de chacun, prix et paiement, fin du contrat, litiges) ; lieu, date et signatures" },
   { nom: "votre rapport", dit: /\b(?:rapport|compte rendu)\b/, contenu: tete("rapport|compte rendu"), methode: "titre ; résumé en quelques lignes ; contexte et objectif ; constats avec faits et chiffres connus ; analyse ; recommandations numérotées ; conclusion" },
   { nom: "votre plan d'affaires", dit: /\b(?:business plan|plan d'affaires?)\b/, contenu: tete("business plan|plan d'affaires?"), methode: "résumé ; projet et porteur ; clients et concurrents ; offre et prix ; vente ; organisation ; tableau des dépenses de départ ; tableau des recettes et charges avec les calculs ; risques ; étapes datées" },
@@ -252,9 +253,9 @@ const CONSIGNE_ANONYME = "C'est un MODÈLE ANONYME prêt à modifier : aucun nom
 export const consigneFichier = (d: DemandeFichier, genres: { nom: string; methode: string }[] = []) => `[La personne veut un FICHIER ${NOM[d.format]}. L'application le fabrique avec ce que tu écris dans un bloc \`\`\`fichier ; ne dis donc jamais que tu ne peux pas, et n'explique pas comment l'enregistrer. Réponds ainsi : une phrase courte, puis
 \`\`\`fichier
 ${d.format} | Titre court du document
-le document COMPLET et final : # pour son titre, ## pour les rubriques, listes et tableaux simples${d.format === "xlsx" ? " (ici, un ou plusieurs tableaux)" : ""}
+le document COMPLET et final${genres.length === 1 && genres[0].nom === "votre lettre" ? "" : " : # pour son titre, ## pour les rubriques, listes et tableaux simples"}${d.format === "xlsx" ? " (ici, un ou plusieurs tableaux)" : ""}
 \`\`\`
-Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? d.refaire ? "La version précédente n'a pas plu : garde tous ses faits, mais réécris-la nettement mieux, plus précise et mieux structurée, sans t'excuser. " : "Pars du document déjà rédigé dans la conversation : garde tous ses faits, n'en ajoute aucun (ni loisir, ni langue, ni date), et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
+Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? d.refaire ? "La version précédente n'a pas plu : garde tous ses faits, mais réécris-la nettement mieux, plus précise et mieux structurée, sans t'excuser. " : "Pars du document déjà rédigé dans la conversation : garde tous ses faits, n'en ajoute aucun (ni loisir, ni langue, ni date), et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.format === "xlsx" ? "" : `${methodeWord(d.source && !d.refaire ? "modifier" : "ecrire", genres.some((g) => g.nom === "votre lettre"))} `}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
 
 const RUBRIQUE = /^(?:coordonnees|contacts?|profil\b.*|objectifs?\b.*|resume\b.*|(?:professional )?summary|profile|experiences?\b.*|work experience|parcours\b.*|formations?\b.*|education\b.*|diplomes?\b.*|(?:technical |core )?skills|competences?\b.*|certifications?\b.*|habilitations?\b.*|langues?|languages?|permis\b.*|centres? d'interets?|loisirs|references?|realisations?\b.*|introduction|conclusion|contexte\b.*|recommandations?|tools\b.*|outils\b.*|logiciels\b.*|job targets?|objectifs? professionnels?|interests|hobbies|projects?|projets?\b.*|awards?\b.*|volunteer\w*\b.*|training\b.*)$/;
 /** Titres et dates remis en ordre quand le modèle les a seulement mis en gras : la mise en page en dépend. */
@@ -298,10 +299,25 @@ export function fichierDejaDonne(precedente: string, langue?: string | null): st
   return estFrancais(langue) ? `Votre fichier est prêt : touchez **Télécharger ${n}** dans ma réponse précédente, juste au-dessus du document.\n\nSi quelque chose ne va pas, dites-moi quoi : le contenu, la mise en page ou le téléchargement ?` : `Your file is ready: tap the **${n}** button in my previous reply, just above the document.\n\nIf something is wrong, tell me what: the content, the layout or the download?`;
 }
 /** Le modèle oublie parfois le bloc, son en-tête ou sa fin : le fichier est donné quand même. */
+const ETIQUETTE = /^(?:l')?(?:expediteur|destinataire|coordonnees.*|(?:lieu|ville)(?: et date| \/ date)?|date(?: et lieu)?|(?:formule d')?appel|introduction|corps(?: de la lettre| du texte)?|motif.*|raisons?.*|arguments?.*|faits?.*|contexte|demande|conclusion|formule de politesse|politesse|salutations?|signatures?|sender|recipient|date|body|closing|reason.*|request)$/;
+/** Une vraie lettre n'a pas de rubriques : les étiquettes ajoutées par le modèle partent, le texte reste. */
+export function enLettre(doc: string): string {
+  if (!LETTRE.test(plat(doc)) || !/^#{1,3}\s/m.test(doc) || !/\b(?:salutations|sincerely|regards|agreer|respectueu\w*)\b/.test(plat(doc))) return doc;
+  const l = doc.split("\n"), titres = l.filter((x) => /^##+\s/.test(x)).map((x) => plat(x.replace(/^#+\s*/, "").replace(/\s*:\s*$/, ""))), connus = titres.filter((t) => ETIQUETTE.test(t) || /^objet\b/.test(t)).length;
+  if (titres.length && connus < titres.length * 0.7) return doc;   // un rapport qui cite une lettre garde ses titres
+  const out: string[] = []; let objet = false;
+  for (const x of l) {
+    const h = /^(#{1,3})\s+(.*)$/.exec(x), t = h ? h[2].trim() : "", p = plat(t.replace(/\s*:\s*$/, ""));
+    if (!h) { if (objet && x.trim()) { out.push(/^\**\s*objet/i.test(x) ? x : `**Objet :** ${x.trim().replace(/^\*\*|\*\*$/g, "")}`); objet = false; } else if (!objet || x.trim()) out.push(x); continue; }
+    if (/^objet\b/.test(p)) { const dit = t.replace(/^objet\s*:?\s*/i, ""); if (dit) out.push("", `**Objet :** ${dit}`); else { out.push(""); objet = true; } } else if (h[1] === "#" || ETIQUETTE.test(p)) out.push(""); else out.push(x);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
 export function rangerFichier(texte: string, d: DemandeFichier): string {
   if (!BLOC.test(texte)) return estDocument(texte) ? `${texte.trim().split("\n").find((x) => INTRO.test(plat(x)) && x.length < 220) ?? `Voici votre fichier **${NOM[d.format]}**.`}\n\n${bloc(d.format, isolerDocument(texte))}` : texte;
   return texte.replace(new RegExp(BLOC.source, "g"), (_, premiere: string, reste: string) => {
     const tete = /^\s*(docx|pdf|xlsx)\s*\|\s*(.+)$/i.exec(premiere);
-    return `\n\n${bloc(d.format, tete ? reste : `${premiere}\n${reste}`, tete?.[2].trim().slice(0, 70))}\n\n`;
+    const doc = tete ? reste : `${premiere}\n${reste}`;
+    return `\n\n${bloc(d.format, d.format === "xlsx" ? doc : enLettre(doc), tete?.[2].trim().slice(0, 70))}\n\n`;
   }).replace(/\n{3,}/g, "\n\n").trim();
 }

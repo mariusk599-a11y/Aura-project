@@ -1446,7 +1446,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             // Étape 7 : l'état du travail vient du contrôle du fichier, pas de ce que le modèle en dit.
             const f = ficheDocument(fichier.format, documentsDesBlocs(out.text), vu?.forme ?? [], { modele: fichier.modele, coupe: Boolean(out.coupe), retirees }), dit = direFiche(f, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"));
             console.log("aura-mission", JSON.stringify({ etat: f.etat, document: fichier.format, restent: f.restent.length }));
-            if (dit) out.text = `${out.text.trim()}\n\n${dit}`;
+            if (dit) out.text = `${out.text.trim().replace(/\n+(?:il (?:vous )?reste|reste)[^\n]{0,30}(?:à |a )(?:compléter|remplir)[^\n]*$/i, "")}\n\n${dit}`;   // une seule phrase dit ce qui reste
           }
         }
         if (reecriture && (reecriture.changes.length || autres.length || reecriture.unresolved.length)) {

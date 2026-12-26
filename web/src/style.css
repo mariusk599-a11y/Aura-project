@@ -566,6 +566,9 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .doc-tete { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; } .doc-tete strong { overflow-wrap: anywhere; } .doc-tete .btn { margin-inline-start: auto; }
 .doc-bloc { margin-top: 18px; } .doc-bloc h3 { margin: 0 0 8px; font-size: 15px; } .doc-bloc .input { width: auto; flex: 1 1 180px; min-width: 0; }
 .doc-apercu { margin-top: 12px; } .doc-apercu .md { max-height: 34vh; overflow: auto; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.doc-corrections { list-style: none; margin: 8px 0 12px; padding: 0; max-height: 46vh; overflow: auto; } .doc-corrections li + li { border-top: 1px solid var(--line); }
+.doc-corrections label { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; font-size: 14.5px; line-height: 1.45; } .doc-corrections input { margin-top: 3px; } .doc-corrections span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-corrections del { opacity: .6; } .doc-corrections ins { font-weight: 650; text-decoration: none; color: var(--accent); } .doc-corrections del + ins { margin-inline-start: 5px; }
 .doc-bloc [data-non] { opacity: .55; } [data-avance] progress { flex: 1; min-width: 120px; accent-color: var(--accent); }
 
 /* Taille du texte choisie dans les réglages */

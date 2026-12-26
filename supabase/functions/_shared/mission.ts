@@ -33,6 +33,7 @@ export function consigneEchecs(reprises: Reprise[]): string {
   return `[À savoir : ${[...vus].map(([o, c]) => `${NOMS[o]} n'a pas abouti (${RAISON[c]})`).join(" ; ")}. Si la réponse en dépend, dis-le en une phrase simple et propose de réessayer dans un instant. Sinon, réponds normalement sans en parler. N'affirme jamais avoir fait cette opération.]`;
 }
 
+const PERSONNEL = /^(?:(?:votre |vos |mon |ma )?(?:nom|pr[ée]nom|adresse|num[ée]ro|t[ée]l|e-?mail|courriel|ville|lieu|date|signature|code postal|fonction|poste|service|entreprise)|(?:your )?(?:full )?(?:name|address|phone|city|date))/i;
 const FICHIER: Record<string, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" }, champs = (doc: string) => (doc.match(/\[[^\]\n]{2,60}\](?!\()/g) ?? []).length;
 /** Un fichier remis : `defauts` sont ceux que le contrôle voit encore après la reprise. Seuls ceux qui touchent au fond sont dits. */
 export function ficheDocument(format: string, docs: string[], defauts: string[], o: { modele?: boolean; coupe?: boolean; retirees?: string[] } = {}): Fiche {
@@ -44,9 +45,11 @@ export function ficheDocument(format: string, docs: string[], defauts: string[],
   });
   if (o.retirees?.length) restent.push({ quoi: `${o.retirees.map((t) => `« ${t.slice(0, 50)} »`).join(", ")}, retiré du document`, pourquoi: "je n'avais rien à y mettre" });
   if (o.coupe) restent.push({ quoi: "la fin du document", pourquoi: "il était trop long pour une seule réponse" });
-  if (n && !o.modele) restent.push({ quoi: `${n} passage${n > 1 ? "s" : ""} entre crochets à compléter`, pourquoi: "à remplir par vous" });
+  // Son nom ou son adresse, elle seule les connaît : le document est fait, il lui reste à les écrire.
+  const noms = [...new Set((docs.join("\n").match(/\[[^\]\n]{2,60}\](?!\()/g) ?? []).map((x) => x.slice(1, -1)))], personnels = noms.every((x) => PERSONNEL.test(x)), liste = noms.slice(0, 6).map((x) => x.toLowerCase()).join(", ") + (noms.length > 6 ? "…" : "");
+  if (n && !o.modele && !personnels) restent.push({ quoi: `${n} passage${n > 1 ? "s" : ""} entre crochets à compléter`, pourquoi: "à remplir par vous" });
   const nom = `${o.modele ? "modèle" : "fichier"} ${FICHIER[format] ?? ""}`.trim();
-  return ficheDe("Rédiger un document", { faites: ["fichier"], restent, preuve: `${nom} créé et contrôlé${o.modele && n ? `, ${n} champs entre crochets à remplir` : ", aucune partie vide"}` });
+  return ficheDe("Rédiger un document", { faites: ["fichier"], restent, preuve: `${nom} créé et contrôlé${o.modele && n ? `, ${n} champs entre crochets à remplir` : n && personnels ? `. À remplir par vous : ${liste}` : ", aucune partie vide"}` });
 }
 
 /** Un plan de démarche : fait seulement s'il est relu dans la base et tiré d'au moins une source. */
