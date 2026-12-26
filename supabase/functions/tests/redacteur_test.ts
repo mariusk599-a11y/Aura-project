@@ -70,3 +70,19 @@ Deno.test("rewriter : le résultat reste en attente jusqu'au second passage ; or
   assertEquals(lirePassages("<p1>a</p1> bla <p2></p2>", 3), ["a", "", null]);
   assertEquals(Object.keys(trace(r, null)).sort(), ["attempts", "conversation_id", "correction_type", "evidence", "model_used", "original_text", "rewrite_id", "rewritten_text", "verification_status"]);
 });
+
+Deno.test("rewriter : un calcul vérifiable ne coûte aucun appel ; une erreur qui reste n'est jamais notée « acceptée »", async () => {
+  // Nombres écrits ailleurs dans la réponse, tirés des sources ou courants : le calculateur suffit.
+  const a = await essai("Le sac coûte 500 F et il vous en faut 3. Total : 3 × 500 = 1 800 F."); assertEquals([a.rewritten_text, a.appels, a.verification.status], ["Le sac coûte 500 F et il vous en faut 3. Total : 3 × 500 = 1 500 F.", 0, "accepted"]);
+  const b = await essai("Sur un an : 12 × 5 000 = 50 000 F [1].", { extraits: src("L'abonnement coûte 5 000 F par mois.") }); assertEquals([b.appels, b.rewritten_text], [0, "Sur un an : 12 × 5 000 = 60 000 F [1]."]);
+  // Rien ne dit de quel côté est l'erreur : la valeur n'est pas imposée, et l'échec est dit.
+  const c = await essai("Comptez 41 × 14 000 = 530 000 F.", {}, []); assertEquals([c.status, c.verification.status], ["unresolved", "refused"]); assertMatch(signaler(c.unresolved), /calculateur/);
+  // Un second passage sur un texte corrigé ne change plus rien.
+  assertEquals((await essai(a.rewritten_text)).changes, []);
+});
+Deno.test("rewriter : le journal ne garde ni adresse, ni téléphone, ni clé ; identifiant unique complet", async () => {
+  const { masquer } = await import("../_shared/redacteur.ts");
+  assertEquals(masquer("Écrivez à mina@exemple.com ou au +225 07 00 00 00 00, clé sk-abcdef1234567890."), "Écrivez à [adresse] ou au [numéro], clé [clé].");
+  assertEquals(masquer("Total : 1 350 000 F, soit 35 150 F ; 12 × 5 000 = 60 000 F en 2026."), "Total : 1 350 000 F, soit 35 150 F ; 12 × 5 000 = 60 000 F en 2026.");
+  const ids = await Promise.all(Array.from({ length: 50 }, async () => (await essai("Bonjour.")).rewrite_id)); assertEquals(new Set(ids).size, 50); assertEquals(ids[0].length, 39);
+});

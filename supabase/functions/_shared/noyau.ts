@@ -88,7 +88,9 @@ export function resultatAbsent(p: Plan | null, reponse: string): Plan["calculs"]
 export const consigneRecalcul = (c: Plan["calculs"][number]) => `Un calculateur exact donne, pour « ${c.nom} » : ${c.operation} = ${fr(c.resultat)}. Ta réponse n'arrive pas à ce résultat. Relis l'énoncé. Si cette opération est la bonne, récris toute la réponse, corrigée, sans parler de cette correction. Si elle ne correspond pas à l'énoncé, redonne ta réponse sans la changer.`;
 
 const VIDE = new Set("avec dans pour sans plus moins comment quel quelle quels quelles expliquer donner calculer proposer indiquer preciser conseil conseils liste points entre leur cette selon etre avoir faire savoir demande reponse information informations fournir formuler lister enumerer presenter rediger repondre determiner trouver suggerer ajouter aider deux trois quatre cinq sept huit neuf douze pratique pratiques utile utiles concret concrets concretes personne personnalise personnalises adapte adaptes ameliorer aussi mon notre votre total montant".split(" "));
-const cles = (t: string) => [...new Set(nu(t).match(/[a-z]{4,}/g) ?? [])].filter((x) => !VIDE.has(x)).map((x) => x.slice(0, 5));
+// Comparés par leur début : « donne », « donnez » et « donner » ne disent rien du sujet demandé.
+const RACINES = new Set([...VIDE, "merci", "veux", "voudrais", "voulons", "peux", "pouvez", "pourriez", "besoin", "souhaite", "faut", "aimerais", "bonjour", "please", "give", "list", "some", "tips", "advice"].map((x) => x.slice(0, 5)));
+const cles = (t: string) => [...new Set((nu(t).match(/[a-z]{4,}/g) ?? []).map((x) => x.slice(0, 5)))].filter((x) => !RACINES.has(x));
 /** Points du plan dont presque aucun mot n'apparaît dans la réponse. Gratuit : un second modèle n'est appelé que s'il en reste. */
 export function pointsOublies(p: Plan | null, reponse: string): string[] {
   if (!p || p.points.length < 2) return [];

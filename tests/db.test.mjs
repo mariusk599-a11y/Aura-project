@@ -254,7 +254,18 @@ ok('documents envoyés : lus et effacés par leur seul propriétaire, écrits pa
 
 // Examen de nuit : résultats réservés au serveur, un seul examen à la fois (les tâches planifiées n'existent pas dans ce test)
 await db.exec(read('../supabase/migrations/063_examen_de_nuit.sql').split('select cron.')[0]);
-await db.exec(read('../supabase/migrations/064_reecritures.sql'));
+await db.exec(read('../supabase/migrations/064_reecritures.sql').split('select cron.')[0]);
+// Journal des corrections : fermé aux deux comptes et aux visiteurs, sans doublon, effacé avec la conversation, 90 jours au plus.
+const convJ = async (u) => (await db.query(`insert into public.conversations (user_id, title) values ($1, 'essai') returning id`, [u])).rows[0].id, [jA, jB] = [await convJ(A), await convJ(B)];
+const noterJ = (id, c, date = 'now()') => as('service_role', null, () => db.query(`insert into public.reecritures (rewrite_id, conversation_id, original_text, rewritten_text, verification_status, created_at) values ($1, $2, 'a', 'b', 'accepted', ${date}) on conflict (rewrite_id) do nothing`, [id, c]));
+const lignesJ = async () => (await as('service_role', null, () => db.query('select rewrite_id from public.reecritures order by 1'))).rows.map((x) => x.rewrite_id);
+await noterJ('rw_a', jA); await noterJ('rw_a', jA); await noterJ('rw_b', jB); await noterJ('rw_vieux', jB, `now() - interval '91 days'`); assert.deepEqual(await lignesJ(), ['rw_a', 'rw_b', 'rw_vieux']);
+for (const [role, qui] of [['authenticated', A], ['authenticated', B], ['anon', null]]) for (const q of ['select * from public.reecritures', `insert into public.reecritures (rewrite_id, conversation_id, original_text, rewritten_text, verification_status) values ('x', '${jA}', 'a', 'b', 'accepted')`, `update public.reecritures set original_text = 'x'`, 'delete from public.reecritures', 'select public.aura_purge_reecritures()']) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await fails(noterJ('rw_orphelin', null), /null value/);
+assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_reecritures() n'))).rows[0].n, 1);
+await as('authenticated', A, () => db.query('delete from public.conversations where id = $1', [jA])); assert.deepEqual(await lignesJ(), ['rw_b']);
+await db.query('delete from public.conversations where id = $1', [jB]); assert.deepEqual(await lignesJ(), []);
+ok('journal des corrections : invisible aux comptes A et B, sans doublon, purgé à 90 jours, effacé avec la conversation');
 for (const [role, qui] of [['authenticated', A], ['anon', null]]) { await as(role, qui, () => fails(db.query('select * from public.examens'), /permission denied/)); await as(role, qui, () => fails(db.query('insert into public.examens (serie) values (0)'), /permission denied/)); }
 await as('service_role', null, () => db.query('insert into public.examens (serie) values (0)'));
 await as('service_role', null, () => fails(db.query('insert into public.examens (serie) values (1)'), /duplicate key|examens_un_seul/));

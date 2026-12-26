@@ -123,3 +123,11 @@ Deno.test("vérificateur : une réponse complète ne fait pas appeler un modèle
   assertEquals(pointsOublies(plan(["Calculer le bénéfice net de la vente", "Fournir trois conseils pratiques"]), rep), []);
   assertEquals(pointsOublies(plan(["Calculer le bénéfice net", "Expliquer la déclaration fiscale obligatoire"]), rep), ["Expliquer la déclaration fiscale obligatoire"]);
 });
+
+Deno.test("noyau : « donne-moi 3 conseils » n'est pas un point oublié quand les conseils sont là ; un vrai sujet absent l'est", async () => {
+  const { comprendreDemande } = await import("../_shared/intention.ts"), { planDeCore, pointsOublies } = await import("../_shared/noyau.ts");
+  const m = "Je vends 37 sacs de riz à 13 750 F et je les ai achetés 12 300 F pièce, transport 18 500 F. Quel est mon bénéfice ? Donne-moi aussi 3 conseils.", p = planDeCore(comprendreDemande(m), [{ nom: "bénéfice", operation: "37*(13750-12300)-18500", resultat: 35150 }], 1);
+  const r = "**Bénéfice** : 35 150 F.\n\n1. **Négocier** : comparez les fournisseurs.\n2. **Transport** : groupez les trajets.\n3. **Suivi** : notez chaque vente.";
+  assertEquals(p.points.length, 2); assertEquals(pointsOublies(p, r), []);
+  assertEquals(pointsOublies({ ...p, points: [...p.points, "Explique la fiscalité des boutiques"] }, r).length, 1);
+});

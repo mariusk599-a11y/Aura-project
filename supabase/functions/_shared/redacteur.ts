@@ -101,7 +101,7 @@ export async function reecrire(o: { texte: string; ctx: Contexte; essais: number
   for (; demander && attempts < o.essais; ) {
     const reste = analyser(constater(t, ctx)).aReecrire; if (!reste.some((i) => i.severity !== "low") || o.reste && !o.reste()) break;   // le style seul ne justifie pas un appel
     const plan = planifier(t, reste); attempts++;
-    const r = await demander(messagesReecriture(plan, t, ctx.extraits ?? "", retour), attempts).catch(() => null); if (!r) break;
+    const r = await demander(messagesReecriture(plan, t, ctx.extraits ?? "", retour), attempts).catch((e) => { console.log("aura-reecrit-echec", String((e as Error)?.message ?? e).slice(0, 120)); return null; }); if (!r) break;
     model_used = r.modele; retour = [];
     const passages = lirePassages(r.texte, plan.length);
     // RW-07 Rewrite Validator : chaque phrase est jugée seule, de la fin vers le début pour garder les positions.
@@ -115,13 +115,14 @@ export async function reecrire(o: { texte: string; ctx: Contexte; essais: number
     prouver(); if (!retour.length) break;
   }
   const unresolved = constater(t, ctx).filter((i) => i.severity !== "low");
-  return { rewrite_id: o.id ?? `rw_${crypto.randomUUID().slice(0, 8)}`, status: unresolved.length ? "unresolved" : changes.length ? "rewritten" : "unchanged", original_text: o.texte, rewritten_text: t, changes, unresolved, attempts, model_used, verification: { required: true, status: "pending" } };
+  return { rewrite_id: o.id ?? `rw_${crypto.randomUUID()}`, status: unresolved.length ? "unresolved" : changes.length ? "rewritten" : "unchanged", original_text: o.texte, rewritten_text: t, changes, unresolved, attempts, model_used, verification: { required: true, status: "pending" } };
 }
 /** Second passage du Verifier sur le texte entier. Refusé, l'original est conservé. */
 export function accepter(r: Resultat, ctx: Contexte): Resultat {
-  if (!r.changes.length) return { ...r, verification: { required: true, status: "accepted" } };
+  // Accepté veut dire : plus aucun défaut connu. Une erreur qui persiste n'est jamais notée comme acceptée.
+  if (!r.changes.length) return { ...r, verification: { required: true, status: r.unresolved.length ? "refused" : "accepted" } };
   const v = valider(r.original_text, r.rewritten_text, ctx);
-  return v.status === "accepted" ? { ...r, verification: { required: true, status: "accepted" } } : { ...r, rewritten_text: r.original_text, changes: [], status: "unresolved", unresolved: constater(r.original_text, ctx).filter((i) => i.severity !== "low"), verification: { required: true, status: "refused" } };
+  return v.status === "accepted" ? { ...r, verification: { required: true, status: r.unresolved.length ? "refused" : "accepted" } } : { ...r, rewritten_text: r.original_text, changes: [], status: "unresolved", unresolved: constater(r.original_text, ctx).filter((i) => i.severity !== "low"), verification: { required: true, status: "refused" } };
 }
 /** Ce qui reste douteux est dit simplement, sans grande boîte : seulement les chiffres et les mots qui engagent. */
 export function signaler(restants: Issue[]): string {
@@ -130,4 +131,6 @@ export function signaler(restants: Issue[]): string {
   return d.length ? `\n\nÀ vérifier avant de vous y fier : ${d.join(", ")}. Je n'ai pas pu le confirmer.` : "";
 }
 /** Ligne du journal : les passages touchés seulement, avec leurs preuves. */
-export const trace = (r: Resultat, conversation: string | null) => ({ rewrite_id: r.rewrite_id, conversation_id: conversation, original_text: r.changes.map((c) => c.old_value).join("\n").slice(0, 8000), rewritten_text: r.changes.map((c) => c.new_value).join("\n").slice(0, 8000), correction_type: [...new Set([...r.changes, ...r.unresolved].map((c) => c.type))], evidence: r.changes.filter((c) => c.evidence).map((c) => ({ type: c.type, detail: c.evidence!.slice(0, 300) })).slice(0, 20), model_used: r.model_used, attempts: r.attempts, verification_status: r.verification.status });
+/** Ni adresse, ni téléphone, ni clé, ni numéro long dans le journal. */
+export const masquer = (t: string) => t.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[adresse]").replace(/\b(?:sk|pk|gsk|sb|ghp|hf|eyJ)[-_A-Za-z0-9.]{11,}[A-Za-z0-9]/g, "[clé]").replace(/(?<![\d.,])(?:\+|00)\d(?:[ .-]?\d){7,14}|(?<![\d.,])0\d(?:[ .-]?\d){7,8}(?!\d)|(?<![\d.,])\d{11,}(?!\d)/g, "[numéro]");
+export const trace = (r: Resultat, conversation: string | null) => ({ rewrite_id: r.rewrite_id, conversation_id: conversation, original_text: masquer(r.changes.map((c) => c.old_value.slice(0, 600)).join("\n")).slice(0, 8000), rewritten_text: masquer(r.changes.map((c) => c.new_value.slice(0, 600)).join("\n")).slice(0, 8000), correction_type: [...new Set([...r.changes, ...r.unresolved].map((c) => c.type))], evidence: r.changes.filter((c) => c.evidence).map((c) => ({ type: c.type, detail: masquer(c.evidence!).slice(0, 300) })).slice(0, 20), model_used: r.model_used, attempts: r.attempts, verification_status: r.verification.status });

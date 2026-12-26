@@ -106,7 +106,7 @@ Un nouveau texte écrit par un modèle repasse les mêmes contrôles. Dans le do
 | RW-06 Response Rebuilder | `reconstruire` | seul le passage visé change |
 | RW-07 Rewrite Validator | dans `reecrire`, avec `valider` | chaque phrase est jugée seule ; aucun nouveau défaut |
 
-Deux essais au plus, 18 secondes au plus, un seul essai en mode économie, aucun appel pour le style seul ni à l'oral. Sans preuve, rien n'est remplacé : `signaler` prévient la personne. Journal : table `reecritures` (migration 064, passages modifiés seulement) ; `aura-reecrit` dans les journaux techniques, sans aucun texte.
+Deux essais au plus, 18 secondes au plus, un seul essai en mode économie, aucun appel pour le style seul ni à l'oral. Sans preuve, rien n'est remplacé : `signaler` prévient la personne. Une valeur est « établie » si elle vient de la personne, des sources, d'un usage courant ou d'ailleurs dans la réponse ; le calculateur suffit alors. « accepted » veut dire : plus aucun défaut connu. Journal : table `reecritures` (migration 064, passages modifiés seulement, adresses et numéros masqués, serveur seul, 90 jours au plus, effacé avec la conversation) ; `aura-reecrit` dans les journaux techniques, sans aucun texte.
 
 Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
 
@@ -136,3 +136,10 @@ Ordre conseillé après la phase 2 : mesurer (3), mémoire (4), recherche approf
 ## 4. Règles constantes
 
 Aucune clé dans le site. Aucune donnée supprimée ni décision risquée sans accord. Aucune réponse simulée, aucun bouton sans effet. Tests complets avant chaque mise en ligne.
+
+## Mise en service et retour arrière
+
+1. Tout est vert (`Vérifications d'Aura`), sauvegarde faite, accord de la personne responsable.
+2. Migration (ajout seul), puis `aura-fiches` déployée sur un commit précis.
+3. Essai réel : une question, un fichier, lecture des journaux `aura-verif`, `aura-reecrit`, `aura-temps`.
+4. En cas de recul : redéployer `aura-fiches` sur le commit précédent. La table `reecritures` peut rester : l'ancienne version ne l'utilise pas.

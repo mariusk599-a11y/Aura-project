@@ -336,7 +336,11 @@ export class SupabaseStore implements Store {
     return choisirCorrection(message, this.corrections.liste);
   }
   async correctionUtilisee(id: string) { must(await this.db.rpc("aura_correction_utilisee", { p_id: id })); }
-  async tracerReecriture(r: Record<string, unknown>) { must(await this.db.from("reecritures").insert(r)); }
+  /** Un second essai en cas de panne ; le même identifiant ne crée jamais deux lignes. */
+  async tracerReecriture(r: Record<string, unknown>) {
+    const ecrire = async () => must(await this.db.from("reecritures").upsert(r, { onConflict: "rewrite_id", ignoreDuplicates: true }));
+    try { await ecrire(); } catch { await new Promise((f) => setTimeout(f, 400)); await ecrire(); }
+  }
   async competence(message: string) {
     const c = reglagesCompetences;
     if (Date.now() > c.expire && !c.lecture) {

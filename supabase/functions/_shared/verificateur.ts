@@ -139,6 +139,7 @@ export function bornes(t: string, pos: number): [number, number] {
   return [debut, fin];
 }
 
+const COURANTS = new Set([7, 12, 24, 30, 52, 60, 365]);
 const FAMILLES: Record<string, string[]> = { argent: ["f", "€", "$", "euro", "dollar"], masse: ["kg", "g", "tonne", "mg"], longueur: ["km", "m", "cm", "mm"] };
 const VALEUR = new RegExp(`(?<![\\d.,])(${N})[ \\u00a0]?(F ?CFA|FCFA|XOF|francs?|F|€|euros?|\\$|dollars?|kg|mg|g|tonnes?|km|cm|mm|m)(?![\\p{L}²³/])`, "giu");
 const memeU = (u: string) => { const x = unite(u); return x === "euro" ? "€" : x === "dollar" ? "$" : x; };
@@ -167,8 +168,11 @@ const nbCases = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").lengt
 /** Tout ce que le Verifier peut prouver ou mettre en doute dans un texte. Aucun modèle n'est appelé. */
 export function constater(texte: string, c: Contexte): Issue[] {
   const out: Issue[] = [], net = masque(texte), connus = new Set([...nombresDe(c.dit), ...(c.valides ?? []), 100]), ref = plat(`${c.dit} ${c.extraits ?? ""}`);
+  // Un nombre est établi s'il vient de la personne, des sources, d'un usage courant, ou s'il est écrit ailleurs dans la réponse :
+  // le calculateur suffit alors, sans modèle. Sinon, rien ne dit de quel côté de l'égalité se trouve l'erreur.
+  const sourcesN = new Set(nombresDe(c.extraits ?? "")), etabli = (n: number, f: Faux) => connus.has(n) || COURANTS.has(n) || sourcesN.has(n) || (() => { const [a, z] = [texte.lastIndexOf(f.expression, f.debut), f.fin]; return a >= 0 && nombresDe(`${texte.slice(0, a)} § ${texte.slice(z)}`).includes(n); })();
   const dire = (i: Omit<Issue, "phrase">) => out.push({ ...i, phrase: bornes(texte, i.at[0]) });
-  for (const f of calculsFaux(texte)) dire({ type: "calculation_error", severity: "high", original_value: f.ecrit, verified_value: commeAvant(f.juste, f.ecrit), evidence: { kind: "calculator", detail: `${f.expression} = ${f.juste}` }, at: [f.debut, f.fin], sure: f.nombres.every((n) => connus.has(n)) });
+  for (const f of calculsFaux(texte)) dire({ type: "calculation_error", severity: "high", original_value: f.ecrit, verified_value: commeAvant(f.juste, f.ecrit), evidence: { kind: "calculator", detail: `${f.expression} = ${f.juste}` }, at: [f.debut, f.fin], sure: f.nombres.every((n) => etabli(n, f)) });
   // Résultat attendu, calculé par Aura, remplacé dans la réponse par un autre nombre que rien ne justifie.
   if (c.resultat && !/[=≈]/.test(net)) {
     const r = c.resultat, pres = nombresDe(net).some((n) => Math.abs(n - Math.abs(r.resultat)) <= Math.max(0.005, Math.abs(r.resultat) * 0.005)), noms = (plat(r.nom).match(/[a-z]{5,}/g) ?? []);

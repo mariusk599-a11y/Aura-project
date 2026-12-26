@@ -101,6 +101,38 @@ Deno.test("projet : les consignes écrites par la personne arrivent jusqu'au mod
   const tout = envois.join(""); assert(tout.includes("CONSIGNE-TEMOIN"), "consignes"); assert(tout.includes("800 000 FCFA"), "mémoire du projet"); assertEquals(demande.projet, ID);
 });
 
+/** Une conversation entière, avec un modèle simulé : ce qui part à l'écran, ce qui est gardé, ce que le modèle reçoit. */
+const passer = async (message: string, reponse: string, plus: Record<string, unknown> = {}, corps: Record<string, unknown> = {}) => {
+  const vrai = globalThis.fetch, envois: string[] = [], logs: string[] = [], dit = console.log; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }, { id: "openai/gpt-oss-20b" }] });
+    envois.push(String(init?.body)); const bouts = reponse.match(/[\s\S]{1,7}/g)!;
+    return new Response(`${bouts.map((t) => `data: ${JSON.stringify({ choices: [{ delta: { content: t } }] })}\n\n`).join("")}data: [DONE]\n\n`);
+  }) as typeof fetch;
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {}, ...plus } as unknown as Store;
+  console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
+  try {
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, ...corps }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text();
+    return { ecran: [...brut.matchAll(/event: delta\ndata: (.+)/g)].map((q) => JSON.parse(q[1]).text).join(""), fin: JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text as string, envois, logs };
+  } finally { console.log = dit; globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+};
+Deno.test("mémoire : la ligne interne n'arrive jamais à l'écran, avec ou sans chevrons ; les temps sont mesurés", async () => {
+  for (const ligne of ["souvenir: La personne vend du riz.", "<<souvenir: La personne vend du riz.>>", "Souvenir : La personne vend du riz", "**souvenir** : La personne vend du riz"]) {
+    const r = await passer("Je vends du riz, comment fidéliser mes clients ?", `Offrez un petit geste.\n\nVoulez-vous un exemple ?  \n${ligne}`);
+    assert(!/souvenir|vend du riz/i.test(r.ecran), r.ecran); assert(!/souvenir/i.test(r.fin), r.fin); assert(/exemple \?/.test(r.ecran));
+    assert(r.logs.some((l) => /^aura-temps .*"premier_mot":\d+/.test(l)), "temps de réponse mesurés");
+  }
+});
+Deno.test("journal en panne : la réponse corrigée part quand même, la panne est notée, une seule ligne par correction", async () => {
+  const recu: string[] = [], r = await passer("Combien coûtent 10 sacs à 500 F ? Explique le détail de ce budget pour ma boutique.", "Le budget : 10 × 500 = 6 000 F. Gardez une marge.", { tracerReecriture: async (x: { rewrite_id: string }) => { recu.push(x.rewrite_id); throw new Error("table absente"); } });
+  assert(r.fin.includes("5 000 F") && !r.fin.includes("6 000"), r.fin); assertEquals(recu.length, 1); assert(r.logs.some((l) => l.startsWith("aura-reecrit-journal table absente")));
+  assert(!r.logs.some((l) => /aura-reecrit .*(5 000|budget)/.test(l)), "aucun texte dans les journaux techniques");
+});
+Deno.test("atelier : le document ouvert avec « Modifier » arrive bien, au nom de son propriétaire, sans être recopié", async () => {
+  const lus: string[] = [], gardes: string[] = [], doc = "44444444-4444-4444-8444-444444444444";
+  const r = await passer("Change le titre en « Bienvenue ».", "```markdown\n# Bienvenue\nTexte rare.\n```\nLe titre a changé.", { document: async (u: string, id: string) => { lus.push(`${u} ${id}`); return { title: "Accueil", kind: "document", language: null, version: 1, content: "# Bonjour\nTexte rare." }; }, garderPiece: async (_: string, __: string, n: string) => { gardes.push(n); } }, { document_id: doc });
+  assertEquals(lus, [`11111111-1111-4111-8111-111111111111 ${doc}`]); assert(r.envois.some((e) => e.includes("Texte rare") && e.includes("document ENTIER"))); assertEquals(gardes, []); assert(r.fin.includes("Bienvenue"));
+});
 // Chiffre isolé : posé par le Rewriter, sans modèle. Raisonnement arrêté en route (« brut ») : la réponse entière est refaite, une fois.
 for (const [cas, premiere, appels] of [["chiffre isolé", "Votre bénéfice est de 37 500 FCFA. Conseil : négociez le transport.", 2], ["raisonnement incomplet", "Votre bénéfice brut est de 37 500 FCFA. Conseil : négociez le transport.", 3]] as const) Deno.test(`noyau : comprendre, calculer, répondre, corriger — parcours complet, ${cas}`, async () => {
   const plan = '{"but":"Calculer le bénéfice","difficulte":2,"recherches":[],"calculs":[{"nom":"bénéfice","operation":"25*(15000-13500)-20000"}],"points":[]}';

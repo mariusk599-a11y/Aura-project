@@ -131,6 +131,7 @@ const Body = z.object({
   conversation_id: z.string().uuid().nullish(),
   as_public: z.boolean().optional(),   // administrateur en mode « Voir comme le public »
   project_id: z.string().uuid().nullish(),
+  document_id: z.string().uuid().nullish(),   // document de l'atelier ouvert avec « Modifier »
   mode: z.string().max(30).nullish(),
   use_files: z.boolean().optional(),
   model_id: z.string().uuid().nullish(),
@@ -571,7 +572,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (req.method === "GET") { prechauffer(); return new Response(null, { status: 204, headers: cors }); }   // réveil à l'ouverture de la page
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  const T0 = performance.now(); const temps: Record<string, number> = {}; const lap = (k: string) => { temps[k] = Math.round(performance.now() - T0); };
+  const T0 = performance.now(); const chrono: Record<string, number> = {}; const lap = (k: string) => { chrono[k] = Math.round(performance.now() - T0); };
   const user = jwt ? await store.userFromJwt(jwt).catch(() => null) : null;
   if (!user) return json({ code: "auth", error: "Session expirée. Rechargez la page." }, 401, cors);
   // Le nom du fournisseur et du modèle n'est envoyé qu'à l'administrateur (le public voit seulement « Aura »).
@@ -660,7 +661,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Un fichier à donner (« mets ça en Word »), ou un message qui parle de la conversation elle-même (« c'est quoi le souci ? »).
   const filAvant = body.conversation_id && !body.voice ? (await historyP).slice(0, -1) : [];
   // Document envoyé : son texte est gardé pour la suite, sauf si la personne a coupé la mémoire.
-  const gardeMemoire = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false, texteEnvoye = body.attachment_document && !body.attachment_suite ? (body.attachment_garde ?? body.attachment_text ?? "").trim() : "";
+  // Document de l'atelier : lu ici, à son nom seulement ; il est déjà gardé dans l'atelier, donc jamais recopié ailleurs.
+  const atelier = body.document_id && !body.attachment_text && !body.images?.length && !body.voice ? await within((store.document?.(user.id, body.document_id) ?? Promise.resolve(null)).catch((e) => { console.log("aura-atelier-echec", String((e as Error)?.message ?? e).slice(0, 120)); return null; }), 3000, null) : null;
+  if (atelier?.content.trim()) { body.attachment_text = atelier.content.slice(0, 9000); body.attachment_name = atelier.title.slice(0, 200); body.attachment_document = true; }
+  const gardeMemoire = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false, texteEnvoye = body.attachment_document && !body.attachment_suite && !atelier ? (body.attachment_garde ?? body.attachment_text ?? "").trim() : "";
   const gardeP = texteEnvoye && gardeMemoire ? (store.garderPiece?.(user.id, conversationId!, body.attachment_name ?? "document", texteEnvoye) ?? Promise.resolve()).catch((e) => console.log("aura-piece-echec", String((e as Error)?.message ?? e).slice(0, 160))) : null;
   if (gardeP) (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(gardeP);
   const envoyeAvant = async (t: { contenu: RegExp }) => !gardeMemoire ? null : (await within((store.piecesEnvoyees?.(user.id) ?? Promise.resolve([])).catch(() => [] as string[]), 1500, [] as string[])).find((x) => x.length > 200 && estDuType(x, t)) ?? null;
@@ -669,6 +673,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   let fichier = body.voice || estCode || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
   // Aura Tool Executor : tous les outils passent par cette porte, qui contrôle droits, entrées, limites et résultats.
   const agir = ouvrir(OUTILS, { user, store, admin: Boolean(showTech), fichiers: body.use_files !== false });
+  const pageParOutil = async (lien: string, max: number, delai: number) => { const r = await agir("lire_lien", { lien, max }, { delai }); return r.ok ? (r.donnees as Awaited<ReturnType<typeof lireLien>>).page : null; };
   const fichierRecent = async (max: number) => { const r = await agir("lire_fichier", { max }); return r.ok ? r.donnees as { name: string; text: string } | null : null; };
   // Aura Core : l'intention est lue par le réseau d'Aura. Un tableau à contrôler devient une mission, menée étape par étape sans modèle.
   const donnees = body.attachment_garde ?? body.attachment_text ?? "", tableauDuFil = donnees ? "" : filAvant.slice().reverse().find((m) => lireTables(m.content).length)?.content ?? "";
@@ -1168,7 +1173,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       let hits = await store.webMemoire?.(cle, 30 * 86_400_000).catch(() => null) ?? null;
       if (!hits?.length && PAGES[modele.type]) {
         // Page officielle lue en direct : aucun quota de recherche consommé.
-        const pages = await Promise.all(PAGES[modele.type].map((u) => within(readLink(u, { maxChars: 9000 }).catch(() => null), 6000, null)));
+        const pages = await Promise.all(PAGES[modele.type].map((u) => pageParOutil(u, 9000, 6000)));
         hits = pages.flatMap((p, i) => p && memePage(PAGES[modele.type][i], p.url) ? [{ title: p.title, url: p.url, content: corpsModele(p.text), date: null }] : []);
         if (hits.length) store.retenirWeb?.(cle, hits).catch(() => {});
       }
@@ -1220,7 +1225,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     }
     const pagesLues = new Set<number>();
     if (knowledgeQuestion && demarche) {
-      const lues = await Promise.all(officielles.map((d) => d.direct ? within(readLink(d.url, { maxChars: 6000 }).catch(() => null), 2500, null) : null));
+      const lues = await Promise.all(officielles.map((d) => d.direct ? pageParOutil(d.url, 6000, 2500) : null));
       officielles.forEach((d, i) => {
         const lue = lues[i], page = lue && memePage(d.url, lue.url) ? lue : null, n = found.length + 1;
         found.push({ n, type: "web", title: page?.title ?? d.titre, url: d.url, publisher: new URL(d.url).hostname.replace(/^www\./, ""), snippet: (page?.text ?? d.repere).slice(0, 240), date: page ? null : RELEVE.iso, trust: 3 });
@@ -1255,6 +1260,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       found.push({ n, type: "file", title: name, url: null, publisher: vue ? "Votre image" : body.attachment_document ? "Votre document" : "Transcription", snippet: body.attachment_text.slice(0, 240), date: null, trust: 2 });
       if (!body.attachment_suite && !vue) provided.add(n);
       ownText += `\n\n[${n}] ${body.attachment_document ? "Document" : "Transcription de"} « ${name} » envoyé par la personne${vue ? " (ce texte est ta vue de l'image : réponds comme si tu la voyais, sans parler de description)" : body.attachment_suite ? " plus tôt (à n'utiliser que si la demande en parle)" : ""} :\n${body.attachment_text.slice(0, 9000)}`;
+      if (atelier) noteLien += atelier.content.length <= 9000 ? `\n\n[La personne modifie ce document. Si elle demande un changement, rends le document ENTIER modifié dans un seul bloc \`\`\`${atelier.kind === "code" ? atelier.language ?? "" : "markdown"}, sans rien perdre d'autre, puis dis en une phrase ce qui a changé.]` : "\n\n[La personne modifie ce document, trop long pour être rendu en entier : tu n'en vois que le début. Dis-le, et donne seulement les passages à changer, en texte simple, sans bloc de code.]";
     }
     if (body.use_files !== false && !body.attachment_text && /\b(ce|le|mon|ma|mes|du|cet|cette|la|les) (document|fichier|pdf|texte|contrat|rapport|cv|courrier|lettre|m[ée]moire|cours)\b|\b(r[ée]sume|summari[sz]e|analyse)\b/i.test(body.message)) {
       const doc = await fichierRecent(9000);
@@ -1315,7 +1321,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         let firstTok = true;
         const allure = body.voice ? null : choix ? (choix.reflexion ? "approfondi" : null) : body.allure;
         const ecrire = (t: string) => {
-          if (firstTok) { firstTok = false; lap("premier_mot"); console.log("aura-temps", JSON.stringify(temps)); }
+          if (firstTok) { firstTok = false; lap("premier_mot"); console.log("aura-temps", JSON.stringify(chrono)); }
           if (creation === "maquette" || fichier) return;   // la description n'est pas montrée : l'écran dessiné arrive d'un coup
           held += t;
           const i = montrable(held);
@@ -1363,8 +1369,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             // Le résultat attendu manque toujours : le raisonnement entier est à refaire, pas une phrase.
             if (absent && resultatAbsent(plan, r.rewritten_text) && demander && !r.attempts) {
               const mieux = await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 6000) }, { role: "user", content: consigneRecalcul(absent) }], () => {}, { ...reglages, epargne: false, eco: false, effort: "medium", temperature: 0.1, secours: undefined, timeoutMs: 15000, deadlineMs: 15000 }).catch(() => null);
-              const garde = Boolean(mieux && !mieux.coupe && !resultatAbsent(plan, mieux.text) && !calculsFaux(mieux.text).length); console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
-              if (garde) { r = { ...r, rewritten_text: mieux!.text, status: "rewritten", attempts: 1, model_used: `${mieux!.provider} · ${mieux!.model}`, unresolved: constater(mieux!.text, ctx).filter((i) => i.severity !== "low"), changes: [{ type: "calculation_error", old_value: out.text.slice(0, 3000), new_value: mieux!.text.slice(0, 3000), evidence_used: true, evidence: `${absent.operation} = ${absent.resultat}` }] }; }
+              const graves = (t: string) => constater(t, ctx).filter((i) => i.severity !== "low").length;
+              const garde = Boolean(mieux && !mieux.coupe && !resultatAbsent(plan, mieux.text) && graves(mieux.text) < Math.max(1, graves(r.rewritten_text))); console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
+              if (garde) { r = { ...r, rewritten_text: mieux!.text, status: "rewritten", attempts: 1, model_used: `${mieux!.provider} · ${mieux!.model}`, unresolved: constater(mieux!.text, ctx).filter((i) => i.severity !== "low"), changes: [{ type: "calculation_error", old_value: `${absent.nom} : résultat absent`, new_value: `${absent.operation} = ${absent.resultat}`, evidence_used: true, evidence: `${absent.operation} = ${absent.resultat}` }] }; r = { ...r, verification: { required: true, status: r.unresolved.length ? "refused" : "accepted" } }; }
               else constats.push({ controle: "calculs", etat: "reserve" });
             }
             out.text = r.rewritten_text; relu = r.changes.length > 0; reecriture = r;
@@ -1376,7 +1383,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const manques = (t: string) => body.voice || out.coupe ? [] : [...(notePlan ? pointsOublies(plan, t) : []), ...ecartsDemande(body.message, t)], oublies = manques(out.text);
           if (oublies.length) {
             const ajout = lireControle(await hostedChat(messagesControle(body.message, out.text, oublies, extracts), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.2, maxTokens: 700, maxChars: 3000, timeoutMs: 9000, deadlineMs: 9000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""));
-            const comble = Boolean(ajout && manques(`${out.text}\n\n${ajout}`).length < oublies.length && !calculsFaux(ajout).length);
+            const comble = Boolean(ajout && manques(`${out.text}\n\n${ajout}`).length < oublies.length && constater(`${out.text}\n\n${ajout}`, ctx).length <= constater(out.text, ctx).length);
             console.log("aura-noyau-controle", JSON.stringify({ oublies: oublies.length, ajout: comble }));
             if (comble) { out.text += `\n\n${ajout}`; autres.push({ type: "missing_part", old_value: "", new_value: ajout!, evidence_used: false, evidence: null }); }
             constats.push({ controle: "demande", etat: comble ? "corrige" : "reserve" });
@@ -1417,13 +1424,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (reecriture && (reecriture.changes.length || autres.length || reecriture.unresolved.length)) {
           const r = { ...reecriture, changes: [...reecriture.changes, ...autres] };   // le journal technique ne contient aucun texte
           console.log("aura-reecrit", JSON.stringify({ id: r.rewrite_id, statut: r.status, types: [...new Set(r.changes.map((x) => x.type))], restent: r.unresolved.map((x) => x.type), essais: r.attempts, verifier: r.verification.status }));
-          store.tracerReecriture?.(trace(r, conversationId)).catch(() => {});
+          if (conversationId) { const t = store.tracerReecriture?.(trace(r, conversationId)).catch((e) => console.log("aura-reecrit-journal", String((e as Error)?.message ?? e).slice(0, 160))); if (t) (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(t); }
         }
         if (controlable) console.log("aura-verif", JSON.stringify(constats.length ? Object.fromEntries(constats.map((x) => [x.controle, x.etat])) : { tout: "ok" }));
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;
-        const rest = held.replace(/<{1,2}\s*(?:\/\s*souvenir|souvenir\s*:)[^>]*>{0,2}/gi, "").replace(/\s+$/, "");
+        // Même nettoyage que le texte gardé : une ligne « souvenir : … » écrite sans chevrons repartait vers l'écran.
+        const rest = extractMemory(held).text;
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(codeDemande || fichier || creation ? memo.text : chiffresLisibles(memo.text), found.length);
         if (fichier) sse.send({ event: "delta", data: { text } });
