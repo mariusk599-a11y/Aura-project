@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { actionsFausses, calculsFaux, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, calculsFaux, constater, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 
 Deno.test("vérificateur : les égalités justes ne sont jamais reprochées", () => {
   for (const t of ["40 × 13 500 = 540 000 FCFA", "**40 sacs × 13 500 FCFA = 540 000 FCFA**", "25 x 1.500 = 37.500 F CFA", "(15 000 − 13 500) × 40 = 60 000", "100 / 3 = 33,33", "100 ÷ 3 ≈ 33", "15 % × 200 000 = 30 000", "30 / 200 = 15 %", "500 g × 4 = 2 kg", "3 h × 60 = 180 minutes", "12.5 * 4 = 50", "1,234 + 1,000 = 2,234", "2x + 3 = 7", "y × 3 + 4 = 10", "5² + 3 = 28", "a = 3 × 4 + b", "2 × 3 = 6 × 1 = 6", "`2 + 2 = 5`", "```\n2+2 = 5\n```", "https://a.org/?q=2+2=5", "1 200 000 / 1 000 000 = 1,2 million", "200 000 + 18 % = 236 000", "Le 12/03/2026 = lundi", "10 m + 50 cm = 10,5 m", "60 000 - 25 000 = 35 000 - soit un bon mois", "3 + 4 × 2 = 11", "0,1 + 0,2 = 0,3", "2 + 2 = 4."]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
@@ -130,4 +130,14 @@ Deno.test("noyau : « donne-moi 3 conseils » n'est pas un point oublié quand l
   const r = "**Bénéfice** : 35 150 F.\n\n1. **Négocier** : comparez les fournisseurs.\n2. **Transport** : groupez les trajets.\n3. **Suivi** : notez chaque vente.";
   assertEquals(p.points.length, 2); assertEquals(pointsOublies(p, r), []);
   assertEquals(pointsOublies({ ...p, points: [...p.points, "Explique la fiscalité des boutiques"] }, r).length, 1);
+});
+
+Deno.test("part d'un total : 18 500 F ne font pas 13 % de 508 750 F", () => {
+  const dit = "Je vends 37 sacs de riz à 13 750 F et je les ai achetés 12 300 F pièce, transport 18 500 F. Quel est mon bénéfice ?";
+  const parts = (t: string, d = dit) => constater(t, { dit: d }).filter((i) => i.type === "calculation_error").map((i) => `${i.original_value}>${i.verified_value}${i.sure ? "" : "?"}`);
+  assertEquals(parts("2. **Optimisez le transport** : le coût de 18\u202f500 F représente environ 13\u202f% du chiffre d’affaires total."), ["13>3,6"]);
+  assertEquals(parts("Le coût de **18 500 F** représente **13 %** de votre chiffre d'affaires."), ["13>3,6"]);
+  assertEquals(parts("Chiffre d'affaires : 508 750 F. Le transport, 18 500 F, représente 36 % du chiffre d'affaires."), ["36>3,6"]);
+  for (const t of ["Le transport de 18 500 F représente environ 4 % du chiffre d'affaires.", "18 500 F représentent 3,6 % du chiffre d'affaires.", "18 500 F représentent 34 % du chiffre d'affaires mensuel.", "18 500 F représentent 13 % du budget.", "Le transport représente 13 % du chiffre d'affaires dans ce secteur.", "18 500 F représentent 13 % du bénéfice."]) assertEquals(parts(t), [], t);
+  assertEquals(parts("18 500 F représentent 13 % du chiffre d'affaires.", "Je vends 10 sacs de riz à 500 F et je vends 3 bidons d'huile à 900 F."), []);
 });

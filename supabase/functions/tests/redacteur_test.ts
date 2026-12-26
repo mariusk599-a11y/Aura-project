@@ -86,3 +86,10 @@ Deno.test("rewriter : le journal ne garde ni adresse, ni téléphone, ni clé ; 
   assertEquals(masquer("Total : 1 350 000 F, soit 35 150 F ; 12 × 5 000 = 60 000 F en 2026."), "Total : 1 350 000 F, soit 35 150 F ; 12 × 5 000 = 60 000 F en 2026.");
   const ids = await Promise.all(Array.from({ length: 50 }, async () => (await essai("Bonjour.")).rewrite_id)); assertEquals(new Set(ids).size, 50); assertEquals(ids[0].length, 39);
 });
+
+Deno.test("rewriter : part fausse d'un total, corrigée par le calculateur sans modèle, le reste intact", async () => {
+  const dit = "Je vends 37 sacs de riz à 13 750 F et je les ai achetés 12 300 F pièce, transport 18 500 F. Quel est mon bénéfice ?";
+  const r = await essai("**Bénéfice** : 35 150 F.\n\n2. **Optimisez le transport** : le coût de 18 500 F représente environ 13 % du chiffre d’affaires total.", { dit, valides: [35150] });
+  assertEquals(r.rewritten_text, "**Bénéfice** : 35 150 F.\n\n2. **Optimisez le transport** : le coût de 18 500 F représente environ 3,6 % du chiffre d’affaires total.");
+  assertEquals([r.status, r.appels, r.verification.status], ["rewritten", 0, "accepted"]);
+});

@@ -166,6 +166,18 @@ const blocsTableau = (t: string) => [...t.matchAll(/(?:^[ \t]*\|.*\|?[ \t]*(?:\n
 const nbCases = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").length;
 
 /** Tout ce que le Verifier peut prouver ou mettre en doute dans un texte. Aucun modèle n'est appelé. */
+// « 18 500 F représentent 13 % du chiffre d'affaires » : la part se vérifie quand le total est connu.
+const E = "[\\s\\u2060]*", ARGENT = "(?:f(?:rancs?)?(?:[ \\u00a0]?cfa)?|fcfa|xof|€|euros?|\\$)(?![\\p{L}])";
+const PART = new RegExp(`(?<![\\d.,])(${N})${E}${ARGENT}[^.!?\\n%\\d]{0,40}?(?:repr[ée]sent\\p{L}+|correspond(?:ent)? [àa]|[ée]quiva(?:ut|lent) [àa]|soit)${E}(?:(?:environ|pr[èe]s de|[àa] peu pr[èe]s|presque|seulement|donc)${E})*(${N})${E}%${E}(?:du|de (?:votre|ton|la|son)|des?)${E}(chiffre d['’]affaires|b[ée]n[ée]fice|budget|prix (?:de vente|d['’]achat)|co[ûu]t total|total)(?![\\p{L}])(?!${E}(?:hors|net|brut|mensuel|annuel|par|d['’]achat|de vente))`, "giu");
+const VENTE = new RegExp(`(?<!\\p{L})(?:vend\\p{L}*|vendu\\p{L}*)${E}(${N})${E}[\\p{L}'’ -]{2,40}?${E}[àa]${E}(${N})${E}${ARGENT}`, "giu");
+/** Total portant ce nom : écrit une seule fois dans la demande ou la réponse, ou quantité × prix de vente de la demande. */
+function totalNomme(nom: string, dit: string, net: string): { n: number; detail: string } | null {
+  const vus = new Map<number, string>(), r = new RegExp(`(?<!\\p{L})${nom.replace(/['’]/g, "['’]")}(?:${E}total)?${E}(?::|=|est de|est|s['’][ée]l[èe]ve [àa]|de)${E}(${N})${E}${ARGENT}`, "giu");
+  for (const m of `${dit}\n${net}`.matchAll(r)) vus.set(lectures(m[1])[0], m[1].trim());
+  if (!vus.size && /affaires/i.test(nom)) for (const m of dit.matchAll(VENTE)) vus.set(lectures(m[1])[0] * lectures(m[2])[0], `(${m[1].trim()} × ${m[2].trim()})`);
+  return vus.size === 1 ? { n: [...vus][0][0], detail: [...vus][0][1] } : null;
+}
+
 export function constater(texte: string, c: Contexte): Issue[] {
   const out: Issue[] = [], net = masque(texte), connus = new Set([...nombresDe(c.dit), ...(c.valides ?? []), 100]), ref = plat(`${c.dit} ${c.extraits ?? ""}`);
   // Un nombre est établi s'il vient de la personne, des sources, d'un usage courant, ou s'il est écrit ailleurs dans la réponse :
@@ -173,6 +185,12 @@ export function constater(texte: string, c: Contexte): Issue[] {
   const sourcesN = new Set(nombresDe(c.extraits ?? "")), etabli = (n: number, f: Faux) => connus.has(n) || COURANTS.has(n) || sourcesN.has(n) || (() => { const [a, z] = [texte.lastIndexOf(f.expression, f.debut), f.fin]; return a >= 0 && nombresDe(`${texte.slice(0, a)} § ${texte.slice(z)}`).includes(n); })();
   const dire = (i: Omit<Issue, "phrase">) => out.push({ ...i, phrase: bornes(texte, i.at[0]) });
   for (const f of calculsFaux(texte)) dire({ type: "calculation_error", severity: "high", original_value: f.ecrit, verified_value: commeAvant(f.juste, f.ecrit), evidence: { kind: "calculator", detail: `${f.expression} = ${f.juste}` }, at: [f.debut, f.fin], sure: f.nombres.every((n) => etabli(n, f)) });
+  for (const m of net.matchAll(PART)) {
+    const t = totalNomme(m[3], c.dit.split("\n")[0], net), x = lectures(m[1])[0], p = lectures(m[2])[0]; if (!t || !(t.n > 0) || x > t.n) continue;
+    const vrai = x / t.n * 100; if (Math.abs(vrai - p) <= Math.max(0.6, vrai * 0.1)) continue;
+    const j = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(vrai), at = m.index + m[0].indexOf(m[2], m[1].length);
+    dire({ type: "calculation_error", severity: "high", original_value: m[2], verified_value: j, evidence: { kind: "calculator", detail: `${m[1].trim()} ÷ ${t.detail} = ${j} %` }, at: [at, at + m[2].length], sure: connus.has(x) });
+  }
   // Résultat attendu, calculé par Aura, remplacé dans la réponse par un autre nombre que rien ne justifie.
   if (c.resultat && !/[=≈]/.test(net)) {
     const r = c.resultat, pres = nombresDe(net).some((n) => Math.abs(n - Math.abs(r.resultat)) <= Math.max(0.005, Math.abs(r.resultat) * 0.005)), noms = (plat(r.nom).match(/[a-z]{5,}/g) ?? []);
