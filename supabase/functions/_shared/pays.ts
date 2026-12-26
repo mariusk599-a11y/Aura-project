@@ -63,3 +63,24 @@ const PAPIERS = /(?<!\p{L})(formalit[ée]s?|d[ée]marches?|papiers?|autorisation
 export const formalitesCommerce = (m: string): boolean => OUVRIR.test(m) && PAPIERS.test(m);
 /** « Mon projet : ouvrir une boutique » : un conseil, où les organismes ne doivent pas être inventés. */
 export const projetCommerce = (m: string): boolean => OUVRIR.test(m);
+
+/**
+ * Secours médicaux par pays. Relevé le 26 décembre 2026 : conseils aux voyageurs du gouvernement britannique (gov.uk, « Getting help »),
+ * recoupé pour la Côte d'Ivoire avec le gouvernement ivoirien (SAMU 185, pompiers 180). À relire deux fois par an.
+ */
+const SECOURS: Record<string, string> = {
+  ci: "185 (SAMU) ou 180 (pompiers)", sn: "15 (ambulance) ou 18 (pompiers)", ml: "15 (ambulance) ou 18 (pompiers)", bf: "18 (ambulance et pompiers)", bj: "118 (ambulance et pompiers)",
+  tg: "8200 (ambulance) ou 118 (pompiers)", ne: "15 (ambulance) ou 18 (pompiers)", cm: "112 (ambulance) ou 119 (pompiers)", td: "112 ou 18 (ambulance et pompiers)", mg: "117 depuis un mobile, 17 depuis un fixe (ambulance)",
+  ma: "150 (ambulance)", dz: "1021 (ambulance) ou 14 (pompiers)", tn: "190 (ambulance) ou 198 (pompiers)", gh: "112 (ambulance)", ng: "112", fr: "15 ou 112", be: "112", ch: "144 (ambulance) ou 112", ca: "911", us: "911", uk: "999",
+};
+/** Pays sans numéro national fiable : attendre au téléphone ferait perdre du temps. */
+const SANS_NUMERO = ["gn", "cg", "cd", "ga"];
+const AILLEURS = "le numéro d'urgence de votre pays (112 dans l'Union européenne et dans de nombreux pays, 911 en Amérique du Nord, 999 au Royaume-Uni, 15 ou 112 en France, 185 en Côte d'Ivoire)";
+/** Suite de « appelez … ». */
+export const secours = (p: Pays | null): string => p && SECOURS[p.tld] ? `le ${SECOURS[p.tld]}, numéro d'urgence pour ${p.nom}` : AILLEURS;
+export function consigneSecours(p: Pays | null): string {
+  const n = p && SECOURS[p.tld];
+  return "[Urgence : si ce que la personne décrit déjà est grave (douleur à la poitrine, mal à respirer, perte de connaissance, saignement abondant, paralysie soudaine, produit avalé ou respiré, convulsions), ta PREMIÈRE phrase lui dit d'appeler les secours maintenant, sans « si » ni liste de signes à vérifier d'abord. "
+    + (n ? `Numéros vérifiés pour ${p.nom} : ${n}. Donne seulement ceux-là, aucun numéro d'un autre pays.` : p && SANS_NUMERO.includes(p.tld) ? `${p.nom} n'a pas de numéro national fiable : dis de se faire conduire tout de suite à l'hôpital ou à la clinique la plus proche, et n'invente aucun numéro.` : "Pays inconnu : dis « le numéro d'urgence de votre pays », avec 112 et 911 comme exemples, et n'en invente aucun autre.")
+    + " Si l'attente est longue, dis de se faire conduire aux urgences, jamais de conduire soi-même.]";
+}

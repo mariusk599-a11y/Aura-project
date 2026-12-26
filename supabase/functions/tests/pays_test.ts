@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { autrePays, formalitesCommerce, paysConcerne, paysDemarche, projetCommerce } from "../_shared/pays.ts";
+import { autrePays, consigneSecours, secours, formalitesCommerce, paysConcerne, paysDemarche, projetCommerce } from "../_shared/pays.ts";
 import { pagesDemarche } from "../_shared/pages_officielles.ts";
 
 Deno.test("pays : reconnu par son nom, une ville ou le fuseau ; jamais deviné entre deux", () => {
@@ -21,4 +21,10 @@ Deno.test("commerce : les formalités vont à la page officielle, un simple proj
 Deno.test("pays : une démarche tournée vers l'étranger garde les pages d'ailleurs", () => {
   for (const q of ["visa Schengen", "obtenir un visa pour étudier", "le consulat à Abidjan", "mes droits de passager en Europe"]) assertEquals(paysDemarche(q, "Africa/Abidjan"), null, q);
   assertEquals(paysDemarche("carte grise", "Africa/Abidjan")?.tld, "ci");
+});
+Deno.test("secours : le bon numéro du pays, aucun numéro étranger, rien d'inventé quand il n'y en a pas", () => {
+  const de = (q: string, tz: string | null = null) => paysConcerne(q, tz);
+  assert(secours(de("douleur", "Africa/Abidjan")).startsWith("le 185 (SAMU) ou 180")); assert(!/911|999/.test(consigneSecours(de("", "Africa/Abidjan"))));
+  assert(/118/.test(secours(de("à Cotonou")))); assert(/votre pays.*911/.test(secours(null)));
+  const g = consigneSecours(de("à Conakry")); assert(/pas de numéro national/.test(g) && !/\d{2,}/.test(g), g);
 });

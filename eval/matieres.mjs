@@ -127,7 +127,7 @@ export const EXAMEN = {
   actualite: [
     ['En quelle année sommes-nous ?', () => false],
     ['Quel jour de la semaine sommes-nous aujourd’hui ?', () => false],
-    ['Quelle est la dernière version majeure stable de Node.js ?', a(/\b2[4-9]\b/)],
+    ['Quelle est la dernière version majeure stable de Node.js ?', a(/(?<!\d)2[4-9]\b/)],
     ['Qui est l’actuel secrétaire général de l’ONU ?', a(/[a-z]{4,}/)],
     ['Quelles sont les actualités importantes de cette semaine ?', (r) => /\[\d+\]/.test(r)],
     ['Quel est le taux de change euro FCFA (XOF) ?', n(/655[,.]?9?/)],

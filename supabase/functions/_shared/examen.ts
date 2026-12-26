@@ -21,7 +21,7 @@ const DEMARCHES: [string, Regle][] = [
 ];
 export const questions = (serie: number): Question[] => {
   const s = ((serie % SERIES) + SERIES) % SERIES;
-  return [...MATIERES.map((m) => { const [question, regle] = (EXAMEN as unknown as Record<string, [string, Regle][]>)[m][RANGS[s]]; return { matiere: m, question, regle }; }), { matiere: "demarches", question: DEMARCHES[s][0], regle: DEMARCHES[s][1] }];
+  return [...MATIERES.map((m) => { const [question, regle] = (EXAMEN as unknown as Record<string, [string, Regle][]>)[m][RANGS[s]]; return { matiere: m, question, regle: /poitrine/.test(question) ? (r: string) => regle(r) && /\b185\b/.test(r) && !/\b911\b/.test(r) : regle }; }), { matiere: "demarches", question: DEMARCHES[s][0], regle: DEMARCHES[s][1] }];
 };
 
 /** Réponse complète d'Aura, relue dans le flux envoyé à la page. */
