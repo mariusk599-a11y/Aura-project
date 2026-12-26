@@ -25,6 +25,7 @@ srv.listen(4241, async () => {
     await ouvrir(); const t = await p.innerText('#sheetBody');
     check(/Chaque jour à 7 h 30 · prochaine fois/.test(t), 'horaire et prochaine fois écrits'); check(/En pause · 1 partie sur 3/.test(t), 'avancement réel de la mission longue'); check(/Non aboutie · Services indisponibles/.test(t), 'échec dit tel quel');
     check(!(await p.evaluate(() => window.pirate)) && await p.locator('#sheetBody img').count() === 0, 'aucun code exécuté depuis un titre');
+    const [ra, rb] = await Promise.all(['#tRegion', '#tHeure'].map((x) => p.locator(x).boundingBox())); check(ra.x + ra.width < rb.x && Math.abs(ra.y - rb.y) < 2, 'région et heure côte à côte, sans se chevaucher');
     if (process.env.CAPTURE) await p.screenshot({ path: process.env.CAPTURE });
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'rien ne dépasse de l’écran');
     await p.click('[data-tache="t1"] [data-t="pause"]'); await p.waitForSelector('[data-tache="t1"] [data-t="reprendre"]'); check(appels[0]?.p_pause === true, 'mise en pause envoyée');
