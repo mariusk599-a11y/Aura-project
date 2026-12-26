@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { consigneEchecs, direFiche, enregistrer, ficheDe, ficheDemarche, ficheDocument } from "../_shared/mission.ts";
 import { comprendreDemande } from "../_shared/intention.ts";
+import { defautsFichier, documentsDesBlocs, sansRubriquesVides } from "../_shared/fichiers.ts";
 import { executer, menerTableau } from "../_shared/planificateur.ts";
 
 Deno.test("mission : « fait » exige une preuve et rien en attente", () => {
@@ -40,4 +41,14 @@ Deno.test("mission : un outil resté en panne est dit au modèle, un outil répa
   const r = { outil: "chercher_web", cause: "passagere" as const, essais: 2, ms: 1 };
   assertEquals(consigneEchecs([{ ...r, issue: "reparee" }]), ""); assertEquals(consigneEchecs([{ ...r, cause: "limite", issue: "arretee" }]), "");
   assert(consigneEchecs([{ ...r, issue: "arretee" }]).includes("la recherche sur internet n'a pas abouti (le service n'a pas répondu)"));
+});
+// Constaté en vrai le 26/12/2026 : une demande de lettre complète était refusée à cause des coordonnées entre crochets.
+Deno.test("mission document : une lettre aux coordonnées à remplir est remise ; un CV creux reste refusé", () => {
+  const corps = "Madame, Monsieur,\n\nJe sollicite un congé de cinq jours, du 11 au 15 janvier 2027, pour une raison familiale. Je préparerai la passation de mes dossiers avant mon départ et resterai joignable en cas d'urgence.\n\nJe vous remercie de votre attention et vous prie d'agréer mes salutations distinguées.";
+  const lettre = `# Demande de congé\n\n## Expéditeur\n[Prénom Nom]\n[Fonction]\n[Adresse]\n\n## Destinataire\n[Nom du directeur]\n[Entreprise]\n\n## Objet : demande de congé\n${corps}\n\n## Signature\n[Signature]`;
+  assertEquals(defautsFichier(lettre, "docx").bloquants, []);
+  assertEquals(defautsFichier(`# CV\n\n## Profil\n[Profil]\n\n## Expériences\n[Expériences]\n\n## Formation\n[Formation]\n\n${corps}`.replace(corps, ""), "docx").bloquants.length > 0, true);
+  const troue = `Voici.\n\n\`\`\`fichier\ndocx | Lettre\n${lettre}\n\n## Pièces jointes\n\n## Annexes\n[à compléter]\n\`\`\``, net = sansRubriquesVides(troue);
+  assertEquals(net.retirees, ["Pièces jointes", "Annexes"]); const d = documentsDesBlocs(net.texte)[0]; assert(d.includes("## Signature") && d.includes("cinq jours") && !d.includes("Annexes")); assertEquals(sansRubriquesVides(net.texte), { texte: net.texte, retirees: [] });
+  assert(direFiche(ficheDocument("docx", [d], [], { retirees: net.retirees })).includes("« Annexes », retiré du document"));
 });

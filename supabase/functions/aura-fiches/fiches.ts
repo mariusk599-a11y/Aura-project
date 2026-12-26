@@ -2,7 +2,7 @@
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
-import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
+import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { OUTILS } from "../_shared/outils.ts";
@@ -1437,11 +1437,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             const mieux = await hostedChat([...messages, { role: "assistant", content: out.text }, { role: "user", content: consigneReprise([...vu.bloquants, ...vu.forme]) }], () => {}, { ...reglages, secours: undefined }).catch(() => null);
             if (mieux && !mieux.coupe) { const avantReprise = out.text; out.text = nomsExacts(rangerFichier(mieux.text, fichier), fichier.source); const neuf = juger(); if (!vu.bloquants.length && (!neuf || neuf.bloquants.length)) out.text = avantReprise; else vu = neuf; }
           }
+          // Encore des rubriques vides après la reprise : elles partent, le reste du document est remis s'il est bon.
+          let retirees: string[] = [];
+          if (vu?.bloquants.length) { const garde = out.text, net = sansRubriquesVides(garde); if (net.retirees.length) { out.text = net.texte; const neuf = juger(); if (neuf && !neuf.bloquants.length) { vu = neuf; retirees = net.retirees; } else out.text = garde; } }
           constats.push({ controle: "fichier", etat: vu?.bloquants.length || !aUnFichier(out.text) ? "reserve" : "ok" });
           if (vu?.bloquants.length) out.text = demanderContenu(genre?.nom ?? "les renseignements nécessaires pour ce document", fichier.format, body.lang);
           else if (aUnFichier(out.text)) {
             // Étape 7 : l'état du travail vient du contrôle du fichier, pas de ce que le modèle en dit.
-            const f = ficheDocument(fichier.format, documentsDesBlocs(out.text), vu?.forme ?? [], { modele: fichier.modele, coupe: Boolean(out.coupe) }), dit = direFiche(f, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"));
+            const f = ficheDocument(fichier.format, documentsDesBlocs(out.text), vu?.forme ?? [], { modele: fichier.modele, coupe: Boolean(out.coupe), retirees }), dit = direFiche(f, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"));
             console.log("aura-mission", JSON.stringify({ etat: f.etat, document: fichier.format, restent: f.restent.length }));
             if (dit) out.text = `${out.text.trim()}\n\n${dit}`;
           }

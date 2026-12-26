@@ -109,15 +109,25 @@ export const travailleSur = (message: string) => { const t = plat(message); retu
 export const sansMatiere = (message: string) => { const t = plat(message); return genreDe(message)?.nom === "votre CV" && NOUVEAU.test(t) && t.split(" ").length <= 16 && !/\d/.test(t); };
 
 /** Contrôle avant de remettre un fichier : un document vide, trop court ou sans structure n'est jamais livré. */
+const LETTRE = /\b(?:madame|monsieur|dear|objet ?:|subject ?:)/;
+/** Rubriques sans contenu. Dans une lettre, les coordonnées, la date et la signature entre crochets sont normales : la personne les remplit. */
+const vide = (x: string) => x.replace(/\[[^\]\n]{2,60}\](?!\()/g, "").replace(/\*[^*\n]{2,30}:\s*\*/g, "").replace(/[^\p{L}\p{N}]+/gu, "").length < 3;
+const A_REMPLIR = /\b(?:expediteur|destinataire|coordonnees?|signatures?|signataires?|dates?|lieu|adresses?|contact|en-?tete|vos informations|sender|recipient|address)\b/;
+const rubriques = (doc: string) => doc.split(/^(?=#{2,3}\s)/m).filter((x) => /^#{2,3}\s/.test(x)).map((x) => { const n = x.indexOf("\n"), titre = n < 0 ? x : x.slice(0, n), corps = n < 0 ? "" : x.slice(n); return { x, titre: titre.replace(/^#+\s*/, "").trim(), vide: vide(corps) && !(A_REMPLIR.test(plat(titre)) && /\[[^\]\n]{2,60}\]/.test(corps)) }; });
+/** Un bon document dont il reste des rubriques vides : elles sont retirées plutôt que de tout refuser. `retirees` est dit à la personne. */
+export function sansRubriquesVides(texte: string): { texte: string; retirees: string[] } {
+  const retirees: string[] = [];
+  return { texte: texte.replace(new RegExp(BLOC.source, "g"), (b, tete: string, doc: string) => { let d = doc; for (const r of rubriques(doc).filter((r) => r.vide)) { d = d.replace(r.x, () => ""); retirees.push(r.titre); } return d === doc ? b : `\n\`\`\`fichier\n${tete.trim()}\n${d.trim()}\n\`\`\`\n`; }), retirees };
+}
 export function defautsFichier(doc: string, f: Format, modele = false): { bloquants: string[]; forme: string[] } {
   const bloquants: string[] = [], forme: string[] = [], TROU = /\[[^\]\n]{2,60}\](?!\()/g, trous = doc.match(TROU) ?? [], plein = doc.replace(TROU, "").replace(/[#*_|>\s:-]+/g, " ").trim(), rangs = doc.split("\n").filter((x) => /^\s*\|.+\|\s*$/.test(x) && !/^[\s|:-]+$/.test(x)).length;
   if (f === "xlsx") { if (rangs < 3) bloquants.push("le tableau est vide ou presque vide"); return { bloquants, forme }; }
   if (plein.length < (modele ? 450 : 250) && rangs < 4) bloquants.push("le document est trop court pour être utile");
-  if (!modele && trous.length >= 4 && (plein.length < 500 || plein.length / trous.length < 45)) bloquants.push("il y a trop de passages à compléter");
-  const parties = doc.split(/^#{2,3}\s+.*$/m).slice(1), vides = parties.filter((x) => x.replace(TROU, "").replace(/\*[^*\n]{2,30}:\s*\*/g, "").replace(/[^\p{L}\p{N}]+/gu, "").length < 3).length;
+  if (!modele && trous.length >= 4 && (plein.length < (LETTRE.test(plat(doc)) ? 250 : 500) || plein.length / trous.length < (LETTRE.test(plat(doc)) ? 25 : 45))) bloquants.push("il y a trop de passages à compléter");
+  const parties = rubriques(doc), vides = parties.filter((x) => x.vide).length;
   if (/\b(?:desolee? pour|copie[rz]?[- ](?:coller )?(?:ce texte|dans un document)|copie[eé]e? dans un document|dites[- ]m['’]en|prete? a etre copie)/.test(plat(doc))) bloquants.push("une phrase de conversation (excuse, conseil) est restée dans le document");
   if (vides >= 2 && vides >= parties.length / 3) bloquants.push("plusieurs rubriques sont vides : remplis-les avec ce qui est connu, ou retire-les");
-  if (plein.length > 900 && parties.length < 2 && !/\b(?:madame|monsieur|dear|objet ?:|subject ?:)/.test(plat(doc))) forme.push("il manque des rubriques avec des titres ##");
+  if (plein.length > 900 && parties.length < 2 && !LETTRE.test(plat(doc))) forme.push("il manque des rubriques avec des titres ##");
   if (modele && trous.length < 3) forme.push("les champs personnels doivent être entre crochets, par exemple [Prénom Nom]");
   const sobre = doc.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   if (/^##\s.*experience/m.test(sobre) && !/^##\s.*(?:competence|skills)/m.test(sobre)) forme.push("il manque la rubrique Compétences");

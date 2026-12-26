@@ -35,15 +35,16 @@ export function consigneEchecs(reprises: Reprise[]): string {
 
 const FICHIER: Record<string, string> = { docx: "Word", pdf: "PDF", xlsx: "Excel" }, champs = (doc: string) => (doc.match(/\[[^\]\n]{2,60}\](?!\()/g) ?? []).length;
 /** Un fichier remis : `defauts` sont ceux que le contrôle voit encore après la reprise. Seuls ceux qui touchent au fond sont dits. */
-export function ficheDocument(format: string, docs: string[], defauts: string[], o: { modele?: boolean; coupe?: boolean } = {}): Fiche {
+export function ficheDocument(format: string, docs: string[], defauts: string[], o: { modele?: boolean; coupe?: boolean; retirees?: string[] } = {}): Fiche {
   const n = champs(docs.join("\n")), restent: Reste[] = defauts.flatMap((d): Reste[] => {
     const x = /^(?:calcul faux|ligne \d+)/i.test(d) ? { quoi: `un calcul à revoir, ${d.replace(/^calcul faux : /, "")}` }
       : /^il manque des informations du document d'origine/.test(d) ? { quoi: `des éléments de votre document d'origine n'ont pas été repris : ${d.split(" : ").slice(1).join(" : ")}` }
       : /^des années ne sont pas/.test(d) ? { quoi: `des années à vérifier, absentes de votre document : ${d.split(" : ").slice(1).join(" : ")}` } : null;
     return x ? [x] : [];
   });
+  if (o.retirees?.length) restent.push({ quoi: `${o.retirees.map((t) => `« ${t.slice(0, 50)} »`).join(", ")}, retiré du document`, pourquoi: "je n'avais rien à y mettre" });
   if (o.coupe) restent.push({ quoi: "la fin du document", pourquoi: "il était trop long pour une seule réponse" });
-  if (n && !o.modele) restent.push({ quoi: `${n} passage${n > 1 ? "s" : ""} entre crochets à compléter`, pourquoi: "vous ne me l'avez pas indiqué" });
+  if (n && !o.modele) restent.push({ quoi: `${n} passage${n > 1 ? "s" : ""} entre crochets à compléter`, pourquoi: "à remplir par vous" });
   const nom = `${o.modele ? "modèle" : "fichier"} ${FICHIER[format] ?? ""}`.trim();
   return ficheDe("Rédiger un document", { faites: ["fichier"], restent, preuve: `${nom} créé et contrôlé${o.modele && n ? `, ${n} champs entre crochets à remplir` : ", aucune partie vide"}` });
 }
@@ -53,7 +54,7 @@ export function ficheDemarche(plan: { etapes: unknown[]; documents: unknown[]; s
   const restent: Reste[] = [], flous = (JSON.stringify(plan).match(/à vérifier auprès/gi) ?? []).length;
   if (!enregistre) restent.push({ quoi: "l'enregistrement dans « Mes démarches »", pourquoi: "la base n'a pas répondu, gardez cette page ouverte ou copiez le plan" });
   if (!plan.sources.length) restent.push({ quoi: "la confirmation par une source officielle", pourquoi: "je n'en ai pas trouvé cette fois" });
-  if (flous) restent.push({ quoi: `${flous} information${flous > 1 ? "s" : ""} à demander à l'administration`, pourquoi: "mes sources ne la donnent pas" });
+  if (flous) restent.push({ quoi: `${flous} information${flous > 1 ? "s" : ""} à demander à l'administration`, pourquoi: `mes sources ne ${flous > 1 ? "les" : "la"} donnent pas` });
   const n = plan.etapes.length, k = plan.sources.length;
   return ficheDe("Préparer une démarche", { faites: ["plan"], restent, preuve: `plan de ${n} étape${n > 1 ? "s" : ""} préparé${k ? ` à partir de ${k} source${k > 1 ? "s" : ""}` : ""}${enregistre ? " et enregistré" : ""}` });
 }
