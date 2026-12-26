@@ -1,6 +1,6 @@
 # Aura Voice : la voix d'Aura Core
 
-Aura Voice n'est pas une deuxième IA. La parole devient du texte, ce texte entre dans Aura Core (`aura-fiches`), et la réponse d'Aura Core est lue à voix haute. Détails techniques : `VOIX.md`.
+Aura Voice n'est pas un modèle conversationnel : c'est une interface vocale au service d'Aura Core, le cerveau conversationnel. La parole devient du texte, ce texte entre dans Aura Core (`aura-fiches`), et la réponse d'Aura Core est lue à voix haute. Détails techniques : `VOIX.md`.
 
 ## Architecture à respecter (demande du 26/12/2026)
 
@@ -42,6 +42,8 @@ Une compilation ou des tests réussis ne suffisent pas à déclarer Aura Voice t
 | Lecture relancée si la voix ne démarre pas | En place |
 | Rappels et tâches à voix haute | En place : confirmation de l'administrateur, rien sur une phrase mal entendue |
 | E-mail à voix haute | Refusé exprès : un e-mail se relit avant de partir |
+| Les paroles d'Aura ne se mélangent pas à celles de la personne | En place et testé en simulation : ses mots sont retirés de la phrase entendue et ne servent plus d'aide à la transcription ; à confirmer sur un vrai téléphone |
+| Modèle vocal propre à Aura | À faire : étapes V1 à V5 de `CAHIER_DES_CHARGES_MAITRE.md` |
 | « Réécouter » quand la voix échoue | En place : le texte reste à l’écran, un appui relit |
 | Mots personnels appris avec accord | À faire |
 | Tableau de bord de la voix | À faire |
