@@ -5,7 +5,7 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; morceaux?: (string | number)[]; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
@@ -14,7 +14,8 @@ async function demander(body: Record<string, unknown>, o: { quota?: boolean; ret
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     o.modeles?.push(`modèle ${JSON.parse(String(init?.body ?? "{}")).model}`);
     if (o.panne) return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
-    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
+    envois.push(String(init?.body)); if (o.morceaux) return new Response(o.morceaux.map((response) => `data: ${JSON.stringify({ response })}\n\n`).join("") + "data: [DONE]\n\n");
+    return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const r = o.retard ?? 0, s = {
     modeleSecours: o.secours, isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
@@ -182,6 +183,8 @@ Deno.test("essai du modèle Aura : lui seul rédige, Aura contrôle ; un visiteu
     await demander({ message: q, modele: "modele-aura-essai" }, { ...o, admin: true }); assert(versions.includes(true));
     const visiteur = await demander({ message: q, modele: "modele-aura" }, o); assert(/n'est plus proposé/.test(visiteur.brut) && !visiteur.envois.length, visiteur.brut);
     const public_ = await demander({ message: q, modele: "modele-aura", as_public: true }, { ...o, admin: true }); assert(!public_.envois.length);
+    // Cloudflare envoie chaque chiffre comme un nombre (0 compris), pas comme du texte.
+    const chiffres = await demander({ message: "Quelle est la hauteur de cette tour ?", modele: "modele-aura" }, { ...o, admin: true, morceaux: ["La tour", " mesure ", 3, 0, 0, " mètres."] }); assert(/300 mètres/.test(chiffres.texte), chiffres.texte);
     const faux = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "autre-cle" }); assert(!faux.envois.length, "mauvaise clé de service acceptée");
     const examen = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456" }); assert(examen.envois.length && examen.envois.every((x) => JSON.parse(x).lora), examen.brut);
     const muet = await demander({ message: q, modele: "modele-aura" }, { admin: true, secours: async () => null }); assert(!muet.envois.length, "aucun remplaçant");

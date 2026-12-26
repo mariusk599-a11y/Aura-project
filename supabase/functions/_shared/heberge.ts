@@ -201,7 +201,8 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       const payload = line.slice(5).trim();
       if (payload === "[DONE]") return out;
       let piece = "";
-      try { const j = JSON.parse(payload); if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; piece = j?.choices?.[0]?.delta?.content ?? (typeof j?.response === "string" ? j.response : ""); } catch { continue; }
+      // Cloudflare envoie un chiffre seul comme un nombre.
+      try { const j = JSON.parse(payload); if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
       if (!piece) continue;
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
