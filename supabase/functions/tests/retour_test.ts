@@ -17,10 +17,9 @@ Deno.test("retour : la réponse est prouvée, corrigée ou laissée ; jamais rem
 });
 
 const ID = "22222222-2222-4222-8222-222222222222";
-async function jouer(seconde: string, reprise: string, premiere = "Le SMIG au Portugal est de 1 150 euros par mois [1].") {
+async function jouer(seconde: string, reprise: string, premiere = "Le SMIG au Portugal est de 1 150 euros par mois [1].", message = "Quel est le tarif du SMIG actuel au Portugal ?") {
   const vrai = globalThis.fetch, dit = console.log, logs: string[] = [], recherches: string[] = [], envois: string[] = []; let sources: unknown[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); console.log = (...a: unknown[]) => { logs.push(a.join(" ")); };
-  const message = "Quel est le tarif du SMIG actuel au Portugal ?";
   const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async (...a: unknown[]) => { sources = a; }, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => true, history: async () => [{ role: "user", content: message }], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
   const page = (t: string) => new Response(`<html><head><title>SMIG</title></head><body><main><p>${t}</p><p>${"Le salaire minimum protège les travailleurs et change selon les pays. ".repeat(8)}</p></main></body></html>`, { headers: { "content-type": "text/html" } });
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
@@ -47,4 +46,8 @@ Deno.test("retour, parcours complet : prouvée par la nouvelle source, ou toujou
 });
 Deno.test("retour : une réponse déjà prouvée ne coûte aucune recherche de plus", async () => {
   const r = await jouer("x", "x", "Le tarif du SMIG actuel au Portugal est fixé par la loi [1]."); assertEquals(etat(r.logs), "");
+});
+Deno.test("comprendre, parcours complet : Aura raisonne seule, sans recherche ni réserve", async () => {
+  const r = await jouer("x", "x", "L'âge dépend de l'année de naissance, car la réforme avance par étapes : chaque génération attend un peu plus.", "Pourquoi l'âge de la retraite dépend de l'année de naissance ?");
+  assertEquals(r.recherches, []); assert(r.envois.some((e) => e.includes("Comprendre d'abord"))); assert(!/À vérifier|site officiel/.test(r.fin), r.fin); assert(r.fin.includes("chaque génération"), r.fin);
 });

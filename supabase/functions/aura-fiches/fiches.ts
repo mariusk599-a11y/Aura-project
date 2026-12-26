@@ -6,7 +6,7 @@ import { completer, ficheParties, partieAbsente, partiesDe } from "../_shared/pa
 import { fidele, incoherences, messagesHarmoniser, reparer } from "../_shared/coherence.ts";
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { choisirApresRetour, consigneRetour, rechercheCiblee, sansPreuve } from "../_shared/retour.ts";
-import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, garderOfficiels, officielRecent } from "../_shared/jugement.ts";
+import { aConfirmer, aOuvrir, citationsJustes, consigneSources, etiquette, type Juge, juger, passage, reserveSources, garderOfficiels, officielRecent, seComprend, CONSIGNE_COMPRENDRE } from "../_shared/jugement.ts";
 import { consigneProbleme, controler, probleme, resoudreEquations } from "../_shared/resoudre.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, CONSIGNE_SUITE, suiteDuFil, sansRubriquesVides, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts";
@@ -1243,8 +1243,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const titulaire = TITULAIRE.test(lisible) && chercher;
     const knowledgeQuestion = !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     // Ce qui a pu changer depuis l'apprentissage du modèle : la page est ouverte, la date et l'origine sont regardées.
-    const change = titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible); let deRegle = false, juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
-    if (knowledgeQuestion && !officielles.length && webSearchAvailable() && (!body.voice || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
+    const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
+    if (knowledgeQuestion && !comprendre && !officielles.length && webSearchAvailable() && (!body.voice || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|recours|consulat|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(lisible) || CREER_ENTREPRISE.test(lisible) || formalitesCommerce(lisible);
@@ -1362,6 +1362,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
     const sien = codeDemande || laSuite || parleDuSite(body.message) ? siteDuFil((await historyP).slice(0, -1)) ?? (parleDuSite(body.message) ? findLinks(body.message)[0] : null) : null;
     if (sien && !body.voice) noteLien += `\n\n${consigneSite(sien)}`;
+    if (comprendre && !body.voice) noteLien += `\n\n${CONSIGNE_COMPRENDRE}`;
     if (juges.length && !body.voice) noteLien += `\n\n${consigneSources(juges, change, deRegle)}`;
     if (pb && !decision) noteLien += `\n\n${consigneProbleme(pb, exact)}`;
     const echecs = body.voice ? "" : consigneEchecs(agir.reprises); if (echecs) noteLien += `\n\n${echecs}`;

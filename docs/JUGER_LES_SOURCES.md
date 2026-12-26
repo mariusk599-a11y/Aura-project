@@ -14,3 +14,6 @@ Fichier : `_shared/jugement.ts`. Aucun modèle n'est appelé. Les contrôles dé
 
 **Journal.** `aura-sources` et `aura-citations` : des nombres seulement, jamais le texte.
 **Tests.** `tests/jugement_test.ts` et « sources » dans `tests/applications_test.ts`, avec un moteur de recherche et un modèle simulés.
+
+## Comprendre avant de consulter
+La logique d'une situation (« pourquoi l'âge dépend de l'année de naissance ? ») s'explique par le raisonnement d'Aura, sans recherche ni renvoi à un site officiel (`seComprend`). Un chiffre exact qui change avec la loi ou l'année, une valeur du moment, ou une demande de sources de la personne se vérifie toujours. La réserve « site officiel » n'apparaît que si la réponse donne des chiffres.

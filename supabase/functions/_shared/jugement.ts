@@ -12,6 +12,12 @@ const plat = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCas
 const A_CONFIRMER = /\b(?:loi|legislation|reglementation|decret|smig|smic|salaire minimum|age (?:legal|limite|de la retraite)|date limite|delai (?:legal|pour)|conditions? (?:pour|d')|tarifs?|combien (?:coute|coutent|faut-il payer)|frais (?:de|d')|taux (?:de|d')|horaires?|droits? de douane|taxes?|bareme|amende|population|record|classement|encore (?:en vie|ouverte?|valable|obligatoire))\b/;
 export const aConfirmer = (message: string): boolean => A_CONFIRMER.test(plat(message));
 
+/** « Pourquoi l'âge dépend de l'année de naissance ? » : cela se comprend et s'explique, sans site à consulter. Une valeur du moment, une date ou une demande de sources se vérifie toujours. */
+const COMPRENDRE = /\b(?:de quoi depend(?:ent)?|pourquoi .{0,80}\bdepend(?:ent|ait)?|(?:quelle est la|quel est le|explique[rz]?(?:[- ]moi)?(?: la| le)?) (?:logique|principe|raisonnement)|comment (?:fonctionne(?:nt)?|marche(?:nt)?)|a quoi ser(?:t|vent))\b/;
+const VALEUR_DU_MOMENT = /\b(?:combien|quel(?:le)?s? (?:est|sont) (?:l'age|le (?:taux|tarif|prix|montant|delai|salaire)|la (?:date|loi))|a quel age|actuel\w*|aujourd'hui|en ce moment|cette annee|dernie\w+|nouve(?:au|lle)\w*|en vigueur|sources?|officiel\w*|verifie\w*|preuves?|liens?|(?:19|20)\d\d)\b/;
+export const seComprend = (message: string): boolean => { const m = plat(message); return COMPRENDRE.test(m) && !VALEUR_DU_MOMENT.test(m); };
+export const CONSIGNE_COMPRENDRE = "[Comprendre d'abord : la personne veut la logique. Explique-la avec tes propres connaissances et ton raisonnement (de quoi cela dépend, pourquoi, un exemple simple), sans renvoyer à un site officiel. Si un chiffre exact peut changer avec la loi ou l'année, ne le donne pas comme certain.]";
+
 const domaine = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
 const mots = (t: string) => plat(t).match(/[a-z0-9]{3,}/g) ?? [];
 const suites = (t: string) => { const m = mots(t), s = new Set<string>(); for (let i = 0; i + 5 <= m.length; i++) s.add(m.slice(i, i + 5).join(" ")); return s; };
@@ -77,7 +83,7 @@ export const independantes = (l: Juge[]): number => l.filter((x) => x.niveau !==
 export function consigneSources(l: Juge[], change: boolean, regle = false): string {
   if (!l.length) return "";
   const n = independantes(l), recentes = l.some((x) => x.niveau !== "faible" && x.ans !== null && x.ans <= 2), offi = l.some((x) => x.niveau === "officiel");
-  return `[Juger les sources : préfère l'organisme officiel et la plus récente. Si deux sources donnent des valeurs différentes, dis-le en une phrase, avec les deux valeurs, et explique laquelle tu retiens. Plusieurs textes de même origine ne comptent que pour un.${n === 0 ? " Aucune source solide ici : parle au conditionnel." : change && n === 1 && !offi ? " Une seule source indépendante : n'écris pas que c'est confirmé." : ""}${change && !recentes && !offi ? " Aucune source récente : dis de quand date l'information et où la vérifier." : ""}${regle ? " Pour une règle, suis le texte officiel en vigueur, avec ses cas (année de naissance, situation) ; un projet, un vote ou un amendement n'est pas encore la loi : ne l'annonce pas comme acquis." : ""}]`;
+  return `[Juger les sources : préfère l'organisme officiel et la plus récente. Si deux sources donnent des valeurs différentes, dis-le en une phrase, avec les deux valeurs, et explique laquelle tu retiens. Plusieurs textes de même origine ne comptent que pour un.${n === 0 ? " Aucune source solide ici : parle au conditionnel." : change && n === 1 && !offi ? " Une seule source indépendante : n'écris pas que c'est confirmé." : ""}${change && !recentes && !offi ? " Aucune source récente : dis de quand date l'information et où la vérifier." : ""}${regle ? " Explique d'abord la logique de la règle avec ton propre raisonnement : de quoi elle dépend (année de naissance, situation, pays) ; ce qui relève du bon sens ou des connaissances communes n'a besoin d'aucune source. Les sources servent aux chiffres exacts qui changent : donne les différents cas, pas une seule valeur pour tous ; un projet, un vote ou un amendement n'est pas encore la loi : ne l'annonce pas comme acquis." : ""}]`;
 }
 
 // ─── Chaque chiffre cité doit se lire dans SA source ───
@@ -103,6 +109,7 @@ export function reserveSources(texte: string, citees: Juge[], change: boolean, r
   if (!citees.length || /à (?:vérifier|confirmer)|vérifiez|confirmez|je n'ai pas pu|non confirmé|seule source|date de \d{4}|selon une seule/i.test(texte)) return "";
   if (citees.every((x) => x.niveau === "faible" || x.interesse)) return "\n\n**À vérifier :** je n'ai trouvé cette information que dans des sources peu sûres.";
   if (change && !citees.some((x) => x.niveau === "officiel") && citees.every((x) => x.ans !== null && x.ans > 2)) return `\n\n**À vérifier :** mes sources datent d'au moins ${Math.floor(Math.min(...citees.map((x) => x.ans!)))} ans, et cette information a pu changer.`;
-  if (regle && sansOfficiel(citees)) return "\n\n**À vérifier :** je n'ai pas trouvé cette règle sur un site officiel, seulement sur d'autres sites.";
+  // Seuls des chiffres exacts appellent cette réserve ; la logique de la règle n'a pas à être confirmée.
+  if (regle && sansOfficiel(citees) && /\d{2}/.test(texte.replace(/\[\d{1,2}\]/g, ""))) return "\n\n**À vérifier :** ces chiffres peuvent changer, et je ne les ai pas trouvés sur un site officiel.";
   return "";
 }
