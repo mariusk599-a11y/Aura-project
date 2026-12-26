@@ -37,7 +37,7 @@ export function effortRaisonnement(message: string, voice = false): EffortRaison
 
   const forts = FORT.filter((signal) => signal.test(m)).length;
   const moyens = MOYEN.filter((signal) => signal.test(m)).length;
-  const calculNumerique = /\b\d+(?:[.,]\d+)?\s*(?:%|\\+|\\-|\\*|\\/|×|÷)\s*(?:de\s*)?\d+(?:[.,]\d+)?\b/i.test(message);
+  const calculNumerique = /\b\d+(?:[.,]\d+)?\s*(?:[%+*/×÷=-])\s*(?:de\s*)?\d+(?:[.,]\d+)?\b/i.test(message);
   const mots = m.split(/\s+/).length;
 
   // Les tâches explicitement complexes ou longues méritent le meilleur budget.
