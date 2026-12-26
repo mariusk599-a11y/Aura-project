@@ -31,3 +31,9 @@ Deno.test("noyau : un résultat faux est refait, un résultat juste ou arrondi e
   assertEquals(resultatAbsent(p, "Votre bénéfice est de **17 500 FCFA**."), null); assertEquals(resultatAbsent(p, "Vous gagnez 37 500 FCFA.")?.resultat, 17500); assertEquals(resultatAbsent(null, ""), null);
   const q = lirePlanTravail('{"but":"b","calculs":[{"nom":"part","operation":"1/3"}]}', "1 sur 3"); assertEquals(resultatAbsent(q, "soit environ 33,3 %"), null);
 });
+Deno.test("noyau : résultats intermédiaires et nombres espacés acceptés, nombres inventés refusés", () => {
+  const dit = "40 sacs à 13 500 FCFA, revendus 15 000 FCFA, transport 25 000 FCFA, 3 abîmés";
+  const p = lirePlanTravail('{"but":"b","calculs":[{"nom":"coût","operation":"40 × 13 500 + 25 000"},{"nom":"recette","operation":"37*15000 = 555000"},{"nom":"bénéfice","operation":"555000 − 565000"},{"nom":"faux","operation":"37*16200"}]}', dit)!;
+  assertEquals(p.calculs.map((c) => c.resultat), [565000, 555000, -10000]); assertEquals(p.proposes, 4);
+  assertEquals(resultatAbsent(p, "une perte de 10 000 FCFA"), null);
+});

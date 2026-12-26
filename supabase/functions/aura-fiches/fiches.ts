@@ -1154,7 +1154,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       }
     }
     const plan = planifier && !codeDemande && !raisonne && !used.startsWith("sante") && !["refus", "accueil"].includes(used) ? await within(planP, Math.max(200, 4500 - (Date.now() - planDebut)), null) : null;
-    if (planifier) { lap("plan"); console.log("aura-noyau", JSON.stringify({ plan: Boolean(plan), difficulte: plan?.difficulte ?? null, recherches: plan?.recherches.length ?? 0, calculs: plan?.calculs.length ?? 0, points: plan?.points.length ?? 0, ms: Date.now() - planDebut })); }
+    if (planifier) { lap("plan"); console.log("aura-noyau", JSON.stringify({ plan: Boolean(plan), difficulte: plan?.difficulte ?? null, recherches: plan?.recherches.length ?? 0, calculs: plan?.calculs.length ?? 0, proposes: plan?.proposes ?? 0, points: plan?.points.length ?? 0, ms: Date.now() - planDebut })); }
     const planWeb = plan?.recherches ?? [];
     const titulaire = TITULAIRE.test(lisible) && chercher;
     const knowledgeQuestion = (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
