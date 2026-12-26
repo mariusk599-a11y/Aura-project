@@ -1,0 +1,110 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { actionsFausses, calculsFaux, ecartsDemande, estIncomplet, liensInconnus, reparerCalculs, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+
+Deno.test("vérificateur : les égalités justes ne sont jamais reprochées", () => {
+  for (const t of ["40 × 13 500 = 540 000 FCFA", "**40 sacs × 13 500 FCFA = 540 000 FCFA**", "25 x 1.500 = 37.500 F CFA", "(15 000 − 13 500) × 40 = 60 000", "100 / 3 = 33,33", "100 ÷ 3 ≈ 33", "15 % × 200 000 = 30 000", "30 / 200 = 15 %", "500 g × 4 = 2 kg", "3 h × 60 = 180 minutes", "12.5 * 4 = 50", "1,234 + 1,000 = 2,234", "2x + 3 = 7", "y × 3 + 4 = 10", "5² + 3 = 28", "a = 3 × 4 + b", "2 × 3 = 6 × 1 = 6", "`2 + 2 = 5`", "```\n2+2 = 5\n```", "https://a.org/?q=2+2=5", "1 200 000 / 1 000 000 = 1,2 million", "200 000 + 18 % = 236 000", "Le 12/03/2026 = lundi", "10 m + 50 cm = 10,5 m", "60 000 - 25 000 = 35 000 - soit un bon mois", "3 + 4 × 2 = 11", "0,1 + 0,2 = 0,3", "2 + 2 = 4."]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
+});
+Deno.test("vérificateur : une égalité fausse est trouvée, puis réparée par le calculateur", () => {
+  for (const [t, j] of [["40 × 13 500 = 530 000 FCFA", "540 000"], ["Bénéfice : **25 sacs × 1 500 FCFA = 35 500 FCFA**", "37 500"], ["(15 000 − 13 500) × 40 = 6 000", "60 000"], ["100 / 8 = 13,5", "12,5"], ["15 % × 200 000 = 3 000", "30 000"], ["2 + 2 = 5", "4"]]) assertEquals(calculsFaux(t).map((f) => f.juste), [j], t);
+  const r = reparerCalculs("Coût : 40 × 13 500 = 530 000 FCFA.\nBonne vente !", "J'achète 40 sacs à 13 500 FCFA"); assertEquals(r.texte, "Coût : 40 × 13 500 = 540 000 FCFA.\nBonne vente !"); assertEquals([r.repares, r.restants.length], [1, 0]);
+  // Résultat repris plus loin, ou nombre que la personne n'a pas donné : la réponse entière est à refaire, pas un seul chiffre.
+  assertEquals(reparerCalculs("40 × 13 500 = 530 000. Il faut donc 530 000 FCFA.", "40 sacs à 13 500").restants.length, 1); assertEquals(reparerCalculs("40 × 14 000 = 530 000", "40 sacs à 13 500").restants.length, 1);
+  assertEquals(tableauxFaux("| Article | Montant |\n|---|---|\n| Riz | 1000 |\n| Huile | 2000 |\n| Savon | 500 |\n| Total | 4500 |").length, 1);
+  assertEquals(tableauxFaux("| Article | Montant |\n|---|---|\n| Riz | 1000 |\n| Huile | 2000 |\n| Savon | 500 |\n| Total | 3500 |"), []);
+});
+Deno.test("vérificateur : une action annoncée sans preuve est remplacée par la vérité", () => {
+  const p = { outils: [] as string[], fichier: false, boutons: true };
+  const f = actionsFausses("Bonjour. J'ai créé votre fichier PDF. Bonne journée.", p); assertEquals(f.n, 1); assertEquals(f.texte, "Bonjour. Les boutons **Word** et **PDF** sous ce message vous donnent le fichier. Bonne journée.");
+  assertEquals(actionsFausses("J'ai créé votre fichier PDF.", { ...p, fichier: true }).n, 0);
+  assert(actionsFausses("Je vous ai envoyé le document par e-mail.", p).texte.startsWith("Je ne peux pas envoyer")); assertEquals(actionsFausses("J'ai vérifié sur internet. Le riz se cuit 15 minutes.", p).texte, "Le riz se cuit 15 minutes.");
+  assertEquals(actionsFausses("J'ai vérifié sur internet. Oui.", { ...p, outils: ["chercher_web"] }).n, 0);
+  for (const t of ["Voici un exemple de lettre : « Je vous ai envoyé un message hier. »", "Voici comment ouvrir un fichier : appuyez dessus.", "Voici trois idées.", "Un PDF est un format de document.", "```\nj'ai créé un fichier\n```"]) assertEquals(actionsFausses(t, p).n, 0, t);
+});
+Deno.test("vérificateur : liens, nombre demandé, tableau, réponse coupée", () => {
+  assertEquals(liensInconnus("Voir [le site](https://www.cepici.gouv.ci/) et https://faux-site.ci/page.", "source https://cepici.gouv.ci"), ["https://faux-site.ci/page"]);
+  assertEquals(retirerLien("Voir [la page](https://x.ci/a) ou https://x.ci/a.", "https://x.ci/a"), "Voir la page ou (adresse à vérifier).");
+  assertEquals(ecartsDemande("Donne-moi 5 idées de commerce", "1. Riz\n2. Savon\n3. Eau").length, 1); assertEquals(ecartsDemande("Donne-moi 5 idées de commerce", "1. a\n2. b\n3. c\n4. d\n5. e"), []); assertEquals(ecartsDemande("Donne-moi trois conseils", "Un seul paragraphe sans liste."), []);
+  assertEquals(ecartsDemande("Compare-les dans un tableau", "Le premier est mieux.").length, 1); assertEquals(ecartsDemande("Compare-les dans un tableau", "| a | b |\n|---|---|\n| 1 | 2 |"), []);
+  assertEquals([estIncomplet("ok", false), estIncomplet("```js\na", false), estIncomplet("ok", true)], [false, true, true]);
+});
+
+Deno.test("vérificateur : une longue ligne de chiffres ne bloque jamais la réponse", () => {
+  const t0 = Date.now(); for (const t of ["1 ".repeat(740) + "=", "1 + ".repeat(370) + "= 3", "( ".repeat(700) + "1 = 2", "12 abc ".repeat(200) + "= 4"]) calculsFaux(t);
+  assert(Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+});
+Deno.test("vérificateur : une adresse n'est dite absente que si c'est certain", async () => {
+  const { lienExiste } = await import("../_shared/liens.ts"), r = (statut: number, ips = ["93.184.216.34"]) => lienExiste("https://un-site-essai.org/a", { resolve: () => Promise.resolve(ips), fetchImpl: ((u: string) => Promise.resolve(String(u).includes("un-site-essai") ? new Response("", { status: statut }) : Response.json({}))) as typeof fetch });
+  assertEquals([await r(200), await r(301), await r(404), await r(403), await r(500), await r(200, [])], ["existe", "existe", "absent", "inconnu", "inconnu", "absent"]);
+});
+
+Deno.test("vérificateur : écritures réelles (articles libres, heures, unités, équations), aucune accusation à tort", () => {
+  for (const t of [
+    "soit 1,50 € × (1 + 20 %) = 1,50 € + 0,30 € = 1,80 €",
+    "0 - 0 = 0    0 - 1 = 1 avec 1 retenue   1 - 0 = 1   1 - 1 = 0",
+    "0 + 0 = 0    0 + 1 = 1                  1 + 0 = 1   1 + 1 = 0 avec 1 retenue",
+    "ce serait (1 + 0 + 0 + 0 + 1 + 7) / 6 = 1,5, plutôt que 1,9",
+    "soit 1 uma = 1,660 54 × 10−27 kg",
+    "est calculé de la manière suivante: 2 x (13 euros/1,30 euro) = 20.",
+    "(N = 1 – P2O5 = 0,5 –",
+    "le calcul 0,33...+0,66...=1. Surmonter",
+    "soit au total : (56+2/3) × 360 = 20 400 milles pour la",
+    "33,33 + (10,7 % x 33,33) + (3,3 % x 33,33) = 38 %.",
+    "21 % × 760 mmHg = 160 mmHg. La propo",
+    "sa demi-vie de 880 × ln 2 = 610 s (un peu plus",
+    "(+3)+(−5)=−2, écriture que l'on abrège en 3−5=−2.",
+    "(+3)×(+4)=+12  que l'on abrège en 3×4=12",
+    "(+7)×(−4)=−28",
+    "(−3)+(−5)=−8, écriture que l'on abrège en −3−5=−8, supprimant le",
+    "(20000 * 20 %)*((360-5)/360) = 3944,44",
+    "(x+2)3−(x−1)3=0.",
+    "0 + 1(retenue) = 1   => on pose 1 d",
+    "0,25×0,36×0,5=0,045=4,5100=4,5% :",
+    "1 + 1 = 10           => on pose 0 e",
+    "1 + 1(retenue) = 10  => on pose 0 e",
+    "(−30 km/h)/(0,1 s) = −300 (km/h)/s ≈ −83 m/s",
+    "1/4 = 0,25",
+    "1/4 = 5/20",
+    "100 km h−1 × 1 h = 50 km h−1 × 2 h = 10 km h−1 × 10 h = 100 km",
+    "100x – x = 45,4545454545... – 0,4545454545",
+    "103=10×10×10=1000",
+    "120×0,15=18",
+    "120×5%=120×0,05=6",
+    "13u – 8u = 3,6×5 ;",
+    "17/7 = 2,428571428571...(période 42857",
+    "2/3 = 0,666...(période 6)",
+    "2/5 = 8/20",
+    "20000 * 20 % = 4000",
+    "56 + 28 = 84 ;",
+    "2L2+L1{2x−2x−2y+y−8−16=0x−y=4.",
+    "2x - 2 = 4x – 5",
+    "2x3+17=41",
+    "3 × 3 = 6 × 1,5",
+    "30=7×1+23,30=7×2+16,30=7×3+9.",
+    "0,36981981... = 36945/99900 = 821/2220",
+    "36×100=30×N soit N=36×100/30",
+    "5 × Fe2+ = 5 × [Fe3+ + e−]",
+    "750÷3 = 250 ;  250 × 2 = 500. Donc 2⁄3 de 750 = 500",
+    "Table de 7 : 7 × 8 = 56, 7 × 9 = 63",
+    "2^10 = 1024 et 2^3 + 1 = 9",
+    "IMC = 70 / (1,75 × 1,75) = 22,9",
+    "70 ÷ 1,75² = 22,86",
+    "Prix TTC = 10 000 × 1,18 = 11 800 FCFA",
+    "10 000 FCFA + 18 % = 11 800 FCFA",
+    "15 000 − 10 % = 13 500",
+    "100 000 × (1 + 0,05)^3 = 115 762,50",
+    "9 h 30 + 45 min = 10 h 15",
+    "2 semaines × 7 jours = 14 jours",
+    "3 personnes × 2 000 F × 5 jours = 30 000 F",
+    "12 mois × 25 000 FCFA/mois = 300 000 FCFA/an",
+    "500 000 FCFA ÷ 655,957 = 762,25 €",
+    "500 000 / 655,957 ≈ 762 €",
+    "1 000 m² × 2 = 2 000 m²",
+    "60 kg / 25 kg = 2,4 soit 3 sacs",
+    "45 % + 55 % = 100 %",
+    "14h00 - 12h30 = 1h30",
+    "1,5 million + 500 000 = 2 millions",
+    "Score : 3 - 2 = victoire",
+    "Étape 1/3 = 1 heure",
+    "Dose : 500 mg x 3 = 1,5 g par jour",
+  ]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
+});

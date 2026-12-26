@@ -146,3 +146,14 @@ export async function lireLien(raw: string, opts: Options = {}): Promise<{ page:
   }
   return non("panne");
 }
+
+/** Une adresse existe-t-elle ? `absent` seulement si c'est certain (nom de domaine inconnu, page 404 ou 410, site dangereux). */
+export async function lienExiste(lien: string, opts: Options = {}): Promise<"existe" | "absent" | "inconnu"> {
+  try {
+    const url = await assertPublicHttpsUrl(lien.replace(/^http:/i, "https:"), [new URL(lien).hostname.toLowerCase()], opts.resolve), doFetch = opts.fetchImpl ?? fetch;
+    if (await siteSignale(url.hostname, doFetch)) return "absent";
+    const res = await doFetch(url, { redirect: "manual", headers: { "User-Agent": "AuraAssistant/1.0 (verification d'un lien)" }, signal: AbortSignal.timeout(3_500) });
+    await res.body?.cancel().catch(() => {});
+    return res.status === 404 || res.status === 410 ? "absent" : res.status < 400 ? "existe" : "inconnu";
+  } catch (e) { return e instanceof Error && e.message === "hôte introuvable" ? "absent" : "inconnu"; }
+}

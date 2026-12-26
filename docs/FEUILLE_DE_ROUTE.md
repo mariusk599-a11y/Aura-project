@@ -41,7 +41,7 @@ Demande
 | Outils et leurs droits | `_shared/outils.ts` |
 | Fiche commune des fournisseurs | `_shared/fournisseurs.ts` |
 | Outils de tableau | `_shared/donnees.ts` |
-| Contrôle de la réponse | `_shared/noyau.ts` |
+| Verifier | `_shared/verificateur.ts` (et `noyau.ts` pour les points oubliés) |
 
 Nourrir l'Intent Engine : ajouter des phrases dans `modele/intention/donnees.mjs`, puis `npm run intention`. Les nouveaux poids ne remplacent les anciens que si l'épreuve (`epreuve.mjs`, phrases jamais apprises) donne 90 % ou plus. Aucune conversation d'utilisateur n'y sert.
 
@@ -70,6 +70,7 @@ Changer de fournisseur : une fiche dans `fournisseurs.ts`. Brancher un serveur p
 | `calculer` | rien ; seul outil ouvert à un modèle | 12 |
 | `chercher_web` | web, avec mémoire puis quota | 4 |
 | `lire_lien` | page publique, contrôlée par `ssrf.ts` | 6 |
+| `verifier_lien` | page publique, existence seulement | 4 |
 | `lire_fichier` | dernier fichier de la personne, si elle l'a permis | 4 |
 | `regarder_image` | images jointes au message | 1 |
 | `analyser_tableau` | tableau joint | 1 |
@@ -78,6 +79,19 @@ Changer de fournisseur : une fiche dans `fournisseurs.ts`. Brancher un serveur p
 | `meteo` | service externe fixe | 2 |
 
 Règles : l'identité vient du serveur, jamais de l'entrée ; un outil `modifie` exige l'administrateur et sa confirmation (aucun n'existe encore) ; un programme écrit par un modèle ne tourne jamais sur le serveur, seulement dans l'espace isolé du navigateur. Ajouter un outil : une fiche dans `outils.ts`.
+
+**Le Verifier contrôle avec des preuves, jamais avec l'avis d'un modèle.** Il passe après la rédaction, avant la remise.
+
+| Contrôle | Preuve | Si c'est faux |
+|---|---|---|
+| Exécution | journal des outils (`agir.faits`) | la phrase est remplacée par ce qui est vrai |
+| Calculs | calculateur exact, sur chaque égalité et chaque total de tableau | réparé sur place, ou une seule reprise ; sinon la personne est prévenue |
+| Sources | l'adresse est ouverte (`verifier_lien`) | retirée seulement si son absence est certaine |
+| Fichier | lecture du fichier fabriqué | une reprise, puis demande des renseignements |
+| Demande | nombre, tableau, points du plan | le passage manquant n'est ajouté que s'il comble l'écart |
+| Étapes incomplètes | réponse coupée, bloc non fermé | noté au journal `aura-verif` |
+
+Un nouveau texte écrit par un modèle repasse les mêmes contrôles. Dans le doute, le Verifier ne reproche rien.
 
 Un modèle connecté reste un outil pour rédiger, et pour mettre un énoncé chiffré en opérations : elles sont vérifiées, puis calculées par Aura. Un calcul contenant un nombre que la personne n'a pas donné est écarté.
 

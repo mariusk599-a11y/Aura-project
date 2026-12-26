@@ -6,6 +6,7 @@ import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parl
 import { comprendreDemande } from "../_shared/intention.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { OUTILS } from "../_shared/outils.ts";
+import { actionsFausses, calculsFaux, consigneCalculs, type Constat, ecartsDemande, estIncomplet, liensInconnus, reparerCalculs, RESERVE_CALCUL, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { faitsTableau, menerTableau, missionTableau } from "../_shared/planificateur.ts";
 import { lireTables } from "../_shared/donnees.ts";
@@ -1344,21 +1345,47 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           if (!suite) { out.text = inacheve(out.text); break; }
           out.text = joindreSuite(garde, suite.text); out.coupe = suite.coupe;
         }
-        // Contrôle d'Aura Core : un point demandé et resté sans réponse est complété à la suite. Le second modèle n'est appelé que dans ce cas.
-        // Un résultat faux est refait une fois, avec le calcul exact ; la nouvelle version ne remplace l'ancienne que si elle est juste.
-        const faux = notePlan && !sse.signal.aborted && !out.coupe ? resultatAbsent(plan, out.text) : null;
-        if (faux) {
-          const mieux = await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 6000) }, { role: "user", content: consigneRecalcul(faux) }], () => {}, { ...reglages, epargne: false, eco: false, effort: "medium", temperature: 0.1, secours: undefined, timeoutMs: 15000, deadlineMs: 15000 }).catch(() => null);
-          const corrige = Boolean(mieux && !mieux.coupe && !resultatAbsent(plan, mieux.text));
-          console.log("aura-noyau-correction", JSON.stringify({ corrige }));
-          if (corrige) { out.text = mieux!.text; held = ""; sse.send({ event: "replace", data: { text: extractMemory(out.text, memories).text, seul: true } }); }
+        // Aura Verifier : le travail est contrôlé par des preuves (calculateur, journal des outils, pages réelles), jamais par l'avis d'un modèle.
+        const constats: Constat[] = [], controlable = !creation && !codeDemande && !modeleSeul && !sse.signal.aborted, avantControle = out.text;
+        if (controlable && !fichier) {
+          const dit = [body.message, ...history.filter((m) => m.role === "user").map((m) => m.content), ...(plan?.calculs ?? []).map((c) => String(c.resultat))].join("\n");
+          const repare = reparerCalculs(out.text, dit); out.text = repare.texte;
+          if (repare.repares) constats.push({ controle: "calculs", etat: "corrige" });
+          const erreurs = (t: string) => (notePlan && resultatAbsent(plan, t) ? 1 : 0) + calculsFaux(t).length + tableauxFaux(t).length;
+          const avant = estIncomplet(out.text, Boolean(out.coupe)) ? 0 : erreurs(out.text);
+          if (avant && !body.voice) {
+            // Le modèle refait sa réponse une fois, avec les résultats exacts ; elle n'est gardée que si le calculateur y trouve moins d'erreurs.
+            const absent = notePlan ? resultatAbsent(plan, out.text) : null, faux = calculsFaux(out.text), tableaux = tableauxFaux(out.text);
+            const mieux = await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 6000) }, { role: "user", content: [absent ? consigneRecalcul(absent) : "", faux.length || tableaux.length ? consigneCalculs(faux, tableaux) : ""].filter(Boolean).join("\n\n") }], () => {}, { ...reglages, epargne: false, eco: false, effort: "medium", temperature: 0.1, secours: undefined, timeoutMs: 15000, deadlineMs: 15000 }).catch(() => null);
+            const garde = Boolean(mieux && !mieux.coupe && mieux.text.length > out.text.length * 0.4 && erreurs(mieux.text) < avant);
+            console.log("aura-noyau-correction", JSON.stringify({ corrige: garde }));
+            if (garde) out.text = mieux!.text;
+          }
+          if (avant) constats.push({ controle: "calculs", etat: erreurs(out.text) ? "reserve" : "corrige" });
+          if (calculsFaux(out.text).length && !body.voice) out.text += RESERVE_CALCUL;
+          // Points, nombre ou forme demandés et absents : le passage manquant n'est ajouté que s'il comble vraiment l'écart.
+          const manques = (t: string) => body.voice || out.coupe ? [] : [...(notePlan ? pointsOublies(plan, t) : []), ...ecartsDemande(body.message, t)], oublies = manques(out.text);
+          if (oublies.length) {
+            const ajout = lireControle(await hostedChat(messagesControle(body.message, out.text, oublies, extracts), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.2, maxTokens: 700, maxChars: 3000, timeoutMs: 9000, deadlineMs: 9000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""));
+            const comble = Boolean(ajout && manques(`${out.text}\n\n${ajout}`).length < oublies.length && !calculsFaux(ajout).length);
+            console.log("aura-noyau-controle", JSON.stringify({ oublies: oublies.length, ajout: comble }));
+            if (comble) out.text += `\n\n${ajout}`;
+            constats.push({ controle: "demande", etat: comble ? "corrige" : "reserve" });
+          }
+          if (!WRITING_KINDS.has(kind) && !intention.operations.some((o) => o.tache === "redaction" || o.tache === "traduction")) {
+            const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice });
+            if (vrai.n) { out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
+          }
         }
-        const oublies = notePlan && !sse.signal.aborted && !out.coupe ? pointsOublies(plan, out.text) : [];
-        if (oublies.length) {
-          const ajout = lireControle(await hostedChat(messagesControle(body.message, out.text, oublies, extracts), () => {}, { signal: sse.signal, epargne: true, effort: "low", temperature: 0.2, maxTokens: 700, maxChars: 3000, timeoutMs: 9000, deadlineMs: 9000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""));
-          console.log("aura-noyau-controle", JSON.stringify({ oublies: oublies.length, ajout: Boolean(ajout) }));
-          if (ajout) { ecrire(`\n\n${ajout}`); out.text += `\n\n${ajout}`; }
+        if (controlable) {
+          // Une adresse qui ne vient ni d'une source, ni de la personne, ni d'Aura doit exister ; sinon elle est retirée.
+          const inconnus = liensInconnus(out.text, `${messages.map((m) => m.content).join("\n")}\n${found.map((x) => x.url ?? "").join("\n")}`);
+          const morts = (await Promise.all(inconnus.map(async (lien) => { const r = await agir("verifier_lien", { lien }); return r.ok && (r.donnees as { etat: string }).etat === "absent" ? lien : null; }))).filter((x) => x !== null);
+          for (const lien of morts) out.text = retirerLien(out.text, lien);
+          if (morts.length) constats.push({ controle: "sources", etat: "corrige" });
+          if (estIncomplet(out.text, Boolean(out.coupe))) constats.push({ controle: "complet", etat: "reserve" });
         }
+        if (out.text !== avantControle && !fichier) { held = ""; sse.send({ event: "replace", data: { text: extractMemory(out.text, memories).text, seul: true } }); }
         if (creation === "maquette") {
           const m = lireMaquette(out.text, nbStyles);
           console.log("aura-maquette", nbStyles, Boolean(m), out.text.length);
@@ -1368,15 +1395,17 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (fichier) {
           // Contrôle avant livraison : une seule reprise, puis les renseignements manquants sont demandés. Jamais un fichier vide.
           out.text = nomsExacts(rangerFichier(out.text, fichier), fichier.source);
-          const juger = () => { const docs = documentsDesBlocs(out.text), d = docs.map((x) => defautsFichier(x, fichier!.format, fichier!.modele)); return d.length ? { bloquants: d.flatMap((x) => x.bloquants), forme: [...d.flatMap((x) => x.forme), ...faitsPerdus(docs.join("\n"), fichier!.source, body.message)] } : null; };
+          const juger = () => { const docs = documentsDesBlocs(out.text), d = docs.map((x) => defautsFichier(x, fichier!.format, fichier!.modele)); return d.length ? { bloquants: d.flatMap((x) => x.bloquants), forme: [...d.flatMap((x) => x.forme), ...docs.flatMap((x) => [...calculsFaux(x).map((c) => `calcul faux : ${c.expression} = ${c.juste}`), ...tableauxFaux(x)]).slice(0, 4), ...faitsPerdus(docs.join("\n"), fichier!.source, body.message)] } : null; };
           let vu = juger();
           if (vu && (vu.bloquants.length || vu.forme.length) && !sse.signal.aborted) {
             console.log("aura-fichier-repris", [...vu.bloquants, ...vu.forme].join(" ; "));
             const mieux = await hostedChat([...messages, { role: "assistant", content: out.text }, { role: "user", content: consigneReprise([...vu.bloquants, ...vu.forme]) }], () => {}, { ...reglages, secours: undefined }).catch(() => null);
             if (mieux && !mieux.coupe) { const avantReprise = out.text; out.text = nomsExacts(rangerFichier(mieux.text, fichier), fichier.source); const neuf = juger(); if (!vu.bloquants.length && (!neuf || neuf.bloquants.length)) out.text = avantReprise; else vu = neuf; }
           }
+          constats.push({ controle: "fichier", etat: vu?.bloquants.length || !aUnFichier(out.text) ? "reserve" : "ok" });
           if (vu?.bloquants.length) out.text = demanderContenu(genre?.nom ?? "les renseignements nécessaires pour ce document", fichier.format, body.lang);
         }
+        if (controlable) console.log("aura-verif", JSON.stringify(constats.length ? Object.fromEntries(constats.map((x) => [x.controle, x.etat])) : { tout: "ok" }));
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;

@@ -24,6 +24,7 @@ export type Outil<E = unknown, S = unknown> = {
 export type Demande = { origine?: "core" | "modele"; delai?: number };
 export type Agir = {
   (id: string, entree: unknown, d?: Demande): Promise<Resultat>;
+  /** Outils qui ont réellement répondu, dans l'ordre : la preuve qu'une action a eu lieu. */ faits: string[];
   /** Outil immédiat (calcul) : même contrôles, sans attente. */ direct(id: string, entree: unknown, d?: Demande): Resultat;
 };
 /** Refus ou échec prévu par un outil : la personne peut en être informée. */
@@ -54,6 +55,7 @@ export function ouvrir(outils: Record<string, Outil>, c: Contexte): Agir {
       r = { ok: false, outil: id, erreur: e instanceof ErreurOutil ? { code: e.code, message: e.message } : { code: "panne", message: "L'outil n'a pas pu répondre." }, ms };
       if (!(e instanceof ErreurOutil)) console.log("aura-outil-panne", id.slice(0, 40), e instanceof Error ? e.message.slice(0, 160) : "erreur");
     }
+    if (r.ok) agir.faits.push(id);
     // Journal : le nom de l'outil et son état, jamais ce qui a été demandé ni trouvé.
     console.log("aura-outil", JSON.stringify({ outil: id.slice(0, 40), ok: r.ok, ...(r.ok ? {} : { code: r.erreur.code }), ms }));
     return r;
@@ -66,6 +68,7 @@ export function ouvrir(outils: Record<string, Outil>, c: Contexte): Agir {
       return finir(id, debut, { o, s });
     } catch (e) { return finir(id, debut, { e }); } finally { clearTimeout(t); }
   }) as Agir;
+  agir.faits = [];
   agir.direct = (id, brut, d = {}) => {
     const debut = Date.now();
     try {

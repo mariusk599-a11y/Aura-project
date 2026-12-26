@@ -144,3 +144,21 @@ Deno.test("outils : un lien donné est ouvert sans dépenser une recherche web ;
   try { assertEquals(await poser("Que contient cette page ? https://example.invalid/a"), 0); assert(await poser("Quel est le prix du cacao aujourd'hui ?") > 0); }
   finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
 });
+
+Deno.test("vérificateur : parcours complet, calcul réparé sans modèle, action et lien inventés retirés", async () => {
+  const vrai = globalThis.fetch, dns = Deno.resolveDns; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog(); let chats = 0, dit = "";
+  (Deno as unknown as { resolveDns: unknown }).resolveDns = (h: string) => h.includes("invente") ? Promise.reject(new Error("absent")) : Promise.resolve(["93.184.216.34"]);
+  globalThis.fetch = (async (u: string | URL | Request) => { const a = String(u instanceof Request ? u.url : u);
+    if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (a.includes("chat/completions")) { chats++; return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: dit } }] })}\n\ndata: [DONE]\n\n`); }
+    return new Response("", { status: 404 }); }) as typeof fetch;
+  const poser = async (message: string, reponse: string) => { dit = reponse; chats = 0; const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text();
+    return JSON.parse(/event: done\ndata: (.+)/.exec(brut)![1]).final_text as string; };
+  try {
+    const a = await poser("Je vends 40 sacs à 13500 francs, aide-moi à préparer ma journée", "Votre recette : 40 × 13500 = 530000 francs. J'ai créé votre fichier PDF. Voir [le guide](https://guide-invente-aura.ci/x).");
+    assert(a.includes("540 000 francs") && !a.includes("530000"), a); assert(!a.includes("J'ai créé") && a.includes("Les boutons **Word**"), a); assert(!a.includes("guide-invente") && a.includes("Voir le guide"), a); assertEquals(chats, 1);
+    // Nombre inventé par le modèle : une seule reprise ; toujours faux, la personne est prévenue.
+    const b = await poser("Aide-moi à préparer ma journée de vente au marché", "Votre recette : 40 × 14000 = 530000 francs."); assertEquals(chats, 2); assert(b.includes("À vérifier"), b);
+  } finally { globalThis.fetch = vrai; (Deno as unknown as { resolveDns: unknown }).resolveDns = dns; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+});

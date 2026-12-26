@@ -9,7 +9,7 @@ import { ErreurOutil, outil, type Outil, valeur } from "./executeur.ts";
 import { bloc, defautsFichier, documentsDesBlocs, type Format } from "./fichiers.ts";
 import type { Intention } from "./intention.ts";
 import { TACHES } from "./intention_traits.ts";
-import { lireLien } from "./liens.ts";
+import { lienExiste, lireLien } from "./liens.ts";
 import { meteo } from "./meteo.ts";
 import { RECONNUS } from "./modeles.ts";
 import { menerTableau } from "./planificateur.ts";
@@ -47,6 +47,10 @@ export const OUTILS: Record<string, Outil> = {
     titre: "Lecture d'une page web", effet: "lecture", delai: 20_000, max: 6,
     entree: z.strictObject({ lien: z.string().min(4).max(2000), max: z.number().int().min(200).max(9000).default(7000) }), sortie: z.object({ page: z.looseObject({ url: z.string(), title: z.string(), text: z.string() }).nullable(), motif: z.string().nullable() }),
     faire: ({ lien, max }) => lireLien(lien, { maxChars: max }),
+  }),
+  verifier_lien: outil({
+    titre: "Vérifier qu'une adresse existe", effet: "lecture", delai: 4_500, max: 4,
+    entree: z.strictObject({ lien: z.string().min(8).max(2000) }), sortie: z.object({ etat: z.enum(["existe", "absent", "inconnu"]) }), faire: async ({ lien }) => ({ etat: await lienExiste(lien) }),
   }),
   lire_fichier: outil({
     titre: "Dernier fichier de la personne", effet: "lecture", delai: 1_500, max: 4, permis: (c) => c.fichiers,
