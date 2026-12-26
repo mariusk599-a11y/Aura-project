@@ -1,4 +1,5 @@
 // Console — À améliorer : retrouver la réponse dans sa conversation, la corriger, et voir où la correction resservira.
+import { nomModele } from './clair.js';
 import { esc } from '../src/markdown.js';
 
 const SIGNAL = { avis_negatif: ['bad', 'Avis négatif'], contestee: ['bad', 'Contestée juste après'], echec: ['bad', 'Réponse interrompue'], abstention: ['', 'Sans information fiable'], lente: ['', 'Plus de 20 secondes'], avis_positif: ['ok', 'Avis positif'] };
@@ -58,7 +59,7 @@ export async function suivi(el, { api, table, dt, toast }) {
     const z = art.querySelector('.su-zone'); if (z.dataset.vue) { z.innerHTML = ''; delete z.dataset.vue; b.setAttribute('aria-expanded', 'false'); return; }
     const x = await api('suivi_detail', { message_id: art.dataset.m }); z.dataset.vue = '1'; b.setAttribute('aria-expanded', 'true');
     z.innerHTML = `<div class="su-fil" tabindex="0" role="region" aria-label="Extrait de la conversation">${x.messages.map((m) => `<div class="su-msg ${m.role === 'user' ? 'moi' : ''} ${m.cible ? 'cible' : ''}"><span class="muted small">${m.role === 'user' ? 'Question' : m.cible ? 'La réponse à revoir' : 'Aura'} · ${dt(m.le)}</span><p>${esc(m.texte)}</p></div>`).join('')}</div>
-      <p class="small muted">Réponse ${x.position} sur ${x.total} · ${secondes(x.latence_ms)} · ${esc(x.modele ?? 'sans modèle')}${x.competence ? ` · compétence ${esc(x.competence)}` : ''}</p>${x.sources.length ? `<p class="small"><b>Sources citées :</b> ${x.sources.map((o) => (/^https:\/\//.test(o.url ?? '') ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.titre)}</a>` : esc(o.titre))).join(' · ')}</p>` : '<p class="small muted">Aucune source citée.</p>'}`;
+      <p class="small muted">Réponse ${x.position} sur ${x.total} · ${secondes(x.latence_ms)} · ${esc(nomModele(x.modele).nom)}${x.competence ? ` · compétence ${esc(x.competence)}` : ''}</p>${x.sources.length ? `<p class="small"><b>Sources citées :</b> ${x.sources.map((o) => (/^https:\/\//.test(o.url ?? '') ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.titre)}</a>` : esc(o.titre))).join(' · ')}</p>` : '<p class="small muted">Aucune source citée.</p>'}`;
     const c = z.querySelector('.cible'), fil = z.querySelector('.su-fil'); if (c) fil.scrollTop = c.offsetTop - fil.offsetTop - 8;
   };
   const ouvrir = (z, c, message) => { z.innerHTML = formulaire(c, message); delete z.dataset.vue; z.querySelector(c.question ? '[name="consigne"]' : '[name="question"]').focus(); };

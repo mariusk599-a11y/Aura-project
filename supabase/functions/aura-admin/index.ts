@@ -643,10 +643,9 @@ Deno.serve(async (req) => {
       }
 
       case "feeds_list": {
-        const feeds = must(await db.from("news_feeds").select("id,label,publisher,url,country,trust,official,enabled,last_fetched_at,last_error").order("publisher")) as { id: string }[];
-        const counts = must(await db.from("news_items").select("feed_id")) as { feed_id: string }[];
+        const feeds = must(await db.from("news_feeds").select("id,label,publisher,url,country,trust,official,enabled,last_fetched_at,last_error,theme,news_items(count)").order("publisher")) as unknown as ({ id: string; news_items: { count: number }[] })[];
         const recent = must(await db.from("news_items").select("title,url,published_at,corroboration,feed_id").order("published_at", { ascending: false }).limit(30));
-        return json({ feeds: feeds.map((f) => ({ ...f, articles: counts.filter((c) => c.feed_id === f.id).length })), recent }, 200, cors);
+        return json({ feeds: feeds.map(({ news_items: n, ...f }) => ({ ...f, articles: n[0]?.count ?? 0 })), recent }, 200, cors);
       }
       case "feed_save": {
         const f = z.object({ id: z.string().uuid().nullish(), label: z.string().trim().min(2).max(120), publisher: z.string().trim().min(2).max(120),

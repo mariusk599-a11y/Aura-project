@@ -1,5 +1,6 @@
 // Console — Mesures des modèles : réussite, vitesse et coût réels, par métier. Des totaux seulement, rien des conversations.
 import { esc } from '../src/markdown.js';
+import { manque, nomModele } from './clair.js';
 
 const METIER = { rapide: 'Réponses rapides', redaction: 'Rédaction', raisonnement: 'Raisonnement', code: 'Code', oral: 'Conversation orale', autre: 'Autres travaux (documents, démarches, leçons…)' };
 export const ASSEZ = 20;
@@ -16,15 +17,15 @@ export async function mesures(el, { api }) {
   const lire = async () => {
     const r = await api('mesures_lire', { jours }), l = r.lignes.map((x) => lireLigne({ ...x, payant: r.places.some((p) => p.id === x.fournisseur) }, r.notes)), metiers = [...new Set(l.map((x) => x.metier))].sort((a, b) => Object.keys(METIER).indexOf(a) - Object.keys(METIER).indexOf(b));
     const total = l.reduce((t, x) => t + x.n, 0), bons = l.reduce((t, x) => t + x.ok + x.coupe, 0), quota = l.reduce((t, x) => t + x.quota, 0);
-    const ligne = (x) => `<li class="mes-ligne"><div class="row-between"><b>${esc(court(x.modele))}</b><span class="muted small">${esc(r.services[x.fournisseur] ?? x.fournisseur)}</span></div>
+    const ligne = (x) => `<li class="mes-ligne"><div class="row-between"><b>${esc(nomModele(x.modele).nom)}</b><span class="muted small">chez ${esc(r.services[x.fournisseur] ?? x.fournisseur)}</span></div>${nomModele(x.modele).role ? `<p class="muted small">${esc(nomModele(x.modele).role)}</p>` : ''}
       <dl class="mes-chiffres"><div><dt>Réussite</dt><dd>${x.reussite === null ? '–' : `${x.reussite} %`}</dd></div><div><dt>Premier mot</dt><dd>${x.premier === null ? '–' : secondes(x.premier)}</dd></div><div><dt>Réponse entière</dt><dd>${x.total === null ? '–' : secondes(x.total)}</dd></div><div><dt>Coût</dt><dd>${cout(x)}</dd></div><div><dt>Examens</dt><dd>${x.qualite === null ? '–' : `${x.qualite} %`}</dd></div></dl>
-      <p class="muted small">${nombre(x.n)} appel${x.n > 1 ? 's' : ''}${x.n < ASSEZ ? ' : trop peu pour changer l’ordre' : ''}${[[x.quota, 'quota plein'], [x.lent, 'trop lent'], [x.panne, 'en panne'], [x.vide, 'réponse vide'], [x.coupe, 'réponse coupée']].filter(([n]) => n).map(([n, t]) => ` · ${nombre(n)} ${t}`).join('')}${x.qualite !== null && x.notees < ASSEZ ? ` · ${x.notees} question${x.notees > 1 ? 's' : ''} d’examen seulement` : ''}</p></li>`;
+      <p class="muted small">${nombre(x.n)} utilisation${x.n > 1 ? 's' : ''}${x.n < ASSEZ ? ' : trop peu pour changer l’ordre' : ''}${[[x.quota, 'quota plein'], [x.lent, 'trop lent'], [x.panne, 'en panne'], [x.vide, 'réponse vide'], [x.coupe, 'réponse coupée']].filter(([n]) => n).map(([n, t]) => ` · ${nombre(n)} ${t}`).join('')}${x.qualite !== null && x.notees < ASSEZ ? ` · ${x.notees} question${x.notees > 1 ? 's' : ''} d’examen seulement` : ''}</p></li>`;
     el.innerHTML = `<section class="card"><div class="row-between"><h1>Mesures des modèles</h1><select class="select mes-jours" aria-label="Période">${[[1, 'Aujourd’hui'], [7, '7 jours'], [30, '30 jours'], [90, '90 jours']].map(([n, t]) => `<option value="${n}"${n === jours ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       ${!r.pret ? '<p>Les mesures ne sont pas encore en service : leur table reste à créer dans la base.</p>' : !total && !quota ? '<p>Aucun appel mesuré sur cette période.</p>' : `<p class="ex-note"><strong>${total ? Math.round((bons / total) * 100) : 0} %</strong> <span class="muted small">de réussite sur ${nombre(total)} appel${total > 1 ? 's' : ''}</span></p>
       <p class="muted small">Un appel raté n’est pas une réponse ratée : le modèle suivant prend le relais. Quand un modèle fait nettement mieux que son voisin sur au moins ${ASSEZ} appels, Aura le place devant. Sinon l’ordre habituel est gardé.</p>`}</section>
       ${metiers.map((m) => `<section class="card"><h2>${esc(METIER[m] ?? m)}</h2><ul class="mes-liste">${l.filter((x) => x.metier === m).sort((a, b) => b.n - a.n).map(ligne).join('')}</ul></section>`).join('')}
       <section class="card"><h2>Services payants</h2><p class="muted small">Prêts mais éteints. Ils ne servent qu’avec une clé, un modèle, un prix et un budget du jour. Une fois le budget atteint, Aura revient aux modèles gratuits.</p>
-      ${r.places.map((p) => `<p class="ex-jour"><span><b>${esc(p.nom)}</b></span><span class="pill ${p.pret ? 'ok' : ''}">${p.pret ? 'Allumé' : 'Éteint'}</span></p>${p.pret ? '' : `<p class="muted small">Il manque : ${p.manque.map((k) => `<code>${esc(k)}</code>`).join(', ')}</p>`}`).join('')}
+      ${r.places.map((p) => `<p class="ex-jour"><span><b>${esc(p.nom)}</b></span><span class="pill ${p.pret ? 'ok' : ''}">${p.pret ? 'Allumé' : 'Éteint'}</span></p>${p.pret ? '' : `<p class="muted small">Il manque : ${[...new Set(p.manque.map(manque))].map(esc).join(', ')}</p>`}`).join('')}
       <p class="small">Dépense aujourd’hui : <b>${nombre(r.depense_jour, 3)} $</b>${r.budget ? ` sur ${nombre(r.budget, 2)} $` : ''}</p></section>`;
     el.querySelector('.mes-jours').onchange = (e) => { jours = Number(e.target.value); lire().catch((x) => { el.innerHTML = `<section class="card"><p>${esc(x.message)}</p></section>`; }); };
   };

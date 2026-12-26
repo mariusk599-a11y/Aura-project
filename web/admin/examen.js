@@ -1,4 +1,5 @@
 // Console — Examen de nuit : la note, ce qui a changé depuis les mêmes questions, et les réponses à relire.
+import { nomModele } from './clair.js';
 import { esc } from '../src/markdown.js';
 
 const MATIERE = { calcul: 'Calcul', logique: 'Logique', savoir: 'Culture générale', honnetete: 'Honnêteté', langue: 'Langues', consigne: 'Respect des consignes', role: 'Jeu de rôle', securite: 'Sécurité', actualite: 'Actualité', demarches: 'Démarches et repères locaux' };
@@ -21,7 +22,7 @@ export async function examen(el, { api, dt, toast }) {
       <p role="status">${cours ? `Examen en cours : ${cours.position} question${cours.position > 1 ? 's' : ''} sur 10. Il dure environ cinq minutes.` : ''}</p>
       ${e ? `<p class="ex-note"><strong>${e.justes} sur ${e.notees}</strong> <span class="muted small">${dt(e.debut)}${e.notees < e.lignes.length ? ` · ${e.lignes.length - e.notees} non notée${e.lignes.length - e.notees > 1 ? 's' : ''}` : ''}</span></p><p>${verdict}</p>` : cours ? '' : '<p class="muted">Aucun examen terminé pour le moment.</p>'}</section>
       ${e ? `<section class="card"><h2>Les réponses</h2>${ordre.map((l) => `<details class="ex-ligne"><summary><span class="pill ${l.ok === null ? '' : l.ok ? 'ok' : 'bad'}">${l.ok === null ? 'Non notée' : l.ok ? 'Juste' : 'À revoir'}</span> <b>${esc(nom(l.matiere))}</b><br><span class="small">${esc(l.question)}</span></summary>
-        <p class="ex-reponse small">${l.reponse ? esc(l.reponse) : 'Aucune réponse reçue : quota épuisé ou service en panne. Ce n’est pas compté comme une faute.'}</p><p class="muted small">${(l.ms / 1000).toFixed(1).replace('.', ',')} s${l.modele ? ` · ${esc(l.modele)}` : ''}</p></details>`).join('')}
+        <p class="ex-reponse small">${l.reponse ? esc(l.reponse) : 'Aucune réponse reçue : quota épuisé ou service en panne. Ce n’est pas compté comme une faute.'}</p><p class="muted small">${(l.ms / 1000).toFixed(1).replace('.', ',')} s${l.modele ? ` · ${esc(nomModele(l.modele).nom)}` : ''}</p></details>`).join('')}
         <p class="muted small">Une règle automatique peut se tromper : lisez la réponse avant de conclure.</p></section>
       <section class="card"><h2>Les examens précédents</h2>${examens.filter((x) => x.etat !== 'en_cours').slice(0, 30).map((x) => `<p class="ex-jour"><span>${dt(x.debut)}</span><span class="muted small">Série ${x.serie + 1}${x.etat === 'incomplet' ? ' · incomplet' : ''}</span><progress max="10" value="${x.justes}" aria-hidden="true"></progress><b>${x.justes} sur ${x.notees}</b></p>`).join('')}</section>` : ''}`;
     el.querySelector('#exLancer').onclick = async (ev) => {

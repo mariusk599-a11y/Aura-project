@@ -20,8 +20,8 @@ srv.listen(4281, async () => {
     rep = { ...vide, notes: [{ modele: 'openai/gpt-oss-120b', notees: 26, justes: 17 }], lignes: [l('code', 'groq', 'openai/gpt-oss-120b', { ok: 45, coupe: 1, panne: 2, lent: 2, quota: 30, premier_ms: 27600, total_ms: 184000 }), l('redaction', 'cloudflare', '@cf/meta/<img src=x onerror=alert(1)>', { ok: 3, premier_ms: 6000, total_ms: 24000 })] };
     const t = await lire('7'); if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}.png`, fullPage: true });
     check(/92 %/.test(t) && /0,6 s/.test(t) && /4,0 s/.test(t) && /30 quota plein/.test(t) && /65 %/.test(t), 'réussite, vitesse, examens ; un quota plein n’est pas un échec', t);
-    check(/3 appels : trop peu/.test(t) && /Gratuit/.test(t), 'peu d’essais : signalé ; coût affiché'); check(t.indexOf('Rédaction') > -1 && t.indexOf('Rédaction') < t.indexOf('Code'), 'classé par métier');
-    check((t.match(/Éteint/g) ?? []).length === 2 && /OPENAI_API_KEY/.test(t), 'OpenAI et Anthropic : places prêtes, éteintes, avec ce qui manque');
+    check(/3 utilisations : trop peu/.test(t) && /Gratuit/.test(t), 'peu d’essais : signalé ; coût affiché'); check(t.indexOf('Rédaction') > -1 && t.indexOf('Rédaction') < t.indexOf('Code'), 'classé par métier');
+    check((t.match(/Éteint/g) ?? []).length === 2 && /la clé du service, le budget du jour/.test(t) && !/OPENAI_API_KEY|openai\/gpt/.test(t) && /GPT-OSS grand/.test(t), 'OpenAI et Anthropic : places prêtes, éteintes, avec ce qui manque');
     check(!(await p.$('#main img')) && !errors.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nom piégé affiché en texte, aucun débordement', errors);
   } catch (e) { check(false, e.message); }
   await b.close(); srv.close(); console.log(`${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);

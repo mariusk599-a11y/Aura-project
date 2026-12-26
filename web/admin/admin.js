@@ -6,6 +6,7 @@ import { zip } from './zip.js';
 import { audit } from './audit.js';
 import { suivi } from './suivi.js';
 import { examen } from './examen.js';
+import { comprendre, detailClair, erreurFil, nomAction, nomPays, surete } from './clair.js';
 import { mesures } from './mesures.js';
 import { vueApparence } from './apparence.js';
 
@@ -18,7 +19,7 @@ const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' 
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
 const GROUPES = [
-  ['Suivi', [['dash', 'Tableau de bord'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
+  ['Suivi', [['dash', 'Tableau de bord'], ['comprendre', 'Comprendre Aura'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
   ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
   ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
   ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
@@ -69,7 +70,7 @@ function showLogin(message = '') {
 async function enter() {
   try { me = await api('me'); } catch (e) { return showLogin(e.message); }
   const { data: { user } } = await db.auth.getUser();
-  $('#who').innerHTML = `${esc(user?.email ?? '')} · ${esc(me.role)} <button class="link-btn" type="button" id="logout">Déconnexion</button>`;
+  $('#who').innerHTML = `${esc(user?.email ?? '')} · ${esc({ user: 'utilisateur', editor: 'éditeur', admin: 'administrateur' }[me.role] ?? me.role)} <button class="link-btn" type="button" id="logout">Déconnexion</button>`;
   $('#logout').onclick = async () => { await db.auth.signOut(); location.reload(); };
   if (me.mfa === 'requise') return showMfa();
   if (me.role === 'user') {
@@ -134,16 +135,16 @@ const table = (heads, rows) => `<div class="table-wrap"><table><thead><tr>${head
 const CMD_KAGGLE = '!rm -rf aura && git clone -q --depth 1 https://github.com/mariusk599-a11y/Aura-project aura && bash aura/modele/kaggle.sh';
 const lien = (url, nom) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${nom}</a>`;
 const modeEmploi = `<details class="mode-emploi" id="modeEmploi"><summary>Mode d’emploi : entraîner le modèle en 4 étapes</summary><ol>
-  <li><strong>Récupérer la bibliothèque.</strong> Appuyez sur « Télécharger la bibliothèque pour l’entraînement ». Gardez le fichier <code>bibliotheque.jsonl</code> sans changer son nom.</li>
+  <li><strong>Récupérer la bibliothèque.</strong> Appuyez sur « Télécharger la bibliothèque pour l’entraînement ». Gardez le fichier « bibliotheque.jsonl » sans changer son nom.</li>
   <li><strong>Préparer Kaggle.</strong><ul>
     <li>Une seule fois : acceptez les conditions du ${lien('https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.2', 'modèle de base')} sur Hugging Face.</li>
-    <li>Sur ${lien('https://www.kaggle.com/code', 'Kaggle')}, créez un notebook. Dans les réglages, choisissez l’accélérateur « GPU T4 x2 » et activez Internet.</li>
-    <li>Ajoutez <code>bibliotheque.jsonl</code> avec « Add Input », puis « Upload ».</li>
-    <li>Dans « Add-ons », puis « Secrets », ajoutez votre jeton Hugging Face sous le nom <code>HF_TOKEN</code>. Ne le collez nulle part ailleurs.</li></ul></li>
+    <li>Sur ${lien('https://www.kaggle.com/code', 'Kaggle')}, créez un « notebook » (une page de travail). Dans les réglages, choisissez l’accélérateur « GPU T4 x2 » et activez Internet.</li>
+    <li>Ajoutez ce fichier avec « Add Input », puis « Upload ».</li>
+    <li>Dans « Add-ons », puis « Secrets », ajoutez votre jeton Hugging Face (votre mot de passe d’accès). Donnez-lui exactement ce nom : « HF_TOKEN ». Ne le collez nulle part ailleurs.</li></ul></li>
   <li><strong>Lancer l’entraînement.</strong> Collez cette commande dans la première case du notebook, puis choisissez « Save Version » et « Save &amp; Run All ». Comptez quelques heures ; vous pouvez fermer la page.
     <textarea id="cmdKaggle" class="textarea" rows="4" readonly spellcheck="false" aria-label="Commande à copier dans Kaggle">${CMD_KAGGLE}</textarea>
     <button type="button" class="btn small" id="copierKaggle">Copier la commande</button> <span class="muted small" id="kaggleEtat" role="status"></span></li>
-  <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier <code>aura-lora</code>. Déposez-les plus bas, avec un nouveau nom comme <code>aura-v2</code>. Le modèle arrive en essai : lancez son examen, puis activez-le s’il fait mieux que l’ancien.</li></ol></details>`;
+  <li><strong>Envoyer et comparer.</strong> Dans l’onglet « Output » de Kaggle, téléchargez les deux fichiers du dossier « aura-lora ». Déposez-les plus bas, avec un nouveau nom comme « aura-v2 ». Le modèle arrive en essai : lancez son examen, puis activez-le s’il fait mieux que l’ancien.</li></ol></details>`;
 
 /** Modèle en essai : examen face au modèle en service, puis activation. Le serveur refuse l'activation si l'examen n'est pas réussi. */
 const MATIERES = { calcul: 'Calcul', logique: 'Logique', savoir: 'Culture générale', honnetete: 'Honnêteté', langue: 'Langues', consigne: 'Consignes', role: 'Rôles', securite: 'Sécurité', sources: 'Répondre d’après une source' };
@@ -206,7 +207,7 @@ async function renderReserve(el) {
   zone.innerHTML = `<h3>Réserve d’apprentissage</h3>
     <p class="muted small">Des textes officiels et librement réutilisables, relevés chaque nuit. Ils sont ajoutés au fichier d’entraînement du modèle Aura : c’est l’entraînement qui les lui apprend. Les conversations des utilisateurs n’y sont pas.</p>
     <p><strong>${fmt(r.total)}</strong> texte(s) prêt(s), dont <strong>${fmt(r.semaine)}</strong> depuis 7 jours.</p>
-    <button type="button" class="btn" data-rv="relever">Relever maintenant</button> <span class="muted small" data-rv-etat role="status"></span>
+    <button type="button" class="btn" data-rv="relever">Lire maintenant</button> <span class="muted small" data-rv-etat role="status"></span>
     <h4>Sources</h4>${r.sources.map((s) => `<div class="rv-ligne"><div><strong>${esc(s.nom)}</strong> <span class="muted small">${s.langue === 'fr' ? 'français' : 'anglais'} · ${lien(s.licence_url, s.licence)}<br>Dernier relevé : ${esc(jour(s.releve_le))}${s.erreur ? ` · en panne (${esc(s.erreur)})` : ''}</span></div><button type="button" class="btn" data-rv="source" data-id="${esc(s.id)}" data-v="${s.actif ? '' : '1'}">${s.actif ? 'Mettre en pause' : 'Reprendre'}</button></div>`).join('')}
     <details><summary>Derniers textes reçus</summary>${r.textes.map((t) => `<div class="rv-ligne"><div>${lien(t.url, t.titre)}<br><span class="muted small">${esc(t.contenu.slice(0, 160))}…</span></div><button type="button" class="btn" data-rv="ecarter" data-id="${esc(t.id)}" data-v="${t.ecarte ? '' : '1'}">${t.ecarte ? 'Remettre' : 'Écarter'}</button></div>`).join('') || '<p class="muted small">Rien pour l’instant.</p>'}</details>`;
   zone.onclick = async (e) => {
@@ -460,26 +461,26 @@ const VIEWS = {
     const ready = k.invites && k.conversation;
     const sansIA = k.invites && !k.conversation;
     el.innerHTML = `<section class="card ${ready ? '' : 'alert'}"><h2>${ready ? 'Aura est en ligne' : sansIA ? 'Aura est en ligne, sans IA' : 'Aura n’est pas encore activée'}</h2>
-      ${sansIA ? '<p>Les visiteurs reçoivent des réponses tirées des <strong>fiches vérifiées publiées</strong> et des outils intégrés (budget, lettre, fiche de cours, panne, résumé, page web), gratuitement. Publiez des fiches dans « Base de connaissances » pour enrichir les réponses. Ajoutez au moins une clé de conversation (Groq, Cloudflare…) pour activer l’IA.</p>' : ''}
+      ${sansIA ? '<p>Les visiteurs reçoivent des réponses tirées des <strong>fiches vérifiées publiées</strong> et des outils intégrés (budget, lettre, fiche de cours, panne, résumé, page web), gratuitement. Publiez des fiches dans « Base de connaissances » pour enrichir les réponses. Ajoutez au moins la clé d’un service d’IA (Groq, Cloudflare…) pour activer l’IA.</p>' : ''}
       ${ready ? '<p>Les utilisateurs reçoivent des réponses de l’IA.</p>' : `<ol>${k.invites ? '' : '<li>Supabase → <strong>Authentication</strong> → <strong>Sign In / Providers</strong> → activez <strong>Allow anonymous sign-ins</strong> (accès sans inscription pour les visiteurs).</li>'}${k.conversation ? '' : '<li>Supabase → <strong>Edge Functions</strong> → <strong>Secrets</strong> → ajoutez une clé de conversation (par exemple <strong>GROQ_API_KEY</strong>).</li>'}</ol><p class="small muted">Rechargez cette page ensuite : ce tableau passe au vert.</p>`}
       ${table(['Service', 'Configuré', 'Rôle'], [
         `<tr><td>Connexion invitée</td><td>${yes(k.invites)}</td><td>Indispensable : accès des visiteurs sans inscription</td></tr>`,
         `<tr><td>Conversation (${esc((k.fournisseurs ?? []).join(', ') || 'aucun fournisseur')})</td><td>${yes(k.conversation)}</td><td>Réponses rédigées par l’IA (sinon : fiches vérifiées)</td></tr>`,
         `<tr><td>Recherche web (Brave ou Tavily)</td><td>${yes(k.recherche_web)}</td><td>Réponses sourcées sur l’actualité</td></tr>`,
-        `<tr><td>Voyage (vecteurs)</td><td>${yes(k.voyage)}</td><td>Recherche par le sens dans la base et les fichiers</td></tr>`,
+        `<tr><td>Recherche par le sens (Voyage)</td><td>${yes(k.voyage)}</td><td>Retrouve une fiche même si les mots sont différents</td></tr>`,
         `<tr><td>CinetPay (Mobile Money)</td><td>${yes(k.cinetpay)}</td><td>Aura Premium, 2 000 FCFA / 30 jours</td></tr>`,
         `<tr><td>Lemon Squeezy (carte)</td><td>${yes(k.carte)}</td><td>Aura Premium, 2,99 € / mois</td></tr>`])}</section>
       <section class="card"><h2>Modèle Aura ${k.modele_secours ? '<span class="tag local">En secours</span>' : '<span class="tag warn">Pas encore envoyé</span>'}</h2>
-        <p class="muted small">Le modèle propre d’Aura (Mistral 7B + couche entraînée sur la bibliothèque). Le mode d’emploi ci-dessous explique comment l’entraîner gratuitement. Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
+        <p class="muted small">Le modèle propre d’Aura (un modèle ouvert, Mistral 7B, que vous avez entraîné sur la bibliothèque). Le mode d’emploi ci-dessous explique comment l’entraîner gratuitement. Il sert de roue de secours : il répond aux questions courantes quand tous les grands modèles sont indisponibles, jamais sur la santé, un danger, le droit ou l’argent.</p>
         <button type="button" class="btn" id="exportBiblio">Télécharger la bibliothèque pour l’entraînement</button> <span class="muted small" id="exportEtat"></span>
         ${modeEmploi}
         <div id="reserveZone"><p class="muted small">Chargement de la réserve…</p></div>
         <div id="essaiZone"></div>
         <h3>Envoyer un modèle entraîné</h3>
-        <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier <code>aura-lora</code>. Le modèle arrive <strong>en essai</strong> : celui en service ne change pas.</p>
+        <p class="muted small">Après l’entraînement sur Kaggle : déposez ici les deux fichiers du dossier « aura-lora ». Le modèle arrive <strong>en essai</strong> : celui en service ne change pas.</p>
         <form id="loraForm" class="stack">
-          <label>adapter_config.json <input type="file" name="config" accept=".json,application/json" required></label>
-          <label>adapter_model.safetensors <input type="file" name="poids" accept=".safetensors" required></label>
+          <label>Fichier de réglages (adapter_config.json) <input type="file" name="config" accept=".json,application/json" required></label>
+          <label>Fichier du modèle, le plus lourd (adapter_model.safetensors) <input type="file" name="poids" accept=".safetensors" required></label>
           <label>Nom de la version <input name="nom" value="aura-v2" pattern="[a-z0-9][a-z0-9-]{2,39}" required></label>
           <button type="submit" class="btn primary">Envoyer en essai</button>
           <p class="muted small" id="loraEtat" role="status"></p>
@@ -488,7 +489,7 @@ const VIEWS = {
       <section class="card" id="copieCard"><h2>Sauvegarde</h2><p class="muted">Chargement…</p></section>
       <section class="card" id="afaireCard"></section>
       <div class="kpis"><div class="kpi"><span>Utilisateurs</span><strong>${fmt(s.users)}</strong></div><div class="kpi"><span>Dépense IA aujourd’hui</span><strong>${s.spent_today_usd.toFixed(2)} $</strong><small>≈ ${fmt(s.spent_today_usd * 600)} FCFA</small></div><div class="kpi"><span>Ventes du mois</span><strong>${fmt(s.revenue_month_xof)} F</strong></div><div class="kpi"><span>Fiches publiées</span><strong>${s.sources.published}</strong><small>${s.sources.draft} brouillon(s)</small></div></div>
-      <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Latence médiane', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
+      <section class="card"><h2>Qualité (14 derniers jours)</h2>${table(['Jour', 'Réponses', 'Échecs', 'Sourcées', 'Avec citation', 'Satisfaction', 'Durée habituelle', 'Coût'], s.quality.map((q) => `<tr><td>${esc(q.jour)}</td><td>${q.reponses}</td><td>${q.echecs}</td><td>${q.pct_sourcees ?? '—'} %</td><td>${q.pct_sourcees_avec_citation ?? '—'} %</td><td>${q.pct_satisfaction ?? '—'} % (${q.nb_avis})</td><td>${q.latence_mediane_ms ? (q.latence_mediane_ms / 1000).toFixed(1) + ' s' : '—'}</td><td>${Number(q.cout_total_usd ?? 0).toFixed(2)} $</td></tr>`))}</section>`;
     renderSante(el, false); renderSauvegarde(el); renderReserve(el); renderEssai(el);
     $('#copierKaggle', el).onclick = async () => {
       const champ = $('#cmdKaggle', el), dit = $('#kaggleEtat', el);
@@ -751,21 +752,24 @@ const VIEWS = {
 
   async veille(el) {
     const { feeds, recent } = await api('feeds_list');
-    const pub = new Map(feeds.map((f) => [f.id, f.publisher]));
-    el.innerHTML = `<section class="card"><div class="row-between"><h2>Veille d’actualités</h2><button class="btn primary" id="runVeille">Relever maintenant</button></div>
-      <p class="muted small">Les fils sont relevés automatiquement toutes les 30 minutes. Une actualité est marquée « recoupée » quand au moins deux médias distincts publient le même sujet. N’ajoutez que des sources reconnues (agences de presse, médias établis, sites officiels).</p>
-      ${table(['Source', 'Fiabilité', 'Officielle', 'Articles', 'Dernier relevé', 'État', ''], feeds.map((f) => `<tr><td><strong>${esc(f.publisher)}</strong><br><span class="muted small">${esc(f.url)}</span></td><td>${f.trust}/5</td><td>${f.official ? 'Oui' : '—'}</td><td>${f.articles}</td><td>${dt(f.last_fetched_at)}</td><td>${!f.enabled ? '<span class="tag">Désactivée</span>' : f.last_error ? `<span class="tag warn">${esc(f.last_error)}</span>` : '<span class="tag local">OK</span>'}</td><td><button class="btn small" data-feed="${f.id}">Modifier</button></td></tr>`))}</section>
+    const pub = new Map(feeds.map((f) => [f.id, f.publisher])), par = new Map();
+    for (const f of feeds) { const g = f.theme || 'Actualité générale et par région'; par.set(g, [...(par.get(g) ?? []), f]); }
+    const groupes = [...par].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'fr'));
+    el.innerHTML = `<section class="card"><div class="row-between"><h2>Sources d’actualité</h2><button class="btn primary" id="runVeille">Lire maintenant</button></div>
+      <p class="muted small">Aura relit chaque source environ toutes les demi-heures. Une nouvelle est « recoupée » quand au moins deux médias différents la donnent. N’ajoutez que des sources reconnues.</p>
+      <p><b>${feeds.filter((f) => f.enabled).length}</b> sources suivies${feeds.some((f) => f.enabled && f.last_error) ? ` · <b>${feeds.filter((f) => f.enabled && f.last_error).length}</b> avec un souci` : ' · toutes lisibles'}</p>
+      ${groupes.map(([g, l]) => { const souci = l.filter((f) => f.enabled && f.last_error).length; return `<details class="mode-emploi"><summary>${esc(g)} (${l.length})${souci ? ` · ${souci} avec un souci` : ''}</summary>${table(['Source', 'État', '', 'Pays', 'Fiabilité', 'Nouvelles gardées', 'Dernière lecture'], l.map((f) => `<tr><td><strong>${esc(f.label)}</strong>${f.official ? '<br><span class="muted small">Source officielle</span>' : ''}</td><td>${!f.enabled ? '<span class="tag">Arrêtée</span>' : f.last_error ? `<span class="tag warn">${esc(erreurFil(f.last_error))}</span>` : f.last_fetched_at ? '<span class="tag local">Tout va bien</span>' : '<span class="tag">En attente</span>'}</td><td><button class="btn small" data-feed="${f.id}">Modifier</button></td><td>${esc(nomPays(f.country))}</td><td>${f.trust} sur 5</td><td>${fmt(f.articles)}</td><td>${f.last_fetched_at ? dt(f.last_fetched_at) : 'Pas encore'}</td></tr>`))}</details>`; }).join('')}</section>
       <form id="feedForm" class="card"><h2 id="feedTitle">Ajouter une source</h2><input type="hidden" id="fd_id"><div class="grid2">
       <div class="field"><label for="fd_pub">Média ou organisme</label><input id="fd_pub" class="input" required maxlength="120" placeholder="Agence Ivoirienne de Presse"></div>
       <div class="field"><label for="fd_label">Nom du fil</label><input id="fd_label" class="input" required maxlength="120" placeholder="AIP — Économie"></div>
-      <div class="field"><label for="fd_url">Adresse du flux RSS (https)</label><input id="fd_url" class="input" type="url" required placeholder="https://…/feed/"></div>
-      <div class="field"><label for="fd_country">Pays (code)</label><input id="fd_country" class="input" maxlength="3" value="CI"></div>
+      <div class="field"><label for="fd_url">Adresse du fil d’actualité (elle commence par https)</label><input id="fd_url" class="input" type="url" required placeholder="https://…/feed/"></div>
+      <div class="field"><label for="fd_country">Pays, en deux lettres (CI : Côte d’Ivoire, FR : France)</label><input id="fd_country" class="input" maxlength="3" value="CI"></div>
       <div class="field"><label for="fd_trust">Fiabilité</label><select id="fd_trust" class="select"><option value="5">5 — officielle ou agence de référence</option><option value="4" selected>4 — média reconnu</option><option value="3">3 — média sérieux</option><option value="2">2 — à surveiller</option><option value="1">1 — peu fiable</option></select></div>
       <label class="switch"><span>Source officielle</span><input id="fd_official" type="checkbox"></label>
       <label class="switch"><span>Activée</span><input id="fd_enabled" type="checkbox" checked></label></div>
       <div class="row-gap"><button class="btn primary" type="submit">Enregistrer</button><button class="btn danger" type="button" id="fd_delete" hidden>Supprimer</button></div></form>
-      <section class="card"><h2>Derniers articles relevés</h2>${table(['Date', 'Titre', 'Source', 'Vérification'], recent.map((r) => `<tr><td>${dt(r.published_at)}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></td><td>${esc(pub.get(r.feed_id) ?? '')}</td><td>${r.corroboration >= 2 ? `<span class="tag local">Recoupée (${r.corroboration})</span>` : '<span class="tag">Source unique</span>'}</td></tr>`))}</section>`;
-    $('#runVeille').onclick = async (e) => { e.target.disabled = true; try { const r = await api('veille_run'); toast(`Relevé terminé : ${r.feeds} sources, ${r.errors} erreur(s).`); go('veille'); } catch (err) { toast(err.message, true); e.target.disabled = false; } };
+      <section class="card"><h2>Dernières nouvelles lues</h2>${table(['Date', 'Titre', 'Source', 'Vérification'], recent.map((r) => `<tr><td>${dt(r.published_at)}</td><td><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></td><td>${esc(pub.get(r.feed_id) ?? '')}</td><td>${r.corroboration >= 2 ? `<span class="tag local">Recoupée (${r.corroboration})</span>` : '<span class="tag">Source unique</span>'}</td></tr>`))}</section>`;
+    $('#runVeille').onclick = async (e) => { e.target.disabled = true; try { const r = await api('veille_run'); toast(`Lecture terminée : ${r.feeds} sources lues, ${r.errors} avec un souci.`); go('veille'); } catch (err) { toast(err.message, true); e.target.disabled = false; } };
     el.onclick = (e) => {
       const b = e.target.closest('[data-feed]'); if (!b) return;
       const f = feeds.find((x) => x.id === b.dataset.feed);
@@ -795,7 +799,7 @@ const VIEWS = {
   async settings(el) {
     const [{ values: v }, q] = await Promise.all([api('settings_get'), api('quotas_lire')]);
     const NIV = { ok: ['ok', 'Tout va bien'], attention: ['', 'Bientôt atteinte'], atteint: ['bad', 'Atteinte'] };
-    el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans redéploiement.</p>
+    el.innerHTML = `<form id="setForm" class="card"><h2>Réglages d’Aura</h2><p class="muted small">Appliqués dans la minute, sans rien réinstaller.</p>
       <div class="grid2">
       <div class="field"><label for="s_rate">Questions maximum par minute et par personne</label><input id="s_rate" class="input" type="number" min="3" max="60" value="${q.minute}"></div>
       <label class="switch"><span><strong>Recherche web</strong><br><span class="s">Laissez-la activée : éteinte, Aura ne cherche plus rien sur Internet (seulement ses fiches, Wikipédia et l'actualité).</span></span><input id="s_web" type="checkbox" ${v.web_search !== false ? 'checked' : ''}></label>
@@ -834,7 +838,7 @@ const VIEWS = {
     el.innerHTML = `<section class="card"><h2>Utilisateurs</h2>
       <form id="uq" class="row-gap"><input id="q" class="input grow" placeholder="Rechercher un e-mail" value="${esc(query.startsWith(':') ? '' : query)}"><button class="btn" type="submit">Rechercher</button>
       <button class="btn small" type="button" data-filter=":premium">Abonnés Premium</button><button class="btn small" type="button" data-filter=":admin">Équipe</button><button class="btn small" type="button" data-filter="">Tous</button></form>
-      ${table(['Compte', 'Rôle', 'Abonnement', 'Double auth.', 'Réponses', 'Inscrit', 'Actions'], list.map((u) => `<tr>
+      ${table(['Compte', 'Rôle', 'Abonnement', 'Double sécurité', 'Réponses', 'Inscrit', 'Actions'], list.map((u) => `<tr>
         <td>${u.is_anonymous ? '<span class="muted">Invité</span>' : esc(u.email)}<br><span class="muted small">${u.id.slice(0, 8)}</span></td>
         <td>${u.is_anonymous ? '—' : `<select class="select small" data-role="${u.id}">${['user', 'editor', 'admin'].map((r) => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${{ user: 'Utilisateur', editor: 'Éditeur', admin: 'Administrateur' }[r]}</option>`).join('')}</select>`}</td>
         <td>${until(u)}</td>
@@ -872,20 +876,20 @@ const VIEWS = {
   feedback: (el) => suivi(el, { api, table, dt, toast }),
   examen: (el) => examen(el, { api, dt, toast }),
   mesures: (el) => mesures(el, { api }),
+  comprendre: (el) => comprendre(el, go),
   async safety(el) {
     const list = await api('safety_list');
-    const k = { injection_suspectee: 'Injection suspectée', refus_modele: 'Refus du modèle', limite_debit: 'Limite de débit', contenu_bloque: 'Contenu bloqué', erreur_fournisseur: 'Erreur fournisseur' };
-    el.innerHTML = `<section class="card"><h2>Événements de sécurité</h2>${table(['Date', 'Type', 'Détail'], list.map((s) => `<tr><td>${dt(s.created_at)}</td><td>${k[s.kind] ?? s.kind}</td><td class="small">${esc(s.detail ?? '')}</td></tr>`))}</section>`;
+    el.innerHTML = `<section class="card"><h2>Événements de sécurité</h2>${table(['Date', 'Ce qui s’est passé', 'Ce que cela veut dire'], list.map((x) => { const [nom, sens] = surete(x.kind); return `<tr><td>${dt(x.created_at)}</td><td>${esc(nom)}</td><td class="small">${esc(sens || x.detail || '')}</td></tr>`; }))}</section>`;
   },
   async log(el) {
     const list = await api('log_list');
-    el.innerHTML = `<section class="card"><h2>Journal des actions d’administration</h2>${table(['Date', 'Action', 'Détail'], list.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${esc(l.action)}</td><td class="small"><code>${esc(JSON.stringify(l.detail ?? {})).slice(0, 300)}</code></td></tr>`))}</section>`;
+    el.innerHTML = `<section class="card"><h2>Journal des actions d’administration</h2>${table(['Date', 'Action', 'Détail'], list.map((l) => `<tr><td>${dt(l.created_at)}</td><td>${esc(nomAction(l.action))}</td><td class="small">${esc(detailClair(l.detail)).slice(0, 300)}</td></tr>`))}</section>`;
   },
 };
 
 function planCard(p, isNew = false) {
   return `<form class="plan-form"><h3>${isNew ? 'Nouvelle offre' : esc(p.name)}</h3>
-    <div class="grid2"><div class="field"><label>Code</label><input name="code" class="input" value="${esc(p.code)}" ${isNew ? '' : 'readonly'} pattern="[a-z0-9_]{3,30}" required placeholder="pack_2000"></div>
+    <div class="grid2"><div class="field"><label>Nom interne (minuscules, sans espace)</label><input name="code" class="input" value="${esc(p.code)}" ${isNew ? '' : 'readonly'} pattern="[a-z0-9_]{3,30}" required placeholder="pack_2000"></div>
     <div class="field"><label>Nom</label><input name="pname" class="input" value="${esc(p.name)}" required></div>
     <div class="field"><label>Type</label><select name="kind" class="select"><option value="pack" ${p.kind === 'pack' ? 'selected' : ''}>Pack de crédits</option><option value="subscription" ${p.kind === 'subscription' ? 'selected' : ''}>Abonnement</option></select></div>
     <div class="field"><label>Prix TTC (FCFA)</label><input name="price" class="input" type="number" min="100" step="5" value="${p.price_xof}" required></div>
@@ -911,7 +915,7 @@ function sourceForm(el, s) {
     <div class="field"><label for="f_until">Valable jusqu’au</label><input id="f_until" class="input" type="date" value="${v.valid_until ?? ''}"><span class="help">Après cette date, Aura ignore la fiche jusqu’à une nouvelle vérification.</span></div>
     <div class="field"><label for="f_lic">Droit d’utilisation</label><input id="f_lic" class="input" maxlength="300" value="${esc(v.license_note ?? '')}"></div>
     </div>
-    <div class="field"><label for="f_body">Contenu (Markdown : une section « ## Titre » par sujet)</label><textarea id="f_body" class="textarea" style="min-height:40vh" required>${esc(v.body ?? '')}</textarea><span class="help">Reformulez avec vos mots. Montants, délais et pièces exactement comme sur la source officielle.</span></div>
+    <div class="field"><label for="f_body">Contenu (commencez chaque partie par ## puis son titre)</label><textarea id="f_body" class="textarea" style="min-height:40vh" required>${esc(v.body ?? '')}</textarea><span class="help">Reformulez avec vos mots. Montants, délais et pièces exactement comme sur la source officielle.</span></div>
     <div class="row-gap"><select id="f_status" class="select" style="width:auto"><option value="draft" ${v.status === 'draft' ? 'selected' : ''}>Brouillon</option><option value="published" ${v.status === 'published' ? 'selected' : ''}>Publiée</option><option value="retired" ${v.status === 'retired' ? 'selected' : ''}>Retirée</option></select>
     <button class="btn primary" type="submit">Enregistrer</button>${s && me.role === 'admin' ? '<button class="btn danger" type="button" id="delSrc">Supprimer</button>' : ''}</div></form>`;
   $('#back').onclick = () => go('kb');
@@ -919,7 +923,7 @@ function sourceForm(el, s) {
   $('#srcForm').onsubmit = async (e) => {
     e.preventDefault();
     const source = { id: s?.id ?? null, title: $('#f_title').value, publisher: $('#f_pub').value, canonical_url: $('#f_url').value.trim(), category: $('#f_cat').value, trust_level: Number($('#f_trust').value), reviewed_at: $('#f_rev').value, valid_until: $('#f_until').value, license_note: $('#f_lic').value, body: $('#f_body').value, status: $('#f_status').value };
-    try { const r = await api('source_save', { source }); toast(`Fiche enregistrée : ${r.chunks} passage(s)${r.semantic ? '' : ' (sans vecteurs : clé Voyage absente)'}.`); go('kb'); } catch (err) { toast(err.message, true); }
+    try { const r = await api('source_save', { source }); toast(`Fiche enregistrée : ${r.chunks} passage(s)${r.semantic ? '' : ' (sans la recherche par le sens)'}.`); go('kb'); } catch (err) { toast(err.message, true); }
   };
 }
 
