@@ -37,8 +37,6 @@ export function toSpeech(md) {
     .replace(/\[\d{1,2}(,\s*\d{1,2})*\]/g, '').replace(/[#>*_|`~]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').trim();
 }
 
-/** Android : l'anti-écho du téléphone abîme les mots et envoie la voix d'Aura dans l'écouteur, presque inaudible. Le micro y est pris tel quel ; Aura apprend le niveau de sa propre voix. */
-const MICRO_DIRECT = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
 
 /**
@@ -47,8 +45,9 @@ const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
  */
 export function openOral({ ask, transcribe, toast, name = '', dock = null, reduit = false, onClose, onRetour }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
+  // `brut` : micro pris tel quel sur tous les appareils, comme la dictée. L'anti-écho abîme les mots et peut envoyer la voix d'Aura dans l'écouteur ; Aura apprend plutôt le niveau de sa propre voix.
   // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
-  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: MICRO_DIRECT, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
+  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: true, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
   const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent, reduit: saved.reduit }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
@@ -181,7 +180,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         // micro muet : l'autre réglage est essayé ; s'il se tait après qu'Aura a parlé, il sera rouvert à chaque fois
         console.info('aura-micro', ecoute?.niveau.toFixed(4), ecoute?.moteur);
         if (st.entendu) st.sobre = true;
-        st.muets++; if (!MICRO_DIRECT || st.muets >= 3) st.brut = !st.brut; fermerMicro(); sonner();
+        st.muets++; if (st.muets >= 3) st.brut = !st.brut; fermerMicro(); sonner();
       } });
     if (gen !== st.gen || st.closed || ecoute) return e.fermer();
     ecoute = e;

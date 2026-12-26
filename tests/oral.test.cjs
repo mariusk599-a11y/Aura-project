@@ -117,10 +117,16 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
     assert(calls.fiches[0].lang === 'anglais', `langue : ${calls.fiches[0].lang}`);
     assert(/name="usuelles"\r\n\r\nfr/.test(calls.lastMediaBody), 'la conversation a changé de langue');
   }, { media: { text: 'Good morning', language: 'english', code: 'en', sure: false } });
-  await lancer('téléphone Android : micro pris tel quel, phrase envoyée, réponse donnée, conversation reprise', 'oral-apres-salut.wav', async (calls, steps, page) => {
+  for (const [appareil, ua] of [['Android', 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'], ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'], ['ordinateur', undefined]]) await lancer(`${appareil} : micro pris tel quel, phrase envoyée, réponse donnée, conversation reprise`, 'oral-apres-salut.wav', async (calls, steps, page) => {
     const c = await page.evaluate(() => window.__reglages); assert(c?.length && c.every((x) => x.echoCancellation === false && x.noiseSuppression === false), `réglages : ${JSON.stringify(c)}`);
-    assert(calls.media >= 1 && calls.fiches.length >= 1, 'phrase non traitée'); assert(steps.some((s) => /speaking\|Très bien, merci/.test(s)) && /listening|hearing/.test(steps.at(-1)), 'réponse non dite, ou conversation non reprise');
-  }, { ua: 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', page: () => { const m = navigator.mediaDevices, vrai = m.getUserMedia.bind(m); window.__reglages = []; m.getUserMedia = (c) => { window.__reglages.push(c.audio); return vrai(c); }; } });
+    assert(calls.media >= 1 && calls.fiches.length >= 1, 'phrase non traitée'); const dites = await page.evaluate(() => window.__dites); assert(dites.some((t) => /Très bien, merci/.test(t)), `réponse non remise à la voix : ${JSON.stringify(dites)}`); assert(/listening|hearing/.test(steps.at(-1)), 'conversation non reprise');
+  }, { ua, page: () => { const m = navigator.mediaDevices, vrai = m.getUserMedia.bind(m); window.__reglages = []; window.__dites = [];
+    // Voix du téléphone simulée : muette tant qu'une voix précise est demandée (comme une voix mal installée), elle parle avec sa voix par défaut.
+    const tel = [{ name: 'Voix cassée', lang: 'fr-FR', localService: true }]; let enCours = null;
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { getVoices: () => tel, addEventListener() {}, removeEventListener() {}, resume() {}, pause() {}, cancel() { const u = enCours; enCours = null; u?.onerror?.({ error: 'canceled' }); },
+      speak(u) { if (!u.text.trim()) return; enCours = u; if (u.voice) return; setTimeout(() => { if (enCours !== u) return; window.__dites.push(u.text); u.onstart?.(); setTimeout(() => { if (enCours === u) { enCours = null; u.onend?.(); } }, 300); }, 30); } } });
+    m.getUserMedia = (c) => { window.__reglages.push(c.audio); return vrai(c); }; } });
   await lancer('phrase anglaise mal entendue : Aura répond en français', 'oral-immediat-faible.wav', async (calls) => { assert(calls.fiches[0].lang === 'français' && calls.fiches[0].mal_entendu === true, JSON.stringify(calls.fiches[0]).slice(0, 200)); }, { media: { text: 'Get your pockets in the air', language: 'english', code: 'en', sure: false, incertaine: true } });
   await lancer('langue sans voix intégrée (yoruba) : aucune langue imposée à Aura', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches.length && calls.fiches[0].lang === undefined, `langue : ${calls.fiches[0]?.lang}`);
