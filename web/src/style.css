@@ -734,13 +734,19 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 
 /* Sous un message : une ligne d'icônes ; « ⋯ » ouvre le reste */
 .msg { gap: 4px; } .msg .sources:not([hidden]) { margin-bottom: 6px; } .msg .body > :last-child, .msg .body > :last-child > :last-child { margin-bottom: 0; }
-.msg-actions { gap: 0; margin-left: -9px; } .msg-actions > button { justify-content: center; min-width: 40px; min-height: 38px; padding: 0 9px; }
+.msg-actions { gap: 0; margin: 2px 0 0 -7px; } .msg-actions > button { justify-content: center; min-width: 32px; min-height: 28px; padding: 0 7px; border-radius: 8px; } .msg-actions > button svg { width: 15px; height: 15px; }
+/* Anciennes réponses : deux icônes discrètes ; « ⋯ » ou le survol montre les autres. */
+.msg.assistant:not(:last-child) .msg-actions:not(:hover):not(:focus-within):not(:has(.msg-suite:not([hidden]))) > button:not([data-act="copy"]):not([data-act="suite"]):not([aria-pressed="true"]) { display: none; } .msg.assistant:not(:last-child) .msg-actions { opacity: .75; }
 .msg.assistant:not(:last-child) .tout-fil { display: none; }
 .msg-suite { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 6px; padding: 4px 9px 8px; } .msg-suite[hidden] { display: none; }
 .msg-suite button { min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); color: var(--text); font-size: 13.5px; }
 /* Mon message : un appui le copie ; sur ordinateur, l'icône apparaît au survol */
-.user-actions { height: 30px; margin: 0; opacity: 0; transition: opacity .15s; } .user-actions button { min-height: 30px; } .msg.user:hover .user-actions, .user-actions:focus-within { opacity: 1; }
-@media (hover: none) { .user-actions { display: none; } }
+.msg.user { flex-flow: row wrap; justify-content: flex-end; align-items: center; } .msg.user > :not(.bubble, .user-actions) { flex-basis: 100%; } .msg.user .bubble { max-width: min(82%, calc(100% - 40px)); }
+.user-actions { order: -1; flex-wrap: nowrap; margin: 0; opacity: 0; transition: opacity .15s; } .msg-pieces { order: -2; } .msg.user > .plier { text-align: right; } .msg.user:hover .user-actions, .user-actions:focus-within { opacity: 1; }
+@media (hover: none) { .user-actions { opacity: .8; } .user-actions [data-act="copy-user"] { display: none; } }
+.msg.user.edition > :not(.edition-zone, .msg-pieces) { display: none; }
+.edition-zone { padding: 10px 12px; border: 1px solid var(--line); border-radius: 20px; background: var(--user-bubble); } .edition-zone:focus-within { border-color: var(--accent); }
+.edition-zone textarea { display: block; width: 100%; padding: 2px 4px; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 16px; } .edition-bas { display: flex; align-items: center; gap: 8px; margin-top: 8px; } .edition-bas span { flex: 1; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .neuf[data-famille="ciel"] .msg-actions:not(.user-actions) { padding: 0 2px; margin-left: 0; }
 /* Zone d'écriture : le texte a toute la largeur, les boutons sont dessous */
 .composer:not(.rec), .neuf[data-theme] .composer:not(.rec) { flex-wrap: wrap; align-items: center; padding: 6px 8px 8px; border-radius: 26px; }

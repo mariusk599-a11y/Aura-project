@@ -393,6 +393,7 @@ export class LocalBackend {
     (async () => {
       let convId = payload.conversation_id;
       if (!convId) { convId = uuid(); this.s.conversations.push({ id: convId, title: payload.message.slice(0, 80), project_id: payload.project_id ?? null, updated_at: nowIso() }); }
+      if (payload.modifie) { let n = 0; const fil = this.s.messages.filter((m) => m.conversation_id === convId), i = fil.findLastIndex((m) => m.role === 'user' && ++n === payload.modifie.rang), sortis = new Set(i < 0 ? [] : fil.slice(i)); this.s.messages = this.s.messages.filter((m) => !sortis.has(m)); }
       this.s.messages.push({ id: uuid(), conversation_id: convId, role: 'user', content: payload.message, sources: [] });
       onEvent('state', { state: 'routing' });
       await new Promise((r) => setTimeout(r, 180));

@@ -142,11 +142,24 @@ export function demandeRefaire(message: string, echanges: Msg[]): boolean {
   if (!genre || !fil.some((m) => m.role === "assistant" && aUnFichier(m.content))) return false;
   const demande = genreDe(message); return !demande || demande.nom === genre.nom || !demande.methode;
 }
+const LANGUES = "francais|anglais|espagnol|portugais|allemand|italien|arabe|chinois|neerlandais|russe|turc|french|english|spanish";
+/** Après un fichier : « en version français », « version ordinateur ». Après une promesse d'Aura (« je génère le fichier Word ») : « envoie-le-moi ». */
+function suiteFichier(t: string, echanges: Msg[]): DemandeFichier | null {
+  if (t.split(" ").length > 9 || EXPLIQUE.test(t)) return null;
+  const aura = echanges.filter((m) => m.role === "assistant").slice(-4), remis = aura.filter((m) => aUnFichier(m.content) && !estCreux(m.content)).at(-1)?.content, derniere = aura.at(-1)?.content ?? "";
+  const f = format(VISE.exec(t)?.[1] ?? BLOC.exec(remis ?? "")?.[1] ?? "");
+  if (remis && new RegExp(`\\b(?:en|version|in|into)\\s+(?:version\\s+)?(?:${LANGUES})\\b`).test(t) && !NOUVEAU.test(t)) return { format: f, source: remis, convertir: false };
+  if (remis && /\b(?:version|format|sur|pour)\s+(?:l'|un |mon )?(?:ordinateur|pc|telechargeable|imprimable|fichier)\b/.test(t)) return { format: f, source: remis, convertir: true };
+  const promesse = plat(derniere.slice(-700)), genre = echanges.slice(-10).some((m) => m.role === "user" && typeDocument(m.content)?.methode);
+  if (genre && !aUnFichier(derniere) && /\bje (?:vous |te )?(?:genere|cree|prepare|livre|remets?|envoie|donne|redige|fournis|finalise)\w*\b[^]{0,90}\b(?:fichier|word|pdf|document)\b/.test(promesse) && !/trombone/.test(promesse) && (OUI.test(t) || /^(?:(?:oui|ok|okay|d'accord|vas-y|alors|bon)[ ,]+)*(?:envoi\w*|donne\w*|livre\w*|genere\w*|cree\w*|fais|remets?|je confirme|confirme\w*|je veux|montre\w*)\b/.test(t))) { const v = VISE.exec(promesse); return { format: format(v?.[1] ?? ""), source: remis ?? null, convertir: false, refaire: true }; }
+  return null;
+}
 /** Ce que la personne veut comme fichier, et à partir de quoi. Null : ce n'est pas une demande de fichier. */
 export function demandeFichier(message: string, echanges: Msg[] = []): DemandeFichier | null {
   const t = plat(message); if (t.length > 1500) return null;
   if ((demandeModele(message) || demandePlusieurs(message)) && !A_MOI.test(t)) { const f = VISE.exec(t); return { format: f ? format(f[1]) : "docx", source: null, convertir: false, modele: demandeModele(message) }; }
-  if (demandeRefaire(message, echanges)) { const f = VISE.exec(t), a = echanges.filter((m) => m.role === "assistant").slice(-6), remis = a.filter((m) => aUnFichier(m.content)).at(-1); return { format: format(f?.[1] ?? BLOC.exec(remis?.content ?? "")?.[1] ?? ""), source: a.filter((m) => estDocument(m.content)).at(-1)?.content ?? null, convertir: false, refaire: true }; }
+  if (demandeRefaire(message, echanges)) { const f = VISE.exec(t), a = echanges.filter((m) => m.role === "assistant").slice(-6), remis = a.filter((m) => aUnFichier(m.content)).at(-1), bon = a.filter((m) => aUnFichier(m.content) && !estCreux(m.content)).at(-1); return { format: format(f?.[1] ?? BLOC.exec(remis?.content ?? "")?.[1] ?? ""), source: bon?.content ?? null, convertir: false, refaire: true }; }
+  const suite = suiteFichier(t, echanges); if (suite) return suite;
   const vise = VISE.exec(t), court = t.split(" ").length <= 14, aura = echanges.filter((m) => m.role === "assistant"), derniere = aura.at(-1)?.content ?? "";
   const document = aura.slice(-6).filter((m) => estDocument(m.content)).at(-1)?.content ?? null;
   const change = CHANGE.test(t.replace(/\b(?:sans attendre|sans tarder)\b/g, ""));
@@ -190,9 +203,9 @@ export const consigneFichier = (d: DemandeFichier, genres: { nom: string; method
 ${d.format} | Titre court du document
 le document COMPLET et final : # pour son titre, ## pour les rubriques, listes et tableaux simples${d.format === "xlsx" ? " (ici, un ou plusieurs tableaux)" : ""}
 \`\`\`
-Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? d.refaire ? "La version précédente n'a pas plu : garde tous ses faits, mais réécris-la nettement mieux, plus précise et mieux structurée, sans t'excuser. " : "Pars du document déjà rédigé dans la conversation : garde tous ses faits et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
+Dans le bloc : rien d'autre que le document (ni conseil, ni question, ni commentaire, ni autre bloc de code). ${d.source ? d.refaire ? "La version précédente n'a pas plu : garde tous ses faits, mais réécris-la nettement mieux, plus précise et mieux structurée, sans t'excuser. " : "Pars du document déjà rédigé dans la conversation : garde tous ses faits, n'en ajoute aucun (ni loisir, ni langue, ni date), et applique la demande." : "Utilise tout ce que la personne a déjà dit ou envoyé."} ${genres.length > 1 ? `Plusieurs documents sont demandés : donne UN bloc \`\`\`fichier complet pour CHACUN (${genres.map((g) => g.nom.replace(/^votre /, "")).join(", ")}), l'un après l'autre, cohérents entre eux. ` : ""}${genres.some((g) => g.methode) ? `Méthode, dans cet ordre : ${genres.filter((g) => g.methode).map((g) => (genres.length > 1 ? `${g.nom.replace(/^votre /, "")} = ` : "") + g.methode).join(" // ")}. ` : "Méthode : un titre, une introduction utile, des rubriques titrées dans un ordre logique, des phrases complètes et précises, une conclusion ou la suite à donner. "}${QUALITE}${d.modele ? CONSIGNE_ANONYME : "Une rubrique dont tu ne sais rien n'est pas écrite. N'invente aucun fait, date, diplôme ni chiffre : écris [à compléter] à la place. "}${d.modele ? "" : "Si presque tout manque pour l'écrire, ne donne AUCUN bloc : demande en un seul message les renseignements nécessaires. Sinon, "} donne le document, puis cite après le bloc, en une phrase, ce qui reste à compléter.]`;
 
-const RUBRIQUE = /^(?:coordonnees|contacts?|profil\b.*|objectifs?\b.*|resume\b.*|(?:professional )?summary|profile|experiences?\b.*|work experience|parcours\b.*|formations?\b.*|education\b.*|diplomes?\b.*|(?:technical |core )?skills|competences?\b.*|certifications?\b.*|habilitations?\b.*|langues?|languages?|permis\b.*|centres? d'interets?|loisirs|references?|realisations?\b.*|introduction|conclusion|contexte\b.*|recommandations?)$/;
+const RUBRIQUE = /^(?:coordonnees|contacts?|profil\b.*|objectifs?\b.*|resume\b.*|(?:professional )?summary|profile|experiences?\b.*|work experience|parcours\b.*|formations?\b.*|education\b.*|diplomes?\b.*|(?:technical |core )?skills|competences?\b.*|certifications?\b.*|habilitations?\b.*|langues?|languages?|permis\b.*|centres? d'interets?|loisirs|references?|realisations?\b.*|introduction|conclusion|contexte\b.*|recommandations?|tools\b.*|outils\b.*|logiciels\b.*|job targets?|objectifs? professionnels?|interests|hobbies|projects?|projets?\b.*|awards?\b.*|volunteer\w*\b.*|training\b.*)$/;
 /** Titres et dates remis en ordre quand le modèle les a seulement mis en gras : la mise en page en dépend. */
 export function mettreEnForme(doc: string): string {
   const l = doc.split("\n").filter((x) => !/^\s*[-*_]{3,}\s*$/.test(x)).map((x) => {
@@ -203,9 +216,21 @@ export function mettreEnForme(doc: string): string {
   const cv = l.findIndex((x) => x.trim()), chef = /^#\s+(?:mod[eè]le de )?(?:cv|curriculum vitae)(?:\s+anonyme)?\s*(?:[–—:-]\s*(.+))?$/i.exec(l[cv] ?? "");
   const nom = chef ? l.findIndex((x, i) => i > cv && i < cv + 8 && /^\s*(?:[-*]\s+)?(?:\*\*)?(?:(?:pr[ée]nom et )?nom(?: complet)? ?:\s*)?\[(?:votre )?(?:pr[ée]nom[^\]]{0,12}nom|nom[^\]]{0,12}pr[ée]nom)\](?:\*\*)?\s*$/i.test(x)) : -1;
   if (nom > 0) { l.splice(nom, 1); l.splice(cv, 1, "# [Prénom Nom]", ...(chef![1] ? [`**${chef![1].replace(/\*/g, "").trim()}**`] : []), ""); }
+  // Une rubrique vide suivie d'une autre : la seconde est un poste ou un diplôme, pas une rubrique.
+  for (let i = 0; i < l.length; i++) {
+    if (!/^##\s/.test(l[i]) || !RUBRIQUE.test(plat(l[i].slice(3)))) continue;
+    const j = l.findIndex((x, k) => k > i && x.trim() !== ""); if (j > 0 && /^###?\s/.test(l[j]) && !RUBRIQUE.test(plat(l[j].replace(/^#+\s/, "")))) l[j] = `**${l[j].replace(/^#+\s/, "").replace(/\*/g, "").trim()}**`;
+  }
+  // « *Employeur, ville | dates* » : la date passe à droite, à côté du poste quand il est juste au-dessus.
+  for (let i = 0; i < l.length; i++) {
+    l[i] = l[i].replace(/(\p{L}{3,})((?:19|20)\d\d)\b/gu, "$1 $2");
+    const m = /^\s*\*([^*|]+?)\s*\|\s*([^*|]{4,40}?)\s*\*\s*$/.exec(l[i]); if (!m || !/\d{4}/.test(m[2])) continue;
+    const poste = l.slice(0, i).findLastIndex((x) => x.trim());
+    if (poste >= 0 && /^\*\*[^*|]+\*\*\s*$/.test(l[poste])) { l[poste] = `${l[poste].trim()} | ${m[2]}`; l[i] = `*${m[1]}*`; } else l[i] = `**${m[1]}** | ${m[2]}`;
+  }
   // Le métier écrit en rubrique juste sous le nom n'est pas une rubrique.
   const un = l.findIndex((x) => x.trim()), deux = l.findIndex((x, i) => i > un && x.trim() !== "");
-  if (/^#\s/.test(l[un] ?? "") && /^##\s/.test(l[deux] ?? "") && !RUBRIQUE.test(plat(l[deux].slice(3))) && /^(?:#|\*\*)/.test(l.slice(deux + 1).find((x) => x.trim()) ?? "")) l[deux] = `**${l[deux].slice(3).replace(/\*/g, "").trim()}**`;
+  if (/^#\s/.test(l[un] ?? "") && /^##\s/.test(l[deux] ?? "") && !RUBRIQUE.test(plat(l[deux].slice(3))) && /^(?:#|\*\*)|\||@/.test(l.slice(deux + 1).find((x) => x.trim()) ?? "")) l[deux] = `**${l[deux].slice(3).replace(/\*/g, "").trim()}**`;
   return l.join("\n").replace(/([^\n])\n(## )/g, "$1\n\n$2").trim();
 }
 const titreDe = (doc: string) => (/^#{1,3}\s+(.+)$/m.exec(doc)?.[1] ?? doc.split("\n").find((x) => x.trim()) ?? "Document").replace(/[*_`#|]/g, "").trim().slice(0, 70) || "Document";

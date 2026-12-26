@@ -50,7 +50,7 @@ Deno.test("fichier : le document est isolé, sans introduction, conseils ni ques
   const d = isolerDocument(CV + SUITE);
   assert(d.startsWith("# MINA TOTO") && d.includes("## WORK EXPERIENCE") && d.trimEnd().endsWith("Basic"), d);
   for (const x of ["Voici", "Conseil", "Souhaitez", "Question", "Dear"]) assert(!d.includes(x), x);
-  const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), d); assert(!deballer(t).includes("```") && deballer(t).includes("Fichier Word déjà remis"));
+  const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), mettreEnForme(d)); assert(!deballer(t).includes("```") && deballer(t).includes("Fichier Word déjà remis"));
   const e = isolerDocument("**Mina Toto**  \nÉlectricienne\n\n**Profil**  \nMotivée.\n\n**Expérience**\n\n| Poste | Missions |\n|---|---|\n| Artisan | - Pose<br>- Dépannage |\n\n**Références**  \n\nSur demande.  \n\n*Modèle d’inspiration : guide.*  \nCe qui reste à vérifier : le format.");
   assert(e.startsWith("# Mina Toto") && e.includes("## Profil") && e.includes("| Pose ; Dépannage |") && e.endsWith("Sur demande."), e);
   const g = isolerDocument("**Mina Toto**  \nÉlectricienne\n\n### Profil\nMotivée et sérieuse.\n\n---\n\n*Modèle inspiré du guide Europass.*"); assert(g.startsWith("# Mina Toto") && g.endsWith("sérieuse."), g);
@@ -147,4 +147,16 @@ Deno.test("fichier : une version refusée est refaite en vrai fichier, avec le v
   const c = await parler("ça ne me plait pas, fais mieux", [U("rédige mon CV en word, vendeuse à Bouaké"), A(PLEIN.includes("```fichier") ? PLEIN : `\`\`\`fichier\ndocx | CV\n${PLEIN}\n\`\`\``)], [PLEIN], []); assert(c.envois[0].includes("n'a pas plu"), c.texte);
   for (const q of ["merci beaucoup", "comment faire un bon CV ?", "rédige une autre lettre de motivation", "quel temps fait-il ?"]) assert(!demandeRefaire(q, fil), q);
   assert(!demandeRefaire("ça ne me plait pas", [U("bonjour"), A("Bonjour !")]));
+});
+Deno.test("fichier : suite de la conversation du 26/12 (promesse, langue, version ordinateur) et hiérarchie du CV", async () => {
+  const cv = `# MINA TOTO\n\n## ELECTROMECHANICAL TECHNICIAN\nAbidjan | mina@example.org\n\n## PROFESSIONAL SUMMARY\n${"Technician with plant monitoring experience. ".repeat(8)}\n\n## TECHNICAL SKILLS\n- Maintenance\n\n## WORK EXPERIENCE\n\n## PLANT TECHNICIAN\n*Central plant, Abidjan | April2025 – Present*\n- Conducts rounds.\n\n## EDUCATION\n*Diploma, School | 2021–2023*`;
+  const x = mettreEnForme(cv); for (const m of ["# MINA TOTO\n\n**ELECTROMECHANICAL TECHNICIAN**", "## WORK EXPERIENCE\n\n**PLANT TECHNICIAN** | April 2025 – Present\n*Central plant, Abidjan*", "**Diploma, School** | 2021–2023"]) assert(x.includes(m), x);
+  const trois = `Voici trois modèles de CV.\n\n## 1. Clean\n\n| Section | Contenu |\n|---|---|\n${"| En-tête | Nom, prénom, adresse, téléphone, e-mail |\n".repeat(12)}\n## 2. Pro\n\nTexte.`;
+  const fil = [U("mets mon CV en version Word"), A(CREUX), U("ca ce n'est pas de vrai models de cv"), A(trois)];
+  const a = await parler("je veux des models de dèrnière génération bien structuré et crée en version word 100% bien rédigé", fil, [], [cv]); assertEquals(a.envois.length, 0); assert(a.texte.includes("docx | MINA TOTO"), a.texte.slice(0, 200));
+  const b = await parler("envoie le moi", [...fil, U("tu te souviens ?"), A("Oui. Dès que vous me confirmez, je génère immédiatement le fichier Word final.")], [], [cv]); assertEquals(b.envois.length, 0); assert(b.texte.includes("docx | MINA TOTO"), b.texte.slice(0, 200));
+  const remis = [...fil, U("en word"), A(a.texte), U("okay"), A("Parfait.")];
+  const c = await parler("ramène moi en version ordinateur", remis, [], [cv]); assertEquals(c.envois.length, 0); assert(c.texte.includes("docx | MINA TOTO"));
+  const d = await parler("en version francais", remis, [PLEIN], [cv]); assertEquals(d.envois.length, 1); assert(d.envois[0].includes("PLANT TECHNICIAN") && d.texte.includes("```fichier"), d.texte.slice(0, 200));
+  for (const q of ["merci", "comment dire bonjour en anglais ?"]) assertEquals(demandeFichier(q, remis), null, q);
 });

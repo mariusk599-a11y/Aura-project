@@ -41,7 +41,7 @@ export const estCv = (md) => { const h = (String(md).match(/^##\s+.+$/gm) ?? [])
 export function colonnesCv(md) {
   const [tete, ...parties] = String(md).split(/^(?=##\s)/m), l = tete.split('\n').map((x) => x.trim()).filter(Boolean), nom = (l.find((x) => /^#\s/.test(x)) ?? '# CV').slice(2), reste = l.filter((x) => !/^#\s/.test(x));
   const deContact = (x) => /[|•@]|\+?\d[\d ]{7,}|t[ée]l[ée]phone|adresse|mail/i.test(x), contact = reste.filter(deContact).flatMap((x) => x.split(/\s*[|•]\s*/)).filter(Boolean), metier = reste.filter((x) => !deContact(x));
-  const aCote = (p) => /^##\s+(?:coordonnees|contact|(?:.* )?competences|(?:.* )?skills|langues?|languages?|permis|centres?|loisirs|interests|references?|certifications?|habilitations?|qualites|atouts|outils|logiciels)/.test(nu(p.split('\n')[0])) && !/^\s*\|/m.test(p);
+  const aCote = (p) => /^##\s+(?:coordonnees|contact|(?:.* )?competences|(?:.* )?skills|langues?|languages?|permis|centres?|loisirs|interests|references?|certifications?|habilitations?|qualites|atouts|outils|logiciels)/.test(nu(p.split('\n')[0])) && !/^\s*\||\s\|\s[^|\n]*\d{4}/m.test(p);
   const cote = parties.filter(aCote), corps = parties.filter((p) => !aCote(p));
   return { nom, metier: metier.join('\n'), cote: `${contact.length ? `## Contact\n${contact.map((c) => `- ${c}`).join('\n')}\n\n` : ''}${cote.join('\n')}`, corps: corps.join('\n') };
 }

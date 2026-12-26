@@ -27,3 +27,7 @@ Tests : `supabase/functions/tests/fichiers_test.ts`, `tests/fichier.test.cjs`.
 - Un CV propose trois modèles sous son titre : **Moderne** (deux colonnes), **Sobre**, **Élégant**. L'aperçu, le Word et le PDF suivent le modèle choisi (`STYLES_CV`, `colonnesCv` dans `web/src/creer/documents.js`).
 - « Une autre version », « ce n'est pas un vrai modèle », « ça ne me plaît pas » (`demandeRefaire`) : un nouveau fichier est livré. « Mon CV » : le vrai CV est repris des autres conversations ; sinon un modèle rédigé pour le métier.
 - Une phrase d'excuse ou un conseil resté dans le document bloque la livraison.
+- Suite de conversation : « envoie-le-moi » après une promesse d'Aura, « en version français » et « version ordinateur » après un fichier donnent un fichier (`suiteFichier`).
+
+## Modifier un message envoyé
+Le crayon à côté d'un message l'ouvre sur place. À l'envoi, `modifie {texte, rang}` part avec la question ; `retirerDepuis` (`store.ts`) met l'ancien message et sa suite à l'état « streaming », ignoré par la lecture et l'affichage. Rien n'est effacé de la base. Test : `tests/modifier.test.cjs`.

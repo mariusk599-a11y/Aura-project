@@ -38,6 +38,7 @@ const fmt = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/\u202f/g, '
 const dateFmt = (iso) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short', }).format(new Date(iso));
 const ICON = {
   bas: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></svg>',
+  crayon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20ZM14 6.5l3.5 3.5"/></svg>',
   points: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg>',
   share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 7.5 12 3.5l4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg>',
   copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
@@ -464,8 +465,9 @@ function addUser(text, pieces = null) {
   const li = document.createElement('li'); li.className = 'msg user';
   // Conversation rouverte : le nom des fichiers envoyés suit le message.
   const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
-  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button></div>`;
+  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button><button type="button" data-act="modifier" aria-label="Modifier mon message" title="Modifier">${ICON.crayon}</button></div>`;
   $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
+  if (pieces?.length) li._pieces = pieces;
   if (pieces?.length) li._fichiers = pieces.map((p) => p.original).filter(Boolean); else if (l.length) li._perdus = l.length;
   $('#messages').append(li); surveillerLongueur(li, li.querySelector('.bubble'), true); return li;
 }
@@ -607,6 +609,23 @@ async function telechargerTout(fil) {
   try { await toutTelecharger(fil, { image: (c) => S.backend.imageBlob(c), toast }); } catch (e) { toast(`Archive impossible : ${e.message}`, true); } finally { S.toutEnCours = false; }
 }
 
+/** Modifier un message envoyé : il s'écrit sur place, puis la conversation repart de là. */
+function modifierMessage(li) {
+  if (S.streaming) return toast('Attendez la fin de la réponse, ou arrêtez-la, puis modifiez votre message.');
+  document.querySelector('.msg.user.edition .edition-non')?.click();
+  const bulle = li.querySelector('.bubble'), avant = bulle.textContent, f = document.createElement('form'), suite = Boolean(li.nextElementSibling?.nextElementSibling);
+  f.className = 'edition-zone'; f.innerHTML = `<textarea aria-label="Modifier mon message" maxlength="8000" rows="1"></textarea><div class="edition-bas"><span>${li._perdus ? 'Le fichier joint est à envoyer de nouveau.' : suite ? 'La suite de la conversation sera remplacée.' : ''}</span><button type="button" class="btn small edition-non">Annuler</button><button type="submit" class="btn small primary">Envoyer</button></div>`;
+  const z = f.querySelector('textarea'), taille = () => { z.style.height = 'auto'; z.style.height = `${Math.min(z.scrollHeight + 2, innerHeight * 0.4)}px`; }, fermer = () => { f.remove(); li.classList.remove('edition'); };
+  z.value = avant; li.classList.add('edition'); li.append(f); taille(); z.focus({ preventScroll: true }); z.setSelectionRange(avant.length, avant.length); f.scrollIntoView({ block: 'nearest' });
+  z.oninput = taille; f.querySelector('.edition-non').onclick = () => { fermer(); li.querySelector('[data-act="modifier"]').focus({ preventScroll: true }); };
+  z.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fermer(); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); f.requestSubmit(); } };
+  f.onsubmit = (e) => {
+    e.preventDefault(); const neuf = z.value.trim(); if (!neuf || S.streaming) return; if (neuf === avant.trim()) return fermer();
+    const tours = [...document.querySelectorAll('#messages > .msg.user')], rang = tours.length - tours.indexOf(li), entree = $('#input'), brouillon = entree.value, joints = S.pieces ?? [], anciens = li._pieces ?? [];
+    S.modifie = { texte: avant.slice(0, 8000), rang }; while (li.nextElementSibling) li.nextElementSibling.remove(); li.remove();
+    entree.value = neuf; S.pieces = anciens; send(); entree.value = brouillon; S.pieces = joints; autosize(); renderContext();
+  };
+}
 async function send() {
   if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et affiche le texte
   const input = $('#input');
@@ -626,6 +645,7 @@ async function send() {
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
   joindreAuMessage(payload, pieces, text);
+  if (S.modifie) { payload.modifie = S.modifie; S.modifie = null; }
   if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
   renderContext();
   S.lastFailed = null;
@@ -850,6 +870,7 @@ async function onMessageClick(e) {
     return majBasBtn();
   }
   if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
+  if (act === 'modifier') { modifierMessage(li); return; }
   if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }
   if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast, tout: telechargerTout }); return; }
   if (act === 'suite') { const z = li.querySelector('.msg-suite'); z.hidden = !z.hidden; btn.setAttribute('aria-expanded', String(!z.hidden)); if (!z.hidden) z.scrollIntoView({ block: 'nearest' }); return; }
@@ -878,7 +899,7 @@ async function onMessageClick(e) {
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
   if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: deballer(li._text), title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }
   if (act === 'review-version') { openVersionReview(li); return; }
-  if (act === 'retry' && S.lastFailed) { $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
+  if (act === 'retry' && S.lastFailed) { S.modifie = S.lastFailed.modifie ?? null; $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
   if ((act === 'up' || act === 'down') && li.dataset.id) {
     const rating = act === 'up' ? 1 : -1;
     try {

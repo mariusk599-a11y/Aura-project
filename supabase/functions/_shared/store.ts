@@ -17,6 +17,12 @@ export interface LocalChunk { chunk_id: string; source_id: string; title: string
 export interface FileChunk { chunk_id: string; file_id: string; file_name: string; content: string; score: number }
 export interface SourceRow { position: number; source_type: "web" | "local" | "file"; knowledge_source_id?: string | null; file_id?: string | null; url: string | null; title: string; publisher: string | null; snippet: string; cited: boolean }
 
+/** Du plus récent au plus ancien : tout ce qui suit le message modifié, lui compris. Le texte doit correspondre ; à égalité, le rang vu à l'écran décide. */
+export function aRetirer(messages: { id: string; role: string; content: string }[], texte: string, rang: number): string[] {
+  const net = (t: string) => t.replace(/\n\n📎 [^\n]+$/, "").trim().slice(0, 8000); let n = 0, choix = -1, ecart = Infinity;
+  messages.forEach((m, i) => { if (m.role !== "user") return; n++; if (net(m.content) === net(texte) && Math.abs(n - rang) < ecart) { ecart = Math.abs(n - rang); choix = i; } });
+  return choix < 0 || ecart > 3 ? [] : messages.slice(0, choix + 1).map((m) => m.id);
+}
 export interface Store {
   userFromJwt(jwt: string): Promise<{ id: string; is_anonymous: boolean; /** La personne a arrêté le souvenir de ses conversations. */ sansRappel?: boolean } | null>;
   rateOk(user: string, max: number): Promise<boolean>;
@@ -25,6 +31,7 @@ export interface Store {
   profile(user: string): Promise<Profile>;
   memories(user: string): Promise<string[]>;
   passees?(user: string, sauf: string | null | undefined, o?: { periode?: Periode | null; mots?: string[]; max?: number; personne?: boolean }): Promise<Passe[]>;
+  retirerDepuis?(conversationId: string, user: string, texte: string, rang: number): Promise<number>;
   redactions?(user: string, sauf: string | null | undefined): Promise<string[]>;
   project(user: string, projectId: string): Promise<{ id: string; name: string; instructions: string | null } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
@@ -161,6 +168,12 @@ export class SupabaseStore implements Store {
   async history(conversationId: string, limit: number) {
     const d = must(await this.db.from("messages").select("role,content,status").eq("conversation_id", conversationId).eq("status", "complete").order("created_at", { ascending: false }).limit(limit));
     return ((d ?? []) as { role: "user" | "assistant"; content: string }[]).reverse().map(({ role, content }) => ({ role, content }));
+  }
+  /** Messages retirés de la conversation quand la personne en modifie un : ils ne sont ni relus ni affichés (état « streaming », déjà ignoré partout). */
+  async retirerDepuis(conversationId: string, user: string, texte: string, rang: number) {
+    const d = must(await this.db.from("messages").select("id,role,content").eq("conversation_id", conversationId).eq("user_id", user).eq("status", "complete").order("created_at", { ascending: false }).limit(400)) as { id: string; role: string; content: string }[], ids = aRetirer(d ?? [], texte, rang);
+    if (ids.length) must(await this.db.from("messages").update({ status: "streaming" }).eq("conversation_id", conversationId).eq("user_id", user).in("id", ids));
+    return ids.length;
   }
   async insertMessage(row: Record<string, unknown>) {
     const d = must(await this.db.from("messages").insert(row).select("id").single());
