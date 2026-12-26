@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { consignePlan, lireControle, lirePlanTravail, meriteUnPlan, messagesPlan, pointsOublies, resultatAbsent } from "../_shared/noyau.ts";
+import { chiffresLisibles, consignePlan, lireControle, lirePlanTravail, meriteUnPlan, messagesPlan, pointsOublies, resultatAbsent } from "../_shared/noyau.ts";
 
 Deno.test("noyau : seules les demandes composées, chiffrées ou les suites sont planifiées", () => {
   for (const q of ["Bonjour Aura", "Merci beaucoup", "Quelle est la capitale du Japon ?", "Explique la photosynthèse", "J'ai choisi une boutique à Bouaké."]) assertEquals(meriteUnPlan(q), false, q);
@@ -36,4 +36,8 @@ Deno.test("noyau : résultats intermédiaires et nombres espacés acceptés, nom
   const p = lirePlanTravail('{"but":"b","calculs":[{"nom":"coût","operation":"40 × 13 500 + 25 000"},{"nom":"recette","operation":"37*15000 = 555000"},{"nom":"bénéfice","operation":"555000 − 565000"},{"nom":"faux","operation":"37*16200"}]}', dit)!;
   assertEquals(p.calculs.map((c) => c.resultat), [565000, 555000, -10000]); assertEquals(p.proposes, 4);
   assertEquals(resultatAbsent(p, "une perte de 10 000 FCFA"), null);
+});
+Deno.test("noyau : les montants collés redeviennent lisibles, le reste ne bouge pas", () => {
+  assertEquals(chiffresLisibles("Une perte de35000 FCFA. 37 ×15000 FCFA ; 555 000 -590000 = **-35000 FCFA**"), "Une perte de 35 000 FCFA. 37 × 15 000 FCFA ; 555 000 - 590000 = **-35 000 FCFA**");
+  for (const t of ["En 2026, le 25-12-2026", "`de35000 FCFA`", "https://x.ci/de35000", "tél. 1340", "13 500 FCFA", "12,5 €", "le code A35000", "[p](https://x.ci/12345 FCFA)", "2020-2026"]) assertEquals(chiffresLisibles(t), t);
 });

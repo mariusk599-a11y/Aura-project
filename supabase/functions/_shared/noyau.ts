@@ -110,3 +110,9 @@ export function lireControle(t: string): string | null {
   const s = t.trim();
   return s.length < 25 || /^\W*ok\b/i.test(s) || s.length > 1400 || /^\s*[{<]/.test(s) ? null : s;
 }
+
+/** Certains services collent les nombres (« de35000 FCFA », « 555 000 -590000 ») : les espaces reviennent, sans toucher aux chiffres, aux liens ni au code. */
+export const chiffresLisibles = (t: string): string => t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`|\]\([^)\n]*\)|https?:\/\/\S+)/).map((x, i) => i % 2 ? x : x
+  .replace(/(?<![\p{L}\d])(de|à|est|soit|vaut|valent|coûte|coûtent|par|et|ou|environ|pour|sont|reste|total)(\d{3,})(?!\p{L})/giu, "$1 $2")
+  .replace(/([×÷])(?=\d)/g, "$1 ").replace(/(\d ?)([-−+])(?=\d{4,}(?![\d-]))/g, (m, a, b) => a.endsWith(" ") ? `${a}${b} ` : m)
+  .replace(/(?<![\d.,/])\d{4,12}(?=\s?(?:F\s?CFA|FCFA|XOF|€|euros?)(?!\p{L}))/gu, (n) => n.replace(/\B(?=(\d{3})+$)/g, " "))).join("");

@@ -3,7 +3,7 @@
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
 import { effortRaisonnement } from "../_shared/raisonnement.ts";
 import { aUnFichier, faitsPerdus, CONSIGNE_CONNU, CONSIGNE_FIL, nomsExacts, parleDeCeQuiEstConnu, consigneFichier, CONSIGNE_PERSONNEL, documentPersonnel, demandeChange, demandeDefinition, demandeFichier, donnerFichier, demanderContenu, consigneReprise, ecritPasCode, defautsFichier, documentsDesBlocs, genresDe, estCreux, estDocument, isolerDocument, sansMatiere, travailleSur, estDuType, possede, reclameComplet, retrouverDocument, typeDocument, estDictionnaire, fichierDejaDonne, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
-import { consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, meriteUnPlan, messagesControle, messagesPlan, type Plan, pointsOublies } from "../_shared/noyau.ts";
+import { chiffresLisibles, consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, meriteUnPlan, messagesControle, messagesPlan, type Plan, pointsOublies } from "../_shared/noyau.ts";
 import { consigneComportement, CONSIGNE_FORME, formeImposee, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
@@ -1354,7 +1354,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;
         const rest = held.replace(/<{1,2}\s*(?:\/\s*souvenir|souvenir\s*:)[^>]*>{0,2}/gi, "").replace(/\s+$/, "");
         if (rest) sse.send({ event: "delta", data: { text: rest } });
-        let text = keepValidCitations(memo.text, found.length);
+        let text = keepValidCitations(codeDemande || fichier || creation ? memo.text : chiffresLisibles(memo.text), found.length);
         if (fichier) sse.send({ event: "delta", data: { text } });
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
         let cited = citees(text);
