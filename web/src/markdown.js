@@ -58,6 +58,11 @@ export function renderMarkdown(md, sourceCount = 0) {
         out.push(`<section class="application" data-block="${idx}"><div data-creation="application"><p>Préparation de l’application…</p></div></section>`);
         continue;
       }
+      if (lang === 'fichier') {   // document à télécharger : montré ici, fabriqué sur l'appareil à la demande
+        const f = lireFichier(code), boutons = [f.format, ...['docx', 'pdf'].filter((x) => x !== f.format)].filter((x) => x !== 'xlsx' || /^\s*\|.+\|\s*$/m.test(f.texte));
+        out.push(`<section class="fichier" data-block="${idx}"><div class="fichier-tete"><strong>${esc(f.titre)}</strong><span class="fichier-actions">${boutons.map((x, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-act="fichier" data-format="${x}">${k ? '' : 'Télécharger '}${{ docx: 'Word', pdf: 'PDF', xlsx: 'Excel' }[x]}</button>`).join('')}</span></div><div class="fichier-texte">${renderMarkdown(f.texte.replace(/^```.*$/gm, '')).html}</div></section>`);
+        continue;
+      }
       if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie
         out.push(`<figure class="code creation" data-block="${idx}"><figcaption><span>${lang === 'scene3d' ? 'Objet 3D' : 'Musique'}</span><span class="code-actions"><button type="button" data-act="to-workshop">Atelier</button></span></figcaption><div class="creation-zone" data-creation="${lang}"><p>Préparation…</p></div><details><summary>Voir la description</summary><pre><code>${esc(code)}</code></pre></details></figure>`);
         continue;
@@ -99,8 +104,16 @@ export function renderMarkdown(md, sourceCount = 0) {
   return { html: out.join(''), blocks };
 }
 
+/** Bloc « fichier » : première ligne « format | titre », puis le document. */
+export function lireFichier(code) {
+  const [tete = '', ...reste] = String(code ?? '').split('\n'), m = /^\s*(docx|pdf|xlsx)\s*\|\s*(.+)$/i.exec(tete);
+  return m ? { format: m[1].toLowerCase(), titre: m[2].trim().slice(0, 70), texte: reste.join('\n').trim() } : { format: 'docx', titre: 'Document', texte: String(code ?? '').trim() };
+}
+/** Le document d'un bloc « fichier » redevient du texte ordinaire : copie, partage, lecture à voix haute. */
+export const deballer = (md) => String(md ?? '').replace(/```fichier\n([\s\S]*?)(?:\n```(?=\s|$)|$)/g, (_, c) => lireFichier(c).texte);
+
 /** Texte brut pour la lecture à voix haute (sans code, sans balises, sans numéros de source). */
 export function speakable(md) {
-  return String(md ?? '').replace(/```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '').replace(/```[\s\S]*?```/g, ' (bloc de code) ').replace(/`([^`]+)`/g, '$1').replace(/\[(\d{1,2}(,\s*\d{1,2})*)\]/g, '')
+  return deballer(md).replace(/```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '').replace(/```[\s\S]*?```/g, ' (bloc de code) ').replace(/`([^`]+)`/g, '$1').replace(/\[(\d{1,2}(,\s*\d{1,2})*)\]/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[#>*_|]/g, ' ').replace(/\s+/g, ' ').trim();
 }

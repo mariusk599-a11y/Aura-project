@@ -1,6 +1,6 @@
 // AURA — interface principale.
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
-import { versDocx, versPdf, versXlsx } from './creer/documents.js';
+import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
 import { fabriquerApplication, montrerApplication, pleinEcran } from './creer/application.js';
 import { lireDefinition } from './creer/definition.js';
@@ -9,7 +9,7 @@ import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
-import { renderMarkdown, speakable, esc } from './markdown.js';
+import { deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { controler as controlerFichier } from './securite.js';
 import { estImage, MAX_IMAGES, MAX_PIECES, preparer, reparleImage, texteUtile } from './joindre.js';
@@ -517,11 +517,12 @@ function hydraterCreations(li) {
   li._blocks.forEach((b, i) => { const r = b.code.includes('\n') && !li._essais?.[i] ? controler(b.lang, b.code) : null; if (r) peindreEssai(li, i, r); });
 }
 /** Texte à copier, partager ou garder : sans la description technique d'une vidéo. */
-const sansFilm = (t) => (t ?? '').replace(/\n*```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '');
-const sansCode = (t) => (t ?? '').replace(/```[\s\S]*?```/g, '');
+const sansFilm = (t) => deballer(t).replace(/\n*```(?:film|montage|application|plan-application)\n[\s\S]*?```/g, '');
+const sansCode = (t) => deballer(t).replace(/```[\s\S]*?```/g, '');
 const titreDe = (li) => (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.body')?.textContent ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').replace(/[*`_#]/g, '').trim().slice(0, 60) || 'Document';
 /** Texte du document : la réponse, suivie de la liste de ses sources. */
-const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '') && !/^Modèle consulté/.test(x.publisher ?? '')); return li._text + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
+const texteDocument = (li) => { const s = (li._sources ?? []).filter((x) => /^https:\/\//.test(x.url ?? '') && !/^Modèle consulté/.test(x.publisher ?? '')); const f = li._blocks?.find((b) => b.lang === 'fichier'); if (f) return lireFichier(f.code).texte;
+  return li._text.replace(/^\s*(?:Voici|Voilà|Here is|Here's)[^\n]{0,240}[:.]\s*\n\s*\n(?=[\s\S]{200})/i, '') + (s.length ? `\n\n### Sources\n\n${s.map((x) => `${x.n}. ${x.title} : ${x.url}`).join('\n')}` : ''); };
 function fabriquerDocument(format, texte, titre) {
   try {
     if (format === 'pdf') donner(versPdf(texte, titre), `${nomSur(titre.replace(/\//g, '-'))}.pdf`, 'application/pdf'); else donner(versDocx(texte), `${nomSur(titre.replace(/\//g, '-'))}.docx`);
@@ -565,7 +566,7 @@ function fillAssistant(li, text, sources, final) {
     const canListen = 'speechSynthesis' in window;
 const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act="${act}" aria-label="${nom}" title="${nom}"${plus}>${dessin}</button>`;
     // Une seule ligne d'icônes ; le reste s'ouvre avec « ⋯ ». Une présentation montre tout de suite son fichier.
-    const suite = [aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique).length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
+    const suite = [aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
     acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${bouton('partager', 'Partager', ICON.share)}${canListen ? `<button type="button" data-act="listen" aria-pressed="false" title="Écouter">${ICON.play}<span class="sr-only">Écouter</span></button>` : ''}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
     acts.hidden = false;
     surveillerLongueur(li, body, false);
@@ -861,11 +862,17 @@ async function onMessageClick(e) {
   if (act === 'listen') { if (speaker.speaking && speaker.current === li.dataset.id) speaker.stop(); else speaker.speak(speakable(li._text), li.dataset.id); return; }
   if (act === 'essayer' && block) { await testerCode(li, Number(e.target.closest('[data-block]').dataset.block)); return; }
   if (act === 'app-construire') { if (li !== $('#messages').lastElementChild) return toast('Ce plan n’est plus le dernier message : écrivez « oui » sous le plan le plus récent.', true); if (S.streaming) return; btn.disabled = true; $('#input').value = 'Oui, construis l’application'; send(); return; }
+  if (act === 'fichier' && block) {
+    const f = lireFichier(block.code), voulu = btn.dataset.format, format = voulu === 'pdf' && !pdfPossible(f.texte) ? 'docx' : voulu;
+    if (format === 'xlsx') { const t = [...fig.querySelectorAll('table')]; donner(versXlsx(t.map((x, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...x.rows].map((r) => [...r.cells].map((c) => c.textContent)) }))), `${nomSur(f.titre.replace(/\//g, '-'))}.xlsx`); toast('Fichier prêt dans vos téléchargements.'); }
+    else { fabriquerDocument(format, f.texte, f.titre); if (format !== voulu) toast('Cette écriture n’est pas possible en PDF : voici le fichier Word.'); }
+    return;
+  }
   if (act === 'app-plein') { pleinEcran(btn.closest('[data-creation]'), btn); return; }
   if (act === 'app-donner' && block) { const t = lireDefinition(block.code).d?.titre ?? 'Application'; donner(fabriquerApplication(block.code), `${nomSur(t.replace(/\//g, '-'))}.html`, 'text/html;charset=utf-8'); toast('Téléchargée. Ce fichier démarre vide : vos données restent dans Aura.'); return; }
   if (act === 'preview' && block) { openPreview(block.code, 'Aperçu'); return; }
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
-  if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: li._text, title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }
+  if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: deballer(li._text), title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }
   if (act === 'review-version') { openVersionReview(li); return; }
   if (act === 'retry' && S.lastFailed) { $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
   if ((act === 'up' || act === 'down') && li.dataset.id) {

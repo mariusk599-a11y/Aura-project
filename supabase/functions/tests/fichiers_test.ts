@@ -1,0 +1,86 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { consigneFichier, deballer, demandeFichier, demandeDefinition, donnerFichier, estDictionnaire, estDocument, isolerDocument, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
+import { handleFiches } from "../aura-fiches/fiches.ts";
+import type { Store } from "../_shared/store.ts";
+import { resetCatalog } from "../_shared/heberge.ts";
+
+const U = (content: string) => ({ role: "user", content }), A = (content: string) => ({ role: "assistant", content });
+const CV = `Voici une version professionnelle de votre CV en anglais. J'ai utilisé le vocabulaire du secteur.
+
+**MINA TOTO**
+**Electromechanical Technician**
+Abidjan | mina@example.org
+
+**PROFESSIONAL SUMMARY**
+Technician with experience in industrial plants, preventive and corrective maintenance, instrumentation and safety procedures.
+
+**WORK EXPERIENCE**
+**Technician**
+*Central plant | 2025 – Present*
+*   Conducts technical rounds and logs operating parameters.
+*   Performs lockout and tagout before maintenance work.
+
+**LANGUAGES**
+*   **French:** Fluent
+*   **English:** Basic`;
+const SUITE = `\n\n---\n\n**Conseil important :**\nTransformez ce texte en fichier Word.\n\nSouhaitez-vous une lettre ?\n\n---\n\n**[Votre nom]**\n\nDear Hiring Manager,\n\n**Question :** quel poste visez-vous ?`;
+const fil = [U("daccord alors fais ca"), A(CV + SUITE)];
+
+Deno.test("fichier : les demandes réelles, même mal écrites, donnent le document déjà rédigé", () => {
+  for (const q of ["adapte ca en version word", "vas y génère le document que je tes demandé", "mets ça en word", "en pdf stp", "je veux ça en versin xord", "donne-moi le fichier word", "télécharger le document", "Convertis-le en PDF"]) {
+    const d = demandeFichier(q, fil); assert(d?.convertir, q); assertEquals(d.format, /pdf/i.test(q) ? "pdf" : "docx", q);
+  }
+  for (const q of ["?", "c'est quoi le souci ?", "j'attends"]) assert(demandeFichier(q, [...fil, U("mets ça en version word"), A("Crée un document Word de CV")])?.convertir, q);
+});
+Deno.test("fichier : rédaction, changement et accord passent par le modèle", () => {
+  const neuf = demandeFichier("tu peu m'aider a généré un vrai cv bien structuré en version word", fil); assert(neuf && !neuf.convertir && neuf.source === null);
+  const tr = demandeFichier("mets ça en français en version word", fil); assert(tr && !tr.convertir && tr.source);
+  assert(demandeFichier("Fais-moi un rapport sur l'énergie solaire en PDF", [])?.format === "pdf");
+  const accord = demandeFichier("daccord alors fais ca", [U("mon cv"), A("Je peux le traduire.\n\nVoulez-vous que je génère maintenant la version anglaise de votre CV en format Word ?")]); assert(accord && !accord.convertir);
+  const donne = [...fil, U("en word"), A(donnerFichier(demandeFichier("en word", fil)!))];
+  const r = demandeFichier("ajoute mon permis de conduire", donne); assert(r && !r.convertir && r.source!.includes("MINA TOTO"));
+});
+Deno.test("fichier : ce qui n'en demande pas n'en reçoit pas", () => {
+  for (const q of ["Comment ouvrir un fichier Word ?", "c'est quoi un pdf", "Résume ce pdf", "Écris un script Python qui lit un fichier Excel", "Bonjour", "Le mot word vient d'où ?", "Lis ce document et dis-moi l'essentiel.", "Quelle est la capitale du Ghana ?", "fais un résumé de ce fichier pdf"]) assertEquals(demandeFichier(q, fil), null, q);
+  assertEquals(demandeFichier("où est le document ?", [U("salut"), A("Bonjour !")]), null);
+  assert(!estDocument("Veuillez répondre à ces points :\n\n**1. Nom** ?\n\n**2. Ville** ?\n\n**3. Âge** ?\n\n**4. Diplôme** ?" + " x".repeat(200)));
+});
+Deno.test("fichier : le document est isolé, sans introduction, conseils ni question", () => {
+  const d = isolerDocument(CV + SUITE);
+  assert(d.startsWith("# MINA TOTO") && d.includes("## WORK EXPERIENCE") && d.trimEnd().endsWith("Basic"), d);
+  for (const x of ["Voici", "Conseil", "Souhaitez", "Question", "Dear"]) assert(!d.includes(x), x);
+  const demande = demandeFichier("en word", fil)!, t = donnerFichier(demande, "français"); assert(t.includes("```fichier\ndocx | MINA TOTO\n")); assertEquals(isolerDocument(t), d); assert(!deballer(t).includes("```"));
+  assert(rangerFichier(CV, demande).includes("```fichier\ndocx |"));
+  assert(rangerFichier("Voici.\n\n```fichier\n# Titre\nTexte", demande).endsWith("# Titre\nTexte\n```"));
+  assertEquals(rangerFichier("Quel est votre nom ?", demande), "Quel est votre nom ?");
+  assert(consigneFichier(demande).includes("N'invente aucun fait"));
+});
+Deno.test("dictionnaire : seulement si le sens du mot est demandé", () => {
+  for (const q of ["que veut dire souci ?", "définition de souci", "souci ou soucis, quelle orthographe ?", "c'est quoi un compresseur ?", "synonyme de rapide"]) assert(demandeDefinition(q), q);
+  for (const q of ["c'est quoi le souci ?", "j'ai un souci avec ma voiture", "quel est le prix du riz ?", "aide-moi à trouver un emploi"]) assert(!demandeDefinition(q), q);
+  for (const u of ["https://www.projet-voltaire.fr/x", "https://www.digischool.fr/a", "https://www.larousse.fr/dictionnaires/francais/souci", "https://fr.wiktionary.org/wiki/souci"]) assert(estDictionnaire(u), u);
+  for (const u of ["https://www.service-public.gouv.ci/", "https://fr.wikipedia.org/wiki/Souci", "https://ca.indeed.com", null]) assert(!estDictionnaire(u), String(u));
+});
+Deno.test("fil : « c'est quoi le souci ? » parle de la conversation ; une vraie question garde sa recherche", () => {
+  for (const q of ["c'est quoi le souci ?", "?", "mais ça marche pas", "tu as fini ?", "j'attends", "c'est quoi le problème"]) assert(renvoieAuFil(q), q);
+  for (const q of ["c'est quoi la photosynthèse ?", "qu'est-ce qu'un souci ?", "alors explique-moi comment fonctionne une turbine à gaz dans une centrale", "Bonjour", "c'est quoi le problème de Fermat dans l'histoire des mathématiques modernes ?"]) assert(!renvoieAuFil(q), q);
+});
+
+async function parler(message: string, histoire: { role: string; content: string }[], reponses: string[]) {
+  const vrai = globalThis.fetch, envois: string[] = [], recherches: string[] = []; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u instanceof Request ? u.url : u).endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponses[Math.min(envois.length, reponses.length) - 1] } }] })}\n\ndata: [DONE]\n\n`);
+  }) as typeof fetch;
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "22222222-2222-4222-8222-222222222222", project_id: null }), project: async () => null, createConversation: async () => "22222222-2222-4222-8222-222222222222", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => { recherches.push("local"); return []; }, matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [...histoire, U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+  try {
+    const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, conversation_id: "22222222-2222-4222-8222-222222222222" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => (recherches.push("web"), Response.json({ query: { search: [] } }))) as unknown as typeof fetch })).text();
+    return { envois, recherches, texte: [...brut.matchAll(/^event: (?:delta|replace)\ndata: (.+)$/gm)].map((m) => JSON.parse(m[1]).text).join("") };
+  } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+}
+Deno.test("fichier : bout en bout, sans IA pour convertir, avec le document entier pour le changer", async () => {
+  const long = CV.replace("**LANGUAGES**", `${"*   Another mission on the plant.\n".repeat(120)}\n**LANGUAGES**`) + SUITE, h = [U("fais mon cv"), A(long)];
+   const a = await parler("adapte ca en version word", h, []); assertEquals(a.envois.length, 0); assert(a.texte.includes("```fichier\ndocx | MINA TOTO") && a.texte.includes("**English:** Basic"), a.texte.slice(0, 300));
+  const b = await parler("mets ça en français en version word", h, ["Voici.\n\n```fichier\ndocx | CV\n# Mina\n\nTexte\n```"]); assertEquals(b.envois.length, 1); assert(b.envois[0].includes("English:** Basic") && b.envois[0].includes("```fichier")); assert(b.texte.includes("```fichier\ndocx | CV\n# Mina"), b.texte);
+  const c = await parler("c'est quoi le souci ?", h, ["Rien, votre CV est prêt."]); assert(c.envois[0].includes("Ce message parle de VOTRE conversation")); assertEquals(c.recherches, []); assertEquals(c.texte, "Rien, votre CV est prêt.");
+});

@@ -1,6 +1,7 @@
 // AURA SANS IA — répond uniquement à partir des fiches vérifiées (base locale publiée) et des outils intégrés.
 // Aucune intelligence artificielle, aucun service payant : seulement Supabase (Postgres + recherche plein texte).
 // Utilisé automatiquement par l'application tant que la clé de l'IA n'est pas configurée.
+import { aUnFichier, CONSIGNE_FIL, consigneFichier, demandeDefinition, demandeFichier, donnerFichier, estDictionnaire, rangerFichier, renvoieAuFil } from "../_shared/fichiers.ts";
 import { consigneComportement, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
 import { consigneSoi, demandeAudio, parleDAura } from "../_shared/soi.ts";
@@ -651,7 +652,12 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Décision unique : une conversation ne lance aucune recherche (bibliothèque, actualités, encyclopédie, web).
   const forteDemande = NEWS_QUESTION.test(body.message) || ADMIN_QUESTION.test(body.message) || faitPrecis(body.message) || oeuvreCitee(body.message) !== null || findLinks(body.message).length > 0;
   const passe = body.conversation_id && body.message.trim().split(/\s+/).length <= 2 ? (await historyP).slice(0, -1) : [];
-  const deSoi = parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;
+  // Un fichier à donner (« mets ça en Word »), ou un message qui parle de la conversation elle-même (« c'est quoi le souci ? »).
+  const filAvant = body.conversation_id && !body.voice ? (await historyP).slice(0, -1) : [];
+  const pieceNeuve = Boolean(body.attachment_text && !body.attachment_suite || body.images?.length);
+  const fichier = body.voice || demandeCode(body.message) || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
+  const auFil = !fichier && !pieceNeuve && filAvant.length > 0 && renvoieAuFil(body.message);
+  const deSoi = !auFil && !fichier && parleDAura(body.message) && !findLinks(body.message).length && !body.attachment_text;
   // Mémoire : les autres conversations de cette personne, lues pendant les recherches. Rien n'est lu si elle l'a arrêtée.
   const resumer = demandeResume(body.message) && Boolean(body.conversation_id), dePasse = !resumer && parleDuPasse(body.message) && !findLinks(body.message).length && !body.attachment_text;
   const rappelPermis = !(user as { sansRappel?: boolean }).sansRappel && body.rappel !== false, fuseau = userTimeZone(body);
@@ -662,7 +668,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Météo : relevé en direct, aucune recherche par mots.
   const deMeteo = !deSoi && !memoireSeule && demandeMeteo(body.message) && !body.attachment_text, ville = deMeteo ? villeDite(body.message) : null;
   const meteoP = ville ? within(meteo(ville).catch(() => null), 6000, null) : Promise.resolve(null);
-  const chercher = !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
+  const chercher = !auFil && !fichier?.source && !deSoi && !memoireSeule && !deMeteo && fautChercher(body.message, { forte: forteDemande, avant: passe.length ? { aura: passe.filter((m) => m.role === "assistant").at(-1)?.content ?? "", personne: passe.filter((m) => m.role === "user").at(-1)?.content ?? "" } : undefined });
   // Alerte à l'approche de la limite du jour ; une lecture lente ou en panne ne retarde jamais la réponse.
   const resteDuJour = async () => { if (body.voice) return {}; const q = await within((store.quotaReste?.(user.id) ?? Promise.resolve(null)).catch(() => null), 400, null); return q ? { quota: q } : {}; };
   const quota = () => quotaP ??= (store.hostedQuota?.(user.id, Boolean(body.voice)) ?? Promise.resolve(true)).catch(() => false);
@@ -725,12 +731,18 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Calcul exact (opération, pourcentage, conversion) : aucune recherche, aucun modèle, aucune approximation.
     answer = calc as { text: string; sources: PublicSource[] };
     used = "calcul";
+  } else if (fichier?.convertir) {
+    answer = { text: donnerFichier(fichier, langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang)), sources: [] };
+    used = "fichier";
   } else if (vueRatee) {
     answer = { text: vueRatee, sources: [] };
     used = "refus";
   } else if (appli) {
     answer = planLibre ? noFicheAnswer() : { text: "", sources: [] };
     used = planLibre ? "aucune_source" : "application";
+  } else if ((auFil || fichier?.source) && hostedAvailable()) {
+    answer = noFicheAnswer();
+    used = "aucune_source";
   } else if (!film && !IMAGE_REQUEST.test(body.message) && !body.images?.length && HEALTH.test(body.message) && !TOOL_KINDS.has(kind)) {
     // Santé : explication du symptôme (encyclopédie) + conduite à tenir, sans diagnostic.
     const topic = symptomTopic(body.message);
@@ -991,7 +1003,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
-  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage", "application"].includes(used) &&
+  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage", "application", "fichier"].includes(used) &&
     generating < maxGenerations() && await quota();
   if (canConverse) {
     generating++;
@@ -1006,7 +1018,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const maquetteAvant = creation === "maquette" && !demandeCreation(body.message) ? descriptionMaquette(dernier) : "";
     const nbStyles = creation !== "maquette" ? 0 : demandeCreation(body.message) ? nombreMaquettes(body.message) : lireMaquette(maquetteAvant, 1) ? (JSON.parse(maquetteAvant).styles?.length || 1) : nombreMaquettes((await historyP).filter((m) => m.role === "user").slice(-4, -1).map((m) => m.content).join(" "));
     const presentation = !body.voice && creation === null && (demandePresentation(body.message) || EST_PRESENTATION.test(dernier) && SUITE_CODE.test(body.message));
-    const codeDemande = !body.voice && !presentation && (planLibre !== null || creation !== null || DESSIN_VECTORIEL.test(body.message) && IMAGE_REQUEST.test(body.message) || demandeCode(body.message) || demandeCode(compris) || (/^```/m.test(dernier) && SUITE_CODE.test(body.message)));
+    const codeDemande = !body.voice && !presentation && (planLibre !== null || creation !== null || DESSIN_VECTORIEL.test(body.message) && IMAGE_REQUEST.test(body.message) || demandeCode(body.message) || demandeCode(compris) || (!fichier && /^```/m.test(dernier) && !aUnFichier(dernier) && SUITE_CODE.test(body.message)));
     const found = answer.sources.filter((x) => (!decisionPersonnelle(body.message) || traiteLeSujet(body.message, { text: x.snippet ?? "", sources: [x] })) && asks && chercher && !codeDemande && !["aucune_source", "accueil", "traduction"].includes(used));
     // Recherche web (Tavily) seulement quand c'est utile : actualité, sujet récent, ou rien de fiable trouvé dans la bibliothèque.
     let webText = "", webCoupe = false;
@@ -1016,7 +1028,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const raisonne = RAISONNEMENT.test(body.message);
     const decision = !codeDemande && !body.attachment_text && decisionPersonnelle(body.message);
     // Compétence : la méthode du métier ou de la démarche demandée. Jamais pour un raisonnement pur ; un échec ne bloque rien.
-    const competence = raisonne || decision ? null : await within(competenceP, resteAide(), null);
+    const competence = raisonne || decision || auFil || fichier?.source ? null : await within(competenceP, resteAide(), null);
     competenceId = competence?.id ?? null;
     // Correction écrite dans la console : elle suit la question d'une conversation à l'autre, et remplace une réponse déjà gardée.
     const correction = ["detresse", "refus"].includes(used) ? null : await within(correctionP, resteAide(), null);
@@ -1098,7 +1110,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
       const wikiTitles = hits.map((h) => wikipediaTitle(h.url)).filter((x): x is { lang: string; title: string } => x !== null);
       if (wikiTitles.length) store.learn?.(wikiTitles).catch(() => {});
-      for (const h of [...hits].sort((a, b) => Number(lowTrust(a.url)) - Number(lowTrust(b.url)))) {
+      for (const h of [...hits].filter((x) => demandeDefinition(body.message) || !estDictionnaire(x.url)).sort((a, b) => Number(lowTrust(a.url)) - Number(lowTrust(b.url)))) {
         const n = found.length + 1;
         const weak = lowTrust(h.url);
         found.push({ n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: weak ? 1 : 2 });
@@ -1184,8 +1196,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const messages: ChatMessage[] = [
       { role: "system", content: (body.voice ? systemOral : used === "accueil" && !roleAura && !competence ? systemPolitesse : systemConversation)(new Date(), userTimeZone(body)) + (regle ? `\n${regle}` : "") + (about ? `\n${about}` : "") + (roleAura ? `\n${consigneRole(roleAura)}` : "") + (competence ? `\nMéthode à suivre pour cette demande (applique-la avec souplesse, sans la citer ni la recopier ; la demande de la personne, sa longueur et les règles ci-dessus passent avant). N'affiche pas ses étapes comme des titres (« Besoin reformulé », « Informations manquantes »). Donne d'abord un résultat utile dès cette réponse, avec des hypothèses annoncées ou des crochets [à compléter] pour ce qui manque, puis pose au plus deux questions à la fin ; seul un quiz ou une simulation attend la réponse. N'indique un délai, un prix, un taux ou un article de loi que s'il figure dans une source citée ; sinon dis où le vérifier. Méthode :\n${competence.fiche}${body.voice || used.startsWith("sante") || ["detresse", "refus"].includes(used) ? "" : `\n${niveauExpert(competence.id.split("-")[0])}${reperes(competence.id)}`}` : "") + (style ? `\n${style}` : "") + (body.voice ? `\n${filOral(history.slice(0, -1), body.message, body.tone)}` : "") },
       // Les 12 derniers messages suffisent à suivre le fil ; au-delà, la demande coûte cher en quota sans aider.
-      ...(resumer ? toutLeFil(history.slice(0, -1)) as ChatMessage[] : history.slice(0, -1).slice(body.voice ? -10 : -12)).map((m) => ({ role: m.role, content: m.content.slice(0, resumer ? 1500 : body.voice ? 500 : (codeDemande || presentation) && m.content === dernier ? 9000 : 1200) }) as ChatMessage),
-      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${titulaire ? `\n\n${CONSIGNE_TITULAIRE}` : ""}${webCoupe && !webText && !found.length ? `\n\n${CONSIGNE_WEB_COUPE}` : ""}${soi ? `\n\n${soi}` : ""}${services ? `\n\n${services}` : ""}${noteLien}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation === "maquette" ? consigneMaquette(nbStyles, maquetteAvant) : creation ? CONSIGNES_CREATION[creation] : planLibre ? consigneLibre(planLibre).slice(1, -1) : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !decision && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${decision && !body.voice ? `\n\n${CONSIGNE_DECISION}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
+      ...(resumer ? toutLeFil(history.slice(0, -1)) as ChatMessage[] : history.slice(0, -1).slice(body.voice ? -10 : -12)).map((m) => ({ role: m.role, content: m.content.slice(0, resumer ? 1500 : body.voice ? 500 : (codeDemande || presentation) && m.content === dernier || (auFil || fichier) && (m.content === alleger(dernier) || fichier?.source && m.content === alleger(fichier.source)) ? 9000 : 1200) }) as ChatMessage),
+      { role: "user", content: `${extracts ? `${extracts}\n(Si tu t'appuies sur ces sources, cite leur numéro entre crochets.)\n\n` : ""}${body.message}${salutTape ? `\n\n(Message tapé trop vite, il veut dire : « ${salutTape} ». Réponds au salut, sans relever la faute.)` : ""}${prudence ? `\n\n${prudence}` : ""}${titulaire ? `\n\n${CONSIGNE_TITULAIRE}` : ""}${webCoupe && !webText && !found.length ? `\n\n${CONSIGNE_WEB_COUPE}` : ""}${soi ? `\n\n${soi}` : ""}${services ? `\n\n${services}` : ""}${noteLien}${fichier ? `\n\n${consigneFichier(fichier)}` : auFil ? `\n\n${CONSIGNE_FIL}` : filAvant.length && body.message.trim().split(/\s+/).length <= 9 && !demandeDefinition(body.message) ? "\n\n[Suite de la conversation : comprends ce message avec ce qui précède ; ne définis aucun mot, ce n'est pas demandé.]" : ""}${excuses ? `\n\n${excuses}` : ""}${correction ? `\n\n${consigneCorrection(correction)}` : ""}${codeDemande ? `\n\n[${creation === "maquette" ? consigneMaquette(nbStyles, maquetteAvant) : creation ? CONSIGNES_CREATION[creation] : planLibre ? consigneLibre(planLibre).slice(1, -1) : CONSIGNE_CODE}]` : ""}${modele ? `\n\n${CONSIGNE_MODELE(modeleTrouve)}` : ""}${presentation ? `\n\n${CONSIGNE_PRESENTATION}` : ""}${knowledgeQuestion && found.length && !body.voice && !demarche && !modele && !presentation && !ownText && !decision && !WRITING_KINDS.has(kind) ? `\n\n${CONSIGNE_EXPOSE}` : ""}${decision && !body.voice ? `\n\n${CONSIGNE_DECISION}` : ""}${used.startsWith("sante") ? `\n\n${CONSIGNE_SANTE}` : ""}\n\n[${langue ? `Réponds en ${langue}${body.voice ? ", en une ou deux phrases à écouter, sauf si une explication ou une histoire est demandée" : ""}, même si les sources et les consignes sont dans une autre langue${body.voice ? " (une traduction demandée se donne dans la langue voulue)" : ""}.` : "Réponds dans la langue exacte de ce message, pas dans celle des sources ni des consignes."}]` },
     ];
     // Fiches officielles vérifiées trouvées : toujours montrées, même si le modèle oublie de les citer.
     const official = used.includes("fiches") && !answer.parSens && ADMIN_QUESTION.test(prevQuery ?? body.message) ? found.filter((s) => s.type === "local") : found.filter((s) => pagesLues.has(s.n));
@@ -1231,6 +1243,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           out.text = m ? reponseMaquette(m) : "Je n'ai pas réussi à dessiner vos maquettes cette fois. Renvoyez votre demande, en précisant si possible le type d'écran souhaité (accueil, tableau de bord, boutique…).";
           sse.send({ event: "delta", data: { text: out.text } });
         }
+        if (fichier) out.text = rangerFichier(out.text, fichier);
         const memo = extractMemory(out.text, memories);
         // Un souvenir n'est proposé que si CE message parle de la personne (sinon il reviendrait à chaque réponse).
         if (!/\b(je suis|j'ai|je m'appelle|moi c'est|j'habite|je vis|je travaille|je pr[ée]pare|j'aime|j'adore|je d[ée]teste|mon |ma |mes |i am|i'm|i have|my name|i live|i work|i like|i love)\b/i.test(body.message)) memo.memory = null;

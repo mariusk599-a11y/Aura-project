@@ -1,12 +1,12 @@
 // Copier et partager : une réponse, une question avec sa réponse, des passages choisis ou toute la conversation. Tout se fait sur l'appareil.
-import { esc, renderMarkdown } from './markdown.js';
+import { deballer, esc, renderMarkdown } from './markdown.js';
 import { donner, nomSur } from './creer/fichiers.js';
 import { pdfPossible, versDocx, versPdf } from './creer/documents.js';
 import { feuille } from './modeles.js';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 /** Vidéos et images : un repère lisible à la place de leur description technique. */
-export const sansTechnique = (md) => String(md ?? '').replace(/```(?:film|montage)\n([\s\S]*?)(?:```|$)/g, (_, c) => `[Vidéo : ${/"titre"\s*:\s*"([^"]{1,90})"/.exec(c)?.[1] ?? 'créée dans Aura'}]`)
+export const sansTechnique = (md) => deballer(md).replace(/```(?:film|montage)\n([\s\S]*?)(?:```|$)/g, (_, c) => `[Vidéo : ${/"titre"\s*:\s*"([^"]{1,90})"/.exec(c)?.[1] ?? 'créée dans Aura'}]`)
   .replace(/\n*```plan-application\n[\s\S]*?(?:```|$)/g, '').replace(/```application\n[\s\S]*?(?:```|$)/g, '[Application créée dans Aura]').replace(/```scene3d\n[\s\S]*?(?:```|$)/g, '[Objet 3D créé dans Aura]').replace(/```partition\n[\s\S]*?(?:```|$)/g, '[Musique créée dans Aura]').replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, a) => `[Image${a ? ` : ${a}` : ''}]`);
 /**
  * Texte prêt à coller partout : ni dièses, ni étoiles, ni barres de tableau, ni numéros de source. Le code reste tel quel.
