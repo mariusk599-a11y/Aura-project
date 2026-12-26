@@ -1,10 +1,12 @@
 // Écoute continue de la conversation orale : UN micro ouvert du début à la fin, y compris pendant qu'Aura réfléchit ou parle.
-//  - le son passe par un retard de 0,7 s avant l'enregistreur : quand une voix est détectée, son tout début est encore à venir, donc jamais coupé ;
+//  - la voix est enregistrée directement, sans passer par le moteur audio (mesure du 26/12/2026 sur Android : 93 % des mots compris ainsi, presque rien autrement) ;
+//  - un enregistreur tourne toujours d'avance : quand une voix est détectée, son tout début est déjà pris, donc jamais coupé ;
 //  - pendant qu'Aura parle (« garde »), seule une voix nettement plus forte que l'écho d'Aura compte : la personne lui coupe la parole en parlant.
 import { contientVoix, ouvrirMicro } from './micro.js';
 import { filtreVoix, mesurerVoix, recordingName, vadInit, vadStep } from './vad.js';
 
-export const RETARD_MS = 700;
+/** Avance minimale prise avant la voix, et durée au bout de laquelle un enregistreur sans voix est remplacé (plus court quand Aura parle : moins de sa voix dans le fichier). */
+export const AVANCE_MS = 700, RELAIS_MS = 3000, RELAIS_AURA_MS = 900;
 const TIC = 60, APPRENDRE_MS = 2500;
 
 /**
@@ -40,20 +42,29 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
   const stream = await ouvrirMicro({ echo: !brut });
   // Moteur audio créé APRÈS l'ouverture du micro : sur Android, un moteur plus ancien peut rester bloqué à zéro.
   const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().catch(() => {});
-  const source = ac.createMediaStreamSource(stream), an = ac.createAnalyser(), long = ac.createAnalyser(), retard = ac.createDelay(1), sortie = ac.createMediaStreamDestination();
-  an.fftSize = 1024; long.fftSize = 32768; retard.delayTime.value = RETARD_MS / 1000; sortie.channelCount = 1;
+  const source = ac.createMediaStreamSource(stream), an = ac.createAnalyser(), long = ac.createAnalyser();
+  an.fftSize = 1024; long.fftSize = 32768;
   let fil = source;
   for (const [type, f] of [['highpass', 120], ['highpass', 120], ['lowpass', 3400]]) { const b = ac.createBiquadFilter(); b.type = type; b.frequency.value = f; fil = fil.connect(b); }
-  fil.connect(an); source.connect(long); source.connect(retard); retard.connect(sortie);
+  fil.connect(an); source.connect(long);
 
   const buf = new Float32Array(an.fftSize), grand = new Float32Array(long.fftSize);
   const neuf = (floor) => { const v = vadInit(); if (floor) v.floor = floor; v.finMs = silenceMs; v.courtMs = courtMs; return v; };
   let v = neuf(), g = null, prise = null, enCours = 0, confirme = false, ferme = false, tic = 0, pic = 0, depuis = performance.now(), signale = false, dernierEcho = echo, dernierHaut = 0;
 
+  // Enregistreurs d'avance : le plus ancien sert dès qu'une voix commence ; le suivant part avant que l'ancien soit jeté, il n'y a donc jamais de trou.
+  let avance = [];
+  const jeter = (a) => { a.mr.ondataavailable = null; if (a.mr.state !== 'inactive') a.mr.stop(); };
+  const preparer = () => { const mr = new MediaRecorder(stream, { audioBitsPerSecond: 64000 }), a = { mr, morceaux: [], t0: performance.now() }; mr.ondataavailable = (e) => { if (e.data.size) a.morceaux.push(e.data); }; mr.start(250); avance.push(a); return a; };
+  const relayer = () => {
+    const t = performance.now(), dernier = avance.at(-1); if (!dernier || t - dernier.t0 > (g ? RELAIS_AURA_MS : RELAIS_MS)) preparer();
+    while (avance.length > 1 && t - avance[1].t0 >= AVANCE_MS) jeter(avance.shift());
+  };
+  preparer();
   const commencer = (force = false) => {
-    const mr = new MediaRecorder(sortie.stream, { audioBitsPerSecond: 64000 }), morceaux = [], p = prise = { mr, t0: performance.now(), force, annulee: false, demande: false, voiceMs: 0 };
+    const { mr, morceaux } = avance.shift() ?? preparer(), p = prise = { mr, t0: performance.now(), force, annulee: false, demande: false, voiceMs: 0 };
+    avance = avance.filter((a) => a.mr !== mr); avance.forEach(jeter); avance = [];
     enCours++; confirme = false;
-    mr.ondataavailable = (e) => { if (e.data.size) morceaux.push(e.data); };
     mr.onstop = async () => {
       const type = mr.mimeType || 'audio/webm', son = new Blob(morceaux, { type });
       // Un bruit envoyé à la transcription devient « Merci. » : on exige une voix (ou un chuchotement assez long si la personne a touché « fini »).
@@ -62,18 +73,19 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
       const garder = (voix ?? true) || p.demande && p.voiceMs >= 600;
       onPhrase(!p.annulee && garder ? new File([son], recordingName(type), { type }) : null);
     };
-    mr.start(250); onDebut();
+    onDebut();
   };
-  /** `reste` : temps à enregistrer encore, le son arrivant à l'enregistreur avec 0,7 s de retard. */
+  /** `reste` : temps à enregistrer encore (la personne a touché « fini » en parlant). */
   const terminer = (annulee = false, reste = 0) => {
     const p = prise; if (!p) return; prise = null; p.annulee = annulee; p.voiceMs = v.voiceMs; dernierHaut = v.haut; confirme = false; v = neuf(v.floor); depuis = performance.now(); pic = 0;
-    setTimeout(() => { if (p.mr.state !== 'inactive') p.mr.stop(); }, reste);
+    setTimeout(() => { if (p.mr.state !== 'inactive') p.mr.stop(); }, reste); if (!ferme) preparer();
   };
   const estVoix = () => { long.getFloatTimeDomainData(grand); return mesurerVoix(filtreVoix(grand, ac.sampleRate), ac.sampleRate).voix >= 160; };
 
   const arreter = horloge(() => {
     if (ferme) return;
     if (++tic % 20 === 0 && ac.state !== 'running') ac.resume().catch(() => {});   // appel, autre application : l'écoute repart d'elle-même
+    if (!prise) relayer();
     an.getFloatTimeDomainData(buf); let e = 0; for (const x of buf) e += x * x; const r = Math.sqrt(e / buf.length);
     if (g && !prise) {   // Aura parle
       v.s = v.s * 0.5 + r * 0.5; const seuil = Math.max(0.003, v.floor * 2.2); onNiveau(0, 1);
@@ -108,10 +120,10 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
     /** Ce qui vient d'être entendu était la voix d'Aura : il faudra désormais parler plus fort que cela. */
     apprendre() { dernierEcho = Math.max(dernierEcho, dernierHaut * 0.8); if (g) { g.echo = dernierEcho; g.connu = true; } },
     /** Toucher du bouton : « j'ai fini », ou « je parle tout bas » si rien n'était détecté. */
-    toucher() { if (prise) { prise.demande = true; terminer(false, RETARD_MS); } else if (!g) commencer(true); },
+    toucher() { if (prise) { prise.demande = true; terminer(false, 200); } else if (!g) commencer(true); },
     /** Oublie le son en cours. */
     oublier() { if (prise) terminer(true); },
-    fermer() { if (ferme) return; ferme = true; arreter(); onNiveau(0, 1); terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
+    fermer() { if (ferme) return; ferme = true; arreter(); onNiveau(0, 1); avance.forEach(jeter); avance = []; terminer(true); stream.getTracks().forEach((t) => t.stop()); setTimeout(() => ac.close().catch(() => {}), 50); },
   };
 }
 

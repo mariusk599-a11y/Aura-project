@@ -37,6 +37,8 @@ export function toSpeech(md) {
     .replace(/\[\d{1,2}(,\s*\d{1,2})*\]/g, '').replace(/[#>*_|`~]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').trim();
 }
 
+/** Android : l'anti-écho du téléphone abîme les mots et envoie la voix d'Aura dans l'écouteur, presque inaudible. Le micro y est pris tel quel ; Aura apprend le niveau de sa propre voix. */
+const MICRO_DIRECT = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
 
 /**
@@ -46,7 +48,7 @@ const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
 export function openOral({ ask, transcribe, toast, name = '', dock = null, reduit = false, onClose, onRetour }) {
   const saved = JSON.parse(localStorage.getItem('aura-oral') || '{}');
   // Le site est en français : on commence en français, puis Aura suit la langue réellement parlée, pas celle du téléphone.
-  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: false, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
+  const st = { lang: 'french', tone: saved.tone ?? 'amical', phase: 'idle', gen: 0, closed: false, natural: new Set(), brut: MICRO_DIRECT, sobre: false, echos: 0, muets: 0, voice: null, stopVoice: null };
   const save = () => localStorage.setItem('aura-oral', JSON.stringify({ tone: st.tone, lent: saved.lent, reduit: saved.reduit }));
 
   // Moteur audio débloqué tout de suite (geste de l'utilisateur) : la voix d'Aura pourra jouer ensuite, même sur iPhone.
@@ -116,8 +118,11 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
     const parts = [text]; let left = parts.length;
     // Garde-fou : certains téléphones ne signalent jamais la fin de la lecture.
     const guard = setTimeout(() => { st.stopVoice = null; level(0); done(); }, 2500 + text.split(/\s+/).length * 450 / vitesse());
-    st.stopVoice = () => { clearTimeout(guard); speechSynthesis.cancel(); done(); };
-    parts.forEach((p) => { const u = new SpeechSynthesisUtterance(p.slice(0, 280)); u.lang = v?.lang ?? L.code; if (v) u.voice = v; u.rate = vitesse(); u.onboundary = () => level(0.12); u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); done(); } }; speechSynthesis.speak(u); });
+    st.stopVoice = () => { st.stopVoice = null; clearTimeout(guard); clearTimeout(essai); clearTimeout(muette); speechSynthesis.cancel(); done(); };
+    // Voix choisie muette sur ce téléphone : la phrase est redite une fois avec sa voix par défaut, puis on le dit à l'écran.
+    let partie = false; const muette = setTimeout(() => { if (partie || st.closed || !st.stopVoice) return; $('.oral-hint').textContent = 'Votre téléphone n’arrive pas à lire à voix haute. Vérifiez le volume du son.'; }, 6000), essai = setTimeout(() => { if (partie || st.closed || !st.stopVoice || !v) return; left++; speechSynthesis.cancel(); dire(text.slice(0, 280), null); }, 2500);
+    const dire = (p, voix) => { const u = new SpeechSynthesisUtterance(p); u.lang = voix?.lang ?? L.code; if (voix) u.voice = voix; u.rate = vitesse(); u.onstart = () => { partie = true; clearTimeout(essai); clearTimeout(muette); }; u.onboundary = () => { partie = true; level(0.12); }; u.onend = u.onerror = () => { if (--left <= 0) { clearTimeout(guard); st.stopVoice = null; level(0); clearTimeout(essai); clearTimeout(muette); done(); } }; speechSynthesis.speak(u); };
+    parts.forEach((p) => dire(p.slice(0, 280), v));
   });
   /**
    * Lit une réponse phrase par phrase, même si elle n'est pas finie : `ajouter(texte)` reçoit tout le texte connu,
@@ -221,7 +226,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         if (recu.length) {
           const son = recu.shift(); if (!voix.tenu) voix.suspendre();
           const r = await comprendre(son, gen).catch(() => null), t = (r?.text ?? '').trim(); if (!alive()) break;
-          const echo = estEcho(t, voix.dit); if (echo) { ecoute?.apprendre(); if (++st.echos >= 5) st.sobre = true; }   // ce téléphone laisse passer la voix d'Aura
+          const echo = estEcho(t, voix.dit); if (echo) { ecoute?.apprendre(); if (++st.echos >= (st.brut ? 2 : 5)) st.sobre = true; }   // ce téléphone laisse passer la voix d'Aura
           if (issue?.erreur) break;
           if (!t || echo || acquiesce(t)) { if (!ecoute?.confirme && !recu.length) { if (!voix.dit) phase('thinking'); voix.reprendre(); } continue; }
           return { dit: voix.dit, ...(demandeSilence(t) ? { silence: true } : { suite: { r, t } }) };
@@ -272,7 +277,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         if (!heard) { $('.oral-hint').textContent = 'Je n’ai pas bien compris. Vous pouvez répéter ?'; continue; }
         $('.oral-hint').textContent = '';
         let lang = st.lang;
-        if (r?.language && (LANGS[r.language] || r.code)) { LANGS[r.language] ??= { code: r.code, voices: [] }; lang = r.language; }
+        if (r?.language && (LANGS[r.language] || r.code)) { LANGS[r.language] ??= { code: r.code, voices: [] }; if (!incertaine) lang = r.language; }   // mal entendu : ce n'est jamais une raison de changer de langue
         if (r?.sure !== false && lang !== st.lang) { st.lang = lang; warm(voiceId()); }
         $('.oral-you').textContent = heard; $('.oral-aura').textContent = ''; phase('thinking');
         const opts = { voice: true, ...(incertaine ? { mal_entendu: true } : {}), ...(remplace ? { remplace: true } : {}), ...(interrompu ? { interrompu: interrompu.slice(-500) } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) };

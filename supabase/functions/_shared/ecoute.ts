@@ -83,8 +83,10 @@ export async function ecouter(transcrire: (langue?: string) => Promise<Ecoute>, 
   }
   // Un ou deux mots mal entendus dans une autre langue (« You saw? » pour une phrase en français, fiabilité -0,73) : on fait répéter.
   if (mots(libre.text) <= 3 && libre.confiance < -0.6 && !SALUTATION.test(libre.text)) return { ...libre, text: "", sure: false };
+  // Petit mot tout fait dans une autre langue (« Thank you. », fiabilité -0,59) : presque toujours une phrase mal entendue.
+  if (DOUTEUX.test(libre.text) && libre.confiance < -0.4) return { ...libre, text: "", sure: false };
   // Ni sa langue habituelle, ni une autre langue entendue nettement : mieux vaut faire répéter que répondre à une phrase inventée.
-  return libre.confiance < (libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };
+  return libre.confiance < (SALUTATION.test(libre.text) && libre.code && usuelles.includes(libre.code) ? -0.9 : -0.6) ? { ...libre, text: "", sure: false } : { ...libre, sure: false };
 }
 
 /** Confusions de transcription déjà rencontrées, sans autre sens possible. Tout le reste est laissé tel quel. */

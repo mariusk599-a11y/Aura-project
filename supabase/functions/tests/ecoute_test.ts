@@ -26,6 +26,10 @@ Deno.test("phrase étrangère mal entendue : rien plutôt qu'une phrase inventé
   assertEquals((await ecouter(faux(e("Hello.", "english", -0.77), e("", "french")).f, ["fr", "en"])).text, "Hello.");
   assert(estBruit(e("ご視聴ありがとうございました。", "japanese")));
 });
+Deno.test("oral du 26/12 : une phrase anglaise inventée n'est jamais retenue", async () => {
+  for (const [t, c] of [["Just get your pockets in the air.", -0.83], ["Thank you.", -0.59], ["I will see you on the other side", -0.92]] as const) assertEquals((await ecouter(faux(e(t, "english", c), e("", "french")).f, ["fr", "en"])).text, "", t);
+  assertEquals((await ecouter(faux(e("What is the weather like today", "english", -0.2)).f, ["fr", "en"])).text, "What is the weather like today");
+});
 Deno.test("bruit : silences et formules inventées écartés, vrais mots courts gardés", () => {
   for (const x of [e("", "french"), e("Sous-titrage ST' 501", "french"), e("Thanks for watching!", "english"), e("so", "english", -0.8), e("Sí.", "spanish", -0.3, 0.5), e("...", "english"), e("Bonjour", "french", -0.2, 0.9)]) assert(estBruit(x), x.text);
   for (const x of [e("Merci.", "french", -0.2, 0.01), e("Oui.", "french"), e("Bonjour Aura", "french"), e("你好吗", "chinese")]) assert(!estBruit(x), x.text);
