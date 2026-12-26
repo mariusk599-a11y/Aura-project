@@ -1099,6 +1099,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (demarche && officielles.length && !projet && seule && reponseReutilisable(lisible)) cleReponse = await empreinteWeb(`reponse demarche ${RELEVE.iso} ${body.lang ?? ""} ${officielles.map((d) => d.titre).join(" ")} ${lisible}`, false);
     // Question générale et stable : même principe, avec la langue, le pays et le ton demandés.
     const forme = !body.voice && !codeDemande && !fichier && !used.startsWith("sante") && formeImposee(body.message);   // « en une seule phrase » passe avant la présentation habituelle
+    // Elle a déjà donné un budget ou un lieu sur ce sujet : la réponse est pour elle seule, ni reprise d'une réponse gardée, ni gardée.
+    if (cleReponse && sujetASoi(body.message).length && dejaFixe(await within(passeesP, 1500, [] as Passe[]), body.message, { tz: fuseau }).length) cleReponse = null;
     const generale = !cleReponse && !projet && seule && !demarche && !raisonne && ["encyclopedie", "fiches", "actualites", "aucune_source"].some((x) => used.split("+").includes(x)) && !used.startsWith("sante") && !forme && questionGenerale(lisible);
     if (generale) cleReponse = await empreinteWeb(`reponse generale v${VERSION_EXPOSE} ${body.lang ?? ""} ${userTimeZone(body) ?? ""} ${body.allure ?? ""} ${body.tone ?? ""} ${lisible}${regle ? ` ${regle}` : ""}`, false);
     // Sources affichées seulement quand elles servent à la personne.
