@@ -848,7 +848,7 @@ function stopStreaming() {
   resetSend(); setAura('idle');
 }
 
-const INTIME = /(sant[ée]|malad|m[ée]dic|enceinte|grossesse|handicap|religi|musulman|chr[ée]tien|catholique|politique|parti|sexu|homo|prison|dette|mot de passe|code|compte bancaire)/i;
+const INTIME = /(banqu|salaire|cr[ée]dit|visa|sant[ée]|malad|m[ée]dic|enceinte|grossesse|handicap|religi|musulman|chr[ée]tien|catholique|politique|parti|sexu|homo|prison|dette|mot de passe|code|compte bancaire)/i;
 function showSuggestions(sg) {
   const box = $('#suggestion');
   if (sg.reminder) {

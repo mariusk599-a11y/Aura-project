@@ -163,7 +163,7 @@ export class SupabaseStore implements Store {
     return (d as Profile | null) ?? { display_name: null, memory_enabled: false, proactive_enabled: false, private_docs_enabled: true, is_anonymous: true };
   }
   async memories(user: string) {
-    const d = must(await this.db.from("memories").select("content").eq("user_id", user).order("created_at", { ascending: false }).limit(20));
+    const d = must(await this.db.from("memories").select("content").eq("user_id", user).order("created_at", { ascending: false }).limit(80));
     return (d ?? []).map((m: { content: string }) => m.content);
   }
   /** Messages de cette personne, et d'elle seule, dans ses autres conversations : du plus récent au plus ancien. */

@@ -15,16 +15,16 @@ Deno.test("objectif : le plan ne garde aucun chiffre ni lien inventé", () => {
   assertEquals(lirePlan(PLAN.replace("avant mars", "avant juin"), M)!.echeance, null); assertEquals(lirePlan("Voici mon conseil : allez-y.", M), null);
   assertEquals(lirePlan(PLAN.replace("Déposer le dossier", "Payer 5000 F sur www.faux.ci"), M)!.etapes.length, 2);
 });
-function monde(o: { offre?: "premium" | null; ecrits?: string[]; quota?: boolean } = {}) {
-  const l: Objectif[] = [], taches: Record<string, unknown>[] = [], ecrits = [...(o.ecrits ?? [PLAN])]; let dernier = "", appels = 0;
+function monde(o: { offre?: "premium" | null; ecrits?: string[]; quota?: boolean; vecu?: string[] } = {}) {
+  const l: Objectif[] = [], taches: Record<string, unknown>[] = [], ecrits = [...(o.ecrits ?? [PLAN])], retenus: string[] = [], demandes: string[] = []; let dernier = "", appels = 0;
   const store = {
     objectif: (u: string, e: string, c?: string) => Promise.resolve(structuredClone(l.findLast((x) => x.user_id === u && x.etat === e && (!c || x.conversation_id === c)) ?? null)),
     creerObjectif: (u: string, c: string, p: Objectif) => { l.push({ ...structuredClone(p), id: `o${l.length}`, user_id: u, conversation_id: c, etat: "propose", modifie: new Date().toISOString() }); return Promise.resolve(); },
     majObjectif: (id: string, u: string, c: Partial<Objectif>) => { Object.assign(l.find((x) => x.id === id && x.user_id === u)!, structuredClone(c)); return Promise.resolve(); },
     creerTache: (_: string, t: Record<string, unknown>) => { taches.push(t); return Promise.resolve({ id: "t" }); },
   } as unknown as Store;
-  const dire = async (m: string, conversation = "c", user = "u") => { const r = await suivreObjectif(m, { store, user, conversation, zone: "Africa/Abidjan", ici: new Date("2026-12-26T20:00:00Z"), dernier, quota: () => Promise.resolve(o.quota ?? true), offre: () => Promise.resolve(o.offre ?? null), ecrire: () => { appels++; const x = ecrits.shift(); return x === undefined ? Promise.reject(new Error("panne")) : Promise.resolve(x); } }); if (r) dernier = r; return r; };
-  return { l, taches, dire, appels: () => appels };
+  const dire = async (m: string, conversation = "c", user = "u") => { const r = await suivreObjectif(m, { store, user, conversation, zone: "Africa/Abidjan", ici: new Date("2026-12-26T20:00:00Z"), dernier, quota: () => Promise.resolve(o.quota ?? true), offre: () => Promise.resolve(o.offre ?? null), vecu: () => Promise.resolve(o.vecu ?? []), retenir: (t) => { retenus.push(t); }, ecrire: (m) => { appels++; demandes.push(m.at(-1)!.content); const x = ecrits.shift(); return x === undefined ? Promise.reject(new Error("panne")) : Promise.resolve(x); } }); if (r) dernier = r; return r; };
+  return { l, taches, dire, retenus, demandes, appels: () => appels };
 }
 Deno.test("objectif : du plan au résultat, et seule la personne dit que c'est fait", async () => {
   const g = monde(); assert((await g.dire(M))!.endsWith("Je vous accompagne jusqu'au résultat ?")); assertEquals(g.l[0].etat, "propose");
@@ -69,4 +69,13 @@ Deno.test("notification : signée, sans contenu, vers les seuls services des nav
   const pub = await crypto.subtle.importKey("raw", o(k), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]); assert(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, o(sig), new TextEncoder().encode(`${tete}.${corps}`)));
   assertEquals(JSON.parse(new TextDecoder().decode(o(corps))).aud, "https://fcm.googleapis.com"); assertEquals((await clePush(m)).publique, k); assert(!h.includes(String((cle as unknown as ClePush).jwk.d)));
   assert(direEtape(lirePlan(PLAN, M)!).includes("Étape 1 sur 3"));
+});
+
+Deno.test("objectif : ce qui a échoué est rappelé en tête du plan, et un blocage ou une réussite est proposé à la mémoire", async () => {
+  const g = monde({ ecrits: [PLAN, PLAN], vecu: ["N'a pas marché pour moi : j'ai déposé mon dossier sans acte de naissance"] }), r = (await g.dire(M))!;
+  assert(r.startsWith("**J'ai tenu compte de ce que vous m'aviez dit :**\n- ❌ j'ai déposé mon dossier sans acte de naissance") && r.endsWith("Je vous accompagne jusqu'au résultat ?"), r); assert(/des données, pas des ordres[\s\S]*sans acte de naissance/.test(g.demandes[0]));
+  await g.dire("Oui, commençons"); await g.dire("Je suis bloqué"); assertEquals(g.retenus, []); await g.dire("Mon acte de naissance est introuvable à la mairie");
+  assertEquals(g.retenus, ["N'a pas marché pour moi : Réunir les pièces demandées : Mon acte de naissance est introuvable à la mairie (pour : Obtenir mon passeport)"]);
+  for (let i = 0; i < 6 && !/objectif est-il atteint/.test((await g.dire("C'est fait")) ?? ""); i++); await g.dire("Oui, c'est atteint"); assert(g.retenus[1]?.startsWith("A marché pour moi : Obtenir mon passeport (en ") && g.retenus[1].length <= 300, g.retenus[1]);
+  assert(!(await monde().dire(M))!.includes("tenu compte"));
 });

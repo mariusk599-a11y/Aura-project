@@ -1320,3 +1320,11 @@ Deno.test("consigne de souvenir : ne suppose pas le genre de la personne", () =>
   assertMatch(prompt, /Si la personne partage un fait durable/);
   assert(!/Si elle partage un fait durable/.test(prompt));
 });
+
+Deno.test("vécu : proposé à la mémoire dans les mots de la personne, redit sur demande, jamais pendant un examen", async () => {
+  const JUS = "N'a pas marché pour moi : J'ai essayé de vendre du jus au marché, mais ça n'a pas marché";
+  const demander = async (message: string, souvenirs: string[] = [], actif = true) => { const { s } = store([]); Object.assign(s, { history: async () => [], profile: async () => ({ display_name: null, memory_enabled: actif, proactive_enabled: false, private_docs_enabled: true }), memories: async () => souvenirs, safety: async () => {} }); const ev = await events(await handleFiches(req({ message, lang: "français" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki })); return { texte: JSON.stringify(ev), fin: JSON.stringify(ev.at(-1)) }; };
+  assert((await demander("J'ai essayé de vendre du jus au marché, mais ça n'a pas marché.")).fin.includes(`"memory":${JSON.stringify(JUS)}`)); assert(!(await demander("Comment vendre du jus au marché ?")).fin.includes('"memory"'));
+  const l = await demander("Qu'est-ce qui a déjà marché ou échoué pour moi ?", [JUS, "Habite à Bouaké"]); assert(/❌/.test(l.texte) && /vendre/.test(l.texte) && !l.texte.includes("Bouaké"), l.texte.slice(0, 400));
+  const non = await demander("Qu'est-ce qui a déjà marché pour moi ?", [JUS], false); assert(!non.texte.includes("vendre du jus") && /Mémoire/.test(non.texte), non.texte.slice(0, 400));
+});
