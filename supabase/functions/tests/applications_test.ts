@@ -131,3 +131,16 @@ Deno.test("noyau : « analyse ce fichier Excel… rapport PDF » est mené sans 
   assert(avec.includes("```fichier\npdf | ") && avec.includes("Calcul faux"), avec.slice(0, 900)); assert(sans.includes("Je n'ai pas encore votre fichier"), sans.slice(0, 600));
   assertEquals(envois.filter((u) => u.includes("chat/completions")), []);
 });
+
+Deno.test("outils : un lien donné est ouvert sans dépenser une recherche web ; une vraie question en dépense une", async () => {
+  const vrai = globalThis.fetch; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); let web = 0;
+  globalThis.fetch = (async (u: string | URL | Request) => { const a = String(u instanceof Request ? u.url : u);
+    if (a.includes("tavily")) { web++; return Response.json({ results: [] }); }
+    if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (a.includes("chat/completions")) return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Voici la réponse." } }] })}\n\ndata: [DONE]\n\n`);
+    return new Response("", { status: 404 }); }) as typeof fetch;
+  const poser = async (message: string) => { web = 0; const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => ID, insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => true, history: async () => [U(message)], profile: async () => null, memories: async () => [], safety: async () => {} } as unknown as Store;
+    await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); return web; };
+  try { assertEquals(await poser("Que contient cette page ? https://example.invalid/a"), 0); assert(await poser("Quel est le prix du cacao aujourd'hui ?") > 0); }
+  finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
+});
