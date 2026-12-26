@@ -1,4 +1,5 @@
 import { CREER_ENTREPRISE } from "./prudence.ts";
+import { formalitesCommerce, paysConcerne } from "./pays.ts";
 
 /** Démarches courantes en Côte d'Ivoire : la page officielle et ce qu'elle dit. Relevé à la main ; à relire deux fois par an.
  *  Ces repères servent même quand la recherche web ou la base ne répond pas : rien n'est alors inventé. */
@@ -60,8 +61,8 @@ const AUTRE_SUJET = /(?<!\p{L})(visas?|histoire|puissance|voyager sans|roman|po[
 
 /** Pages officielles utiles à la demande, deux au plus. Sans pays nommé, le fuseau horaire d'Abidjan vaut indication. */
 export function pagesDemarche(t: string, fuseau?: string | null): PageDemarche[] {
-  if (AUTRE_SUJET.test(t) || !(ICI.test(t) || fuseau === "Africa/Abidjan" && !AILLEURS.test(t))) return [];
-  return REGLES.map((r) => ({ r, i: t.search(r.sujet) })).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i).slice(0, 2).map((x) => x.r);
+  if (AUTRE_SUJET.test(t) || !(ICI.test(t) || paysConcerne(t)?.tld === "ci" || fuseau === "Africa/Abidjan" && !AILLEURS.test(t))) return [];
+  return REGLES.map((r) => ({ r, i: r.sujet === CREER_ENTREPRISE && formalitesCommerce(t) ? 0 : t.search(r.sujet) })).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i).slice(0, 2).map((x) => x.r);
 }
 
 /** Question courte et générale : sa réponse peut resservir à quelqu'un d'autre. Jamais si elle parle d'une personne précise. */
