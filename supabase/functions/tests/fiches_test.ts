@@ -1,6 +1,6 @@
 // Tests des réponses sourcées d'Aura (aucun réseau, base simulée).
 import { assert, assertEquals, assertMatch } from "jsr:@std/assert@1";
-import { bestSentences, composeFromFiches, handleFiches, keywords } from "../aura-fiches/fiches.ts";
+import { bestSentences, composeFromFiches, handleFiches, keywords, systemConversation } from "../aura-fiches/fiches.ts";
 import type { NewsHit } from "../_shared/savoir.ts";
 import { guessLang, wikipediaLookup } from "../_shared/savoir.ts";
 import type { LocalChunk, Store } from "../_shared/store.ts";
@@ -1336,4 +1336,10 @@ Deno.test("Question générale : redonnée sans IA ; la base est expliquée, pas
     gardees.clear(); panne = true; resetCatalog(); assertMatch(await poser("C'est quoi la photosynthèse ?"), /En bref[\s\S]*processus[\s\S]*Source[\s\S]*\?$/); const m = appels;
     assertMatch(await poser("Quelle est la capitale du Ghana ?"), /Accra/); assertEquals(appels, m, "capitale connue : sans IA");
   } finally { globalThis.fetch = vraiFetch; Deno.env.delete("GROQ_API_KEY"); resetCatalog(); }
+});
+
+Deno.test("consigne de souvenir : ne suppose pas le genre de la personne", () => {
+  const prompt = systemConversation(new Date("2026-12-26T12:00:00Z"), "Africa/Abidjan");
+  assertMatch(prompt, /Si la personne partage un fait durable/);
+  assert(!/Si elle partage un fait durable/.test(prompt));
 });
