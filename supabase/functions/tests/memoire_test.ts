@@ -20,7 +20,8 @@ Deno.test("mémoire : une question sur un échange passé est reconnue", () => {
 });
 Deno.test("mémoire : les jours suivent le calendrier de la personne", () => {
   const p = (q: string) => { const r = periodeDite(q, now, tz); return r && [r.de, r.a].join("-"); };
-  for (const [q, v] of [["hier", "1-1"], ["avant-hier", "2-2"], ["hier et avant-hier", "1-2"], ["aujourd’hui", "0-0"], ["ce matin", "0-0"], ["lundi", "4-4"], ["vendredi", "7-7"], ["il y a trois jours", "3-3"], ["il y a 2 semaines", "11-17"], ["la semaine dernière", "5-11"], ["le 22 décembre", "3-3"], ["le 30 décembre", "360-360"], ["notre dernière vidéo", null]] as const) ok(p(q) === v, `${q} → ${p(q)}`);
+  for (const [q, v] of [["hier", "1-1"], ["avant-hier", "2-2"], ["hier et avant-hier", "1-2"], ["aujourd’hui", "0-0"], ["ce matin", "0-0"], ["lundi", "4-4"], ["vendredi", "7-7"], ["il y a trois jours", "3-3"], ["il y a 2 semaines", "11-17"], ["la semaine dernière", "5-11"], ["le 22 décembre", "3-3"], ["le 30 décembre", null], ["le 31 février", null], ["notre dernière vidéo", null]] as const) ok(p(q) === v, `${q} → ${p(q)}`);
+  const enJanvier = periodeDite("le 28 décembre", new Date("2027-01-03T10:00:00Z"), tz); ok(enJanvier?.de === 6 && enJanvier.a === 6, "en janvier, « le 28 décembre » est celui de la semaine passée");
   // 23 h 30 à Abidjan le 24 = déjà le 25 à Paris.
   const tard = [m("x", "user", "Parlons de musique", "2026-12-24T23:30:00Z")];
   ok(/hier/.test(journal(tard, { now, tz })) && /aujourd'hui/.test(journal(tard, { now, tz: "Europe/Paris" })), "fuseau");
@@ -70,4 +71,12 @@ Deno.test("réponse coupée : Aura attend le service saturé puis termine ; atte
   ok(await patienter(() => ++n < 3 ? Promise.reject(new QuotaEpuise(3000)) : Promise.resolve("suite"), { budgetMs: 20_000, dormir }) === "suite" && dodo.join() === "3500,3500", `attente ${dodo}`);
   ok(await patienter(() => Promise.reject(new QuotaEpuise(600_000)), { budgetMs: 20_000, dormir }) === null, "abandon");
   ok(await patienter(() => Promise.reject(new Error("panne")), { budgetMs: 20_000, dormir }) === null, "abandon"); ok(dodo.length === 2, "aucune attente inutile");
+});
+
+Deno.test("mémoire : les consignes restent neutres sur le genre de la personne", () => {
+  const h = journal(FIL, { now, tz, periode: periodeDite("hier", now, tz) });
+  const r = rappelCourt(FIL, { now, tz });
+  ok(/la personne a dit/.test(h), h);
+  ok(/La personne avait prévu|La personne a indiqué/.test(r), r);
+  ok(!/elle a dit|Elle avait prévu|Elle a dit d'elle/.test(h + "\n" + r), h + "\n" + r);
 });
