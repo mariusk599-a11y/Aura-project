@@ -141,3 +141,8 @@ Deno.test("part d'un total : 18 500 F ne font pas 13 % de 508 750 F", () => {
   for (const t of ["Le transport de 18 500 F représente environ 4 % du chiffre d'affaires.", "18 500 F représentent 3,6 % du chiffre d'affaires.", "18 500 F représentent 34 % du chiffre d'affaires mensuel.", "18 500 F représentent 13 % du budget.", "Le transport représente 13 % du chiffre d'affaires dans ce secteur.", "18 500 F représentent 13 % du bénéfice."]) assertEquals(parts(t), [], t);
   assertEquals(parts("18 500 F représentent 13 % du chiffre d'affaires.", "Je vends 10 sacs de riz à 500 F et je vends 3 bidons d'huile à 900 F."), []);
 });
+Deno.test("calcul avec une inconnue : jamais « corrigé », quel que soit le tiret ; un vrai calcul faux l'est toujours", async () => {
+  const { calculsFaux } = await import("../_shared/verificateur.ts");
+  for (const t of ["il atteint 12 m (n‑1 + 4 = 12).", "(n-1 + 4 = 12)", "(n – 1 + 4 = 12)", "x − 1 + 4 = 12", "n ‑ 1 + 4 = 12"]) assertEquals(calculsFaux(t), [], t);
+  for (const t of ["Au total 1 + 4 = 12", "Budget – 1 + 4 = 12", "Total : 25 × 400 = 9 000"]) assertEquals(calculsFaux(t).length, 1, t);
+});

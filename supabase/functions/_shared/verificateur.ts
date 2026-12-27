@@ -55,6 +55,7 @@ export function calculsFaux(texte: string): Faux[] {
       const [tout, gauche, signe, droite, ur] = m, avant = ligne.slice(0, m.index).trimEnd().at(-1) ?? "", apres = ligne.slice(m.index + tout.length);
       // Morceau d'une formule plus longue, équation avec une inconnue, puissance : rien n'est affirmé.
       if (/[\p{L}\d+−*×÷/^=(²³√_\\-]/u.test(avant) && !/[\p{L}]/u.test(avant) || /^[\p{L}\d]/u.test(tout) && /[\p{L}\d.,]/u.test(ligne[m.index - 1] ?? "") || /^[\s\u2060]*(?:[×*÷/^²³]|x\s*\d|[+−–-]\s*[$€]?[\d(]|[+−–*×-]\s*\p{L}(?!\p{L})|-\p{L}|e\d)/u.test(apres) || /^[.,]?\d/.test(apres)) continue;
+      if (/(?<!\p{L})\p{L}\s*[-‐‑‒–−+*×÷/]\s*$/u.test(ligne.slice(0, m.index + (/^\s*/.exec(tout)?.[0].length ?? 0)))) continue;   // « n‑1 + 4 = 12 » : l'inconnue est juste avant, quel que soit le tiret
       if (/[=+*×÷/−–-]\s*[$€£]\s*$|\d\s+(?:and|et)\s*$/.test(ligne.slice(0, m.index + (/^\s*/.exec(tout)?.[0].length ?? 0))) || /(?<![\d.,]|\d[ \u00a0\u202f])0\d/.test(tout)) continue;   // suite d'une formule, « 1 et 1/4 », heure « 0900 »
       const unites: string[] = [], nombres: string[] = []; let modele = "", plus = false;
       for (const j of gauche.matchAll(JETON)) {
