@@ -69,6 +69,8 @@ export async function publierLora(o: Opts & { nom: string; config: string; poids
     await cf(o, "nettoyage", `/ai/finetunes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     throw e;
   }
-  const essai = await demanderLora(o, id, [{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }], 80);
+  // Réserve gratuite du jour vide : les fichiers sont déjà chez Cloudflare, la version est gardée et se teste le lendemain.
+  const essai = await demanderLora(o, id, [{ role: "user", content: "Bonjour ! Qui es-tu, en une phrase ?" }], 80)
+    .catch((e) => { if (e instanceof LoraErreur && /, 429\)/.test(e.message)) return ""; throw e; });
   return { id, nom, essai };
 }

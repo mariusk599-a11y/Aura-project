@@ -536,7 +536,7 @@ const VIEWS = {
         }
         etat.textContent = 'Fichier reçu. Aura l’envoie à Cloudflare et le teste… (une minute environ)';
         const r = await api('lora_publier', { empreinte, total, config, nom: f.nom.value });
-        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). Réponse d’essai : « ${esc(r.essai || '(vide)')} ».<br>Il est en essai. Lancez son examen ci-dessus.`;
+        etat.innerHTML = `✅ Modèle envoyé (<strong>${esc(r.nom)}</strong>). ${r.essai ? `Réponse d’essai : « ${esc(r.essai)} ».<br>Il est en essai. Lancez son examen ci-dessus.` : '<br>Il est gardé en essai, mais pas encore testé : la réserve gratuite du jour est vide. Lancez son examen demain.'}`;
         await renderEssai(el);
       } catch (err) { etat.textContent = `❌ ${err.message}`; }
       btn.disabled = false;

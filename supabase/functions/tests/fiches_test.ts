@@ -916,6 +916,10 @@ Deno.test("modèle Aura : envoi de la couche à Cloudflare (création, deux fich
   }) as unknown as typeof fetch;
   assertMatch(await envoi("aura-v1", casse).then(() => "", (e) => e.message), /envoi de adapter_config\.json, 404\) : Route not found/);
   assertEquals(effaces.map((u) => u.split("/accounts/acc")[1]), ["/ai/finetunes/ft-123"]);
+  // Réserve gratuite vide au moment de l'essai : la version envoyée est gardée. Une autre panne reste une erreur.
+  const essaiRefuse = (status: number) => (async (u: string, init?: RequestInit) => u.includes("/ai/run/") ? Response.json({ success: false, errors: [{ message: "daily free allocation" }] }, { status }) : fake(u, init)) as unknown as typeof fetch;
+  assertEquals(await envoi("aura-v2", essaiRefuse(429)), { id: "ft-123", nom: "aura-v2", essai: "" });
+  assertMatch(await envoi("aura-v2", essaiRefuse(500)).then(() => "", (e) => e.message), /essai du modèle, 500/);
   // Refus clairs : rang trop élevé, autre modèle de base, nom invalide, clé sans le bon droit.
   const echec = async (f: () => Promise<unknown>) => { try { await f(); return ""; } catch (e) { assert(e instanceof LoraErreur); return (e as Error).message; } };
   assertMatch(await echec(async () => preparerConfig(JSON.stringify({ r: 64 }))), /Rang/);
