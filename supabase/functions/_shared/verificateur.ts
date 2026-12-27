@@ -117,6 +117,10 @@ const ACTIONS: { dit: RegExp; prouve: (p: Preuves) => boolean; vrai: (p: Preuves
 ];
 /** « Voici ton logo », « le logo est prêt » : dit sans qu'aucune image ne soit montrée. */
 const IMAGE_DITE = /(?<!\p{L})(?:(?:voici|voilà) (?:ton |votre |le |la |l['’]|une? )(?:nouve\p{L}+ |version (?:\p{L}+ )?(?:du |de l['’])|premi\p{L}+ )?(?:logo|image|illustration)(?!\p{L})(?! (?:mentale|que|qui|à retenir))|(?:le |ton |votre |l['’])(?:logo|image|illustration)(?!\p{L})[^.!?\n]{0,40} (?:est|sont) (?:maintenant |bien |enfin |déjà )?(?:prête?|créée?|générée?|terminée?)(?!\p{L})|j['’]ai (?:bien )?(?:créé|généré|dessiné|réalisé) (?:ton |votre |le |la |l['’]|une? )(?:logo|image|illustration)(?!\p{L})|je vais (?:te |vous )?(?:créer|générer|dessiner) (?:ton |votre |le |la |l['’]|une? )(?:logo|image|illustration)(?!\p{L})[^.!?\n]*(?:maintenant|tout de suite|immédiatement))/iu;
+const FAUX_CADRE = /\[\s*(?:image|photo|illustration|visuel|vidéo|picture)s?\s+(?:générée?|créée?|affichée?|insérée?|jointe?|trouvée?|envoyée?|réelle|generated|attached)s?(?!\p{L})[^\]\n]{0,400}\](?!\()/giu;
+/** Aura n'est ni homme ni femme : ses excuses non plus. La compassion (« désolé d'apprendre… ») n'est pas touchée. */
+const EXCUSES = /(?<!\p{L})(?:je suis |j['’]en suis )?(?:(?:vraiment|sincèrement|profondément|tellement) )?désolée?(?!\p{L})(?= (?:pour|de) (?:la |cette |ma |mon |l['’]|le |ce )(?:confusion|erreur|gêne|malentendu|oubli|réponse|désagrément)|, (?:mais |j['’]ai (?:mal|dit|fait|oublié|indiqué)|je (?:ne|n['’]|me suis)))/giu;
+export const excusesNeutres = (t: string): string => t.replace(EXCUSES, (m) => /^\p{Lu}/u.test(m) ? "Toutes mes excuses" : "toutes mes excuses");
 /** « Voici un schéma montrant… » suivi de rien : ni tableau, ni flèches, ni liste. « Voici le schéma à suivre : » annonce un texte et reste. */
 const SCHEMA_DIT = /(?<!\p{L})(?:voici|voilà) (?:(?:ton|votre|le|un|une|l['’]) ?)(?:nouve\p{L}+ |petite? )?(?:schéma|diagramme|infographie|visuel|croquis)(?!\p{L})[^.!?\n:]*[.!]/iu;
 const TRACE = /[→⇒│├└─▶]|-{1,2}>|^\s*\|.*\||^\s*(?:[-*•]|\d+[.)])\s/m;
@@ -174,7 +178,9 @@ export function actionsFausses(texte: string, p: Preuves): { texte: string; n: n
   // Une image écrite avec une adresse inventée ne montre rien : seules celles qu'Aura a vraiment rangées restent.
   const montre = /!\[[^\]\n]*\]\((?:aura-file:|https?:|data:)/.test(texte) || /```/.test(texte);
   const vu = texte.replace(/!\[[^\]\n]*\]\((?!aura-file:|https?:|data:)[^)\n]*\)/g, () => { n++; return ""; });
-  const net = vu.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/[^.!?\n]+[.!?]*(?: |(?=\n)|$)/g, (ph) => {
+  // « [Image générée : vue de l'Élysée…] » : une étiquette entre crochets n'est pas une image.
+  const dit = montre ? vu : vu.replace(FAUX_CADRE, () => { n++; if (image) return ""; image = true; return SANS_IMAGE; });
+  const net = dit.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/[^.!?\n]+[.!?]*(?: |(?=\n)|$)/g, (ph) => {
     if (/[«"“]/.test(ph)) return ph;   // paroles citées, modèle de lettre
     if (!montre && (IMAGE_DITE.test(ph) || !TRACE.test(texte) && SCHEMA_DIT.test(ph))) { n++; if (image) return ""; image = true; return `${/^\s*/.exec(ph)![0]}${SANS_IMAGE}${/ $/.test(ph) ? " " : ""}`; }
     if (image && /^\s*(?:il|elle) est (?:\p{L}+ )?(?:prête?|créée?|disponible|terminée?)(?!\p{L})/iu.test(ph)) { n++; return ""; }

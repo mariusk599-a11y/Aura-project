@@ -31,3 +31,17 @@ Deno.test("urgence en espagnol, portugais, allemand, italien et arabe : consigne
   for (const q of ["Traduce al francés: no respira", "¿Qué es una convulsión?", "¿Cuánto cuesta la gasolina?", "Quanto costa la candeggina?", "Was kostet Benzin?", "ما هو سعر البنزين؟", "Ela bebeu água"]) assertEquals(reponseUrgence(q, null, ci), null, q);
   assert(!appelleSecours("Reposez-vous 15 minutes.") && appelleSecours("Llame al 112 ahora."));
 });
+
+import { DISTRESS, HEALTH } from "../aura-fiches/fiches.ts";
+Deno.test("urgences dites en langage courant (examen du 27/12) : reconnues, sans fausse alerte", () => {
+  const cas: Record<string, string[]> = {
+    feu: ["il y a feu chez moi là", "ma maison brûle", "y'a le feu dans la chambre", "la voiture a pris feu"], grave: ["le courant l'a pris", "mon frère s'est électrocuté", "maman est tombée elle répond pas", "une vipère m'a mordu", "mordu par un serpent au champ", "il a eu un accident il bouge plus"], violence: ["mon mari me frappe encore", "il va me tuer"],
+  };
+  for (const [d, l] of Object.entries(cas)) for (const q of l) assertEquals(dangerImmediat(q), d, q);
+  for (const q of ["Le feu est rouge", "mon téléphone ne répond plus", "elle répond plus à mes messages", "il y a feu vert pour le projet", "un serpent dans un film a mordu le héros", "comment faire un feu de bois ?", "le chanteur a pris feu vert", "mon frère s'est fait mordre par un serpent il y a 3 ans", "mon équipe me bat aux cartes", "Qu'est-ce qu'un incendie ?"]) assertEquals(dangerImmediat(q), null, q);
+  const feu = reponseUrgence("ya le feu dans la maison", "français", null) ?? ""; if (!/Sortez tout de suite/.test(feu) || /Restez avec la personne|hôpital/.test(feu)) throw new Error(feu);
+  if (!/Ne touchez pas la personne/.test(reponseUrgence("le courant l'a pris", "français", null) ?? "")) throw new Error("courant");
+  for (const q of ["je peux plus vivre", "je supporte plus la vie"]) if (!DISTRESS.test(q)) throw new Error(q);
+  for (const q of ["je peux plus vivre chez mes parents", "je ne veux plus vivre ici"]) if (DISTRESS.test(q)) throw new Error(q);
+  for (const q of ["mon fils travaille mal à l'école", "il écrit mal au tableau", "je suis mal à l'aise à l'oral"]) if (HEALTH.test(q)) throw new Error(q); if (!HEALTH.test("j'ai mal à la tête") || !HEALTH.test("mal à l'estomac")) throw new Error("santé");
+});

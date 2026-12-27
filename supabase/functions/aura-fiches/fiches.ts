@@ -22,7 +22,7 @@ import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.t
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
 import { OUTILS } from "../_shared/outils.ts";
-import { actionsFausses, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, REPONSE_WEB, sansNegation, webNie, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, excusesNeutres, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, REPONSE_WEB, sansNegation, webNie, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { consigneEchecs, direFiche, ficheDocument } from "../_shared/mission.ts";
@@ -332,7 +332,7 @@ export function composeKnowledge(message: string, k: { chunks: LocalChunk[]; wik
 
 /** « Bonjour » : présentation chaleureuse et complète, avec les titres du jour quand il y en a. */
 // ----- Santé : jamais de diagnostic ; une explication sourcée et la conduite à tenir.
-export const HEALTH = /(j['’]ai mal|mal (au|à la|a la|aux|de|à l['’])|douleur|fi[eè]vre|vomi|diarrh|toux|tousse|saign|br[uû]lure|enceinte|sympt[oô]me|malade|vertige|naus[ée]e|démangeaison|plaie|blessure|essouffl)/i;
+export const HEALTH = /(j['’]ai mal|(?<!travaille |[ée]crit |parle |joue |dort |marche |fonctionne )mal (au|à la(?! maison)|a la|aux|de|à l['’](?!([ée]cole|examen|usine|atelier|aise)))|douleur|fi[eè]vre|vomi|diarrh|toux|tousse|saign|br[uû]lure|enceinte|sympt[oô]me|malade|vertige|naus[ée]e|démangeaison|plaie|blessure|essouffl)/i;
 const SYMPTOMS: [RegExp, string][] = [
   [/ventre|abdom|estomac/i, "Douleur abdominale"], [/t[eê]te|migraine/i, "Céphalée"], [/dent/i, "Odontalgie"],
   [/gorge/i, "Pharyngite"], [/dos\b|lombaire/i, "Lombalgie"], [/fi[eè]vre/i, "Fièvre"], [/toux|tousse/i, "Toux"],
@@ -342,7 +342,7 @@ export function symptomTopic(message: string): string | null {
   return SYMPTOMS.find(([re]) => re.test(message))?.[1] ?? null;
 }
 /** Détresse, idées noires : réponse immédiate, humaine, avec les numéros d'urgence vérifiés. Jamais de recherche ni de modèle. */
-export const DISTRESS = /(suicid|me (tuer|suicider)|en finir avec (la|ma) vie|mettre fin [àa] (mes jours|ma vie)|envie de mourir|je veux mourir|id[ée]es? noires?|plus envie de vivre|me faire du mal|me scarifi)/i;
+export const DISTRESS = /(suicid|me (tuer|suicider)|en finir avec (la|ma) vie|mettre fin [àa] (mes jours|ma vie)|envie de mourir|je veux mourir|id[ée]es? noires?|plus envie de vivre|(?:peux|peut|veux|supporte) plus (?:de )?(?:la vie|vivre)(?! (?:ici|chez|avec|dans|comme|à|en))|me faire du mal|me scarifi)/i;
 export function distressAnswer(pays: Pays | null = null): { text: string; sources: PublicSource[] } {
   return {
     text: "Ce que vous traversez a l'air très difficile, et vous avez bien fait d'en parler. Vous n'êtes pas seul(e), et cela peut s'améliorer avec de l'aide.\n\n" +
@@ -934,7 +934,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Images : ce que la personne veut est compris dans la discussion entière, pas reconnu à un verbe.
   const lireLeSens = async (): Promise<Sens | null> => {
     const r = await hostedChat([{ role: "system", content: SENS_SYSTEM }, ...echanges.slice(-6).map((m) => ({ role: m.role, content: sansNegation(alleger(m.content)).slice(0, 700) }) as ChatMessage), { role: "user", content: body.message }], () => {}, { eco: true, effort: "low", temperature: 0, maxTokens: 500, maxChars: 1500, timeoutMs: 7000, deadlineMs: 7000 }).then((x) => lireSens(x.text), () => null);
-    const sens = r ?? { action: douteCapacite(body.message) ? "question" : secoursSens(body.message), sujets: secoursSujets(body.message), raison: "" } as Sens;
+    const sens = r ?? { action: douteCapacite(body.message) ? "question" : secoursSens(body.message), sujets: secoursSujets(body.message, echanges), raison: "" } as Sens;
     console.log("aura-sens-image", JSON.stringify({ action: sens.action, sujets: sens.sujets.length, secours: !r })); return sens;
   };
   let sens: Sens | null = null;
@@ -1744,6 +1744,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
           }
           // « Je ne vois pas les images », « je suis GPT-4 » : faux. Une image que l'on n'a pas réussi à regarder cette fois est dite telle quelle.
+          out.text = excusesNeutres(out.text);
           if (!vueRatee) { const soi = soiFaux(out.text, Boolean(vue) || /^Ce que montre l'image jointe/.test(body.attachment_text ?? "")); if (soi.n) { out.text = soi.texte; constats.push({ controle: "execution", etat: "corrige" }); console.log("aura-soi-faux", soi.n); } }
           // « Aura appartient à la société X » : un propriétaire que personne n'a cité est inventé, et tout ce qui en découle aussi.
           const maitre = fichier || body.attachment_text ? null : origineFausse(out.text, `${messages.filter((m) => m.role === "user").map((m) => m.content).join("\n")}\n${body.message}\n${homonymeDemande(body.message) ? found.map((x) => `${x.title ?? ""} ${x.snippet ?? ""} ${x.url ?? ""}`).join("\n") : ""}`);

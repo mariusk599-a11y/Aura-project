@@ -85,13 +85,15 @@ export function lireSens(t: string): Sens | null {
   } catch { return null; }
 }
 /** Modèle indisponible : les demandes les plus claires restent comprises. */
-export const secoursSens = (m: string): Sens["action"] => PHOTOS_VOULUES.test(m) && !/(?<!\p{L})(?:mes|ma|mon|cette|ces|ce|my) (?:images?|photos?|dossiers?|galerie|fichiers?)(?!\p{L})/iu.test(m) ? "trouver" : "autre";
+export const secoursSens = (m: string): Sens["action"] => (PHOTOS_VOULUES.test(m) || VRAIES.test(m)) && !/(?<!\p{L})(?:mes|ma|mon|cette|ces|ce|my) (?:images?|photos?|dossiers?|galerie|fichiers?)(?!\p{L})/iu.test(m) ? "trouver" : "autre";
 /** Le sujet dit après « photo de… », cherché tel quel dans l'encyclopédie. */
-export const secoursSujets = (m: string): Sujet[] => { const nom = (/(?:images?|photos?|photographies?|pictures?)\s+(?:de la |de l['’]|du |des |de |d['’]|of (?:the )?)([^.,;!?\n]{3,60})/iu.exec(m)?.[1] ?? "").trim(); return nom ? [{ nom, recherche: nom, precis: true }] : []; };
+export const secoursSujets = (m: string, avant: { role: string; content: string }[] = []): Sujet[] => { const lire = (x: string) => (/(?:images?|photos?|photographies?|pictures?)\s+(?:de la |de l['’]|du |des |de |d['’]|of (?:the )?)([^.,;!?\n]{3,60})/iu.exec(x)?.[1] ?? "").trim(); const nom = lire(m) || avant.filter((x) => x.role === "user").reverse().map((x) => lire(x.content)).find(Boolean) || ""; return nom ? [{ nom, recherche: nom, precis: true }] : []; };
+/** « trouve les vraies images depuis le net », même mal écrit : ce qui est vrai ou vient d'internet se cherche, il ne se crée pas. */
+const VRAIES = /(?<!\p{L})(?<!pas (?:de |des )?)(?:vrai(?:e?s?)|r[ée]el(?:le)?s?|real) (?:images?|photos?|pictures?)(?!\p{L})|(?<!\p{L})(?:images?|photos?|pictures?)(?!\p{L})[^.!?\n]{0,20} (?:sur|depuis|du|from) (?:le |the )?(?:net|web|internet|google)(?!\p{L})/iu;
 const PHOTOS_VOULUES = new RegExp("(?<!\\p{L})(?:(?:trouve[rz]?|cherche[rz]?|recherche[rz]?|montre[rz]?|affiche[rz]?|envoie|envoye[rz]|donne[rz]?|pr[ée]sente[rz]?|voir|find|show|search)(?:[- ](?:moi|nous|me|us|for))*|(?:tu|vous) (?:n['’]?)?(?:as|avez|aurais|auriez)(?: pas)?|as[- ]tu|avez[- ]vous)\\s+(?:(?:quelques|plusieurs|deux|trois|des|de|d['’]|une?|some|a|vraies?|real)\\s*)+(?:belles? |vraies? |autres? |real )?(?:images?|photos?|photographies?|pictures?)(?!\\p{L})", "iu");
 
 // ─── Wikimédia : la bonne photo d'un lieu, d'une œuvre ou d'une personnalité, sous licence libre ───
-const WIKI = ["fr.wikipedia.org", "en.wikipedia.org", "commons.wikimedia.org", "upload.wikimedia.org"];
+const WIKI = ["fr.wikipedia.org", "en.wikipedia.org", "commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"];
 const plat = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const PETITS = new Set("de du des la le les the of and et une un sur dans notre dame saint sainte palais tour place basilique cathedrale musee pont palace tower".split(" "));
 /** Le titre trouvé doit porter le nom demandé : jamais la photo d'un autre lieu ou d'une autre personne. */
@@ -109,7 +111,7 @@ export async function chercherWikimedia(nom: string, o: { langue?: "fr" | "en"; 
   const page = pages.find((p) => p.pageimage && /\.jpe?g$/i.test(p.pageimage) && memeSujet(nom, p.title)); if (!page) return null;
   const f = await api("commons.wikimedia.org", { titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1280" });
   const i = f?.query?.pages?.[0]?.imageinfo?.[0], licence = String(i?.extmetadata?.LicenseShortName?.value ?? "").replace(/<[^>]*>/g, "").trim().slice(0, 40);
-  if (i?.mime !== "image/jpeg" || !/^(?:CC|Public domain|Domaine public|FAL|GFDL|No restrictions|Attribution)/i.test(licence) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl ?? "") || !/^https:\/\/commons\.wikimedia\.org\/[^\s()<>"]+$/.test(String(i.descriptionurl ?? "").replace(/[()]/g, ""))) return null;
+  if (i?.mime !== "image/jpeg" || !/^(?:CC|Public domain|Domaine public|FAL|GFDL|No restrictions|Attribution)/i.test(licence) || !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(i.thumburl ?? "") || !/^https:\/\/commons\.wikimedia\.org\/[^\s()<>"]+$/.test(String(i.descriptionurl ?? "").replace(/[()]/g, ""))) return null;
   const r = await lire(i.thumburl, entetes); if (!r.ok) return null;
   const octets = new Uint8Array(await r.arrayBuffer()); if (octets.length < 1000 || octets.length > 6_000_000 || octets[0] !== 0xff || octets[1] !== 0xd8) return null;
   const auteur = String(i.extmetadata?.Artist?.value ?? "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/[\[\]()*`<>\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "auteur indiqué sur la page";
@@ -117,7 +119,8 @@ export async function chercherWikimedia(nom: string, o: { langue?: "fr" | "en"; 
 }
 /** Un nom propre se cherche dans l'encyclopédie, et rien d'approchant ne le remplace ; une chose en général, dans la banque de photos puis l'encyclopédie. */
 export async function trouverPhoto(s: Sujet, o: { langue?: "fr" | "en"; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<PhotoLibre | null> {
-  const wiki = async () => await chercherWikimedia(s.nom, o).catch(() => null) ?? (o.langue !== "en" && s.precis ? await chercherWikimedia(s.recherche, { ...o, langue: "en" }).catch(() => null) : null);
+  const rate = (e: unknown) => { console.log("aura-photo-echec", String((e as Error)?.message ?? e).slice(0, 120)); return null; };
+  const wiki = async () => await chercherWikimedia(s.nom, o).catch(rate) ?? (o.langue !== "en" && s.precis ? await chercherWikimedia(s.recherche, { ...o, langue: "en" }).catch(rate) : null);
   if (s.precis) return await wiki();
   const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(() => null);
   return p ? { ...p, source: "Pixabay", licence: "" } : await wiki();

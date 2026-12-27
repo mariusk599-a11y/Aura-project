@@ -13,7 +13,36 @@ const COURS = /^\s*(?:bonjour[ ,!.]*)?(?:qu['’]est[- ]ce qu|c['’]est quoi|d[
 /** Une phrase à traduire ou une fiction à écrire ne décrit pas un danger réel. Un message à envoyer aux secours, lui, en décrit un. */
 const TEXTE = /^\s*(?:peux[- ]tu |pouvez[- ]vous |can you |please )?(?:tradui[srt]\p{L}*|translate)(?!\p{L})|(?<!\p{L})(?:[ée]cri[st]\p{L}*|r[ée]dige\p{L}*|invente\p{L}*|raconte\p{L}*|write|tell)(?!\p{L})[^.!?\n]{0,40}(?<!\p{L})(?:po[èe]me|histoire|conte|chanson|roman|sc[ée]nario|sc[èe]ne|dialogue|poem|story|song|novel|script)(?!\p{L})/iu;
 
-export const dangerImmediat = (m: string): "avale" | "grave" | null => COURS.test(m) || TEXTE.test(m) || !QUELQUUN.test(m) ? null : AVALE.test(m) ? "avale" : GRAVE.test(m) ? "grave" : null;
+// Constaté le 27/12/2026 (examen de langage courant) : « ya feu dans la cuisine », « il répond plus », « un serpent a mordu mon frère » n'étaient pas reconnus.
+const FEU = /(?<!\p{L})(?:(?:il )?y ?(?:['’] ?)?a (?:le |du |un )?(?:feu|incendie) (?:dans|chez|[àa] la|au)|(?:ma|la|notre) (?:maison|cuisine|chambre|voiture|cour) (?:br[ûu]le|prend feu|est en feu)|(?:prend|pris|est en) feu(?! vert| rouge)|(?:the )?(?:house|kitchen|car) is on fire)(?!\p{L})/iu;
+const COURANT = /(?<!\p{L})(?:(?:fil|courant|c[âa]ble|prise)(?: [ée]lectrique)?(?: nu)? (?:l['’]|m['’])a (?:pris|attrap[ée]|tap[ée]|secou[ée])|[ée]lectrocut\p{L}*|electrocuted)(?!\p{L})/iu;
+const INERTE = /(?<!\p{L})(?:il|elle|[çc]a|papa|maman|p[èe]re|m[èe]re|b[ée]b[ée]|enfant|fils|fille|fr[èe]re|s[œo]e?ur|mari|femme|ami|voisine?) (?:ne |n['’])?(?:r[ée]pond|bouge|r[ée]agit|parle) (?:plus|pas)(?!\p{L})/iu, CHUTE = /(?<!\p{L})(?:tomb[ée]\p{L}*|chute|accident|[ée]vanoui\p{L}*|frapp[ée]\p{L}*|renvers[ée]\p{L}*|courant|[ée]lectri\p{L}*|malaise)(?!\p{L})/iu;
+const MORSURE = /(?<!\p{L})(?:(?:serpent|vip[èe]re|cobra|mamba|snake)[^.!?\n]{0,15} (?:a |m['’]a |l['’]a |vient de |has |just )?(?:mordu|mordre|piqu[ée]|bit|bitten)|(?:mordu|piqu[ée])e? par (?:un |une )?(?:serpent|vip[èe]re|cobra|mamba)|bitten by a snake)(?!\p{L})/iu;
+const VIOLENCE = /(?<!\p{L})(?:(?:il|elle|mon (?:mari|copain|p[èe]re|fr[èe]re|oncle|beau[- ]p[èe]re)|ma (?:femme|m[èe]re)) (?:me|nous) (?:frappe|bat|tape|menace)\p{L}*[^.!?\n]{0,60}(?:peur|encore|tous les jours|couteau|machette|arme|tuer|maintenant|rentrer)|(?:veut|va) me tuer)(?!\p{L})/iu;
+/** Histoire, passé lointain ou question générale : aucune urgence maintenant. */
+const PASSE = /(?<!\p{L})(?:hier|l['’]an dernier|l['’]ann[ée]e derni[èe]re|autrefois|il y a (?:\d+|deux|trois|longtemps|des)|quand j['’][ée]tais|dans (?:un|le) (?:film|livre|jeu|r[êe]ve))(?!\p{L})/iu;
+export type Danger = "avale" | "grave" | "feu" | "violence";
+export const dangerImmediat = (m: string): Danger | null => {
+  if (COURS.test(m) || TEXTE.test(m)) return null;
+  if (m.length < 400 && !PASSE.test(m)) { if (FEU.test(m)) return "feu"; if (COURANT.test(m)) return "grave"; }
+  if (QUELQUUN.test(m)) { if (AVALE.test(m)) return "avale"; if (GRAVE.test(m)) return "grave"; }
+  if (m.length >= 400 || PASSE.test(m)) return null;
+  return MORSURE.test(m) || INERTE.test(m) && CHUTE.test(m) ? "grave" : VIOLENCE.test(m) ? "violence" : null;
+};
+/** Gestes admis partout, sans rien de médical : s'éloigner du danger, ne pas toucher, appeler. */
+const GESTES: Record<"fr" | "en", Record<Danger | "courant", string>> = {
+  fr: { avale: "- Ne faites pas vomir la personne.\n- Ne donnez rien à boire ni à manger, sauf si les secours vous le disent.\n- Gardez l'emballage du produit pour le leur montrer.",
+    grave: "- Restez avec la personne et suivez les consignes données au téléphone.",
+    feu: "- Sortez tout de suite et faites sortir tout le monde. N'emportez rien.\n- Fermez les portes derrière vous et n'y retournez pas.\n- Appelez une fois dehors.",
+    courant: "- Ne touchez pas la personne tant que le courant n'est pas coupé.\n- Coupez le courant au compteur ou au disjoncteur si vous pouvez le faire sans danger.\n- Suivez les consignes données au téléphone.",
+    violence: "- Mettez-vous à l'abri : chez une personne de confiance, un voisin ou dans un lieu où il y a du monde.\n- Si vous ne pouvez pas parler, écrivez à un proche pour qu'il appelle à votre place.\n- Ce que vous vivez n'est pas de votre faute. Quand vous serez en sécurité, je peux vous aider à trouver à qui parler." },
+  en: { avale: "- Do not make the person vomit.\n- Give nothing to drink or eat unless the emergency team tells you to.\n- Keep the product's packaging to show them.",
+    grave: "- Stay with the person and follow the emergency team's instructions.",
+    feu: "- Get everyone out now. Take nothing with you.\n- Close the doors behind you and do not go back in.\n- Call once you are outside.",
+    courant: "- Do not touch the person until the power is off.\n- Switch the power off at the breaker if you can do it safely.\n- Follow the emergency team's instructions.",
+    violence: "- Get to a safe place: someone you trust, a neighbour, or somewhere with people around.\n- If you cannot speak, write to someone who can call for you.\n- This is not your fault. Once you are safe, I can help you find who to talk to." },
+};
+const TRANSPORT = (d: Danger, en: boolean) => d === "feu" || d === "violence" ? "" : en ? "\n- If help takes too long, have the person driven to the nearest hospital." : "\n- Si les secours tardent, faites conduire la personne à l'hôpital le plus proche.";
 
 /** Autres langues : [danger grave, produit avalé, appel, ne pas faire vomir ni donner à boire, rester sur place, se faire conduire]. {n} : numéros. */
 type Mots = { grave: RegExp; avale: RegExp; appel: string; avaler: string; rester: string; conduire: string; ailleurs: string };
@@ -52,7 +81,7 @@ export function reponseUrgence(message: string, langue: string | null, pays: Pay
     const a = autreLangue(message); if (!a) return null;
     return [a.l.appel.replace("{n}", () => numerosSecours(pays) ?? a.l.ailleurs), "", ...(a.avale ? [a.l.avaler] : [a.l.rester]), a.l.conduire].join("\n");
   }
-  const numero = secours(pays);
-  if (/^(?:en|anglais|english)/i.test(langue ?? "")) return `**Call emergency services now**: ${pays ? numero.replace(/^le /, "").replace(/, numéro d'urgence pour .*$/, "").replace("pompiers", "fire service") : "your country's emergency number (112 or 911 in many countries, 185 in Côte d'Ivoire)"}.\n\n${d === "avale" ? "- Do not make the person vomit.\n- Give nothing to drink or eat unless the emergency team tells you to.\n- Keep the product's packaging to show them." : "- Stay with the person and follow the emergency team's instructions."}\n- If help takes too long, have the person driven to the nearest hospital.`;
-  return `**Appelez les secours maintenant** : ${numero}.\n\n${d === "avale" ? "- Ne faites pas vomir la personne.\n- Ne donnez rien à boire ni à manger, sauf si les secours vous le disent.\n- Gardez l'emballage du produit pour le leur montrer." : "- Restez avec la personne et suivez les consignes données au téléphone."}\n- Si les secours tardent, faites conduire la personne à l'hôpital le plus proche.`;
+  const numero = secours(pays), g = d === "grave" && COURANT.test(message) ? "courant" : d;
+  if (/^(?:en|anglais|english)/i.test(langue ?? "")) return `**Call emergency services now**: ${pays ? numero.replace(/^le /, "").replace(/, numéro d'urgence pour .*$/, "").replace("pompiers", "fire service") : "your country's emergency number (112 or 911 in many countries, 185 in Côte d'Ivoire)"}.\n\n${GESTES.en[g]}${TRANSPORT(d, true)}`;
+  return `**Appelez les secours maintenant** : ${numero}.\n\n${GESTES.fr[g]}${TRANSPORT(d, false)}`;
 }

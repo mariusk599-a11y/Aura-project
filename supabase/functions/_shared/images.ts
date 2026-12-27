@@ -10,7 +10,9 @@ export const imagesAvailable = () => env("CLOUDFLARE_API_TOKEN").length > 10 && 
 /** La personne demande-t-elle une image ? (« dessine-moi… », « crée une image de… », « génère un logo… ») */
 const IMAGE_WORDS = /\b(dessine|dessiner|dessinez|g[ée]n[èe]re|g[ée]n[ée]rer|g[ée]n[ée]rez|cr[ée]e|cr[ée]er|cr[ée]ez|fais|faites|faire|fabrique|produis|r[ée]alise|imagine|illustre|draw|generate|create|make|design)\b[^.?!\n]{0,50}\b(image|images|dessin|illustration|logo|photo|affiche|portrait|paysage|picture|poster|ic[ôo]ne|avatar|fond d['’][ée]cran|wallpaper|banni[èe]re|visuel|croquis|caricature|bande dessin[ée]e|sketch|painting|peinture)\b/i;
 /** « Dessine-moi… », « illustre… » suffisent : le verbe seul demande déjà une image. */
-export const IMAGE_REQUEST = { test: (m: string) => IMAGE_WORDS.test(m) || /^\s*(dessine|dessinez|illustre|draw|paint|sketch)\b/i.test(m) };
+/** « Je ne souhaite pas que tu crées, trouve les vraies images » : créer est refusé, ou l'image voulue existe déjà. « Crée une vraie photo de… » reste une création. */
+const PAS_CREER = /(?<!\p{L})(?:(?:ne |n['’])(?:(?:me |m['’]|en |la |les? )*)(?:cr[ée]|g[ée]n[èeé]r|dessin|invent|fabriqu)\p{L}* pas|pas (?:que (?:tu|vous) |(?:en |les? |la |d['’]|de |des |une? )*)(?:cr[ée]|g[ée]n[èeé]r|dessin|invent|fabriqu)\p{L}*(?!\p{L}))[^\n]{0,80}(?<!\p{L})(?:vraie?s?|r[ée]el(?:le)?s?|net|web|internet|existe\p{L}*|t(?:r|e)?ouve\p{L}*|cherche\p{L}*|envoie\p{L}*|montre\p{L}*)(?!\p{L})/iu;
+export const IMAGE_REQUEST = { test: (m: string) => !PAS_CREER.test(m) && (IMAGE_WORDS.test(m) || /^\s*(dessine|dessinez|illustre|draw|paint|sketch)\b/i.test(m)) };
 
 /** Garde-fous immédiats, avant même le modèle (le modèle applique aussi ses propres règles). */
 const FORBIDDEN = /\b(nu|nue|nus|nues|naked|nude|nudit[ée]|sexe|sexuel|sexuelle|porn|porno|érotique|erotic|hentai|seins|topless|lingerie|sous-v[êe]tements|enfant[s]? (nu|dénudé)|gore|d[ée]capit|d[ée]membr|cadavre|torture|nazi|croix gamm[ée]e|swastika|deepfake)\b/i;

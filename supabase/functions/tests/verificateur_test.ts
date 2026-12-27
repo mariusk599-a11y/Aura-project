@@ -159,3 +159,27 @@ Deno.test("« le logo est prêt » sans image : Aura dit la vérité", () => {
   if (!/ne reviendrai pas/.test(actionsFausses("Je te tiens au courant dès que c'est prêt.", p).texte)) throw new Error("promesse");
   for (const t of ["Voici le logo :\n\n![Logo](aura-file:a/b.jpg)", "Voici le logo en SVG :\n\n```svg\n<svg/>\n```", "Le logo d'une entreprise doit être simple.", "Voici l'image que je retiens : une mer calme.", "Quel style veux-tu pour le logo ?"]) if (actionsFausses(t, p).n) throw new Error(`à tort : ${t}`);
 });
+
+import { excusesNeutres, webNie } from "../_shared/verificateur.ts";
+import { secoursSens, secoursSujets } from "../_shared/photos.ts";
+Deno.test("échange du 27/12 sur l'Élysée : fausse étiquette d'image, vraies images du net, excuses neutres", () => {
+  const vrai = (c: unknown, m: string) => { if (!c) throw new Error(m); };
+  const r = actionsFausses("Voilà.\n\n[Image générée : Vue de façade du Palais de l'Élysée, ciel clair]\n\nDites-moi.", {} as never);
+  vrai(r.n === 1 && !/Image générée/.test(r.texte) && /pas encore créé/.test(r.texte), r.texte);
+  for (const t of ["![Photo](aura-file:u/c/a.png)\n[Image générée : le lion]", "[Voir l'image](https://exemple.org/a.png)", "[Insérer votre logo ici]"]) vrai(actionsFausses(t, {} as never).n === 0, t);
+  const q = "Non je ne souhaite pas que tu cree mais que tu teouve les vrais images depuis le  net et que tu me les envoie", fil = [{ role: "user", content: "montre moi une image de l'Élysée" }, { role: "assistant", content: "Je la crée ?" }];
+  vrai(secoursSens(q) === "trouver" && secoursSujets(q, fil)[0]?.nom === "Élysée", JSON.stringify(secoursSujets(q, fil)));
+  for (const n of ["ces images depuis le net sont floues", "une image vaut mille mots", "merci pour les images"]) vrai(secoursSens(n) === "autre", n);
+  vrai(webNie("Je ne peux pas récupérer ou transmettre des images réelles depuis Internet."), "négation vue");
+  vrai(excusesNeutres("Je suis sincèrement désolée pour la confusion.") === "Toutes mes excuses pour la confusion." && excusesNeutres("Je suis désolée d'apprendre ce décès.").includes("désolée"), "excuses");
+});
+import { IMAGE_REQUEST } from "../_shared/images.ts";
+import { trouverPhoto } from "../_shared/photos.ts";
+Deno.test("« pas que tu crées, trouve les vraies » n'est pas une création ; forme réelle des réponses de l'encyclopédie (relevée le 27/12)", async () => {
+  for (const q of ["Non je ne souhaite pas que tu cree mais que tu teouve les vrais images depuis le  net", "ne crée pas d'image, montre une vraie photo", "pas de dessin inventé, trouve une image réelle"]) if (IMAGE_REQUEST.test(q)) throw new Error(q);
+  for (const q of ["crée une image réaliste d'un lion", "Pourquoi pas ? Dessine une image du lion", "génère une photo, n'ajoute pas de texte", "ce n'est pas joli, crée une autre image"]) if (!IMAGE_REQUEST.test(q)) throw new Error(q);
+  const jpg = new Uint8Array(2000); jpg[0] = 0xff; jpg[1] = 0xd8;
+  const vus: string[] = [], f = ((u: string) => { vus.push(new URL(u).host); return Promise.resolve(u.includes("thumb.wikimedia") ? new Response(jpg) : Response.json(u.includes("commons") ? { query: { pages: [{ imageinfo: [{ mime: "image/jpeg", thumburl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/E_%28c%29.jpg/1280px-E.jpg?utm_source=commons", descriptionurl: "https://commons.wikimedia.org/wiki/File:E_(c).jpg", extmetadata: { LicenseShortName: { value: "Public domain" } } }] }] } } : { query: { pages: [{ title: "Palais de l'Élysée", index: 1, pageimage: "E_(c).jpg" }] } })); }) as unknown as typeof fetch;
+  const p = await trouverPhoto({ nom: "Palais de l'Élysée", recherche: "Elysee Palace", precis: true }, { fetchImpl: f });
+  if (p?.source !== "Wikimedia Commons" || !vus.includes("thumb.wikimedia.org")) throw new Error(JSON.stringify([vus, p?.page]));
+});
