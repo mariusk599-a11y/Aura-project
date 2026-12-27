@@ -8,8 +8,9 @@ import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { lirePubliees, retenue } from "../_shared/competences_validees.ts";
-import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
+import { choisirCompetence, type Fiche, nombre, plat, premiersTitres, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
+import { type Compte, repondre } from "../_shared/assistant_console.ts";
 import { bilanCoeur, CLE_COEUR, type Coeur, lancer } from "../_shared/coeur.ts";
 import { continuer, type Essai, total as totalEssai, verdict, type Version } from "../_shared/essai_modele.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
@@ -785,6 +786,28 @@ Deno.serve(async (req) => {
         const r = must(await db.rpc("aura_audit_compte", { p_user: g.user_id }));
         await log(user.id, "audit_compte", g);
         return json(r, 200, cors);
+      }
+      // Assistant de la console : lecture seule. Il ne lit jamais un compte administrateur ni une conversation ; un compte s'ouvre après accord, avec une trace.
+      case "assistant": {
+        const g = z.object({ message: z.string().trim().min(1).max(300), accord: z.string().max(200).nullish() }).parse(body);
+        const depuis = new Date(Date.now() - 7 * 86400e3).toISOString(), compter = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0; }, compte = { count: "exact" as const, head: true };
+        return json(await repondre(g.message, g.accord ?? null, {
+          chiffres: async () => {
+            const [negatifs, sansReponse, inscrits, fluxEnPanne, s, e] = await Promise.all([
+              compter(db.from("feedback").select("message_id", compte).eq("rating", -1).gte("created_at", depuis)), compter(db.from("unanswered_queries").select("id", compte).gte("created_at", depuis)),
+              compter(db.from("profiles").select("id", compte).eq("is_anonymous", false).gte("created_at", depuis)), compter(db.from("news_feeds").select("id", compte).eq("enabled", true).not("last_error", "is", null)),
+              db.from("sauvegardes").select("fin,telechargee_le").eq("etat", "terminee").order("fin", { ascending: false }).limit(1), db.from("examens").select("justes,notees,serie").eq("etat", "termine").order("fin", { ascending: false }).limit(10)]);
+            const sv = must(s)?.[0], ex = must(e) ?? [];
+            return { negatifs, sansReponse, inscrits, fluxEnPanne, sauvegarde: sv ? { fin: sv.fin, telechargee: sv.telechargee_le } : null, examens: ex.filter((x) => x.serie === ex[0].serie).slice(0, 2) };
+          },
+          chercher: async (mots) => {
+            const flou = (m: string) => `%${m.replace(/[aceinouy]/g, "_")}%`, ici = (t: string) => { const x = plat(t); return mots.every((m) => x.includes(m)); }, ou = (c: string[]) => c.map((k) => `${k}.ilike.${flou(mots[0])}`).join(",");
+            const [fiches, medias, ajoutees] = await Promise.all([db.from("knowledge_sources").select("title").ilike("title", flou(mots[0])).limit(300).then(must), db.from("news_feeds").select("label,publisher").or(ou(["label", "publisher"])).limit(100).then(must), db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000).then(must) as Promise<Fiche[]>]);
+            return [...(fiches ?? []).map((x) => x.title as string).filter(ici).slice(0, 5).map((titre) => ({ titre, genre: "Fiche", ecran: "kb" })), ...premiersTitres(ajoutees, ici).map((titre) => ({ titre, genre: "Compétence", ecran: "competences" })), ...(medias ?? []).map((x) => (x.label || x.publisher) as string).filter(ici).slice(0, 5).map((titre) => ({ titre, genre: "Média", ecran: "veille" }))];
+          },
+          compte: async (email) => (must(await db.rpc("aura_admin_users", { p_query: email.replace(/[\\%_]/g, "\\$&"), p_limit: 20 })) as Compte[]).find((c) => c.email?.toLowerCase() === email) ?? null,
+          noter: async (cible) => must(await log(user.id, "assistant_compte", { user_id: cible }).select("action")),
+        }), 200, cors);
       }
       case "log_list":
         return json(must(await db.from("admin_log").select("action,detail,created_at,admin_id").order("created_at", { ascending: false }).limit(200)), 200, cors);

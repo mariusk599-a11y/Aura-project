@@ -42,6 +42,12 @@ export const reperes = (id: string): string => { const d = id.split("-").slice(0
 export function* toutes(): Generator<Fiche> {
   for (const [f, s] of Object.entries(SAVOIR)) for (const d of s.d) for (const m of s.m) yield composer(f, d, m);
 }
+/** Premiers titres qui conviennent : les compétences ajoutées ou modifiées d'abord, puis les autres. S'arrête dès que le compte est bon. */
+export function premiersTitres(ajoutees: Fiche[], convient: (titre: string) => boolean, max = 5): string[] {
+  const vues = new Set(ajoutees.map((f) => f.id)), trouves = ajoutees.filter((f) => f.actif && convient(f.titre)).slice(0, max).map((f) => f.titre);
+  if (trouves.length < max) for (const f of toutes()) if (!vues.has(f.id) && convient(f.titre)) { trouves.push(f.titre); if (trouves.length === max) break; }
+  return trouves;
+}
 export function trouver(id: string): Fiche | null {
   const [f, di, mi] = id.split("-"), s = Object.hasOwn(SAVOIR, f) ? SAVOIR[f] : undefined;
   const d = s?.d.find((x) => x[0] === di), m = s?.m.find((x) => x[0] === mi);

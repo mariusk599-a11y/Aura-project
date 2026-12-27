@@ -104,3 +104,8 @@ body.admin { --titre: 'Manrope Aura', system-ui, sans-serif; --muted: #b3bdce; f
 .mes-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px 14px; margin: 8px 0; } .mes-chiffres dt { font-size: 12px; color: var(--muted); } .mes-chiffres dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .mots { display:grid; gap:4px; margin:0 } .mots dd { margin:0 0 10px }
+.as-fil { list-style: none; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.as-fil p { margin: 0; overflow-wrap: anywhere; } .as-fil > li > :not(:first-child) { margin-top: 10px; }
+.as-moi { align-self: flex-end; max-width: 85%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.as-fil ul { list-style: none; padding: 0; margin: 0; } .as-fil ul li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.assistant .btn { min-height: 44px; flex: none; white-space: nowrap; overflow-wrap: normal; }

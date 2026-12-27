@@ -8,6 +8,7 @@ import { suivi } from './suivi.js';
 import { examen } from './examen.js';
 import { comprendre, detailClair, erreurFil, nomAction, nomPays, surete } from './clair.js';
 import { mesures } from './mesures.js';
+import { assistant } from './assistant.js';
 import { vueApparence } from './apparence.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -19,7 +20,7 @@ const STATUS = { draft: 'Brouillon', published: 'Publiée', retired: 'Retirée' 
 /** Filtre de la liste des fiches : par défaut les brouillons s'il y en a (la bibliothèque compte des centaines d'articles). */
 const kbFilter = { q: '', st: 'draft', t: 0 };
 const GROUPES = [
-  ['Suivi', [['dash', 'Tableau de bord'], ['comprendre', 'Comprendre Aura'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
+  ['Suivi', [['dash', 'Tableau de bord'], ['assistant', 'Assistant'], ['comprendre', 'Comprendre Aura'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
   ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
   ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
   ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
@@ -31,6 +32,13 @@ async function api(action, payload = {}) {
   const { data, error } = await db.functions.invoke('aura-admin', { body: { action, ...payload } });
   if (error) { const msg = await error.context?.json?.().then((j) => j.error).catch(() => null); throw new Error(msg || error.message); }
   return data;
+}
+
+/** Phrase dite à l'assistant : même service de transcription que le site ; le son n'est pas gardé. */
+async function transcrire(fichier) {
+  const { data: { session } } = await db.auth.getSession(), form = new FormData(); form.append('file', fichier, fichier.name); form.append('mode', 'oral'); form.append('language', 'fr');
+  const r = await fetch(`${cfg.supabaseUrl}/functions/v1/aura-media`, { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token}`, apikey: cfg.supabaseKey }, body: form }), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Transcription impossible.'); return j;
 }
 
 // ------------------------------------------------------------------ Connexion
@@ -884,6 +892,7 @@ const VIEWS = {
   examen: (el) => examen(el, { api, dt, toast }),
   mesures: (el) => mesures(el, { api }),
   comprendre: (el) => comprendre(el, go),
+  assistant: (el) => assistant(el, { api, go, nom: (k) => GROUPES.flatMap(([, l]) => l).find(([c]) => c === k)?.[1] ?? k, transcrire }),
   async safety(el) {
     const list = await api('safety_list');
     el.innerHTML = `<section class="card"><h2>Événements de sécurité</h2>${table(['Date', 'Ce qui s’est passé', 'Ce que cela veut dire'], list.map((x) => { const [nom, sens] = surete(x.kind); return `<tr><td>${dt(x.created_at)}</td><td>${esc(nom)}</td><td class="small">${esc(sens || x.detail || '')}</td></tr>`; }))}</section>`;
