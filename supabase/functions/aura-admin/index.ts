@@ -7,6 +7,7 @@ import { bilan, estQuota, plafondMois, type Regles } from "../_shared/quotas.ts"
 import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
+import { lirePubliees, retenue } from "../_shared/competences_validees.ts";
 import { choisirCompetence, type Fiche, nombre, plat, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
 import { bilanCoeur, CLE_COEUR, type Coeur, lancer } from "../_shared/coeur.ts";
@@ -192,10 +193,10 @@ Deno.serve(async (req) => {
       case "competences_liste": {
         // Savoir intégré + changements de l'administrateur + usage des 30 derniers jours (sans aucun texte de conversation).
         const q = plat(String(body.q ?? "").slice(0, 80)).trim().split(" ").filter(Boolean), famille = String(body.famille ?? ""), vue = String(body.vue ?? "toutes"), page = Math.max(0, Math.min(400, Number(body.page) || 0));
-        const [admin, stats, registre] = await Promise.all([
+        const [admin, stats, registre, publiees] = await Promise.all([
           db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000).then(must) as Promise<Fiche[]>,
           db.rpc("aura_competences_stats", { p_jours: 30 }).then(must) as Promise<{ id: string; n: number; plus: number; moins: number }[]>,
-          db.rpc("aura_skill_resume").then((r) => r.error ? null : r.data),   // le registre ne doit jamais bloquer la liste
+          db.rpc("aura_skill_resume").then((r) => r.error ? null : r.data), lirePubliees(db).catch(() => null),   // le registre ne doit jamais bloquer la liste
         ]);
         const modifs = new Map(admin.map((f) => [f.id, f])), usage = new Map((stats ?? []).map((x) => [x.id, x]));
         const tout: (Fiche & { modifiee: boolean })[] = admin.map((f) => ({ ...f, modifiee: true }));
@@ -203,6 +204,7 @@ Deno.serve(async (req) => {
         const garde = tout.filter((f) => {
           const u = usage.get(f.id);
           if (famille && f.famille !== famille) return false;
+          if (vue === "attente" && !retenue(f.id, publiees)) return false;
           if (vue === "utilisees" && !u || vue === "ameliorer" && !(u && u.moins > 0 && u.moins >= u.plus) || vue === "modifiees" && !f.modifiee) return false;
           return !q.length || q.every((w) => plat(`${f.titre} ${f.mots_domaine.join(" ")}`).includes(` ${w}`));
         });
@@ -211,8 +213,8 @@ Deno.serve(async (req) => {
         const somme = (k: "n" | "plus" | "moins") => (stats ?? []).reduce((t, x) => t + Number(x[k]), 0);
         return json({
           total: garde.length, page, pages: Math.ceil(garde.length / 40),
-          competences: garde.slice(page * 40, page * 40 + 40).map((f) => ({ ...f, usage: usage.get(f.id) ?? null })),
-          resume: { integrees: nombre(), modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins"), registre },
+          competences: garde.slice(page * 40, page * 40 + 40).map((f) => ({ ...f, usage: usage.get(f.id) ?? null, retenue: retenue(f.id, publiees) })),
+          resume: { integrees: nombre(), retenues: tout.filter((f) => f.actif && retenue(f.id, publiees)).length, modifiees: admin.length, desactivees: admin.filter((f) => !f.actif).length, utilisees: usage.size, ouvertures: somme("n"), plus: somme("plus"), moins: somme("moins"), registre },
         }, 200, cors);
       }
       case "validation_liste": return json({ fiches: must(await db.rpc("aura_skill_a_valider")) }, 200, cors);
@@ -314,8 +316,8 @@ Deno.serve(async (req) => {
       case "competence_essayer": {
         // Simulateur : quelle fiche s'ouvrirait pour cette phrase ? Aucun appel à l'IA, aucun quota consommé.
         const admin = must(await db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000)) as Fiche[];
-        const phrases = String(body.phrases ?? "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 50), r = reglages(admin);
-        return json({ resultats: phrases.map((x) => { const f = choisirCompetence(x, r); return { phrase: x.slice(0, 200), id: f?.id ?? null, titre: f?.titre ?? null }; }) }, 200, cors);
+        const phrases = String(body.phrases ?? "").split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 50), r = reglages(admin), publiees = await lirePubliees(db).catch(() => null);
+        return json({ resultats: phrases.map((x) => { const f = choisirCompetence(x, r); return { phrase: x.slice(0, 200), id: f?.id ?? null, titre: f?.titre ?? null, retenue: f ? retenue(f.id, publiees) : null }; }) }, 200, cors);
       }
       case "competence_enregistrer": {
         const mots = (v: unknown) => [...new Set(String(v ?? "").split(/[,;\n]/).map((m) => plat(m).trim()).filter((m) => m.length >= 2 && m.length <= 60))].slice(0, 30);

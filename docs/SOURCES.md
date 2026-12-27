@@ -31,3 +31,9 @@ Dans la console (*Compétences → Avis d'un professionnel*), l'administrateur c
 
 ## Réseaux de l'audit
 Pays et opérateur des adresses IP : iptoasn.com (domaine public, PDDL), copie du 24/12/2026 dans `web/reseaux/`. Mise à jour : télécharger `ip2asn-v4.tsv.gz` et `ip2asn-v6.tsv.gz`, puis `node scripts/reseaux.mjs <v4> <v6>`. « VPN » est déduit du nom de l'opérateur : un indice, jamais une preuve.
+
+## Une compétence non validée n'est pas utilisée
+
+Une compétence associe un domaine et une méthode. Les deux doivent être validés au registre (`PUBLIEE`), sinon son contenu n'est pas donné au modèle et elle n'est pas comptée comme utilisée (`_shared/competences_validees.ts`). Le sujet reste reconnu : une démarche garde sa recherche de source officielle. Sur un sujet sensible, Aura reçoit une consigne de prudence à la place.
+
+Une validation donnée dans la console prend effet en cinq minutes environ, sans mise en ligne. Si le registre est illisible, la dernière lecture reste valable ; sans aucune lecture, les sujets sensibles sont retenus. Une fiche écrite entièrement à la main dans la console n'est pas au registre et reste la décision de l'administrateur.

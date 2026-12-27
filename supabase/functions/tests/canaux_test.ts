@@ -8,7 +8,7 @@ import { codeErreur, ouvrirTrace, type TraceDemande } from "../_shared/trace.ts"
 const RIZ = "J'ai 640 000 francs, j'achète 25 sacs de riz à 18 400 francs et je paie 35 000 francs de transport. Combien me reste-t-il ?";
 const PLAN = JSON.stringify({ but: "Trouver l’argent restant", difficulte: 2, recherches: [], points: [], calculs: [{ nom: "reste", operation: "640000 - 25*18400 - 35000" }] });
 type Vu = { trace: TraceDemande; texte: string; deltas: string; envois: { messages: { role: string; content: string }[]; reasoning_effort?: string }[]; brut: string };
-async function demander(message: string, voice: boolean, repondre: (n: number, corps: string) => string | null, panne = false): Promise<Vu> {
+async function demander(message: string, voice: boolean, repondre: (n: number, corps: string) => string | null, panne = false, fiche: unknown = null): Promise<Vu> {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: Vu["envois"] = []; let trace: TraceDemande | null = null, n = 0;
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog(); Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
@@ -18,7 +18,7 @@ async function demander(message: string, voice: boolean, repondre: (n: number, c
     if (r === null) return new Response("{}", { status: 500 });
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: r } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
-  const s = { userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), isAdmin: async () => false, rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => "c1", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => false, history: async () => [{ role: "user", content: message }], profile: async () => null, memories: async () => [], safety: async () => {}, tracer: async (_c: string, _m: string, d: TraceDemande) => { trace = d; if (panne) throw new Error("table absente"); return "AURA-TRACE-2026-000001"; } } as unknown as Store;
+  const s = { userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), isAdmin: async () => false, rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => "c1", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => fiche, hostedQuota: async () => true, webQuota: async () => false, history: async () => [{ role: "user", content: message }], profile: async () => null, memories: async () => [], safety: async () => {}, tracer: async (_c: string, _m: string, d: TraceDemande) => { trace = d; if (panne) throw new Error("table absente"); return "AURA-TRACE-2026-000001"; } } as unknown as Store;
   try {
     const res = await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, ...(voice ? { voice, lang: "français" } : {}) }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch });
     const brut = await res.text(), lire = (e: string) => [...brut.matchAll(new RegExp(`^event: ${e}\\ndata: (.+)$`, "gm"))].map((m) => JSON.parse(m[1]));
@@ -71,4 +71,14 @@ Deno.test("cache : le texte déjà lu est relevé, dans les deux formes connues"
     }
     await Promise.all(attente); assertEquals(envois.map((x) => [x.entree, x.cache]), [[2000, 1500], [2000, 1500]]);
   } finally { globalThis.fetch = vrai; delete g.EdgeRuntime; Deno.env.delete("SUPABASE_URL"); Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); resetCatalog(); }
+});
+Deno.test("compétence en attente de validation : prudence au lieu du contenu, à l'écrit comme à l'oral", async () => {
+  const q = "Comment contester une hausse de loyer ?", f = { id: "administration-bail-conseil", titre: "Bail : conseil" };
+  for (const voix of [false, true]) {
+    const lire = async (x: unknown) => { const r = await demander(q, voix, () => "Garde ton contrat et écris-lui.", false, x), consignes = r.envois.map((e) => e.messages[0].content).join("\n"); return { consignes, r }; };
+    const attente = await lire({ ...f, fiche: "CONTENU-NON-VALIDE", retenue: "sensible" }); assert(/Sujet sensible/.test(attente.consignes) && !/CONTENU-NON-VALIDE|Méthode à suivre/.test(attente.consignes), "contenu non validé transmis");
+    assertEquals(attente.r.trace.competence, null); assert(attente.r.brut.includes('"competence":null') && attente.r.texte.length > 5, attente.r.brut);
+    const ordinaire = await lire({ ...f, fiche: "", retenue: "ordinaire" }); assert(!/Sujet sensible|Méthode à suivre/.test(ordinaire.consignes));
+    const validee = await lire({ ...f, fiche: "CONTENU-VALIDE" }); assert(/Méthode à suivre/.test(validee.consignes) && /CONTENU-VALIDE/.test(validee.consignes) && !/Sujet sensible/.test(validee.consignes)); assertEquals(validee.r.trace.competence, f.id);
+  }
 });

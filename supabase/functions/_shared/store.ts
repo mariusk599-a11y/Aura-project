@@ -5,6 +5,7 @@ import type { Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
+import { lirePubliees, type Publiees, retenir, type Retenue } from "./competences_validees.ts";
 import { embedModel } from "./vecteurs.ts";
 // Accès aux données côté serveur. L'interface permet de tester la logique d'Aura sans base réelle.
 import { type Limit, limitKeys, type LimitKind } from "./premium.ts";
@@ -80,7 +81,7 @@ export interface Store {
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
   /** Compétence (fiche de méthode) adaptée à la demande, ou null. */
-  competence?(message: string): Promise<{ id: string; titre: string; fiche: string } | null>;
+  competence?(message: string): Promise<{ id: string; titre: string; fiche: string; /** Pas encore validée : le contenu est retiré. */ retenue?: Retenue } | null>;
   /** Correction écrite dans la console pour une question semblable, ou null. */
   correction?(message: string): Promise<Correction | null>;
   correctionUtilisee?(id: string): Promise<void>;
@@ -126,7 +127,7 @@ export interface Store {
 }
 
 /** Réglages de l'administrateur, relus toutes les cinq minutes en arrière-plan. Le savoir d'origine, lui, est toujours présent. */
-let reglagesCompetences: { expire: number; r: Reglages | undefined; lecture: Promise<void> | null } = { expire: 0, r: undefined, lecture: null };
+let reglagesCompetences: { expire: number; r: Reglages | undefined; publiees: Publiees; lecture: Promise<void> | null } = { expire: 0, r: undefined, publiees: null, lecture: null };
 
 /** Un émoji coupé en deux (titre raccourci) ou un caractère nul fait refuser tout l'envoi par la base : il est retiré. JSON.stringify n'écrit « \\ud83c » que pour une moitié seule. */
 export function corpsValide(corps: string): string {
@@ -379,14 +380,16 @@ export class SupabaseStore implements Store {
     const c = reglagesCompetences;
     if (Date.now() > c.expire && !c.lecture) {
       c.lecture = (async () => {
-        const { data, error } = await this.db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000);
+        const [{ data, error }, publiees] = await Promise.all([this.db.from("competences").select("id,famille,domaine,titre,mots_domaine,mots_methode,fiche,actif").limit(1000), lirePubliees(this.db).catch((e: Error) => { console.error("aura-registre-illisible", e.message.slice(0, 120)); return null; })]);
+        if (publiees) c.publiees = publiees;   // illisible cette fois : la dernière lecture reste valable
         if (!error) c.r = reglages((data ?? []) as Fiche[]);
-        c.expire = Date.now() + (error ? 30_000 : 300_000);
+        c.expire = Date.now() + (error || !publiees ? 30_000 : 300_000);
       })().catch(() => { c.expire = Date.now() + 30_000; }).finally(() => { c.lecture = null; });
     }
     // Premier appel : on laisse une seconde à la base ; si elle tarde, Aura travaille avec son savoir intégré.
     if (!c.r && c.lecture) await Promise.race([c.lecture, new Promise((ok) => setTimeout(ok, 1000))]);
-    return choisirCompetence(message, c.r);
+    const f = choisirCompetence(message, c.r);
+    return f && retenir(f, c.publiees);
   }
   async webMemoire(cle: string, dureeMs: number) {
     const { data } = await this.db.from("web_memoire").select("resultats").eq("cle", cle).gte("cree_le", new Date(Date.now() - dureeMs).toISOString()).maybeSingle();
