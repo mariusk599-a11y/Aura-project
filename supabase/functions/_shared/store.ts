@@ -1,3 +1,4 @@
+import { GARDES, type Ligne, PAR_FOIS, type ResumeFil } from "./compacter.ts";
 import type { Comportement } from "./comportement.ts";
 import { aPrevenir, courrielAlerte, limiteEnVigueur, plafondMois, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
@@ -108,6 +109,10 @@ export interface Store {
   finirAction?(id: string, etat: "faite" | "echec" | "annulee", preuve: string | null): Promise<void>;
   /** Adresse e-mail du compte. */ adresse?(user: string): Promise<string | null>;
   courrielsDuJour?(user: string): Promise<number>;
+  /** Discussion compactée : le résumé du début, et les messages qu'il ne couvre pas encore. */
+  resumeFil?(conversation: string): Promise<ResumeFil | null>;
+  aCompacter?(conversation: string, depuis: string | null): Promise<Ligne[]>;
+  garderResume?(conversation: string, r: { texte: string; jusqu_a: string; messages: number }): Promise<void>;
   /** Trace technique d'une demande, sans aucun texte. Rend son numéro. */ tracer?(conversation: string, message: string, detail: unknown): Promise<string>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
@@ -369,6 +374,12 @@ export class SupabaseStore implements Store {
   }
   async correctionUtilisee(id: string) { must(await this.db.rpc("aura_correction_utilisee", { p_id: id })); }
   /** Un second essai en cas de panne ; le même identifiant ne crée jamais deux lignes. */
+  async resumeFil(conversation: string) { return (must(await this.db.rpc("aura_resume_fil", { p_conversation: conversation })) as ResumeFil[] | null)?.[0] ?? null; }
+  async aCompacter(conversation: string, depuis: string | null) {
+    let q = this.db.from("messages").select("role,content,created_at").eq("conversation_id", conversation).eq("status", "complete"); if (depuis) q = q.gt("created_at", depuis);
+    return ((must(await q.order("created_at").limit(PAR_FOIS + GARDES)) ?? []) as Ligne[]);
+  }
+  async garderResume(conversation: string, r: { texte: string; jusqu_a: string; messages: number }) { must(await this.db.from("discussions_compactees").upsert({ conversation_id: conversation, ...r, modifie: new Date().toISOString() })); }
   async tracer(conversation: string, message: string, detail: unknown) {
     return must(await this.db.rpc("aura_tracer", { p_conversation: conversation, p_message: message, p_detail: detail })) as string;
   }

@@ -323,6 +323,30 @@ await mes({ issue: 'ok', entree: 2000, cache: 1500, cout: 0.5 }); await mes({ is
 assert.deepEqual([g73.ok, g73.en_cache, Number(lu73.depense_mois) >= 0.5], [4, 1510, true]);
 await db.query(`update public.usages_mois set mois = mois - 200`); assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_usages_mois() n'))).rows[0].n, 3);
 ok('plafonds du mois : personne et site respectés, refus non compté, fermés aux comptes ; texte réutilisé et dépense du mois mesurés');
+// Accès croisés : B ne peut rien accrocher à ce qui appartient à A, et chacun garde ses propres liens.
+for (const m of ['033_emploi.sql', '035_candidatures.sql']) await db.exec(read(`../supabase/migrations/${m}`).split('select cron.')[0]);
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/074_acces_croises.sql'));
+{ const cA = await convJ(A), cB = await convJ(B), mA = (await db.query(`insert into public.messages (conversation_id, user_id, role, content) values ($1, $2, 'assistant', 'r') returning id`, [cA, A])).rows[0].id;
+  const avis = (u, m) => as('authenticated', u, () => db.query(`insert into public.feedback (message_id, user_id, rating) values ($1, $2, 1)`, [m, u])), docX = (u, c) => as('authenticated', u, () => db.query(`insert into public.documents (user_id, conversation_id, kind, title) values ($1, $2, 'document', 'croisé') returning id`, [u, c])), rapX = (u, c) => as('authenticated', u, () => db.query(`insert into public.reminders (user_id, title, due_at, conversation_id) values ($1, 'Rappel croisé', now() + interval '1 day', $2) returning id`, [u, c]));
+  await fails(avis(B, mA), /row-level security/); await avis(A, mA);
+  for (const f of [docX, rapX]) { await fails(f(B, cA), /row-level security/); await f(A, cA); await f(B, null); const id = (await f(B, cB)).rows[0].id, t = f === docX ? 'documents' : 'reminders'; await as('authenticated', B, () => fails(db.query(`update public.${t} set conversation_id = $1 where id = $2`, [cA, id]), /row-level security/)); }
+  const oA = (await db.query(`insert into public.job_offers (user_id, title, url, source) values ($1, 'Offre', 'https://exemple.org/croise', 'x') returning id`, [A])).rows[0].id, cand = (u, o) => as('authenticated', u, () => db.query(`insert into public.job_applications (user_id, offer_id, title) values ($1, $2, 'Candidature')`, [u, o]));
+  await fails(cand(B, oA), /row-level security/); await cand(A, oA); await cand(B, null);
+  await db.query('delete from public.job_applications where title = $1', ['Candidature']); await db.query('delete from public.job_offers where id = $1', [oA]); await db.query(`delete from public.documents where title = 'croisé'`); await db.query(`delete from public.reminders where title = 'Rappel croisé'`); await db.query('delete from public.conversations where id = any($1)', [[cA, cB]]); }
+ok('accès croisés : avis, candidature, document et rappel refusés sur ce qui appartient à un autre, toujours permis sur le sien');
+// Discussion compactée : lue par le serveur seul, jetée dès qu'un ancien message change, effacée avec la conversation.
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/075_discussions_compactees.sql'));
+{ const c = await convJ(A), msg = async (n) => (await db.query(`insert into public.messages (conversation_id, user_id, role, content, created_at) values ($1, $2, 'user', $3, now() - interval '1 hour' + $4 * interval '1 minute') returning id`, [c, A, 'm' + n, n])).rows[0].id, ids = [];
+  for (let n = 1; n <= 6; n++) ids.push(await msg(n));
+  const resumer = () => as('service_role', null, () => db.query(`insert into public.discussions_compactees (conversation_id, texte, jusqu_a, messages) select $1, '- résumé', created_at, 4 from public.messages where id = $2`, [c, ids[3]])), lire = async () => (await as('service_role', null, () => db.query('select messages, apres from public.aura_resume_fil($1)', [c]))).rows;
+  await resumer(); assert.deepEqual(await lire(), [{ messages: 4, apres: 2 }]);
+  await db.query(`update public.messages set content = 'récent' where id = $1`, [ids[5]]); await db.query('update public.messages set latency_ms = 5 where id = $1', [ids[0]]); assert.equal((await lire()).length, 1);
+  await db.query(`update public.messages set content = 'changé' where id = $1`, [ids[1]]); assert.equal((await lire()).length, 0);
+  await resumer(); await db.query(`update public.messages set status = 'streaming' where id = $1`, [ids[2]]); assert.equal((await lire()).length, 0);
+  await resumer(); await db.query('delete from public.messages where id = $1', [ids[0]]); assert.equal((await lire()).length, 0);
+  for (const [role, qui] of [['authenticated', A], ['authenticated', B], ['anon', null]]) for (const q of ['select * from public.discussions_compactees', 'delete from public.discussions_compactees', `select * from public.aura_resume_fil('${c}')`]) await as(role, qui, () => fails(db.query(q), /permission denied/));
+  await resumer(); await db.query('delete from public.conversations where id = $1', [c]); assert.equal((await db.query('select count(*)::int n from public.discussions_compactees')).rows[0].n, 0); }
+ok('discussion compactée : résumé fermé aux comptes, périmé au moindre ancien message changé, effacé avec la conversation');
 // Objectifs suivis et appareils à prévenir : un seul objectif actif, adresses de notification reconnues seulement, clé jamais lisible par un compte.
 await db.exec(`create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text); create or replace function vault.create_secret(s text, n text) returns void language sql as $$ insert into vault.decrypted_secrets values (n, s) $$;`);
 // Cette base d'essai n'a pas toutes les tables : l'effacement complet est essayé dans effacement.test.sh, ici l'ancienne fonction est remise ensuite.
