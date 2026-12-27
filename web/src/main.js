@@ -560,7 +560,7 @@ async function donnerCreation(act, btn, li, block) {
     if (act === 'zip') donner(archive(li._blocks.filter((b) => !b.objet && !b.musique)), 'aura-projet.zip');
     if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li), true, li.querySelector('.fichier')?.dataset.style);
     if (act === 'pptx') { const t = titreDe(li); donner(versPptx(li._text), `${nomSur(t.replace(/\//g, '-'))}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
-    if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
+    if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.innerText)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
     if (act === 'stl') donner(versStl(block.objet), `${nomSur(block.objet.titre)}.stl`, 'model/stl');
     if (act === 'obj') donner(versObj(block.objet), `${nomSur(block.objet.titre)}.obj`);
     if (act === 'midi') donner(versMidi(block.musique), `${nomSur(block.musique.titre)}.mid`, 'audio/midi');
@@ -918,7 +918,7 @@ async function onMessageClick(e) {
   }
   if (act === 'fichier' && block) {
     const f = lireFichier(block.code), voulu = btn.dataset.format, format = voulu === 'pdf' && !pdfPossible(f.texte) ? 'docx' : voulu;
-    if (format === 'xlsx') { const t = [...fig.querySelectorAll('table')]; donner(versXlsx(t.map((x, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...x.rows].map((r) => [...r.cells].map((c) => c.textContent)) }))), `${nomSur(f.titre.replace(/\//g, '-'))}.xlsx`); toast('Fichier prêt dans vos téléchargements.'); }
+    if (format === 'xlsx') { const t = [...fig.querySelectorAll('table')]; donner(versXlsx(t.map((x, i) => ({ nom: `Tableau ${i + 1}`, lignes: [...x.rows].map((r) => [...r.cells].map((c) => c.innerText)) }))), `${nomSur(f.titre.replace(/\//g, '-'))}.xlsx`); toast('Fichier prêt dans vos téléchargements.'); }
     else { fabriquerDocument(format, f.texte, f.titre, true, fig.dataset.style); if (format !== voulu) toast('Cette écriture n’est pas possible en PDF : voici le fichier Word.'); }
     return;
   }

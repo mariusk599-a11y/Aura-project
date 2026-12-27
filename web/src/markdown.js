@@ -75,12 +75,14 @@ export function renderMarkdown(md, sourceCount = 0) {
     }
     if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
       closeList();
-      const row = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const row = (l) => l.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+      // Dans une case, « <br> » est un retour à la ligne : écrit tel quel, il se lisait dans le tableau.
+      const cell = (c) => inline(c, sourceCount).replace(/\s*&lt;br\s*\/?&gt;\s*/gi, '<br>');
       const head = row(line);
       i += 2;
       const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(row(lines[i++]));
-      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${inline(h, sourceCount)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${inline(c, sourceCount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="table-actions"><button type="button" data-act="excel">Télécharger en Excel</button></p>`);
+      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${cell(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_h, k) => `<td>${cell(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="table-actions"><button type="button" data-act="excel">Télécharger en Excel</button></p>`);
       continue;
     }
     const h = /^(#{1,4})\s+(.+)$/.exec(line);
