@@ -73,9 +73,9 @@ import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/s
 import { CONSIGNE_APERCU, consigneLien, consigneSite, findLinks, liensUtiles, parleDuSite, siteDuFil, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
-import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
+import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
-import { demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -882,12 +882,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const demander = excuse || decide || autreFilm(body.message, avant) || (possible || !reponse && sansPiece && Boolean(filmAvant)) && filmVague(body.message) ? "film" : possible && imageVague(body.message) ? "image" : null;
   const film = !montage && !demander && (reponse === "film" || demandeFilm(body.message) || suiteFilm(body.message, avant) || episode);
   const contexteLarge = () => echanges.slice(-8).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 1200) }) as ChatMessage);
+  const due = !film && !montage && imageDue(body.message, echanges);
   const planImage = async (): Promise<ImagePlan> => {
-    const suite = suiteImage(body.message, avant) || reponse === "image" || renvoieAvant(body.message) ? echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 800) }) as ChatMessage) : [];
+    const suite = due || imageDite(body.message) && echanges.length ? echanges.slice(-14).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 500) }) as ChatMessage) : suiteImage(body.message, avant) || reponse === "image" || renvoieAvant(body.message) ? echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 800) }) as ChatMessage) : [];
     const jointe = body.attachment_text ? `${body.attachment_text.slice(0, 4000)}\n${vue?.personne ? "(La photo montre une vraie personne : crée une personne imaginaire, sans copier son visage.)" : vue && body.image_reference ? "IMAGE DE RÉFÉRENCE FOURNIE" : ""}\n\nDemande : ` : "";
     const preparer = async (rappel = "", avantAussi = suite) => parsePlan((await hostedChat([{ role: "system", content: IMAGE_SYSTEM }, ...avantAussi, { role: "user", content: jointe + body.message + rappel }], () => {}, { timeoutMs: 40000, maxChars: 4000, autre: rappel !== "" })).text);
     const plan = await preparer();
     if (refusPourSoi(body.message, plan)) return await preparer(`\n\n(${RAPPEL_SOI})`);
+    if (!plan.ok && !plan.autre && refusMarque(plan.raison)) return await preparer(`\n\n(${RAPPEL_MARQUE})`);
     // Refus à tort, ou image bien demandée mais jugée sans sujet : redemandé une fois, à un autre modèle, avec ce qui a été dit avant.
     const sansSujet = !plan.ok && plan.autre && IMAGE_REQUEST.test(body.message) && echanges.length > 0;
     if (plan.ok || !(sansSujet || !plan.autre && !refusFonde(plan.raison) || refusPersonnage(body.message, plan.raison))) return plan;
@@ -962,7 +964,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if ((film || montage) && hostedAvailable()) {
     answer = { text: "", sources: [] };
     used = film ? "film" : "montage";
-  } else if (hostedAvailable() && imagesAvailable() && !(!body.voice && demandeCreation(body.message) === "maquette") && (reponse === "image" || !IMAGE_REQUEST.test(body.message) && suiteImage(body.message, avant)) && !forbiddenRequest(body.message)
+  } else if (hostedAvailable() && imagesAvailable() && !(!body.voice && demandeCreation(body.message) === "maquette") && (reponse === "image" || !IMAGE_REQUEST.test(body.message) && (due || suiteImage(body.message, avant))) && !forbiddenRequest(body.message)
     && (planSuite = await planImage().then((p) => (!p.ok && p.autre ? null : p)).catch(() => null))) {
     answer = { text: "", sources: [] };
     used = "image";

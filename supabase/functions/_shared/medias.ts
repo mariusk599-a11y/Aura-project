@@ -31,6 +31,21 @@ export const auraVientDImage = (a: Avant) => /\]\(aura-file:/.test(a.aura) || (I
 const courte = (m: string) => m.trim().split(/\s+/).length <= 60 && !QUESTION.test(m) && !demandeCode(m);
 /** « Disons une qui me ressemble », « en noir et blanc », « vas-y » juste après une image : c'est encore une image. */
 export const suiteImage = (m: string, a: Avant) => auraVientDImage(a) && courte(m) && (SUITE.test(m) || /^\s*(avec|en|sans)\s/i.test(m) || VERBE_IMAGE.test(m) && /(?<!\p{L})(personnages?|h[ée]ros|h[ée]ro[ïi]nes?)(?!\p{L})/iu.test(m) && !TEXTE_VOULU.test(m));
+const NOM_IMAGE = "(?:logos?|images?|illustrations?|dessins?|visuels?|portraits?|affiches?|ic[ôo]nes?)", CREER = "(?:cr[ée]e|fais|faire|g[ée]n[èée]re|dessine|r[ée]alise|montre|affiche|envoie|donne)[rz]?";
+const RECLAME = new RegExp(`(?<!\\p{L})(?:${CREER}[- ](?:le|la|les)(?:[- ]moi)?(?=\\s*(?:$|[.!,;]|(?:donc|maintenant|vite|stp|svp|alors|et|tout de suite|s['’]il)(?!\\p{L})))|(?:montre|envoie|donne|affiche)[rz]?[- ](?:moi )?(?:le |la |les |l['’]|ton |mon |une? )${NOM_IMAGE}(?!\\p{L})|(?:vois|re[çc]ois|re[çc]u|a) (?:pas|rien|aucune?)(?!\\p{L})(?=\\s*(?:$|[.!,;]|(?:le |la |les |l['’]|de |d['’]|ton |mon )?${NOM_IMAGE}))|o[uù] (?:est|sont) (?:le |la |les |l['’]|mon |ton )?${NOM_IMAGE})`, "iu");
+const ACCORD = /^\s*(?:(?:oui|ok|okay|d['’]accord|vas[- ]?y|allez[- ]?y|go|parfait|bien s[ûu]r|yes|c['’]est bon|je valide|valid[ée])[\s,!.]*)+(?:maintenant|merci|stp|svp)?[\s!.]*$/i;
+const PROPOSE = new RegExp(`(?:cr[ée]|montr|g[ée]n[ée]r|dessin|r[ée]alis|exemple)[^.!?\\n]{0,80}${NOM_IMAGE}(?!\\p{L})|${NOM_IMAGE}(?!\\p{L})[^.!?\\n]{0,80}(?:pr[êe]t|cr[ée]|montr)`, "iu");
+/** Une image a été demandée et n'est jamais venue : « crée-le maintenant », « oui », « je ne le vois pas » la réclament encore. */
+export function imageDue(m: string, echanges: { role: string; content: string }[]): boolean {
+  if (m.trim().split(/\s+/).length > 30 || demandeCode(m) || demandeFilm(m)) return false;
+  const fil = echanges.slice(-24), venue = fil.findLastIndex((x) => x.role === "assistant" && /\]\(aura-file:|^```(?:film|application|montage)\s*$/m.test(x.content));
+  const reste = fil.slice(venue + 1);
+  if (!reste.some((x) => x.role === "user" && IMAGE_REQUEST.test(x.content) && !demandeFilm(x.content) && !demandeCode(x.content))) return false;
+  const aura = reste.at(-1)?.role === "assistant" ? reste.at(-1)!.content : "";
+  return RECLAME.test(m) && !/(?<!\p{L})(?:code|texte|liste|prix|recette|tableau|document|fichier)(?!\p{L})/iu.test(m) || ACCORD.test(m) && PROPOSE.test(aura);
+}
+/** « Crée LE logo » : l'image dont on vient de parler. */
+export const imageDite = (m: string) => IMAGE_REQUEST.test(m) && new RegExp(`(?<!\\p{L})(?:le |la |les |l['’]|ce |cette |ces |mon |ma |notre |votre |ton )${NOM_IMAGE}(?!\\p{L})`, "iu").test(m);
 /** Une nouvelle vidéo, sans rapport avec la précédente : l'ancienne histoire ne doit pas revenir. */
 export const nouveauFilm = (m: string) => AUTRE_FILM.test(m) || demandeFilm(m) && !renvoieAvant(m) && !episodeSuivant(m) && !/plus (?:court|long)|(?<!\p{L})m[êe]mes?(?!\p{L})/iu.test(m);
 const AUTRE_FILM = /^\s*(?:(?:et|ok|oui|non|fais|fais[- ](?:moi|en)|je veux|donne[- ]moi)[\s,]+){0,2}une? autre(?:\s+(?:vid[ée]o|film|histoire|dessin anim[ée]))?[\s!.]*$/i;

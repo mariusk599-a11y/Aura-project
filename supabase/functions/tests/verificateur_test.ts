@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { actionsFausses, calculsFaux, constater, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, SANS_IMAGE, calculsFaux, constater, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 
 Deno.test("vérificateur : les égalités justes ne sont jamais reprochées", () => {
   for (const t of ["40 × 13 500 = 540 000 FCFA", "**40 sacs × 13 500 FCFA = 540 000 FCFA**", "25 x 1.500 = 37.500 F CFA", "(15 000 − 13 500) × 40 = 60 000", "100 / 3 = 33,33", "100 ÷ 3 ≈ 33", "15 % × 200 000 = 30 000", "30 / 200 = 15 %", "500 g × 4 = 2 kg", "3 h × 60 = 180 minutes", "12.5 * 4 = 50", "1,234 + 1,000 = 2,234", "2x + 3 = 7", "y × 3 + 4 = 10", "5² + 3 = 28", "a = 3 × 4 + b", "2 × 3 = 6 × 1 = 6", "`2 + 2 = 5`", "```\n2+2 = 5\n```", "https://a.org/?q=2+2=5", "1 200 000 / 1 000 000 = 1,2 million", "200 000 + 18 % = 236 000", "Le 12/03/2026 = lundi", "10 m + 50 cm = 10,5 m", "60 000 - 25 000 = 35 000 - soit un bon mois", "3 + 4 × 2 = 11", "0,1 + 0,2 = 0,3", "2 + 2 = 4."]) assertEquals(calculsFaux(t).map((f) => `${f.expression}=${f.juste}`), [], t);
@@ -145,4 +145,14 @@ Deno.test("calcul avec une inconnue : jamais « corrigé », quel que soit le ti
   const { calculsFaux } = await import("../_shared/verificateur.ts");
   for (const t of ["il atteint 12 m (n‑1 + 4 = 12).", "(n-1 + 4 = 12)", "(n – 1 + 4 = 12)", "x − 1 + 4 = 12", "n ‑ 1 + 4 = 12"]) assertEquals(calculsFaux(t), [], t);
   for (const t of ["Au total 1 + 4 = 12", "Budget – 1 + 4 = 12", "Total : 25 × 400 = 9 000"]) assertEquals(calculsFaux(t).length, 1, t);
+});
+
+Deno.test("« le logo est prêt » sans image : Aura dit la vérité", () => {
+  const p = { outils: [], fichier: false, boutons: false };
+  for (const t of ["Je vais créer le logo Kornex maintenant, en noir et blanc. \nLe logo est prêt, je te l'enverrai tout de suite.", "Voici ton logo Kornex minimaliste, en noir et blanc. Il est prêt à être utilisé.", "Voici le logo Kornex minimaliste :\n\n![Logo](/generated/logo_v2.png)"]) {
+    const r = actionsFausses(t, p);
+    if (!r.n || r.texte.split(SANS_IMAGE).length !== 2 || /prêt|generated|enverrai|voici/i.test(r.texte)) throw new Error(r.texte);
+  }
+  if (!/ne reviendrai pas/.test(actionsFausses("Je te tiens au courant dès que c'est prêt.", p).texte)) throw new Error("promesse");
+  for (const t of ["Voici le logo :\n\n![Logo](aura-file:a/b.jpg)", "Voici le logo en SVG :\n\n```svg\n<svg/>\n```", "Le logo d'une entreprise doit être simple.", "Voici l'image que je retiens : une mer calme.", "Quel style veux-tu pour le logo ?"]) if (actionsFausses(t, p).n) throw new Error(`à tort : ${t}`);
 });

@@ -1,4 +1,4 @@
-import { alleger, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { imageDite, imageDue, alleger, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { parsePlan } from "../_shared/images.ts";
 const assert = (c: unknown, m = "assertion") => { if (!c) throw new Error(m); };
 
@@ -312,4 +312,15 @@ Deno.test("qui fournit les images : dit dans la conversation, ou demandé avant 
   assertEquals((await lire("Awa vend du bissap, lance")).choix, "demander");
   const p = await lire("Awa vend du bissap, avec mes vidéos, lance"); assertEquals([p.images, p.choix], ["perso", undefined]);
   assertEquals((await lire("un dessin animé, Awa vend du bissap, lance")).choix, undefined);
+});
+
+Deno.test("image demandée et jamais venue : « crée-le », « oui », « je ne le vois pas » la réclament", () => {
+  const u = (content: string) => ({ role: "user", content }), a = (content: string) => ({ role: "assistant", content });
+  const fil = [u("Créer le logo Kornex, tout en haut"), a("Quel style veux-tu pour le logo ?"), u("Minimaliste"), a("Je vais te montrer quelques exemples de logo. Veux-tu que je crée le logo ?")];
+  for (const m of ["Oui !", "D'accord, ok", "Crée-le maintenant et ne me pose plus de questions.", "Je le vois pas", "Je ne vois pas le logo en image comme convenu", "Montre-moi le logo", "Où est l'image ?"]) if (!imageDue(m, fil)) throw new Error(`manqué : ${m}`);
+  for (const m of ["Donne moi le code de programmation de l’image", "Merci.", "Quel est le prix du riz ?", "Je ne vois pas pourquoi", "Donne-moi le prix d'un logo", "Fais-le en tableau"]) if (imageDue(m, fil)) throw new Error(`à tort : ${m}`);
+  if (imageDue("Oui", [...fil, u("oui"), a("Un logo.\n\n![Logo](aura-file:x/y.jpg)")])) throw new Error("image déjà montrée");
+  if (imageDue("Oui", [u("Bonjour"), a("Souhaitez-vous que je crée un logo ?")])) throw new Error("jamais demandée");
+  if (imageDue("Oui", [...fil.slice(0, 1), a("La capitale est Yamoussoukro. Autre chose ?")])) throw new Error("autre sujet");
+  if (!imageDite("Créer le logo Kornex") || imageDite("Crée une image de chat")) throw new Error("imageDite");
 });

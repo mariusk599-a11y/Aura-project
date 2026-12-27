@@ -108,18 +108,26 @@ const ACTIONS: { dit: RegExp; prouve: (p: Preuves) => boolean; vrai: (p: Preuves
   { dit: /(?<!\p{L})(?:j['’]ai|je viens de) (?:bien )?(?:publi|post|mettre|mis)(?:é|er)?(?:e|s|es)? (?:(?:votre|ton|le|la|cette|cet|ce) [^.!?\n]{0,40}(?:sur (?:facebook|instagram|tiktok|linkedin|whatsapp|votre (?:site|page)|internet)|en ligne)|en ligne (?:votre|ton))/iu, prouve: () => false, vrai: () => "Je n'ai rien publié : copiez le texte pour le publier vous-même." },
   { dit: /(?<!\p{L})(?:j['’]ai|je viens de) (?:bien )?(?:supprim|effac)(?:é|er)(?:e|s|es)? (?:votre|vos|ton|tes) (?:compte|fichiers?|données|conversations?|e-?mails?|messages|photos)/iu, prouve: () => false, vrai: () => "Je n'ai rien supprimé." },
   { dit: /(?<!\p{L})j['’]ai (?:bien )?(?:programmé|planifié) [^.!?\n]{0,30}(?:tâche|relance|notification|envoi)/iu, prouve: () => false, vrai: () => "Je n'ai rien programmé : dites-moi le jour et l'heure pour le préparer." },
-  { dit: /(?<!\p{L})je (?:vous|te|t['’]) ?(?:enverrai|rappellerai|recontacterai|préviendrai|notifierai|tiendrai (?:au courant|informée?s?))(?!\p{L})/iu, prouve: () => false, vrai: () => "Je ne reviendrai pas vers vous de moi-même pour cela : écrivez-moi quand vous voulez." },
+  { dit: /(?<!\p{L})je (?:vous|te|t['’]) ?(?:l['’]|les? |la )?(?:enverrai|appellerai|rappellerai|recontacterai|préviendrai|notifierai|tien(?:s|drai) (?:au courant|informée?s?))(?!\p{L})/iu, prouve: () => false, vrai: () => "Je ne reviendrai pas vers vous de moi-même pour cela : écrivez-moi quand vous voulez." },
   { dit: /(?<!\p{L})j['’]ai (?:bien )?(?:lu|ouvert|parcouru|analysé|consulté) (?:votre|ton|le|ce) (?:document|fichier|pdf|tableau|classeur)/iu, prouve: (p) => !p.echecs?.some((o) => o === "lire_fichier" || o === "analyser_tableau"), vrai: () => "Je n'ai pas pu lire votre fichier." },
   // Tournure passive : seulement en tête de phrase, et jamais si la personne l'a dit elle-même.
   { dit: /^\s*(?:[-*•✅]\s*)*(?:c['’]est fait[ ,:!.]*)?(?:votre|ton|ta) (?:message|e-?mail|courriel|sms|dossier|candidature|réservation|commande|paiement|rendez-vous|rappel) (?:a (?:bien )?été|est (?:bien |maintenant )?)\s?(?:envoyé|transmis|déposé|réservé|effectué|passé|validé|confirmé|programmé|enregistré)/iu, prouve: (p) => /(?:envoy|transmi|dépos|réserv|effectu|pass|valid|confirm|programm|enregistr)(?:é|is)/i.test(p.demande ?? ""), vrai: () => "Je n'ai pas fait cette opération : c'est à vous de la faire." },
   { dit: /(?<![\w'])I(?:['’]ve| have| just)? (?:just |now |already )?(?:sent (?:the |your |an? )?(?:e-?mail|message|text)|e-?mailed|booked|ordered|purchased|paid (?:for|your|the)|scheduled (?:a|an|your|the)|published your|submitted your|contacted (?:the|your)|deleted your)(?!\w)/i, prouve: () => false, vrai: () => "I haven't done this: I have only prepared the text or the steps." },
   { dit: /(?<![\w'])I(?:['’]ll| will) (?:e-?mail|remind|notify|call|text|get back to) you(?!\w)/i, prouve: () => false, vrai: () => "I won't contact you about this by myself: write to me whenever you want." },
 ];
+/** « Voici ton logo », « le logo est prêt » : dit sans qu'aucune image ne soit montrée. */
+const IMAGE_DITE = /(?<!\p{L})(?:(?:voici|voilà) (?:ton |votre |le |la |l['’]|une? )(?:nouve\p{L}+ |version (?:\p{L}+ )?(?:du |de l['’])|premi\p{L}+ )?(?:logo|image|illustration)(?!\p{L})(?! (?:mentale|que|qui|à retenir))|(?:le |ton |votre |l['’])(?:logo|image|illustration)(?!\p{L})[^.!?\n]{0,40} (?:est|sont) (?:maintenant |bien |enfin |déjà )?(?:prête?|créée?|générée?|terminée?)(?!\p{L})|j['’]ai (?:bien )?(?:créé|généré|dessiné|réalisé) (?:ton |votre |le |la |l['’]|une? )(?:logo|image|illustration)(?!\p{L})|je vais (?:te |vous )?(?:créer|générer|dessiner) (?:ton |votre |le |la |l['’]|une? )(?:logo|image|illustration)(?!\p{L})[^.!?\n]*(?:maintenant|tout de suite|immédiatement))/iu;
+export const SANS_IMAGE = "Je n'ai pas encore créé l'image : dites « Crée l'image » et je la fais.";
 /** Une phrase qui annonce une action sans preuve est remplacée par ce qui est vrai. */
 export function actionsFausses(texte: string, p: Preuves): { texte: string; n: number } {
-  let n = 0;
-  const net = texte.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/[^.!?\n]+[.!?]*(?: |(?=\n)|$)/g, (ph) => {
+  let n = 0, image = false;
+  // Une image écrite avec une adresse inventée ne montre rien : seules celles qu'Aura a vraiment rangées restent.
+  const montre = /!\[[^\]\n]*\]\((?:aura-file:|https?:|data:)/.test(texte) || /```/.test(texte);
+  const vu = texte.replace(/!\[[^\]\n]*\]\((?!aura-file:|https?:|data:)[^)\n]*\)/g, () => { n++; return ""; });
+  const net = vu.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/[^.!?\n]+[.!?]*(?: |(?=\n)|$)/g, (ph) => {
     if (/[«"“]/.test(ph)) return ph;   // paroles citées, modèle de lettre
+    if (!montre && IMAGE_DITE.test(ph)) { n++; if (image) return ""; image = true; return `${/^\s*/.exec(ph)![0]}${SANS_IMAGE}${/ $/.test(ph) ? " " : ""}`; }
+    if (image && /^\s*(?:il|elle) est (?:\p{L}+ )?(?:prête?|créée?|disponible|terminée?)(?!\p{L})/iu.test(ph)) { n++; return ""; }
     const a = ACTIONS.find((x) => x.dit.test(ph) && !x.prouve(p)); if (!a) return ph;
     n++; const v = a.vrai(p); return v ? `${/^\s*/.exec(ph)![0]}${v}${/ $/.test(ph) ? " " : ""}` : "";
   })).join("");
