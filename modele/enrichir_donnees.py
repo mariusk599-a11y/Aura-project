@@ -25,6 +25,7 @@ import zlib
 from pathlib import Path
 
 import exemples_comportement as comportement
+import langage_courant as langage
 import preparer_donnees as pd
 
 ICI = Path(__file__).resolve().parent
@@ -235,7 +236,7 @@ def enrichir(passages: list[dict], style: list[dict], racine: Path = ICI.parent,
         if e: e["source"] = p["title"]; brut.append(e)
     # Les pièges d'abord : si un passage sert deux fois, c'est l'exemple ordinaire qui part comme doublon.
     brut = generer_injections(passages, n_injections, graine) + brut + generer_calculs(n_calculs, graine) + generer_logique(n_logique, graine)
-    if n_comportement: brut += comportement.generer(pd.SYSTEME, n_comportement, n_comportement, n_comportement, graine)
+    if n_comportement: brut += comportement.generer(pd.SYSTEME, n_comportement, n_comportement, n_comportement, graine) + langage.generer(pd.SYSTEME, n_comportement, graine)
     if urgences_relues: brut += generer_urgences()
     else: rapport["avertissements"].append("exemples « urgence » écartés : à faire relire par une personne compétente, puis relancer avec --urgences-relues")
     if general: brut += general if general_choisi else general[:max(1, int(len(brut) * 0.18))]
