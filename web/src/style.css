@@ -741,9 +741,11 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 /* Sous un message : une ligne d'icônes ; « ⋯ » ouvre le reste */
 .msg { gap: 4px; } .msg .sources:not([hidden]) { margin-bottom: 6px; } .msg .body > :last-child, .msg .body > :last-child > :last-child { margin-bottom: 0; }
 .msg-actions { gap: 0; margin: 2px 0 0 -7px; } .msg-actions > button { justify-content: center; min-width: 32px; min-height: 28px; padding: 0 7px; border-radius: 8px; } .msg-actions > button svg { width: 15px; height: 15px; }
-/* Anciennes réponses : deux icônes discrètes ; « ⋯ » ou le survol montre les autres. */
-.msg.assistant:not(:last-child) .msg-actions:not(:hover):not(:focus-within):not(:has(.msg-suite:not([hidden]))) > button:not([data-act="copy"]):not([data-act="suite"]):not([aria-pressed="true"]) { display: none; } .msg.assistant:not(:last-child) .msg-actions { opacity: .75; }
+/* Anciennes réponses : trois icônes discrètes (copier, écouter, « ⋯ ») ; « ⋯ » ou le survol montre les autres. */
+.msg.assistant:not(:last-child) .msg-actions:not(:hover):not(:focus-within):not(:has(.msg-suite:not([hidden]))) > button:not([data-act="copy"]):not([data-act="listen"]):not([data-act="suite"]):not([aria-pressed="true"]) { display: none; } .msg.assistant:not(:last-child) .msg-actions { opacity: .75; }
 .msg.assistant:not(:last-child) .tout-fil { display: none; }
+/* Les icônes qui réapparaissent se rangent après les autres : rien ne se décale sous le doigt au moment de l'appui. */
+.msg.assistant:not(:last-child) .msg-actions > button:not([data-act="copy"]):not([data-act="listen"]):not([data-act="suite"]) { order: 1; } .msg.assistant:not(:last-child) .msg-suite { order: 2; }
 .msg-suite { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 6px; padding: 4px 9px 8px; } .msg-suite[hidden] { display: none; }
 .msg-suite button { min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 19px; background: var(--surface); color: var(--text); font-size: 13.5px; }
 /* Mon message : un appui le copie ; sur ordinateur, l'icône apparaît au survol */

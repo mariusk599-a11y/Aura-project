@@ -91,7 +91,7 @@ async function boot() {
   engine.start();
 
   speaker = new Speaker({
-    onState: (st, id) => { setAura(st === 'speaking' ? 'speaking' : 'idle'); document.querySelectorAll('[data-act="listen"]').forEach((b) => { const on = st === 'speaking' && b.closest('.msg')?.dataset.id === id; b.setAttribute('aria-pressed', String(on)); b.innerHTML = `${on ? ICON.stop : ICON.play}<span class="sr-only">${on ? 'Arrêter' : 'Écouter'}</span>`; }); },
+    onState: (st, id) => { setAura(st === 'speaking' ? 'speaking' : 'idle'); document.querySelectorAll('[data-act="listen"]').forEach((b) => { const on = st === 'speaking' && b.closest('.msg')?.dataset.id === id; b.setAttribute('aria-pressed', String(on)); const nom = on ? 'Arrêter la lecture' : 'Écouter'; b.title = nom; b.setAttribute('aria-label', nom); b.innerHTML = on ? ICON.stop : ICON.play; }); },
     onBeat: () => engine.speechBeat(),
   });
   dictation = new Dictation({
@@ -595,7 +595,7 @@ function fillAssistant(li, text, sources, final) {
 const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act="${act}" aria-label="${nom}" title="${nom}"${plus}>${dessin}</button>`;
     // Une seule ligne d'icônes ; le reste s'ouvre avec « ⋯ ». Une présentation montre tout de suite son fichier.
     const suite = [aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
-    acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${bouton('partager', 'Partager', ICON.share)}${canListen ? `<button type="button" data-act="listen" aria-pressed="false" title="Écouter">${ICON.play}<span class="sr-only">Écouter</span></button>` : ''}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
+    acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${canListen ? bouton('listen', 'Écouter', ICON.play, ' aria-pressed="false"') : ''}${bouton('partager', 'Partager', ICON.share)}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
     acts.hidden = false;
     surveillerLongueur(li, body, false);
   }
@@ -782,7 +782,6 @@ async function finish(st, data) {
   if (data.balance) refreshBalance(data.balance);
   showSuggestions(data.suggestions ?? {});
   if (S.oral) { const o = S.oral; S.oral = null; o.resolve(li._text ?? ''); return; }
-  if (S.profile.voice_enabled) speaker.speak(speakable(li._text), li.dataset.id);
 }
 // ------------------------------------------------------------------ IA locale (sur l'appareil, sans clé)
 async function localRewrite(st, data) {
@@ -1409,7 +1408,6 @@ function renderSettings(body) {
   body.innerHTML = `<label class="switch" ${themeLibre() ? '' : 'hidden'}><span><strong>Thème clair</strong><br><span class="s">Fond clair, plus lisible en plein soleil. Désactivez-le pour un fond sombre.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="zoneVoix"></div>
-    <label class="switch"><span><strong>Lire les réponses à voix haute</strong><br><span class="s">Avec la voix choisie, dans la langue de la réponse.</span></span><input type="checkbox" id="setVoice" ${p.voice_enabled ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') === 'oui' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}
@@ -1437,7 +1435,6 @@ function renderSettings(body) {
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
   renderVoix($('#zoneVoix', body), optionsVoix());
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
-  $('#setVoice', body).onchange = (e) => saveProfile({ voice_enabled: e.target.checked });
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
   const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
   const asPub = $('#setAsPublic', body); if (asPub) asPub.onchange = (e) => { localStorage.setItem('aura-voir-public', e.target.checked ? 'oui' : 'non'); toast(e.target.checked ? 'Vous voyez Aura comme le public.' : 'Vue administrateur rétablie.'); };
