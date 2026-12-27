@@ -332,3 +332,13 @@ Deno.test("vidéo sans histoire : Aura demande l'histoire ; « on réessaie » r
   for (const m of ["On reesai", "On réessaie", "réessaye", "Recommence stp", "ok, encore"]) if (aRefaire(m, fil) !== fil[0].content) throw new Error(m);
   if (aRefaire("Réessaie avec un tigre", fil) || aRefaire("On réessaie", [fil[0], { role: "assistant", content: "Voici." }])) throw new Error("à tort");
 });
+
+Deno.test("vidéo déjà préparée : Aura en parle au lieu de nier savoir la faire", async () => {
+  const { etatVideo, parleDeLaVideo } = await import("../_shared/medias.ts"), { capaciteNiee } = await import("../_shared/verificateur.ts");
+  for (const m of ["Qui te donne le qotas de creation de vodeo? Tu as refuser de cree le premier model que j’ai demander", "Mais pourquoi voulais tu utiliser les outils IA ? Je voulaid que tu le fasse avec tes propores capacités", "Pas de text a l’ecran et je veux que tu cree toi meme mes personnages et n’oublie jamais de quoi tu es capable", "Pourquoi tu ne peux pas cree la video directement et pour les logiciels d’animation nous pouvons developper tes capacité studios"]) if (!parleDeLaVideo(m)) throw new Error(m);
+  for (const m of ["Quel temps fait-il à Bouaké ?", "Quelle est la limite de vitesse en ville ?", "Écris une lettre pour ma banque", "Crée une vidéo de 30 secondes sur un lion qui partage son repas", "Merci beaucoup"]) if (parleDeLaVideo(m)) throw new Error(`à tort : ${m}`);
+  const t = etatVideo('```film\n{"titre":"La robe d\'Awa"}\n```');
+  if (!t.includes("« La robe d'Awa »") || !t.includes("**Créer la vidéo**") || capaciteNiee(t) || etatVideo("```film\n{}\n```", "français", false).includes("extraits")) throw new Error(t);
+  for (const x of ["Je suis désolée, mais je ne peux pas créer directement de vidéo ni générer les modèles 3D des personnages.", "Je ne peux pas créer une vidéo 3D directement parce que je n’ai pas accès à un moteur d’animation.", "I can't create videos, but I can write a script."]) if (!capaciteNiee(x)) throw new Error(x);
+  for (const x of ["Je ne peux pas créer d'image d'une vraie personne.", "Je ne peux pas créer cette image : la limite du jour est atteinte.", "Je ne peux pas faire ce calcul sans le prix.", "Oui, je crée des vidéos.", "Je ne sais pas qui a réalisé ce film."]) if (capaciteNiee(x)) throw new Error(`à tort : ${x}`);
+});

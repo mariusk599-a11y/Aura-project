@@ -120,6 +120,19 @@ export function texteFilm(sc: Scenario, r: { style: string; duree: number; forma
   const propre = JSON.stringify({ ...r, titre: sc.titre, personnages: sc.personnages.map((p) => ({ nom: p.nom, apparence_en: p.apparence_en ?? "", ...(p.voix ? { voix: p.voix } : {}) })), narrateur: sc.narrateur, scenes: sc.scenes }).replaceAll("`", "'");
   return `**${sc.titre.replace(/[*`\n]/g, " ").trim()}**\n\n${sc.resume.replace(/```/g, "")}\n\n\`\`\`film\n${propre}\n\`\`\``;
 }
+/** Une vidéo est déjà préparée et la personne demande pourquoi elle n'est pas faite, ou qu'Aura la fasse elle-même : on répond sur cette vidéo-là. */
+export const parleDeLaVideo = (m: string): boolean => m.length <= 240 && !demandeFilm(m) && !filmVague(m) && (
+  /(?<!\p{L})(?:tu|t['’]|vous)\s*(?:as|avez|es|n['’]as|n['’]es)?\s*(?:pas |encore )*(?:refus|ne (?:peux|veux|sais|fais|l['’]as)|n['’]arrives?|(?:peux|sais|veux|fais) pas)/iu.test(m) && /vid[ée]o|vodeo|film|dessin anim|mod[èe]l|la (?:faire|cr[ée]er)/i.test(m)
+  || /(?:propres?|propores?|tes|de quoi tu es) (?:capacit|capable)|(?:toi|vous)[- ]m[êe]mes?/iu.test(m) && /vid[ée]o|film|personnages?|outils|cr[ée]e|fass?es?|capable/i.test(m)
+  || /(?<!\p{L})(?:quotas?|qotas?|limite)(?!\p{L})/iu.test(m) && /vid[ée]o|vodeo|film|images?/i.test(m)
+  || /(?<!\p{L})(?:o[ùu] est|je ne vois pas|toujours pas)(?!\p{L})[^.?!]{0,25}(?:vid[ée]o|film)/iu.test(m));
+/** Titre du film préparé, pour en parler sans le refaire. */
+const titreFilm = (t: string) => { try { return String(JSON.parse(/```film\n([\s\S]*?)\n```/.exec(t)?.[1] ?? "").titre ?? "").replace(/[*`\n«»]/g, " ").trim().slice(0, 80); } catch { return ""; } };
+export function etatVideo(film: string, langue = "français", extraits = true): string {
+  const t = titreFilm(film);
+  if (!francais(langue)) return `Yes, I can make this video myself${t ? `: “${t}”` : ""}. Its script is ready above in this conversation.\n\n- Press **Créer la vidéo** under the script to start it.\n- If it says the limit is reached, today's images are used up: press the same button tomorrow.${extraits ? "\n- To have it now, choose **Continuer avec de vrais extraits**: real filmed clips, not your characters." : ""}\n\nThe video is made of animated pictures, voices and music; the characters do not really walk.`;
+  return `Si, je sais faire cette vidéo moi-même${t ? ` : « ${t} »` : ""}. Son scénario est prêt, plus haut dans cette conversation.\n\n- Appuyez sur **Créer la vidéo**, sous le scénario, pour la lancer.\n- Si un message dit que la limite est atteinte, les images du jour sont épuisées : appuyez sur le même bouton demain.${extraits ? "\n- Pour l'avoir tout de suite, choisissez **Continuer avec de vrais extraits** : ça bouge, mais ce ne seront pas vos personnages." : ""}\n\nLa vidéo est faite d'images animées, avec les voix et la musique ; les personnages ne marchent pas vraiment.`;
+}
 /** « Tu peux générer des images ? » : une question sur Aura, sans sujet à dessiner. */
 export const demandeCapacite = (m: string) => /^\s*(?:(?:salut|bonjour|bonsoir|aura|dis|dis-moi)[\s,!]+)*(?:est[- ]ce que )?(?:tu|vous|aura)?\s*(?:peux|peut|pouvez|sais|sait|savez|es capable de)[- ]*(?:tu|vous)?\s*(?:aussi |me |nous )?(?:g[ée]n[ée]rer|cr[ée]er|faire|dessiner|produire|generate|create|make)\s+(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*(?:(?:images?|photos?|vid[ée]os?|films?|dessins?(?: anim[ée]s?)?|logos?|affiches?|sc[ée]narios?|videos?|movies?)\s*(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*)+[?!.\s]*$/iu.test(m);
 export const REPONSE_CAPACITE = `Oui, ici même dans la conversation. Dites-moi simplement ce que vous voulez :

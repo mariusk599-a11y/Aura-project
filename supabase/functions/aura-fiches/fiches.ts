@@ -21,7 +21,7 @@ import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts"
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
 import { OUTILS } from "../_shared/outils.ts";
-import { actionsFausses, calculsFaux, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, calculsFaux, capaciteNiee, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { consigneEchecs, direFiche, ficheDocument } from "../_shared/mission.ts";
@@ -75,7 +75,7 @@ import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
-import { aRefaire, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { aRefaire, etatVideo, parleDeLaVideo, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -882,6 +882,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   // Une ancienne vidéo dans la conversation ne dispense pas de demander : « une autre » est une nouvelle histoire.
   const demander = excuse || decide || autreFilm(body.message, avant) || (possible || !reponse && sansPiece && Boolean(filmAvant)) && filmVague(body.message) ? "film" : possible && imageVague(body.message) ? "image" : null;
   const film = !montage && !demander && (reponse === "film" || demandeFilm(body.message) || suiteFilm(body.message, avant) || episode);
+  const surVideo = !demander && !film && !montage && !reponse && sansPiece && Boolean(filmAvant) && parleDeLaVideo(body.message);
   const contexteLarge = () => echanges.slice(-8).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 1200) }) as ChatMessage);
   const due = !film && !montage && imageDue(body.message, echanges);
   const planImage = async (): Promise<ImagePlan> => {
@@ -958,6 +959,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (demander) {
     const l = langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français";
     answer = { text: demander === "film" ? questionsFilm(l, excuse, veutMouvement(body.message) && photosDisponibles()) : questionsImage(l), sources: [] };
+    used = "capacites";
+  } else if (surVideo) {
+    answer = { text: etatVideo(filmAvant, langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "français", photosDisponibles()), sources: [] };
     used = "capacites";
   } else if (!body.images?.length && demandeCapacite(body.message)) {
     answer = { text: REPONSE_CAPACITE, sources: [] };
@@ -1663,6 +1667,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             const vrai = actionsFausses(out.text, { outils: agir.faits, fichier: aUnFichier(out.text) || presentation, boutons: !body.voice, echecs, demande: body.message });
             if (vrai.n) { autres.push({ type: "false_action", old_value: `${vrai.n} phrase(s)`, new_value: "", evidence_used: true, evidence: "journal des outils" }); out.text = vrai.texte; constats.push({ controle: "execution", etat: "corrige" }); }
           }
+          // « Je ne peux pas créer de vidéo » : le modèle nie ce que l'application fait ; la vérité remplace sa réponse.
+          if (!fichier && capaciteNiee(out.text)) { out.text = filmAvant ? etatVideo(filmAvant, langueReponse(body.message, [], body.lang) ?? "français", photosDisponibles()) : REPONSE_CAPACITE; constats.push({ controle: "execution", etat: "corrige" }); console.log("aura-capacite-niee"); }
           const tus = body.voice || out.coupe ? [] : echecsTus(out.text, { reprises: agir.reprises, faits: agir.faits, recent: change });
           if (tus.length) { out.text += `\n\n${direEchecs(tus, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"))}`; constats.push({ controle: "execution", etat: "reserve" }); }
           if (echecs.length || out.text !== avant) console.log("aura-restitution", JSON.stringify({ echecs, dits: tus.length }));
