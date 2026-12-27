@@ -18,3 +18,21 @@ Deno.test("calculs : égalités enchaînées et durées, sans fausse accusation"
   assertMatch(calculsFaux("On calcule : 90 km/h × 2 h 30 = 270 km.")[0]?.juste ?? "", /^225$/);
   for (const t of ["80 € × 0,75 = 80 € − 20 € = 60 €", "90 km/h × 2 h 30 = 225 km", "90 km/h × 2 h = 180 km", "12 × 5 = 30 × 2 = 60", "2 h × 60 = 100 + 20 = 120", "15 % × 200 = 3 × 10 = 30", "x = 3 + 4 = 7"]) assertEquals(calculsFaux(t), [], t);
 });
+
+Deno.test("petit modèle : une tâche sans source est relancée une fois, une question de fait jamais", async () => {
+  const { ouiOuNon, relancePetit, tacheDirecte } = await import("../_shared/petit.ts"), { hostedChat, resetCatalog } = await import("../_shared/heberge.ts");
+  const Q = (content: string) => [{ role: "system" as const, content: "S" }, { role: "user" as const, content }];
+  const trad = Q("Traduis en anglais : « Bonjour à tous. »\n\n[Réponds en français.]"), derobe = "Je préfère vous répondre en français : Bonjour à tous.";
+  const r = relancePetit(trad, derobe); assert(r?.at(-1)?.content.includes("seulement la traduction") && !r.at(-1)!.content.includes("Réponds en français"));
+  assertEquals(relancePetit(trad, "Hello everyone."), null);
+  // Une question de fait n'est jamais poussée à répondre : « je n'ai pas trouvé » reste honnête.
+  for (const q of ["Quels sont les numéros gagnants du loto de demain ?", "En une phrase, qui a gagné hier ?", "Réponds uniquement par oui ou non : a-t-il plu hier à Bouaké ?"]) assertEquals(relancePetit(Q(q), "Je n'ai pas trouvé d'information fiable sur ce point."), null, q);
+  assert(!tacheDirecte(Q("Quel est le plus long fleuve d'Afrique ?")));
+  const on = Q("Réponds uniquement par oui ou non : le Soleil est-il une étoile ?");
+  assertEquals([ouiOuNon(on, "Oui, c'est une étoile."), ouiOuNon(on, "Je ne sais pas."), ouiOuNon(on, "Oui et non."), ouiOuNon(trad, "Oui, merci.")], ["Oui.", "Je ne sais pas.", "Oui et non.", "Oui, merci."]);
+  // Parcours complet : la dérobade n'est jamais montrée.
+  const env = (k: string) => ({ CLOUDFLARE_API_TOKEN: "cle-test-cf-123456", CLOUDFLARE_ACCOUNT_ID: "compte" } as Record<string, string>)[k] ?? "", vus: string[] = []; let n = 0;
+  const fetchImpl = (async () => new Response(`data: ${JSON.stringify({ response: n++ ? "Hello everyone." : derobe })}\n\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } })) as unknown as typeof fetch;
+  const x = await hostedChat(trad, (t) => vus.push(t), { env, fetchImpl, aura: async () => "lora-1" });
+  assertEquals([x.text, vus.join(""), n], ["Hello everyone.", "Hello everyone.", 2]); resetCatalog();
+});

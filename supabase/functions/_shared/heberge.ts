@@ -5,7 +5,7 @@
 // Les appels passent par safeFetch (HTTPS, hôte autorisé unique par service, adresses internes refusées, sans redirection).
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
-import { pourPetitModele, sansReponse } from "./petit.ts";
+import { ouiOuNon, pourPetitModele, relancePetit, sansReponse, tacheDirecte } from "./petit.ts";
 import { configure as configured, envReel as realEnv, hoteDe, budgetJour, budgetMois, metiersConfies, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
 import { bilan, budgetLibre, coutDe, type Issue, jetons, lirePrix, noter, rafraichir } from "./mesures.ts";
 import { type Etape, type Metier, ordonner } from "./routeur.ts";
@@ -244,7 +244,13 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
       return stripThinking(await readStream(res, dire, opts.maxChars ?? 20_000)).replace(/ *\[\]/g, "").replace(/<sources>/.test(m.at(-1)?.content ?? "") ? /$^/ : / *\[\d{1,2}\](?!\()/g, "").trim();   // il écrit « [1] » par habitude : sans source sous les yeux, ce renvoi serait faux
     };
     let text: string;
-    if (!sans) text = await demander(utiles, onDelta);
+    if (!sans && tacheDirecte(utiles)) {   // rien n'est montré avant de savoir s'il a fait ce qui est demandé
+      text = await demander(utiles, () => {});
+      const encore = relancePetit(utiles, text);
+      if (encore) { const neuf = await demander(encore, () => {}).catch((e) => { if (opts.signal?.aborted) throw e; return ""; }); if (neuf && !relancePetit(utiles, neuf)) text = neuf; }
+      text = ouiOuNon(utiles, text);
+      if (text) onDelta(text);
+    } else if (!sans) text = await demander(utiles, onDelta);
     else {   // rien n'est montré avant de savoir si les sources l'ont aidé
       text = await demander(utiles, () => {});
       if (sansReponse(text)) text = await demander(sans, () => {}).catch((e) => { if (opts.signal?.aborted) throw e; return ""; }) || text;

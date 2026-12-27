@@ -24,4 +24,23 @@ export function pourPetitModele(messages: ChatMessage[]): { messages: ChatMessag
   const sans: ChatMessage[] = [...messages.slice(0, -1), { ...dernier, content: reste }];
   return formeImposee(question) || ROLE.test(question) || !sourceRepond(bloc, question) ? { messages: sans, sans: null } : { messages, sans };
 }
+/** Traduire, jouer un rôle, remplir un objet : la réponse ne vient d'aucune source. Une question de fait n'en fait jamais partie. */
+const TRADUIRE = /(?<!\p{L})(?:tradui[st]\p{L}*|translate|traduction)(?!\p{L})/iu;
+const OBJET = /(?<!\p{L})(?:json|csv)(?!\p{L})/iu, OUI_NON = /(?:uniquement|seulement|juste|simplement) (?:par )?oui ou (?:par )?non/i;
+const REFUS_TACHE = /je pr[ée]f[èe]re (?:vous |te )?r[ée]pondre en fran[çc]ais/iu;
+const demandeDe = (messages: ChatMessage[]) => (messages.at(-1)?.content ?? "").replace(BLOC, "").trim().split(/\n\n(?=[\[(])/)[0];
+export const tacheDirecte = (messages: ChatMessage[]): boolean => { const q = demandeDe(messages); return TRADUIRE.test(q) || ROLE.test(q) || OBJET.test(q) || OUI_NON.test(q); };
+/** Il se dérobe devant une tâche qui ne demande aucune source : la demande lui est reposée une fois, plus nettement. */
+export function relancePetit(messages: ChatMessage[], texte: string): ChatMessage[] | null {
+  if (!tacheDirecte(messages) || !(sansReponse(texte) || REFUS_TACHE.test(texte))) return null;
+  const q = demandeDe(messages); if (OUI_NON.test(q)) return null;   // une question de fait : « je ne sais pas » reste une réponse honnête
+  const aide = TRADUIRE.test(q) ? "Écris seulement la traduction, dans la langue demandée." : "Aucune source n'est nécessaire : fais directement ce qui est demandé, sans parler de sources. Si tu ignores un fait, dis-le.";
+  return [...messages.slice(0, -1).filter((m) => m.role === "system"), { role: "user", content: `${q}\n\n[${aide}]` }];
+}
+/** « Uniquement par oui ou non » : si la réponse ne contient que l'un des deux, il suffit. */
+export function ouiOuNon(messages: ChatMessage[], texte: string): string {
+  if (!OUI_NON.test(demandeDe(messages))) return texte;
+  const dits = new Set((texte.match(/(?<!\p{L})(?:oui|non)(?!\p{L})/giu) ?? []).map((x) => x.toLowerCase()));
+  return dits.size === 1 ? (dits.has("oui") ? "Oui." : "Non.") : texte;
+}
 export const sansReponse = (texte: string): boolean => texte.length < 500 && SANS_REPONSE.test(texte);
