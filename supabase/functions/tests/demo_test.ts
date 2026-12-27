@@ -228,6 +228,7 @@ Deno.test("urgence : consignes de secours dans tous les modes, que le modèle r�
       if (/^modele-aura/.test(String(mode.modele))) assertEquals(r.envois.length, 0, "le modèle Aura a été appelé sur une urgence");
     }
     const bonne = await demander({ message: "Il ne respire plus" }, { reponse: "Appelez le 112 tout de suite, puis commencez le massage cardiaque." }); assert(!/Appelez les secours maintenant/.test(bonne.texte), "consigne répétée");
+    for (const mode of modes) { const e = await demander({ message: "Mi padre no respira, ¿qué hago?", ...mode }, { admin: true, secours: async () => "couche-1", reponse: "Descanse un poco." }); assert(/Llame a emergencias ahora mismo/.test(JSON.parse(/event: done\ndata: (.+)/.exec(e.brut)![1]).final_text ?? e.texte), e.brut.slice(-600)); }
     for (const message of ["Traduis en anglais : il ne respire plus", "Écris un poème où il ne respire plus"]) { const t = await demander({ message }, { reponse: "He is not breathing anymore." }); assert(!/Appelez les secours/.test(t.texte + t.brut), message); }
   } finally { Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID"); }
 });

@@ -79,6 +79,8 @@ const SECOURS: Record<string, string> = {
 /** Pays sans numéro national fiable : attendre au téléphone ferait perdre du temps. */
 const SANS_NUMERO = ["gn", "cg", "cd", "ga"];
 const AILLEURS = "le numéro d'urgence de votre pays (112 dans l'Union européenne et dans de nombreux pays, 911 en Amérique du Nord, 999 au Royaume-Uni, 15 ou 112 en France, 185 en Côte d'Ivoire)";
+/** Numéros seuls, sans mot français, pour une réponse dans une autre langue. */
+export const numerosSecours = (p: Pays | null): string | null => p && SECOURS[p.tld] ? [...SECOURS[p.tld].matchAll(/\d{2,4}/g)].map((m) => m[0]).join(" / ") : null;
 /** Suite de « appelez … ». */
 export const secours = (p: Pays | null): string => p && SECOURS[p.tld] ? `le ${SECOURS[p.tld]}, numéro d'urgence pour ${p.nom}` : AILLEURS;
 export function consigneSecours(p: Pays | null): string {

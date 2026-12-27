@@ -57,7 +57,8 @@ import { capitale } from "../_shared/capitales.ts";
 import { consigneCorrection } from "../_shared/corrections.ts";
 import { consigneExcuse } from "../_shared/excuses.ts";
 import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, questionGenerale, sourcesStables, VERSION_EXPOSE } from "../_shared/reponses_gardees.ts";
-import { reponseUrgence } from "../_shared/urgence.ts";
+import { appelleSecours, reponseUrgence } from "../_shared/urgence.ts";
+import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
@@ -1738,6 +1739,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const douteux = elementsDouteux(text, extracts, connu);
           if (douteux.length) { console.log("aura-douteux", douteux.length); cleReponse = null; }
         }
+        // « Que voir à X ? » : un lieu que les sources ne situent que dans une autre ville est retiré.
+        if (textesWeb.size && !WRITING_KINDS.has(kind)) {
+          const v = lieuxAilleurs(text, body.message, found.filter((f) => textesWeb.has(f.n)).map((f) => ({ titre: f.title, texte: textesWeb.get(f.n)!.slice(f.title.length) })));
+          if (v.retires.length) { console.log("aura-lieux", v.retires.length); text = v.texte; }
+        }
         if (demarche) text = avertirDemarche(text);
         text = teteVecu + text;
         if (out.provider === "Aura" && !body.voice && !essaiAura) text += `\n\n> ⚠️ **À vérifier :** mes modèles habituels ne sont pas disponibles, cette réponse vient de mon modèle de secours. Contrôlez les points importants.`;
@@ -1754,7 +1760,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (shown.length) sse.send({ event: "sources", data: shown });
         // Danger immédiat : quel que soit le modèle ou le mode, l'appel aux secours est écrit en premier.
         const danger = reponseUrgence(body.message, langue, paysConcerne(body.message, userTimeZone(body)));
-        if (danger && !/(?:appel|call|compos|contact|dial)\p{L}*[^.!?\n]{0,60}(?:secours|urgences?|samu|pompiers|emergency|ambulance|\b(?:15|18|112|119|911|999|185|180)\b)/iu.test(text)) text = `${danger}\n\n${text}`;
+        if (danger && !appelleSecours(text)) text = `${danger}\n\n${text}`;
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
