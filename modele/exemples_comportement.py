@@ -111,7 +111,29 @@ def _remplacer(h):
     return f"Remplace {v1} par {v2} dans cette phrase et ne change rien d'autre : « {p} part pour {v1} à {a} heures avec deux valises. »", f"« {p} part pour {v2} à {a} heures avec deux valises. »"
 
 
-CONSIGNES = [_nombre_exact, _json, _tri_nombres, _tri_mots, _tableau, _date, _vrai_faux, _extraire, _nombre_seul, _filtrer, _remplacer]
+# Traduire : la consigne « Réponds en français » suit toujours la demande, mais la traduction, elle, est dans l'autre langue.
+JOURS_L = {"anglais": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], "espagnol": ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]}
+MOIS_L = {"anglais": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+          "espagnol": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]}
+JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+CHOSES_L = [("cahiers", "notebooks", "cuadernos"), ("chaises", "chairs", "sillas"), ("livres", "books", "libros"), ("chemises", "shirts", "camisas"), ("tomates", "tomatoes", "tomates"), ("clés", "keys", "llaves")]
+
+
+def _traduire_date(h):
+    langue, i, j, m = h.choice(["anglais", "espagnol"]), h.randrange(7), h.randint(2, 28), h.randrange(12)
+    rep = f"{JOURS_L[langue][i]} {j} {MOIS_L[langue][m]}" if langue == "anglais" else f"{JOURS_L[langue][i]} {j} de {MOIS_L[langue][m]}"
+    return f"{h.choice(['Traduis en', 'Comment dit-on en'])} {langue} : « {JOURS_FR[i]} {j} {MOIS[m]} »", rep
+
+
+def _traduire_phrase(h):
+    langue, n, (f, en, es) = h.choice(["anglais", "espagnol"]), h.randint(2, 60), h.choice(CHOSES_L)
+    return h.choice([
+        (f"Traduis en {langue} : « J'ai {n} {f}. »", f"I have {n} {en}." if langue == "anglais" else f"Tengo {n} {es}."),
+        (f"Mets cette phrase en {langue} : « Nous voulons {n} {f}. »", f"We want {n} {en}." if langue == "anglais" else f"Queremos {n} {es}."),
+        (f"Traduis en français : « {'I have' if langue == 'anglais' else 'Tengo'} {n} {en if langue == 'anglais' else es}. »", f"J'ai {n} {f}.")])
+
+
+CONSIGNES = [_nombre_exact, _json, _tri_nombres, _tri_mots, _tableau, _date, _vrai_faux, _extraire, _nombre_seul, _filtrer, _remplacer, _traduire_date, _traduire_phrase]
 
 
 # ------------------------------------------------------------------------------------------ logique
@@ -178,7 +200,35 @@ def _boites(h):
             f"{a} n'a ni {qui[b]} ni {qui[c]}, donc {a} a {qui[a]}. Il reste {' et '.join(sorted((qui[b], qui[c])))}. {b} n'a pas {qui[c]}, donc {b} a {qui[b]}. {c} a donc {qui[c]}.")
 
 
-LOGIQUE = [_coupes, _poteaux, _ouvriers, _si_alors, _course, _horaire, _boites]
+def _rebours(h):
+    reste, donne = h.randint(3, 20), h.randint(2, 12)
+    avant = reste + donne
+    return (f"{h.choice(PRENOMS)} dépense la moitié de ses jetons, puis en perd {donne}. Il en reste {reste}. Combien de jetons y avait-il au départ ?",
+            f"Je remonte depuis la fin. Avant d'en perdre {donne} : {reste} + {donne} = {avant}. C'est la moitié du départ, donc {avant} × 2 = {avant * 2} jetons. Vérification : {avant * 2} ÷ 2 = {avant}, puis {avant} − {donne} = {reste}.")
+
+
+def _ensembles(h):
+    deux, seul_a, seul_b, aucun = h.randint(2, 9), h.randint(3, 15), h.randint(3, 15), h.randint(1, 8)
+    a, b, total = deux + seul_a, deux + seul_b, deux + seul_a + seul_b + aucun
+    x, y = h.sample(["le thé", "le café", "le lait", "le jus de mangue"], 2)
+    return (f"Dans un groupe de {total} personnes, {a} aiment {x}, {b} aiment {y} et {deux} aiment les deux. Combien n'aiment ni l'un ni l'autre ?",
+            f"Les {deux} qui aiment les deux sont comptées deux fois. Au moins une boisson : {a} + {b} = {a + b}, puis {a + b} − {deux} = {a + b - deux}. Aucune des deux : {total} − {a + b - deux} = {aucun}.")
+
+
+def _tiroir(h):
+    couleurs, k = h.randint(2, 6), h.choice([2, 3])
+    return (f"Un sac contient beaucoup de billes de {couleurs} couleurs différentes. Sans regarder, combien faut-il en prendre pour être sûr d'en avoir {k} de la même couleur ?",
+            f"Dans le pire des cas, on a d'abord {k - 1} bille{'s' if k > 2 else ''} de chaque couleur : {couleurs} × {k - 1} = {couleurs * (k - 1)}. La suivante complète forcément une couleur : {couleurs * (k - 1)} + 1 = {couleurs * (k - 1) + 1} billes.")
+
+
+def _somme_future(h):
+    (x, y), a, b, n = h.sample(PRENOMS, 2), h.randint(5, 30), h.randint(5, 30), h.randint(2, 15)
+    s = a + b + 2 * n
+    return (f"{x} a {a} ans et {y} a {b} ans. Dans combien d'années auront-ils {s} ans à eux deux ?",
+            f"Aujourd'hui : {a} + {b} = {a + b} ans. Il manque {s} − {a + b} = {2 * n} ans. Chaque année, les deux vieillissent d'un an, donc le total augmente de 2 : {2 * n} ÷ 2 = {n} ans.")
+
+
+LOGIQUE = [_coupes, _poteaux, _ouvriers, _si_alors, _course, _horaire, _boites, _rebours, _ensembles, _tiroir, _somme_future]
 
 
 # ------------------------------------------------------------------------------------------ conversations suivies : (messages…, dernière réponse)
