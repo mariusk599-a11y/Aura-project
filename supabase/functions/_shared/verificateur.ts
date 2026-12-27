@@ -133,7 +133,7 @@ const AUTRE_IA = new RegExp(String.raw`(?<!\p{L})(?:je (?:suis|fonctionne|m['’
 export function soiFaux(texte: string, vue: boolean): { texte: string; n: number } {
   let n = 0, ditVue = false, ditNom = false;
   const net = texte.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/(?:[^.!?\n]|\.(?=\p{L}|\d))+[.!?]*(?: |(?=\n)|$)/gu, (ph) => {
-    const nu = ph.replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ""), anglais = /(?<![\w'])I(?:['’]m)? /.test(nu), bord = (v: string) => `${/^\s*/.exec(ph)![0]}${v}${/ $/.test(ph) ? " " : ""}`;
+    const nu = ph.replace(/\*\*|__/g, "").replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ""), anglais = /(?<![\w'])I(?:['’]m)? /.test(nu), bord = (v: string) => `${/^\s*/.exec(ph)![0]}${v}${/ $/.test(ph) ? " " : ""}`;
     if (AUTRE_IA.test(nu)) { n++; if (ditNom) return ""; ditNom = true; return bord(anglais ? "I'm Aura, and I rely on several AI models, chosen for each request." : "Je suis Aura, et je m'appuie sur plusieurs modèles d'IA, choisis selon la demande."); }
     if (!VUE_NIEE.test(nu) && !(vue && CETTE_VUE_NIEE.test(nu))) return ph;
     n++; if (ditVue || /\?\s*$/.test(ph)) return ""; ditVue = true;
@@ -141,6 +141,21 @@ export function soiFaux(texte: string, vue: boolean): { texte: string; n: number
   })).join("");
   return { texte: n ? net.replace(/\n{3,}/g, "\n\n").trim() : texte, n };
 }
+// ─── Origine d'Aura : aucune société ni aucun site inventé ───
+const NOM_PROPRE = String.raw`(?:\*\*|«\s?|"|“)?(\p{Lu}[\p{L}\d]{2,}(?:[ -]\p{Lu}[\p{L}\d]+)*)`;
+const LIEN_DIT = String.raw`(?:intégrée?|appart(?:ient|enant)|(?:développée?|créée?|conçue?|éditée?|proposée?|hébergée?|exploitée?|détenue?)(?= )|produit|projet|service|filiale|chatbot|site|page d['’]accueil|belongs|developed|created|owned|built|product)`;
+const ORIGINE_DITE = [new RegExp(String.raw`(?<!\p{L})Aura(?!\p{L})[^.!?\n]{0,90}?(?<!\p{L})${LIEN_DIT} (?:[^.!?\n]{0,40}? )?(?:à|par|de|du|chez|to|by|of|from) (?:la |le |l['’]|the )?(?:société |entreprise |projet |groupe |site |company )?${NOM_PROPRE}`, "gu"),
+  new RegExp(String.raw`(?<!\p{L})(?:[Jj]e (?:fais partie|appartiens)|(?:[Jj]e suis|[Jj]['’]ai été|I was|I am|I['’]m)(?: (?:une?|an?) [^.!?\n]{0,40}?)? (?:intégrée?|développée?|créée?|conçue?|éditée?|proposée?|hébergée?|developed|created|built|made|owned)) (?:à|par|de|du|chez|to|by) (?:la |le |l['’]|the )?(?:société |entreprise |projet |groupe |site |company )?${NOM_PROPRE}`, "gu"),
+  new RegExp(String.raw`(?:section|page|rubrique|chatbot|assistante?|IA) (?:« ?|"|“)?(?:\*\*)?Aura(?:\*\*)?(?: ?»|"|”)? (?:du|de la|de|chez|d['’]) ?(?:projet |site |société |entreprise )?${NOM_PROPRE}`, "gu")];
+/** Le nom d'un propriétaire d'Aura que ni la personne ni une source n'a cité ; sinon rien. */
+export function origineFausse(texte: string, connus: string): string | null {
+  const nu = texte.replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/^>.*$/gm, " "), su = connus.toLowerCase();
+  for (const r of ORIGINE_DITE) for (const m of nu.matchAll(r)) if (!/(?<!\p{L})(?:ne|n['’]|not|pas|aucun\p{L}*)(?!\p{L})/iu.test(m[0]) && !/^(?:Aura|Core|Premium|Internet|Abidjan|Afrique|Côte|IA|AI|Europe|France|Monde)(?!\p{L})/iu.test(m[1]) && !su.includes(m[1].toLowerCase())) return m[1];
+  return null;
+}
+export const reponseOrigine = (langue: string, dirige: boolean): string => /^(?:fr|français)/i.test(langue)
+  ? `Aura, c'est moi, et c'est l'application où vous m'écrivez en ce moment. C'est un projet indépendant : il n'appartient à aucune autre entreprise ni à aucun autre site.${dirige ? " C'est votre projet." : ""} D'autres projets portent aussi le nom « Aura », sans aucun lien avec moi.\n\nSi j'ai dit autre chose plus tôt, c'était une erreur de ma part.`
+  : `Aura is me, and it is the app you are using right now. It is an independent project: it does not belong to any other company or website.${dirige ? " It is your project." : ""} Other projects are also called “Aura”; they are unrelated to me.\n\nIf I said otherwise earlier, that was my mistake.`;
 /** Une phrase qui annonce une action sans preuve est remplacée par ce qui est vrai. */
 export function actionsFausses(texte: string, p: Preuves): { texte: string; n: number } {
   let n = 0, image = false;

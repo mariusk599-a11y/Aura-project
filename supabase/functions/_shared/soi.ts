@@ -11,14 +11,25 @@ const SUR_MOI = /^[^\p{L}]*(?:(?:bonjour|salut|bonsoir|aura|dis|dis[- ]moi|alors
 /** Question courte et entière sur ce qu'Aura sait de la personne. */
 export const demandeSurMoi = (m: string) => m.length < 120 && SUR_MOI.test(m.trim());
 const AUDIO = mot("(?:message|note|m[ée]mo)s? (?:vocal\\p{L}*|vicale?s?|audio)|en (?:audio|vocal)|fichier audio");
-export const parleDAura = (m: string) => SOI.test(m);
+// Constaté le 27/12/2026 : « Aura appartient à un autre projet ? » n'apportait aucun fait, et le modèle inventait un propriétaire, un site et un dépôt.
+// « Aura » est aussi un verbe (« il aura un projet ») : le nom doit être sujet d'un verbe d'état, ou suivre un verbe de création.
+const VERBE = "(?:appart[ei]\\p{L}*|(?:est|c['’]est|vient|existe|fait partie|a [ée]t[ée] (?:cr[ée]{1,2}|con[çc]u|d[ée]velopp[ée]|invent[ée]|fait)|is|belongs|was (?:made|created|built))(?!\\p{L}|-ce))";
+const ORIGINE = [new RegExp(`(?<!\\p{L})(?<!(?:il|elle|on|qui|y|n['’]|l['’]|en|nous) ?)aura (?:ai |ia )?(?:n['’]? ?)?${VERBE}`, "iu"),
+  mot("(?:cr[ée]{1,2}e?s?|cr[ée]ateur|cr[ée]atrice|fondateur|fondatrice|propri[ée]taire|d[ée]velopp[ée]e?|con[çc]ue?|fabriqu[ée]e?|invent[ée]e?|derri[èe]re|c['’]est quoi|qu['’]est[- ]ce que|who (?:made|created|owns|built)) (?:de |d['’])?aura(?! (?:une?|des?|l[ea]s?|pas|fait|[ée]t[ée])(?!\\p{L}))"),
+  mot("qui (?:est[- ]ce qui )?(?:t['’ ]?a|vous a) (?:cr[ée]{1,2}|fait|con[çc]u|d[ée]velopp|invent|programm|fabriqu)\\p{L}*|(?:tu|vous) (?:appartiens|appartenez|viens d['’]o[ùu]|as [ée]t[ée] (?:cr[ée]{1,2}|con[çc]u|d[ée]velopp[ée])\\p{L}*)|(?:à|a) qui (?:tu )?appartiens|(?:ton|ta|votre) (?:cr[ée]at\\p{L}+|fondat\\p{L}+|propri[ée]taire|d[ée]velopp\\p{L}+|entreprise|soci[ée]t[ée])|je parle de toi,? aura|who (?:made|created|built|owns) you|(?:avec )?quel(?:le)?s? (?:ia|mod[èe]les?(?: d['’]ia)?) (?:tu |est[- ]ce que tu )?utilises?|(?:tu|vous) (?:fonctionne[sz]?|marche[sz]?|tourne[sz]?|utilise[sz]?) (?:avec |sur |gr[âa]ce [àa] )?(?:quel(?:le)?s?|quoi)(?: (?:ia|mod[èe]les?))?"),
+];
+/** Une page web sur un autre « Aura » ne justifie un propriétaire que si la personne parle bien de cet autre Aura. */
+export const homonymeDemande = (m: string) => /(?<!\p{L})aura(?!\p{L})/iu.test(m) && !demandeOrigine(m);
+export const demandeOrigine = (m: string) => ORIGINE.some((r) => r.test(m));
+export const parleDAura = (m: string) => SOI.test(m) || demandeOrigine(m);
 /** Un nom de modèle ou de logiciel enregistré comme prénom ne sert pas à appeler quelqu'un. */
 export const prenomValable = (n: string | null | undefined): string | null => n && !/(?<!\p{L})(?:qwen|gpt|chatgpt|llama|mistral|gemini|claude|deepseek|groq)[\s-]*\d|(?<!\p{L})(?:qwen|gpt|chatgpt|llama|deepseek|aura)(?!\p{L})/iu.test(n) ? n : null;
 export const demandeAudio = (m: string) => AUDIO.test(m);
 
 export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
   const out: string[] = [];
-  if (parleDAura(message)) {
+  if (demandeOrigine(message)) out.push(`[Qui est Aura, faits exacts : Aura, c'est toi, et c'est l'application où la personne t'écrit en ce moment. C'est un projet indépendant et gratuit, créé par son propre fondateur. Il n'appartient à aucune autre entreprise, aucun autre site ni aucun autre projet, et n'a ni « portail développeur » ni clé API publique. ${o.admin ? "La personne qui t'écrit dirige Aura : c'est son projet, dis-le-lui clairement si elle en doute." : "Tu ne connais pas l'identité du fondateur : ne la devine pas."} Tu t'appuies sur plusieurs modèles d'IA, choisis selon la demande, sans en nommer. D'autres choses dans le monde portent le nom « Aura » : elles n'ont aucun lien avec toi. Si tu as écrit autre chose plus haut dans la conversation, c'était faux : corrige-le en une phrase.]`);
+  if (SOI.test(message)) {
     out.push(`[La personne parle de toi. Faits exacts, qui remplacent ce que tu aurais dit plus tôt dans la conversation :
 - Internet : tu fais des recherches sur le web et dans l'actualité quand la question le demande, et tu lis les liens envoyés.
 - Voix : on peut te parler et t'entendre avec la conversation orale, dicter un message et écouter chaque réponse.
