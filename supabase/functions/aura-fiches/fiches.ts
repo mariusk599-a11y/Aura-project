@@ -22,7 +22,7 @@ import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.t
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
 import { OUTILS } from "../_shared/outils.ts";
-import { actionsFausses, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, sansNegation, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, REPONSE_WEB, sansNegation, webNie, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { consigneEchecs, direFiche, ficheDocument } from "../_shared/mission.ts";
@@ -32,7 +32,7 @@ import { lireTables } from "../_shared/donnees.ts";
 import { chiffresLisibles, consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, messagesControle, messagesPlan, planDeCore, type Plan, pointsOublies } from "../_shared/noyau.ts";
 import { consigneComportement, CONSIGNE_FORME, formeImposee, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
-import { consigneSoi, demandeAudio, homonymeDemande, demandeSurMoi, parleDAura, prenomValable } from "../_shared/soi.ts";
+import { consigneSoi, demandeAudio, homonymeDemande, demandeSurMoi, douteCapacite, parleDAura, prenomValable } from "../_shared/soi.ts";
 import { consigneDejaFixe, consigneProjet, consignePasse, dejaFixe, motsSujet, sujetASoi, parleDuPasse, type Passe, periodeDite, rappelCourt } from "../_shared/memoire.ts";
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { consigneLocale, langueLocale, langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
@@ -74,7 +74,7 @@ import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentatio
 import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
 import { CONSIGNE_APERCU, consigneLien, consigneSite, findLinks, liensUtiles, parleDuSite, siteDuFil, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
-import { chercherPhoto, demandePhotos, lireSujets, photoConvient, photosDisponibles, PHOTOS_SYSTEM } from "../_shared/photos.ts";
+import { chercherPhoto, lireSens, photoConvient, photosDisponibles, questionDImage, secoursSens, secoursSujets, type Sens, SENS_SYSTEM, trouverPhoto } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
 import { aRefaire, etatVideo, parleDeLaVideo, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
@@ -931,6 +931,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return second;
   };
   let planSuite: ImagePlan | null = null;
+  // Images : ce que la personne veut est compris dans la discussion entière, pas reconnu à un verbe.
+  const lireLeSens = async (): Promise<Sens | null> => {
+    const r = await hostedChat([{ role: "system", content: SENS_SYSTEM }, ...echanges.slice(-6).map((m) => ({ role: m.role, content: sansNegation(alleger(m.content)).slice(0, 700) }) as ChatMessage), { role: "user", content: body.message }], () => {}, { eco: true, effort: "low", temperature: 0, maxTokens: 500, maxChars: 1500, timeoutMs: 7000, deadlineMs: 7000 }).then((x) => lireSens(x.text), () => null);
+    const sens = r ?? { action: douteCapacite(body.message) ? "question" : secoursSens(body.message), sujets: secoursSujets(body.message), raison: "" } as Sens;
+    console.log("aura-sens-image", JSON.stringify({ action: sens.action, sujets: sens.sujets.length, secours: !r })); return sens;
+  };
+  let sens: Sens | null = null;
   // Créer une application : quelques questions, un plan à valider, puis la fabrication.
   const appli = body.voice || body.images?.length || !hostedAvailable() ? null : etapeApplication(compris && !avant.aura ? compris : body.message, echanges);
   const planLibre = appli?.etape === "construire" && appli.plan.genre === "libre" ? appli.plan : null;
@@ -997,13 +1004,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (!body.images?.length && demandeCapacite(body.message)) {
     answer = { text: REPONSE_CAPACITE, sources: [] };
     used = "capacites";
-  } else if (!film && !montage && !due && sansPiece && !IMAGE_REQUEST.test(body.message) && demandePhotos(body.message) && photosDisponibles() && hostedAvailable() && store.saveImage) {
+  } else if (!film && !montage && !reponse && !forbiddenRequest(body.message) && !fichier && !appli && !auFil && sansPiece && !demandeCreation(body.message) && hostedAvailable() && store.saveImage && !IMAGE_REQUEST.test(body.message) && questionDImage(body.message, echanges) && ["trouver", "refus"].includes((sens = await lireLeSens())?.action ?? "")) {
     answer = { text: "", sources: [] };
     used = "photos";
   } else if ((film || montage) && hostedAvailable()) {
     answer = { text: "", sources: [] };
     used = film ? "film" : "montage";
-  } else if (hostedAvailable() && imagesAvailable() && !(!body.voice && demandeCreation(body.message) === "maquette") && (reponse === "image" || !IMAGE_REQUEST.test(body.message) && (due || suiteImage(body.message, avant))) && !forbiddenRequest(body.message)
+  } else if (hostedAvailable() && imagesAvailable() && !(!body.voice && demandeCreation(body.message) === "maquette") && (reponse === "image" || !IMAGE_REQUEST.test(body.message) && (sens ? sens.action === "creer" : due || suiteImage(body.message, avant))) && !forbiddenRequest(body.message)
     && (planSuite = await planImage().then((p) => (!p.ok && p.autre ? null : p)).catch(() => null))) {
     answer = { text: "", sources: [] };
     used = "image";
@@ -1219,15 +1226,16 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       try {
         if (forbiddenRequest(body.message)) throw new Refus(fr ? "Je ne peux pas montrer ce type d'image." : "I can't show this kind of image.");
         if (!await quota()) throw new Refus(fr ? "Vous avez atteint la limite de demandes pour aujourd'hui. Revenez demain !" : "You have reached today's limit. Come back tomorrow!");
-        const { sujets, raison } = lireSujets((await hostedChat([{ role: "system", content: PHOTOS_SYSTEM }, ...echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 700) }) as ChatMessage), { role: "user", content: body.message }], () => {}, { eco: true, effort: "low", temperature: 0, maxTokens: 500, maxChars: 1500, timeoutMs: 15000 })).text);
-        if (!sujets.length) throw new Refus(raison || (fr ? "Des images de quoi ? Dites-moi le sujet et je vous montre de vraies photos." : "Pictures of what? Tell me the subject and I will show you real photos."));
+        if (sens?.action === "refus") throw new Refus(sens.raison || (fr ? "Je ne peux pas montrer cette image." : "I can't show this picture."));
+        const sujets = sens?.sujets ?? [];
+        if (!sujets.length) throw new Refus(fr ? "Des images de quoi ? Dites-moi le sujet et je vous montre de vraies photos." : "Pictures of what? Tell me the subject and I will show you real photos.");
         const trouvees = await Promise.all(sujets.map(async (s) => {
-          const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, memoire: store }).catch(() => null);
+          const p = await trouverPhoto(s, { langue: fr ? "fr" : "en", memoire: store });
           return p ? { s, p, chemin: await store.saveImage!(user.id, p.octets) } : { s, p: null, chemin: "" };
         }));
         const vues = trouvees.filter((t) => t.p), manque = trouvees.filter((t) => !t.p).map((t) => t.s.nom);
         if (!vues.length) throw new Refus(fr ? `Je n'ai pas trouvé de vraie photo pour : ${manque.join(", ")}. Je peux créer une image à la place : dites « Crée une image de ${manque[0]} ».` : `I found no real photo for: ${manque.join(", ")}. I can create one instead: say “Create an image of ${manque[0]}”.`);
-        text = `${fr ? "Voici de vraies photos existantes ; je ne les ai pas créées." : "Here are real existing photos; I did not create them."}\n\n${vues.map(({ s, p, chemin }) => `**${s.nom}**\n\n![Photo existante de ${p!.auteur}](aura-file:${chemin})\n\n${fr ? "Photo de" : "Photo by"} ${p!.auteur}, ${fr ? "sur" : "on"} [Pixabay](${p!.page}).`).join("\n\n")}${manque.length ? `\n\n${fr ? "Rien trouvé pour" : "Nothing found for"} : ${manque.join(", ")}.` : ""}`;
+        text = `${fr ? "Voici de vraies photos existantes ; je ne les ai pas créées." : "Here are real existing photos; I did not create them."}\n\n${vues.map(({ s, p, chemin }) => `**${s.nom}**\n\n![Photo existante de ${p!.auteur}](aura-file:${chemin})\n\n${fr ? "Photo de" : "Photo by"} ${p!.auteur}, ${fr ? "sur" : "on"} [${p!.source}](${p!.page})${p!.licence ? `, ${p!.licence}` : ""}.`).join("\n\n")}${manque.length ? `\n\n${fr ? "Rien trouvé pour" : "Nothing found for"} : ${manque.join(", ")}.` : ""}`;
       } catch (e) {
         text = e instanceof Refus ? e.message : fr ? "La recherche de photos n'a pas abouti cette fois-ci. Réessayez dans un instant." : "The photo search did not work this time. Please try again in a moment.";
         if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "photos").catch(() => {});
@@ -1501,7 +1509,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const rappel = discute ? rappelCourt(passees, { tz: fuseau }).slice(0, 1400) : "";
     const fixes = suivre ? dejaFixe(passees, body.message, { tz: fuseau, budget: body.voice ? 500 : 900 }) : [], noteFixe = consigneDejaFixe(fixes);
     const notePasse = dePasse && rappelPermis ? consignePasse(passees, { tz: fuseau, periode, mots: motsPasse, budget: body.voice ? 1800 : 3600 }) : "";
-    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech, photos: photosDisponibles() })].filter(Boolean).join("\n")
+    const doute = sens?.action === "question";
+    const soi = notePasse || deSoi || doute || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : doute && !deSoi ? "tes capacités" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech, photos: true })].filter(Boolean).join("\n")
       : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
@@ -1740,6 +1749,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           const maitre = fichier || body.attachment_text ? null : origineFausse(out.text, `${messages.filter((m) => m.role === "user").map((m) => m.content).join("\n")}\n${body.message}\n${homonymeDemande(body.message) ? found.map((x) => `${x.title ?? ""} ${x.snippet ?? ""} ${x.url ?? ""}`).join("\n") : ""}`);
           if (maitre) { out.text = reponseOrigine(langueReponse(body.message, [], body.lang) ?? "français", showTech); constats.push({ controle: "execution", etat: "corrige" }); console.log("aura-origine-fausse"); }
           // « Je ne peux pas créer de vidéo » : le modèle nie ce que l'application fait ; la vérité remplace sa réponse.
+          if (!fichier && !capaciteNiee(out.text) && webNie(out.text)) { out.text = REPONSE_WEB; constats.push({ controle: "execution", etat: "corrige" }); console.log("aura-capacite-niee web"); }
           if (!fichier && capaciteNiee(out.text)) { out.text = filmAvant ? etatVideo(filmAvant, langueReponse(body.message, [], body.lang) ?? "français", photosDisponibles()) : REPONSE_CAPACITE; constats.push({ controle: "execution", etat: "corrige" }); console.log("aura-capacite-niee"); }
           const tus = body.voice || out.coupe ? [] : echecsTus(out.text, { reprises: agir.reprises, faits: agir.faits, recent: change });
           if (tus.length) { out.text += `\n\n${direEchecs(tus, /^fr/i.test(langueReponse(body.message, [], body.lang) ?? "fr"))}`; constats.push({ controle: "execution", etat: "reserve" }); }

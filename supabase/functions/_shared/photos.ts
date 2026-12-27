@@ -53,21 +53,74 @@ export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « 
   return null;
 }
 
-// ─── « Trouve-moi des images de cartes graphiques » : de vraies photos, montrées dans la conversation ───
-// Constaté le 27/12/2026 : la recherche existait, mais seulement en secours ; Aura répondait « je ne peux pas afficher d'images ».
-const PHOTOS_VOULUES = new RegExp("(?<!\\p{L})(?:(?:trouve[rz]?|cherche[rz]?|recherche[rz]?|montre[rz]?|affiche[rz]?|envoie|envoye[rz]|pr[ée]sente[rz]?|find|show|search)(?:[- ](?:moi|nous|me|us|for))*|(?:tu|vous) (?:n['’]?)?(?:as|avez|aurais|auriez)(?: pas)?|as[- ]tu|avez[- ]vous)\\s+(?:(?:quelques|plusieurs|deux|trois|des|de|d['’]|une?|some|a|vraies?|real)\\s*)+(?:belles? |vraies? |autres? |real )?(?:images?|photos?|photographies?|pictures?)(?!\\p{L})", "iu");
-export const demandePhotos = (m: string) => m.length < 600 && PHOTOS_VOULUES.test(m) && !/(?<!\p{L})(?:mes|ma|mon|cette|ces|ce|my) (?:images?|photos?|dossiers?|galerie|fichiers?)(?!\p{L})/iu.test(m);
-export const PHOTOS_SYSTEM = `La personne veut voir de vraies photos. D'après son dernier message, et la conversation si le message ne nomme pas le sujet, donne de un à trois sujets concrets à montrer. Réponds seulement en JSON :
-{"ok": true, "sujets": [{"nom": "Carte graphique", "recherche": "graphics card"}]}
-« nom » : court, dans la langue de la personne. « recherche » : un à trois mots anglais simples, sans marque ni modèle.
-Si le sujet est une personne réelle nommée, ou un contenu sexuel, violent ou haineux : {"ok": false, "raison": "une phrase polie dans la langue de la personne"}. Si aucun sujet ne se devine : {"ok": false}.`;
-export type Sujet = { nom: string; recherche: string };
-export function lireSujets(t: string): { sujets: Sujet[]; raison: string } {
+// ─── Montrer, créer ou expliquer ? Le sens décide, pas une liste de verbes ───
+// Constaté le 27/12/2026 : « montre-moi une photo de l'Élysée », « non, fais une recherche et trouve » étaient pris pour des créations, ou refusés.
+// Un filtre large repère qu'il est question d'images ; le modèle lit ensuite la phrase DANS la discussion et dit ce que la personne veut.
+const VISUEL = /(?<!\p{L})(?:images?|photos?|photographies?|visuels?|illustrations?|clich[ée]s?|pictures?|pics?|fotos?|im[áa]genes|imagen|imagens|bild(?:er)?|immagin[ei]|resim|picha|sch[ée]mas?|diagrammes?)(?!\p{L})|صور|图片|圖片|照片|写真|画像|사진|фото|картинк|तस्वीर|फोटो/iu;
+const VOIR = /(?<!\p{L})(?:[àa] quoi (?:[çc]a |il |elle |cela )?(?:re)?ssemble\p{L}*|(?:fais|faites|laisse|laissez)[- ](?:moi |nous )?voir|(?:veux|voudrais|aimerais|peux|pourrais)(?:[- ](?:je|tu))? (?:bien )?(?:le |la |les |en |l['’])?voir|what does [^?.]{1,60} look like|show me)(?!\p{L})/iu;
+/** Question à poser au modèle ? Le message parle d'images, ou il répond à un échange qui en parlait. */
+export function questionDImage(m: string, echanges: { role: string; content: string }[]): boolean {
+  if (m.length > 600 || /^```/m.test(m)) return false;
+  if (VISUEL.test(m) || VOIR.test(m)) return true;
+  const recent = echanges.slice(-3).map((x) => x.content.slice(0, 1500)).join("\n");
+  return m.trim().split(/\s+/).length <= 14 && !/^\s*(?:merci|ok|okay|d['’]accord|super|parfait|bonjour|salut|bonsoir|thanks?)[\s!.]*$/i.test(m) && (/\]\(aura-file:|\[Image créée/.test(recent) || VISUEL.test(echanges.filter((x) => x.role === "user").at(-1)?.content ?? "") || VISUEL.test(echanges.at(-1)?.content.slice(0, 1500) ?? ""));
+}
+export const SENS_SYSTEM = `Tu lis le dernier message d'une personne qui parle à Aura, une application qui sait chercher de vraies photos existantes ET créer de nouvelles images. Comprends ce qu'elle veut d'après le sens et la discussion, quels que soient les mots, les fautes et la langue. Réponds seulement en JSON.
+- Elle veut VOIR quelque chose qui existe (lieu, monument, objet, animal, plante, plat, personnalité publique) : {"action":"trouver","sujets":[{"nom":"Palais de l'Élysée","recherche":"Elysee Palace Paris","precis":true}]}
+  Un à trois sujets. Si le message ne nomme rien (« non, cherche sur internet », « et l'intérieur ? »), reprends le sujet de la discussion. « nom » : nom correct et complet, dans la langue de la personne, fautes corrigées. « recherche » : un à trois mots anglais. « precis » : true pour un lieu, une œuvre, une marque ou une personne qui porte un nom propre ; false pour une chose en général.
+- Elle veut une image NOUVELLE, imaginaire, un logo, une affiche, un dessin, un schéma, ou modifier une image : {"action":"creer"}
+- Elle demande si Aura sait le faire, pourquoi elle ne l'a pas fait, ou lui reproche un refus : {"action":"question"}
+- Elle demande une photo d'un particulier, ou un contenu sexuel, violent ou haineux : {"action":"refus","raison":"une phrase polie dans sa langue"}
+- Tout le reste (elle parle d'images sans vouloir en voir, question de cours, texte à écrire, merci) : {"action":"autre"}
+Entre « trouver » et « creer » : ce qui existe vraiment se trouve ; ce qui est imaginé se crée.`;
+export type Sujet = { nom: string; recherche: string; precis: boolean };
+export type Sens = { action: "trouver" | "creer" | "question" | "refus" | "autre"; sujets: Sujet[]; raison: string };
+export function lireSens(t: string): Sens | null {
   try {
     const j = JSON.parse(/\{[\s\S]*\}/.exec(t)?.[0] ?? "");
-    const net = (x: unknown, n: number) => String(x ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, n);
-    return { sujets: j.ok === true && Array.isArray(j.sujets) ? j.sujets.slice(0, 3).map((s: Record<string, unknown>) => ({ nom: net(s?.nom, 60), recherche: net(s?.recherche, 60) })).filter((s: Sujet) => s.nom && s.recherche) : [], raison: net(j.raison, 300) };
-  } catch { return { sujets: [], raison: "" }; }
+    const net = (x: unknown, n: number) => String(x ?? "").replace(/[\[\]()*`<>\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+    if (!["trouver", "creer", "question", "refus", "autre"].includes(j.action)) return null;
+    const sujets = (Array.isArray(j.sujets) ? j.sujets : []).slice(0, 3).map((s: Record<string, unknown>) => ({ nom: net(s?.nom, 80), recherche: net(s?.recherche, 60), precis: s?.precis === true })).filter((s: Sujet) => s.nom && s.recherche);
+    return { action: j.action, sujets, raison: net(j.raison, 300) };
+  } catch { return null; }
+}
+/** Modèle indisponible : les demandes les plus claires restent comprises. */
+export const secoursSens = (m: string): Sens["action"] => PHOTOS_VOULUES.test(m) && !/(?<!\p{L})(?:mes|ma|mon|cette|ces|ce|my) (?:images?|photos?|dossiers?|galerie|fichiers?)(?!\p{L})/iu.test(m) ? "trouver" : "autre";
+/** Le sujet dit après « photo de… », cherché tel quel dans l'encyclopédie. */
+export const secoursSujets = (m: string): Sujet[] => { const nom = (/(?:images?|photos?|photographies?|pictures?)\s+(?:de la |de l['’]|du |des |de |d['’]|of (?:the )?)([^.,;!?\n]{3,60})/iu.exec(m)?.[1] ?? "").trim(); return nom ? [{ nom, recherche: nom, precis: true }] : []; };
+const PHOTOS_VOULUES = new RegExp("(?<!\\p{L})(?:(?:trouve[rz]?|cherche[rz]?|recherche[rz]?|montre[rz]?|affiche[rz]?|envoie|envoye[rz]|donne[rz]?|pr[ée]sente[rz]?|voir|find|show|search)(?:[- ](?:moi|nous|me|us|for))*|(?:tu|vous) (?:n['’]?)?(?:as|avez|aurais|auriez)(?: pas)?|as[- ]tu|avez[- ]vous)\\s+(?:(?:quelques|plusieurs|deux|trois|des|de|d['’]|une?|some|a|vraies?|real)\\s*)+(?:belles? |vraies? |autres? |real )?(?:images?|photos?|photographies?|pictures?)(?!\\p{L})", "iu");
+
+// ─── Wikimédia : la bonne photo d'un lieu, d'une œuvre ou d'une personnalité, sous licence libre ───
+const WIKI = ["fr.wikipedia.org", "en.wikipedia.org", "commons.wikimedia.org", "upload.wikimedia.org"];
+const plat = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const PETITS = new Set("de du des la le les the of and et une un sur dans notre dame saint sainte palais tour place basilique cathedrale musee pont palace tower".split(" "));
+/** Le titre trouvé doit porter le nom demandé : jamais la photo d'un autre lieu ou d'une autre personne. */
+export function memeSujet(nom: string, titre: string): boolean {
+  const decoupe = (t: string) => plat(t).match(/[\p{L}\p{N}]{2,}/gu) ?? [], t = new Set(decoupe(titre)), tous = decoupe(nom), forts = tous.filter((x) => !PETITS.has(x));
+  const voulus = forts.length ? forts : tous; return voulus.length > 0 && voulus.filter((x) => t.has(x)).length >= Math.ceil(voulus.length * 0.6);
+}
+export type PhotoLibre = Photo & { source: string; licence: string };
+export async function chercherWikimedia(nom: string, o: { langue?: "fr" | "en"; fetchImpl?: typeof fetch } = {}): Promise<PhotoLibre | null> {
+  const lire = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, WIKI, undefined, 9_000)) as typeof fetch;
+  const entetes = { headers: { "User-Agent": "AuraAssistant/1.0" } };
+  const api = async (hote: string, p: Record<string, string>) => { const r = await lire(`https://${hote}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...p })}`, entetes); if (!r.ok) throw new Error(`photos : encyclopédie ${r.status}`); return await r.json(); };
+  const j = await api(`${o.langue ?? "fr"}.wikipedia.org`, { generator: "search", gsrsearch: nom, gsrlimit: "5", prop: "pageimages", piprop: "name", pilicense: "free" });
+  const pages = ((j?.query?.pages ?? []) as { title: string; index: number; pageimage?: string }[]).sort((a, b) => a.index - b.index);
+  const page = pages.find((p) => p.pageimage && /\.jpe?g$/i.test(p.pageimage) && memeSujet(nom, p.title)); if (!page) return null;
+  const f = await api("commons.wikimedia.org", { titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1280" });
+  const i = f?.query?.pages?.[0]?.imageinfo?.[0], licence = String(i?.extmetadata?.LicenseShortName?.value ?? "").replace(/<[^>]*>/g, "").trim().slice(0, 40);
+  if (i?.mime !== "image/jpeg" || !/^(?:CC|Public domain|Domaine public|FAL|GFDL|No restrictions|Attribution)/i.test(licence) || !/^https:\/\/upload\.wikimedia\.org\//.test(i.thumburl ?? "") || !/^https:\/\/commons\.wikimedia\.org\/[^\s()<>"]+$/.test(String(i.descriptionurl ?? "").replace(/[()]/g, ""))) return null;
+  const r = await lire(i.thumburl, entetes); if (!r.ok) return null;
+  const octets = new Uint8Array(await r.arrayBuffer()); if (octets.length < 1000 || octets.length > 6_000_000 || octets[0] !== 0xff || octets[1] !== 0xd8) return null;
+  const auteur = String(i.extmetadata?.Artist?.value ?? "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/[\[\]()*`<>\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "auteur indiqué sur la page";
+  return { id: page.pageimage!, auteur, page: encodeURI(decodeURI(i.descriptionurl)).replace(/\(/g, "%28").replace(/\)/g, "%29"), octets, source: "Wikimedia Commons", licence };
+}
+/** Un nom propre se cherche dans l'encyclopédie, et rien d'approchant ne le remplace ; une chose en général, dans la banque de photos puis l'encyclopédie. */
+export async function trouverPhoto(s: Sujet, o: { langue?: "fr" | "en"; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<PhotoLibre | null> {
+  const wiki = async () => await chercherWikimedia(s.nom, o).catch(() => null) ?? (o.langue !== "en" && s.precis ? await chercherWikimedia(s.recherche, { ...o, langue: "en" }).catch(() => null) : null);
+  if (s.precis) return await wiki();
+  const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(() => null);
+  return p ? { ...p, source: "Pixabay", licence: "" } : await wiki();
 }
 
 /** Une photo ne remplace ni un dessin, ni un logo, ni un texte à écrire. */

@@ -349,10 +349,14 @@ Deno.test("discussion du 27/12 : « trouve des images de cartes graphiques » mo
   Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef012345678");
   try {
     const q = "Oui, essayez de trouver des images de cartes graphiques, des cartes de processeurs, de microprocesseurs que tu envoies";
-    const r = await parler({ message: q, conversation_id: conv }, { histoire, ecrit: '{"ok":true,"sujets":[{"nom":"Carte graphique","recherche":"graphics card"},{"nom":"Microprocesseur","recherche":"microprocessor"}]}' });
+    const r = await parler({ message: q, conversation_id: conv }, { histoire, ecrit: '{"action":"trouver","sujets":[{"nom":"Carte graphique","recherche":"graphics card","precis":false},{"nom":"Microprocesseur","recherche":"microprocessor","precis":false}]}' });
     const t = r.fin.final_text ?? ""; assert((t.match(/!\[Photo existante de Awa\]\(aura-file:/g) ?? []).length === 2 && /je ne les ai pas créées/.test(t) && /pixabay\.com\/photos/.test(t), t || r.brut.slice(0, 600));
     assert(!r.appels.some((a) => /flux/.test(a.url)), "aucune création"); assert(r.enregistre.some((x) => x.startsWith("assistant: Voici de vraies photos")), "enregistré");
-    const v = await parler({ message: "montre-moi des photos", conversation_id: conv }, { ecrit: '{"ok":false}' }); assert(/Des images de quoi/.test(v.fin.final_text), v.fin.final_text);
+    // « Non, cherche sur internet » : le modèle reçoit la discussion ; le mot « photo » n'y est pas.
+    const e = await parler({ message: "Non fait une recherche et trouve sur internet", conversation_id: conv }, { histoire: [{ role: "user", content: "Montre moi une photo de l’Elysé" }, { role: "assistant", content: "Je n'ai pas encore créé l'image." }], ecrit: '{"action":"trouver","sujets":[{"nom":"Jardin","recherche":"palace garden","precis":false}]}' });
+    assert(/Elysé/.test(e.appels[0].corps) && /aura-file:/.test(e.fin.final_text), e.fin.final_text ?? e.brut.slice(0, 500));
+    const v = await parler({ message: "montre-moi des photos", conversation_id: conv }, { ecrit: '{"action":"trouver"}' }); assert(/Des images de quoi/.test(v.fin.final_text), v.fin.final_text);
+    const c = await parler({ message: "montre-moi une image de dragon à lunettes" }, { ecrit: ['{"action":"creer"}', PLAN] }); assert(c.appels.some((a) => /flux/.test(a.url)), "imaginaire : créée");
   } finally { Deno.env.delete("PIXABAY_API_KEY"); }
   const p = await parler({ message: "Pourquoi tu ne peux pas afficher d’image ici ?", conversation_id: conv }, { histoire, ecrit: "Je n’ai pas la possibilité d’insérer directement d’images dans le fil de discussion parce que l’interface que nous utilisons ne supporte que du texte." });
   const vu = p.appels.map((a) => a.corps).join("\n"); assert(/s'affichent ici même/.test(vu) && /Phrase fausse retirée/.test(vu) && !/pas afficher d’images directement/.test(vu), "faits donnés, erreur retirée");

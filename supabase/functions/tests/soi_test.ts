@@ -44,8 +44,8 @@ Deno.test("météo : relevé mis en mots, ville inconnue signalée", async () =>
   ok(await meteo("Zzz", faux) === null, "inconnue");
 });
 
-import { demandePhotos, lireSujets } from "../_shared/photos.ts";
-import { capaciteNiee, sansNegation } from "../_shared/verificateur.ts";
+import { chercherWikimedia, lireSens, memeSujet, questionDImage, secoursSens, secoursSujets } from "../_shared/photos.ts";
+import { capaciteNiee, sansNegation, webNie } from "../_shared/verificateur.ts";
 Deno.test("capacités mises en doute (discussion du 27/12) : Aura reçoit les faits au lieu de deviner", () => {
   for (const m of ["Pourquoi tu ne peux pas afficher d’image ici ?", "C’est faux tu peux bien le faire verifie bien", "Alors pourquoi tu as refuser de me l’envoyer ?", "Mais tu te trompe beaucoup sur tes possibilités tu devrais revoir ca", "Tu ne sais pas créer de vidéo ?", "Est-ce que tu peux afficher des images ici ?"]) {
     ok(parleDAura(m), m); ok(/s'affichent ici même/.test(consigneSoi(m, { memoire: true })), m);
@@ -53,11 +53,29 @@ Deno.test("capacités mises en doute (discussion du 27/12) : Aura reçoit les fa
   for (const m of ["Tu peux faire une recherche sur le cacao ?", "Tu peux créer une image de lion ?", "Pourquoi mon téléphone ne peut pas afficher les images ?", "Peux-tu écrire un document sur les droits ?", "Tu peux chercher des images de lion ?", "Pourquoi il a refusé le document ?", "Tu sais faire du pain ?"]) ok(!parleDAura(m), m);
   ok(!/vraies photos/.test(consigneSoi("Tu ne peux pas afficher d'image ?", { memoire: true, photos: false })), "photos non branchées");
 });
-Deno.test("« trouve des images de… » : demande de vraies photos, distincte d'une création", () => {
-  for (const m of ["Oui, essayez de trouver des images de cartes graphiques, des cartes de processeurs, de microprocesseurs que tu envoies", "Tu as des images a me presenter ?", "Montre-moi des photos de Bouaké", "cherche une photo de panneau solaire", "Find some pictures of a lion"]) ok(demandePhotos(m), m);
-  for (const m of ["Crée une image de lion", "Range mes photos", "Trouve l'erreur dans ces images", "As-tu bien dormi ?", "Tu as vu cette photo ?", "Montre-moi le code", "Les images de cartes graphiques sont lourdes"]) ok(!demandePhotos(m), m);
-  const j = lireSujets('{"ok":true,"sujets":[{"nom":"Carte](x)","recherche":"graphics card"},{"nom":"","recherche":"x"}]}'); ok(j.sujets.length === 1 && !/[\](]/.test(j.sujets[0].nom), JSON.stringify(j));
-  ok(!lireSujets("non").sujets.length && lireSujets('{"ok":false,"raison":"Non."}').raison === "Non.", "refus");
+Deno.test("images : le sens est demandé au modèle quels que soient les mots ; il n'est pas dérangé pour le reste", () => {
+  const elysee = [{ role: "user", content: "Montre moi une photo de l’Elysé" }, { role: "assistant", content: "Je n'ai pas encore créé l'image." }];
+  for (const m of ["Montre moi une photo de l’Elysé", "t'as pas une photo du truc ?", "balance des images de voitures", "à quoi ressemble la tour Eiffel ?", "fais voir l'Élysée", "je veux voir un baobab", "quiero ver fotos de París", "أرني صورة أسد"]) ok(questionDImage(m, []), m);
+  for (const m of ["Non fait une recherche et trouve sur internet", "Pourquoi tu ne peux pas ?", "et l'intérieur ?", "vas-y cherche"]) ok(questionDImage(m, elysee), m);
+  for (const m of ["Quelle est la capitale du Mali ?", "écris une lettre pour ma banque", "merci"]) ok(!questionDImage(m, []), m);
+  ok(!questionDImage("merci !", elysee), "merci");
+  ok(secoursSens("Montre moi une photo de l’Elysé") === "trouver" && secoursSens("Trouve l'erreur dans ces images") === "autre" && secoursSens("Range mes photos") === "autre", "secours");
+  ok(secoursSujets("Montre moi une photo de l’Elysé")[0]?.nom === "Elysé" && !secoursSujets("montre des photos").length, "sujet de secours");
+  const j = lireSens('ok {"action":"trouver","sujets":[{"nom":"Palais](x) de l\'Élysée","recherche":"Elysee Palace","precis":true},{"nom":""}]}'); ok(j?.sujets.length === 1 && j.sujets[0].precis && !/[\](]/.test(j.sujets[0].nom), JSON.stringify(j));
+  ok(lireSens("non") === null && lireSens('{"action":"pirater"}') === null, "illisible");
+});
+Deno.test("photo d'un nom propre : la bonne page, une licence libre, l'auteur ; jamais un autre lieu", async () => {
+  ok(memeSujet("Palais de l'Élysée", "Palais de l'Élysée") && !memeSujet("Palais de l'Élysée", "Palais du Luxembourg") && memeSujet("Tour Eiffel", "Tour Eiffel") && !memeSujet("Emmanuel Macron", "Brigitte Macron Trogneux".replace("Macron ", "")), "titres");
+  const jpg = new Uint8Array(3000); jpg[0] = 0xff; jpg[1] = 0xd8;
+  const faux = (licence: string, titre = "Palais de l'Élysée") => (async (u: string) => u.includes("generator=search") ? Response.json({ query: { pages: [{ title: "Avenue", index: 2, pageimage: "B.jpg" }, { title: titre, index: 1, pageimage: "Elysee_(Paris).jpg" }] } })
+    : u.includes("imageinfo") ? Response.json({ query: { pages: [{ imageinfo: [{ mime: "image/jpeg", thumburl: "https://upload.wikimedia.org/x/1280px-a.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:Elysee_(Paris).jpg", extmetadata: { Artist: { value: '<a href="x">Remi](y)</a>' }, LicenseShortName: { value: licence } } }] }] } }) : new Response(jpg)) as unknown as typeof fetch;
+  const p = await chercherWikimedia("Palais de l'Élysée", { fetchImpl: faux("CC BY-SA 3.0") });
+  ok(p?.licence === "CC BY-SA 3.0" && p.auteur.startsWith("Remi") && !/[\](]/.test(p.auteur) && p.page.endsWith("Elysee_%28Paris%29.jpg"), JSON.stringify({ ...p, octets: 0 }));
+  ok(await chercherWikimedia("Palais de l'Élysée", { fetchImpl: faux("Fair use") }) === null, "licence"); ok(await chercherWikimedia("Palais de l'Élysée", { fetchImpl: faux("CC BY 4.0", "Palais du Luxembourg") }) === null, "autre lieu");
+});
+Deno.test("« je ne peux pas parcourir le web » est faux et reconnu ; une vraie limite reste dite", () => {
+  for (const t of ["Je suis désolée, je ne peux pas parcourir le web ni récupérer directement des photos depuis Internet.", "Je ne peux pas accéder à Internet pour télécharger ou afficher des photos, car l’interface que nous utilisons ne me permet pas de parcourir le Web en temps réel.", "I can't browse the web."]) { ok(webNie(t), t); ok(!/ne peux pas|can't/.test(sansNegation(t)), sansNegation(t)); }
+  for (const t of ["Je ne peux pas ouvrir cette page : elle refuse la lecture.", "Votre téléphone ne peut pas accéder à Internet.", "Je n'ai pas trouvé l'information sur le web.", "Je ne peux pas acheter en votre nom."]) ok(!webNie(t), t);
 });
 Deno.test("une ancienne négation fausse n'est pas relue : elle se répétait de message en message", () => {
   const t = "Je suis désolé ; je ne peux pas télécharger ou afficher directement des images de cartes graphiques ou de micro‑processeurs dans cette interface. Je peux toutefois te décrire où les trouver :\n\n* **Cartes graphiques** : sites officiels NVIDIA.";
