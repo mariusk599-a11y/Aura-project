@@ -1,4 +1,4 @@
-import { imageDite, imageDue, alleger, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { aRefaire, imageDite, imageDue, alleger, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { parsePlan } from "../_shared/images.ts";
 const assert = (c: unknown, m = "assertion") => { if (!c) throw new Error(m); };
 
@@ -323,4 +323,12 @@ Deno.test("image demandée et jamais venue : « crée-le », « oui », « je ne
   if (imageDue("Oui", [u("Bonjour"), a("Souhaitez-vous que je crée un logo ?")])) throw new Error("jamais demandée");
   if (imageDue("Oui", [...fil.slice(0, 1), a("La capitale est Yamoussoukro. Autre chose ?")])) throw new Error("autre sujet");
   if (!imageDite("Créer le logo Kornex") || imageDite("Crée une image de chat")) throw new Error("imageDite");
+});
+
+Deno.test("vidéo sans histoire : Aura demande l'histoire ; « on réessaie » refait la demande manquée", () => {
+  for (const m of ["Nous allons cree une videos a parti d’un scenario, go", "Aide-moi à créer une vidéo à partir d'un scénario"]) if (!filmVague(m)) throw new Error(m);
+  if (filmVague("Crée une vidéo à partir d'un scénario sur une couturière de Bouaké")) throw new Error("histoire donnée");
+  const fil = [{ role: "user", content: "Crée une vidéo sur un lion" }, { role: "assistant", content: "Je n'ai pas réussi à écrire ce scénario cette fois-ci. Réessayez dans un instant." }];
+  for (const m of ["On reesai", "On réessaie", "réessaye", "Recommence stp", "ok, encore"]) if (aRefaire(m, fil) !== fil[0].content) throw new Error(m);
+  if (aRefaire("Réessaie avec un tigre", fil) || aRefaire("On réessaie", [fil[0], { role: "assistant", content: "Voici." }])) throw new Error("à tort");
 });

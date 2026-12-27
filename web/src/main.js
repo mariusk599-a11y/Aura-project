@@ -1,5 +1,6 @@
 // AURA — interface principale.
 import { poserChoix } from './choix.js';
+import { contexteNoms, corrigerNoms, nomsDiscussion } from './noms.js';
 import { poussees } from './notifications.js';
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
 import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
@@ -103,7 +104,7 @@ async function boot() {
     },
     onTemps: (s) => { $('#recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; },
     peutTranscrire: () => S.backend?.kind === 'remote',
-    transcribe: (f) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion()), S.lecture ? '' : contexteDiscussion()),   // test de voix : la phrase affichée ne doit pas être soufflée à l'écoute
+    transcribe: (f) => S.lecture ? S.backend.transcribe(f, '', 'oral', languesUsuelles(langueDiscussion()), '') : entendre(f, languesUsuelles(langueDiscussion()), contexteDiscussion()),   // test de voix : la phrase affichée ne doit pas être soufflée à l'écoute
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
@@ -169,6 +170,12 @@ function setTheme(t) {
 /** Langue de la discussion en cours (code à 2 lettres) d'après le dernier message de la personne ; sinon celle du site. */
 /** Derniers mots de la discussion : la transcription écrit mieux les noms et le sujet dont on parle. */
 const contexteDiscussion = () => [...document.querySelectorAll('#messages .msg .body')].slice(-2).map((b) => b.textContent.trim().slice(0, 200)).join(' ');
+/** Écoute une phrase, puis remet la bonne écriture des noms choisis dans la discussion. */
+const entendre = async (f, langues, contexte) => {
+  const noms = nomsDiscussion([...document.querySelectorAll('#messages .msg .body')].slice(-60).map((b) => ({ texte: b.textContent, fort: [...b.querySelectorAll('strong')].map((x) => x.textContent) })));
+  const r = await S.backend.transcribe(f, '', 'oral', langues, contexteNoms(contexte, noms));
+  return r?.text ? { ...r, text: corrigerNoms(r.text, noms) } : r;
+};
 function langueDiscussion() {
   const m = [...document.querySelectorAll('#messages .msg.user')].reverse().map((x) => langueTexte(x.textContent)).find(Boolean);
   return { english: 'en', spanish: 'es', portuguese: 'pt', german: 'de', italian: 'it', arabic: 'ar', russian: 'ru', chinese: 'zh', dutch: 'nl', turkish: 'tr', swahili: 'sw', polish: 'pl' }[m] ?? 'fr';
@@ -324,7 +331,7 @@ function bindUi() {
       toast, dock: $('#composer'), reduit: Boolean($('#messages').children.length), onClose: () => { S.vocal = null; document.body.classList.remove('vocal-devant'); },
       onRetour: (e) => S.backend.etatOral?.(e), onVoix: (e) => S.backend.etatVoix?.(e),
       name: S.profile?.display_name ?? '',
-      transcribe: (f, langue, contexte) => S.backend.transcribe(f, '', 'oral', languesUsuelles(langue), contexte),
+      transcribe: (f, langue, contexte) => entendre(f, languesUsuelles(langue), contexte),
       // Chaque phrase dite passe par le fil normal (historique, mémoire, sources) ; la réponse revient en texte pour être lue.
       ask: (text, opts, onPartiel) => new Promise((resolve, reject) => {
         const avant = S.streaming; if (avant) stopStreaming();

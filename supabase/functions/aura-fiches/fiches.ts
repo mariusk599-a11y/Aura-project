@@ -75,7 +75,7 @@ import { consigneServices } from "../_shared/pages_services.ts";
 import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
-import { imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
+import { aRefaire, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
 
 export const HEADER = "";
@@ -868,7 +868,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const piece = vue ? { vue: vue.texte } : {};
   const depuisJointe = Boolean(body.attachment_text) && (vue || /^Ce que montre l'image jointe/.test(body.attachment_text ?? "")) && imageDepuisJointe(body.message, vue?.document ?? false);
   // Image ou vidéo : demandée maintenant, ou suite de celle qu'Aura vient de faire (« plutôt en noir et blanc »).
-  const echanges = body.conversation_id ? (await historyP).slice(0, -1) : [];
+  let echanges = body.conversation_id ? (await historyP).slice(0, -1) : [];
+  const dernier = aRefaire(body.message, echanges); if (dernier) { body.message = dernier; echanges = echanges.slice(0, -2); }
   const avant = { aura: echanges.at(-1)?.role === "assistant" ? echanges.at(-1)!.content : "", personne: echanges.filter((m) => m.role === "user").at(-1)?.content ?? "" };
   const montage = demandeMontage(body.message);
   // « L'épisode suivant » reprend le dernier film de la conversation, même si l'on a parlé d'autre chose entre-temps.
