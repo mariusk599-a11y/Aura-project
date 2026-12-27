@@ -6,7 +6,7 @@
 import { safeFetch } from "./ssrf.ts";
 import type { ChatMessage } from "./ollama.ts";
 import { pourPetitModele, sansReponse } from "./petit.ts";
-import { configure as configured, envReel as realEnv, hoteDe, budgetJour, metiersConfies, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
+import { configure as configured, envReel as realEnv, hoteDe, budgetJour, budgetMois, metiersConfies, metiersDuServeur, type Provider, PROVIDERS } from "./fournisseurs.ts";
 import { bilan, budgetLibre, coutDe, type Issue, jetons, lirePrix, noter, rafraichir } from "./mesures.ts";
 import { type Etape, type Metier, ordonner } from "./routeur.ts";
 export { type Provider, PROVIDERS };
@@ -188,7 +188,7 @@ export function stripThinking(text: string): string {
   return text.replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/gi, "").replace(/^\s+/, "");
 }
 
-type Fin = { coupe?: boolean; /** Jetons comptés par le service. */ entree?: number; sortie?: number };
+type Fin = { coupe?: boolean; /** Jetons comptés par le service. */ entree?: number; sortie?: number; /** Dont déjà lus par le service. */ cache?: number };
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
 async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number, fin: Fin = {}, lire?: Provider["lire"]): Promise<string> {
   const reader = res.body!.getReader();
@@ -207,7 +207,7 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       if (payload === "[DONE]") return out;
       let piece = "";
       // Cloudflare envoie un chiffre seul comme un nombre.
-      try { const j = JSON.parse(payload), u = j?.usage ?? j?.message?.usage; if (u) { fin.entree = u.prompt_tokens ?? u.input_tokens ?? fin.entree; fin.sortie = u.completion_tokens ?? u.output_tokens ?? fin.sortie; } const propre = lire?.(j); if (propre?.coupe) fin.coupe = true; if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = propre ? propre.texte : j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
+      try { const j = JSON.parse(payload), u = j?.usage ?? j?.message?.usage ?? j?.x_groq?.usage; if (u) { fin.entree = u.prompt_tokens ?? u.input_tokens ?? fin.entree; fin.sortie = u.completion_tokens ?? u.output_tokens ?? fin.sortie; fin.cache = u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? fin.cache; } const propre = lire?.(j); if (propre?.coupe) fin.coupe = true; if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = propre ? propre.texte : j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
       if (!piece) continue;
       out += piece;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
@@ -268,7 +268,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
   // Un service payant ne compte que si son prix est lisible et s'il reste du budget aujourd'hui.
   const max = budgetJour(env), prixDe = (p: Provider) => p.payant ? lirePrix(env(`${p.id.toUpperCase()}_PRIX`)) : null, avecPayant = PROVIDERS.some((p) => p.payant && configured(p, env));
   if (avecPayant) await rafraichir(true); else rafraichir();
-  const active = PROVIDERS.filter((p) => configured(p, env) && (!p.payant || !opts.gratuit && prixDe(p) !== null && budgetLibre(max)));
+  const active = PROVIDERS.filter((p) => configured(p, env) && (!p.payant || !opts.gratuit && prixDe(p) !== null && budgetLibre(max, budgetMois(env))));
   if (!active.length) throw new Error("aucun service hébergé configuré");
   catalog ??= discover(opts);
   const models = await catalog;
@@ -297,7 +297,7 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       const left = deadline - Date.now();
       if (left < 1500) { lastError ||= "délai total dépassé"; break; }
       const t0 = Date.now(); let t1: number | null = null; const fin: Fin = {};
-      const mesurer = (issue: Issue, texte = "") => { const e = fin.entree ?? (issue === "ok" || issue === "coupe" ? entree : 0), s = fin.sortie ?? jetons(texte); noter({ metier, fournisseur: p.id, modele: model, issue, premier: t1 === null ? null : t1 - t0, total: Date.now() - t0, entree: e, sortie: s, cout: coutDe(prixDe(p), e, s) }); };
+      const mesurer = (issue: Issue, texte = "") => { const e = fin.entree ?? (issue === "ok" || issue === "coupe" ? entree : 0), s = fin.sortie ?? jetons(texte); noter({ metier, fournisseur: p.id, modele: model, issue, premier: t1 === null ? null : t1 - t0, total: Date.now() - t0, entree: e, sortie: s, cache: Math.min(fin.cache ?? 0, e), cout: coutDe(prixDe(p), e, s) }); };
       const total = AbortSignal.timeout(left);
       const start = new AbortController();
       // Dernier fournisseur de la liste : plus de patience (sinon la personne n'aurait aucune réponse rédigée).

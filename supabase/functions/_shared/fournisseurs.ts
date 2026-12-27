@@ -49,7 +49,10 @@ function corpsAnthropic(model: string, messages: ChatMessage[], maxTokens: numbe
 }
 /** Le métier confié par l'administrateur à un service (« OPENAI_METIERS=code,raisonnement ») le fait passer en premier. */
 export const metiersConfies = (id: string, env: (k: string) => string): string[] => env(id === SERVEUR ? "AURA_SERVEUR_METIERS" : `${id.toUpperCase()}_METIERS`).split(",").map((m) => m.trim()).filter(Boolean);
-export const budgetJour = (env: (k: string) => string): number => { const n = Number(env("PAYANT_BUDGET_JOUR")); return Number.isFinite(n) && n > 0 ? n : 0; };
+const montant = (v: string) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+export const budgetJour = (env: (k: string) => string): number => montant(env("PAYANT_BUDGET_JOUR"));
+/** Sans budget du mois écrit par l'administrateur, aucun service payant n'est appelé. */
+export const budgetMois = (env: (k: string) => string): number => montant(env("PAYANT_BUDGET_MOIS"));
 
 export const PROVIDERS: Provider[] = [
   { id: "groq", label: "Groq", keyEnv: "GROQ_API_KEY", host: "api.groq.com", chat: () => "https://api.groq.com/openai/v1/chat/completions", models: () => "https://api.groq.com/openai/v1/models", fallback: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"],
@@ -68,9 +71,9 @@ export const PROVIDERS: Provider[] = [
   { id: "mistral", label: "Mistral", keyEnv: "MISTRAL_API_KEY", host: "api.mistral.ai", chat: () => "https://api.mistral.ai/v1/chat/completions", models: () => "https://api.mistral.ai/v1/models", fallback: ["mistral-small-latest"] },
   { id: "gemini", label: "Gemini", keyEnv: "GEMINI_API_KEY", host: "generativelanguage.googleapis.com", chat: () => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models: () => "https://generativelanguage.googleapis.com/v1beta/openai/models", fallback: ["gemini-flash-latest"] },
   // Places prêtes, éteintes : sans clé, sans modèle nommé, sans prix et sans budget du jour, elles ne servent jamais.
-  { id: "openai", label: "OpenAI", keyEnv: "OPENAI_API_KEY", needEnv: ["OPENAI_MODELS", "OPENAI_PRIX", "PAYANT_BUDGET_JOUR"], payant: true, host: "api.openai.com", chat: () => "https://api.openai.com/v1/chat/completions", models: () => null, fallback: [],
+  { id: "openai", label: "OpenAI", keyEnv: "OPENAI_API_KEY", needEnv: ["OPENAI_MODELS", "OPENAI_PRIX", "PAYANT_BUDGET_JOUR", "PAYANT_BUDGET_MOIS"], payant: true, host: "api.openai.com", chat: () => "https://api.openai.com/v1/chat/completions", models: () => null, fallback: [],
     body: (_env, model, messages, o) => ({ model, messages, stream: true, stream_options: { include_usage: true }, max_completion_tokens: o.maxTokens }) },
-  { id: "anthropic", label: "Anthropic", keyEnv: "ANTHROPIC_API_KEY", needEnv: ["ANTHROPIC_MODELS", "ANTHROPIC_PRIX", "PAYANT_BUDGET_JOUR"], payant: true, host: "api.anthropic.com", chat: () => "https://api.anthropic.com/v1/messages", models: () => null, fallback: [],
+  { id: "anthropic", label: "Anthropic", keyEnv: "ANTHROPIC_API_KEY", needEnv: ["ANTHROPIC_MODELS", "ANTHROPIC_PRIX", "PAYANT_BUDGET_JOUR", "PAYANT_BUDGET_MOIS"], payant: true, host: "api.anthropic.com", chat: () => "https://api.anthropic.com/v1/messages", models: () => null, fallback: [],
     entetes: (cle) => ({ "x-api-key": cle, "anthropic-version": "2023-06-01" }),
     body: (_env, model, messages, o) => corpsAnthropic(model, messages, o.maxTokens),
     lire: (j) => { const d = j.delta as { type?: string; text?: string; stop_reason?: string } | undefined; return j.type === "content_block_delta" && d?.type === "text_delta" ? { texte: d.text } : j.type === "message_delta" ? { coupe: d?.stop_reason === "max_tokens" } : {}; } },

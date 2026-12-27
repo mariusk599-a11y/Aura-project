@@ -1,9 +1,9 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
-import { budgetJour, configure, envReel, PROVIDERS } from "../_shared/fournisseurs.ts";
+import { budgetJour, budgetMois, configure, envReel, PROVIDERS } from "../_shared/fournisseurs.ts";
 import { lirePrix } from "../_shared/mesures.ts";
-import { bilan, estQuota, type Regles } from "../_shared/quotas.ts";
+import { bilan, estQuota, plafondMois, type Regles } from "../_shared/quotas.ts";
 import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
@@ -71,7 +71,8 @@ async function llmServer(): Promise<LlmServer | null> {
 }
 
 const SettingsSchema = z.object({
-  quotas: z.object({ minute: z.number().int().min(3).max(60), limites: z.record(z.string().refine(estQuota, "Type inconnu."), z.object({ free: z.number().int().min(1).max(10_000), premium: z.number().int().min(1).max(100_000), site: z.number().int().min(1).max(1_000_000) })) }),
+  quotas: z.object({ minute: z.number().int().min(3).max(60), limites: z.record(z.string().refine(estQuota, "Type inconnu."), z.object({ free: z.number().int().min(1).max(10_000), premium: z.number().int().min(1).max(100_000), site: z.number().int().min(1).max(1_000_000) })),
+    mois: z.object({ free: z.number().int().min(1).max(100_000), premium: z.number().int().min(1).max(1_000_000), site: z.number().int().min(1).max(10_000_000) }).nullable().optional() }),
   comportement: z.object({ creativite: z.enum(["precise", "equilibree", "creative"]), longueur: z.enum(["courte", "normale", "detaillee"]), consignes: z.string().trim().max(800) }),
   web_search: z.boolean(),
   maintenance: z.object({ active: z.boolean(), message: z.string().max(300) }),
@@ -274,9 +275,9 @@ Deno.serve(async (req) => {
       case "mesures_lire": {
         const jours = Math.min(90, Math.max(1, Math.round(Number(body.jours)) || 7)), { data, error } = await db.rpc("aura_mesures", { jours });
         const payants = PROVIDERS.filter((p) => p.payant), presents = (k: string) => envReel(k) !== "";
-        return json({ pret: !error, ...(error ? { lignes: [], notes: [], depense_jour: 0 } : data as Record<string, unknown>), budget: budgetJour(envReel), services: Object.fromEntries(PROVIDERS.map((p) => [p.id, p.label])),
+        return json({ pret: !error, ...(error ? { lignes: [], notes: [], depense_jour: 0 } : data as Record<string, unknown>), budget: budgetJour(envReel), budget_mois: budgetMois(envReel), services: Object.fromEntries(PROVIDERS.map((p) => [p.id, p.label])),
           // Le nom des réglages absents, jamais leur valeur.
-          places: payants.map((p) => ({ id: p.id, nom: p.label, pret: configure(p) && lirePrix(envReel(`${p.id.toUpperCase()}_PRIX`)) !== null && budgetJour(envReel) > 0, manque: [p.keyEnv, ...(p.needEnv ?? [])].filter((k) => !presents(k)) })) }, 200, cors);
+          places: payants.map((p) => ({ id: p.id, nom: p.label, pret: configure(p) && lirePrix(envReel(`${p.id.toUpperCase()}_PRIX`)) !== null && budgetJour(envReel) > 0 && budgetMois(envReel) > 0, manque: [p.keyEnv, ...(p.needEnv ?? [])].filter((k) => !presents(k)) })) }, 200, cors);
       }
       case "examen_lancer": {
         const jour = must(await db.from("examens").select("etat,origine").gte("debut", new Date(Date.now() - 86400e3).toISOString())) as { etat: string; origine: string }[];
@@ -471,7 +472,8 @@ Deno.serve(async (req) => {
         const jour = new Date().toISOString().slice(0, 10), lignes: { key: string; n: number }[] = [];
         for (let i = 0; i < 20_000; i += 1000) { const p = must(await db.from("rate_hits").select("key,n").like("key", `%:${jour}`).order("key").range(i, i + 999)) as { key: string; n: number }[]; lignes.push(...p); if (p.length < 1000) break; }
         const { data } = await db.from("app_settings").select("value").eq("key", "quotas").maybeSingle(), regles = (data?.value ?? {}) as Regles;
-        return json({ jour, minute: regles.minute ?? 15, consommation: bilan(lignes, regles, jour), email: emailAvailable() }, 200, cors);
+        const m = await db.rpc("aura_bilan_mois");
+        return json({ jour, minute: regles.minute ?? 15, mois: { pret: !m.error, regle: plafondMois(regles), ...(m.error ? {} : m.data as Record<string, number>) }, consommation: bilan(lignes, regles, jour), email: emailAvailable() }, 200, cors);
       }
       case "settings_save": {
         const values = SettingsSchema.parse(body.values ?? {});

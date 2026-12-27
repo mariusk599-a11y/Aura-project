@@ -1,5 +1,5 @@
 import type { Comportement } from "./comportement.ts";
-import { aPrevenir, courrielAlerte, limiteEnVigueur, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
+import { aPrevenir, courrielAlerte, limiteEnVigueur, plafondMois, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
 import type { Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
@@ -323,19 +323,24 @@ export class SupabaseStore implements Store {
     const nom = NOMS[kind]; if (!nom) return;
     const { data } = await this.db.from("rate_hits").select("n").eq("key", cle).order("bucket", { ascending: false }).limit(1).maybeSingle();
     const total = Number(data?.n ?? 0); if (total < max * SEUIL) return;
+    await this.alerter(cle, nom, total, max, "jour");
+  }
+  private async alerter(cle: string, nom: string, total: number, max: number, periode: "jour" | "mois") {
     if ((await this.db.rpc("hit_rate", { p_key: `alerte:${cle}`, p_limit: 1, p_window_seconds: 86400 })).data !== true) return;
-    console.log("aura-alerte-quota", kind, total, max);
+    console.log("aura-alerte-quota", nom, periode, total, max);
     const { emailAvailable, sendEmail, SITE } = await import("./courriel.ts"); if (!emailAvailable()) return;
     const { data: a } = await this.db.from("profiles").select("id").eq("role", "admin").limit(1).maybeSingle(); if (!a) return;
     const email = (await this.db.auth.admin.getUserById(a.id)).data.user?.email; if (!email) return;
-    const m = courrielAlerte(nom, Math.min(total, max), max, SITE()); await sendEmail(email, m.sujet, m.html, `${SITE()}/admin#settings`);
+    const m = courrielAlerte(nom, Math.min(total, max), max, SITE(), periode); await sendEmail(email, m.sujet, m.html, `${SITE()}/admin#settings`);
   }
   /** Ce qu'il reste à cette personne aujourd'hui, seulement quand elle approche de sa limite. */
   async quotaReste(userId: string, kind: LimitKind = "conversation") {
     if (await this.isAdmin(userId)) return null;
     const premium = Boolean(await this.premiumUntil(userId).catch(() => null)), lim = limiteEnVigueur(kind, (await this.regles()).v);
     const { data } = await this.db.from("rate_hits").select("n").eq("key", limitKeys(kind, userId, premium).user).order("bucket", { ascending: false }).limit(1).maybeSingle();
-    return aPrevenir(Number(data?.n ?? 0), premium ? lim.premium : lim.free);
+    const jour = aPrevenir(Number(data?.n ?? 0), premium ? lim.premium : lim.free), p = kind === "conversation" ? plafondMois((await this.regles()).v) : null; if (!p) return jour;
+    const m = await this.db.from("usages_mois").select("n").eq("user_id", userId).eq("mois", `${new Date().toISOString().slice(0, 7)}-01`).maybeSingle(), mois = m.error ? null : aPrevenir(Number(m.data?.n ?? 0), premium ? p.premium : p.free);
+    return mois && (!jour || mois.reste <= jour.reste) ? { ...mois, periode: "mois" as const } : jour;
   }
   async imageQuota(userId: string) { return this.dailyLimit("image", userId); }
   async saveImage(userId: string, bytes: Uint8Array) {
@@ -439,7 +444,17 @@ export class SupabaseStore implements Store {
     ]);
     if (!minute) return false;
     // Limite du jour atteinte : Aura continue de raisonner avec un modèle plus léger, dans une réserve à part.
-    return jour || (await this.compteur("eco", userId, RESERVE_ECO, premium) && "eco");
+    const libre = jour && await this.moisLibre(userId, premium, regles.v);
+    return libre || (await this.compteur("eco", userId, RESERVE_ECO, premium) && "eco");
+  }
+  /** Plafond du mois, s'il est réglé dans la console. Une panne de ce compteur ne prive personne de réponse : la limite du jour et le budget restent. */
+  private async moisLibre(userId: string, premium: boolean, regles: Regles): Promise<boolean> {
+    const p = plafondMois(regles); if (!p) return true;
+    const { data, error } = await this.db.rpc("aura_compter_mois", { p_user: userId, p_max: premium ? p.premium : p.free, p_site: p.site });
+    if (error) { console.error("aura-plafond-mois", String(error.message).slice(0, 120)); return true; }
+    const r = data as { ok: boolean; raison?: string; site?: number }, total = r.ok ? r.site ?? 0 : r.raison === "site" ? p.site : 0;
+    if (total >= p.site * SEUIL) this.alerter(`mois:${new Date().toISOString().slice(0, 7)}`, "Questions", total, p.site, "mois").catch(() => {});
+    return r.ok === true;
   }
   private async compteur(nom: string, userId: string, lim: Limit, premium: boolean) {
     const jour = new Date().toISOString().slice(0, 10);

@@ -23,16 +23,16 @@ Deno.test("mesures : l'ordre change entre modèles de même rang, jamais contre 
 });
 Deno.test("services payants : éteints sans clé, modèle, prix et budget ; derniers par défaut", () => {
   for (const id of ["openai", "anthropic"]) {
-    const p = PROVIDERS.find((x) => x.id === id)!, N = id.toUpperCase(), tout: Record<string, string> = { [`${N}_API_KEY`]: "cle-de-test-0123456789", [`${N}_MODELS`]: "modele-x", [`${N}_PRIX`]: "1/5", PAYANT_BUDGET_JOUR: "2" };
+    const p = PROVIDERS.find((x) => x.id === id)!, N = id.toUpperCase(), tout: Record<string, string> = { [`${N}_API_KEY`]: "cle-de-test-0123456789", [`${N}_MODELS`]: "modele-x", [`${N}_PRIX`]: "1/5", PAYANT_BUDGET_JOUR: "2", PAYANT_BUDGET_MOIS: "50" };
     assert(configure(p, (k) => tout[k] ?? "")); for (const k of Object.keys(tout)) assert(!configure(p, (x) => x === k ? "" : tout[x] ?? ""), k);
   }
   assertEquals(ordre({ metier: "redaction" }).at(-1), "openai/modele-openai"); assertEquals(ordre({ metier: "code", confies: () => ["code"] })[0], "openai/modele-openai");
   assertEquals(ordre({ metier: "redaction", mesure: (c: string) => b(c.startsWith("openai/m") ? { reussite: 1, premier: 10 } : { reussite: 0.5 }) }).at(-1), "openai/modele-openai", "une bonne mesure n'autorise pas une dépense");
   assertEquals(lirePrix("1.5/6"), { entree: 1.5, sortie: 6 }); for (const x of ["", "gratuit", "0/0", "-1/2"]) assertEquals(lirePrix(x), null); assertEquals(coutDe({ entree: 1, sortie: 5 }, 1e6, 2e5), 2);
-  resetMesures(); assert(!budgetLibre(5), "dépense inconnue : on ne paie pas"); resetMesures(new Map(), 1); assert(budgetLibre(5)); resetMesures(new Map(), 5); assert(!budgetLibre(5)); resetMesures();
+  resetMesures(); assert(!budgetLibre(5, 50), "dépense inconnue : on ne paie pas"); resetMesures(new Map(), 1); assert(budgetLibre(5, 50)); assert(!budgetLibre(5, 0), "sans budget du mois, on ne paie pas"); resetMesures(new Map(), 5); assert(!budgetLibre(5, 50)); resetMesures(new Map(), 1, 50); assert(!budgetLibre(5, 50), "budget du mois atteint"); resetMesures(new Map(), 0, Infinity); assert(!budgetLibre(5, 50), "dépense du mois inconnue"); resetMesures();
 });
 Deno.test("Anthropic : requête et flux dans son propre format, coût compté, arrêt au budget", async () => {
-  const E: Record<string, string> = { ANTHROPIC_API_KEY: "cle-de-test-0123456789", ANTHROPIC_MODELS: "modele-x", ANTHROPIC_PRIX: "1000/5000", PAYANT_BUDGET_JOUR: "1" }, vus: { url: string; h: Headers; corps: Record<string, unknown> }[] = [];
+  const E: Record<string, string> = { ANTHROPIC_API_KEY: "cle-de-test-0123456789", ANTHROPIC_MODELS: "modele-x", ANTHROPIC_PRIX: "1000/5000", PAYANT_BUDGET_JOUR: "1", PAYANT_BUDGET_MOIS: "20" }, vus: { url: string; h: Headers; corps: Record<string, unknown> }[] = [];
   const flux = [{ type: "message_start", message: { usage: { input_tokens: 500, output_tokens: 1 } } }, { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "secret" } }, { type: "content_block_delta", delta: { type: "text_delta", text: "Bon" } }, { type: "content_block_delta", delta: { type: "text_delta", text: "jour" } }, { type: "message_delta", delta: { stop_reason: "max_tokens" }, usage: { output_tokens: 100 } }].map((j) => `event: ${j.type}\ndata: ${JSON.stringify(j)}\n\n`).join("");
   const fetchImpl = ((u: string, i: RequestInit) => { vus.push({ url: String(u), h: new Headers(i.headers), corps: JSON.parse(String(i.body)) }); return Promise.resolve(new Response(flux)); }) as typeof fetch;
   const demander = () => hostedChat([{ role: "system", content: "Règles" }, { role: "user", content: "a" }, { role: "user", content: "b" }], () => {}, { env: (k) => E[k] ?? "", fetchImpl });

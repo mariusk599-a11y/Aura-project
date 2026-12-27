@@ -312,6 +312,17 @@ for (const [role, qui] of [['authenticated', A], ['authenticated', B], ['anon', 
 await db.query(`update public.traces set created_at = now() - interval '31 days' where id = $1`, [numT[1]]); assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_traces() n'))).rows[0].n, 1);
 await db.query('delete from public.conversations where id = any($1)', [[tA, tB]]); assert.equal((await db.query('select count(*)::int n from public.traces')).rows[0].n, 0);
 ok('traces : numéro unique, fermées aux comptes A et B, purgées à 30 jours, effacées avec la conversation');
+// Plafonds du mois : comptés ensemble sans dépassement, un refus n'est pas compté, rien de visible pour les comptes ; les mesures gardent leurs données.
+for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/073_plafonds_mois.sql').split('select cron.')[0]);
+const moisC = async (u, max, site) => (await as('service_role', null, () => db.query('select public.aura_compter_mois($1, $2, $3) r', [u, max, site]))).rows[0].r, moisB = async () => (await as('service_role', null, () => db.query('select public.aura_bilan_mois() r'))).rows[0].r;
+assert.deepEqual([await moisC(A, 2, 3), await moisC(A, 2, 3), await moisC(A, 2, 3)], [{ ok: true, personne: 1, site: 1 }, { ok: true, personne: 2, site: 2 }, { ok: false, raison: 'personne' }]);
+assert.deepEqual([await moisC(B, 9, 3), await moisC(B, 9, 3)], [{ ok: true, personne: 1, site: 3 }, { ok: false, raison: 'site' }]); assert.deepEqual(await moisB(), { total: 3, personnes: 2, record: 2 });
+await as('service_role', null, () => fails(db.query('select public.aura_compter_mois($1, 0, 5)', [A]), /plafond_invalide/));
+for (const [role, qui] of [['authenticated', A], ['anon', null]]) for (const q of ['select * from public.usages_mois', 'update public.usages_mois set n = 0', `select public.aura_compter_mois('${A}', 5, 5)`, 'select public.aura_bilan_mois()', 'select public.aura_purge_usages_mois()', `select public.aura_mesurer('{}')`, 'select public.aura_mesures(7)']) await as(role, qui, () => fails(db.query(q), /permission denied/));
+await mes({ issue: 'ok', entree: 2000, cache: 1500, cout: 0.5 }); await mes({ issue: 'ok', entree: 10, cache: 99 }); const lu73 = (await as('service_role', null, () => db.query('select public.aura_mesures(7) r'))).rows[0].r, g73 = lu73.lignes.find((l) => l.fournisseur === 'groq');
+assert.deepEqual([g73.ok, g73.en_cache, Number(lu73.depense_mois) >= 0.5], [4, 1510, true]);
+await db.query(`update public.usages_mois set mois = mois - 200`); assert.equal((await as('service_role', null, () => db.query('select public.aura_purge_usages_mois() n'))).rows[0].n, 3);
+ok('plafonds du mois : personne et site respectés, refus non compté, fermés aux comptes ; texte réutilisé et dépense du mois mesurés');
 // Objectifs suivis et appareils à prévenir : un seul objectif actif, adresses de notification reconnues seulement, clé jamais lisible par un compte.
 await db.exec(`create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text); create or replace function vault.create_secret(s text, n text) returns void language sql as $$ insert into vault.decrypted_secrets values (n, s) $$;`);
 // Cette base d'essai n'a pas toutes les tables : l'effacement complet est essayé dans effacement.test.sh, ici l'ancienne fonction est remise ensuite.

@@ -16,3 +16,9 @@
 - Réglage `app_settings.comportement` : créativité, longueur, consignes de fond (800 caractères). Sans réglage, rien ne change.
 - Santé, démarches, raisonnement et code ne dépassent jamais la créativité habituelle. La longueur est une consigne, jamais une coupure.
 - Les consignes s'ajoutent aux règles d'Aura sans les remplacer.
+
+## Plafond du mois et budgets (migration 073)
+
+- **Plafond du mois** : console → « Réglages » → « Plafond du mois ». Éteint tant que l'administrateur ne l'allume pas. Il compte ensemble les questions écrites et orales (`usages_mois`, une ligne par personne et par mois, sans aucun texte, effacée après environ trois mois). Au plafond, la personne est prévenue et passe aux réponses plus légères ; l'administrateur reçoit un e-mail à 80 % du plafond du site. Une panne de ce compteur ne prive personne de réponse.
+- **Services payants** : il faut une clé, un modèle, un prix, `PAYANT_BUDGET_JOUR` **et** `PAYANT_BUDGET_MOIS`. Un seul manque, ou une dépense impossible à lire, et rien de payant n'est appelé. La dépense est relevée après chaque appel : des appels simultanés peuvent dépasser légèrement un budget, il faut donc aussi fixer une limite chez le fournisseur.
+- **Texte réutilisé** : les consignes fixes viennent en premier et ce qui change (date, pays) en dernier, pour que le service puisse reconnaître le début. La part réellement réutilisée est relevée (`en_cache`) et affichée dans « Mesures des modèles ».

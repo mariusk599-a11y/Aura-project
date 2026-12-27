@@ -5,7 +5,13 @@ import { type Limit, LIMITS, type LimitKind, limitFor } from "./premium.ts";
 export const RESERVE_ECO: Limit = { free: 50, premium: 200, site: 600, sitePremium: 1000 };
 export const SEUIL = 0.8;   // l'alerte part à 80 % : il reste le temps d'agir
 export const NOMS: Partial<Record<LimitKind, string>> = { conversation: "Questions", oral: "Phrases à voix haute", image: "Images", prodimage: "Images de vidéos", scenario: "Scénarios et vidéos", vision: "Photos regardées", media: "Fichiers audio et vidéo", document: "Pages de documents traduites ou corrigées", web: "Recherches web" };
-export type Regles = { minute?: number; limites?: Partial<Record<LimitKind, Partial<Limit>>> };
+export type Regles = { minute?: number; limites?: Partial<Record<LimitKind, Partial<Limit>>>; /** Plafonds du mois : absents, rien n'est limité au mois. */ mois?: { free: number; premium: number; site: number } | null };
+export type PlafondMois = NonNullable<Regles["mois"]>;
+/** Plafond du mois, seulement si ses trois nombres sont lisibles. */
+export function plafondMois(r: Regles | null | undefined): PlafondMois | null {
+  const m = r?.mois, bon = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 10_000_000;
+  return m && bon(m.free) && bon(m.premium) && bon(m.site) ? m : null;
+}
 
 /** Limite en vigueur : la valeur de la console, sinon celle du serveur. Une valeur illisible est ignorée. */
 export function limiteEnVigueur(kind: LimitKind, regles: Regles | null | undefined, env?: (k: string) => string | undefined): Limit {
@@ -27,7 +33,7 @@ export function bilan(lignes: { key: string; n: number }[], regles: Regles | nul
   });
 }
 export const estQuota = (k: string): k is LimitKind => k in LIMITS;
-export function courrielAlerte(nom: string, total: number, max: number, site: string) {
+export function courrielAlerte(nom: string, total: number, max: number, site: string, periode: "jour" | "mois" = "jour") {
   const url = /^https:\/\//.test(site) ? site : "#";
-  return { sujet: `Aura : ${nom.toLowerCase()} à ${Math.round((total / max) * 100)} % de la limite du jour`, html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#1c2433"><p>Bonjour,</p><p><b>${nom}</b> : ${total} utilisées sur ${max} pour tout le site aujourd'hui.</p><p>Quand la limite sera atteinte, ce service s'arrêtera jusqu'à minuit (temps universel). Vous pouvez la modifier dans la console, rubrique « Réglages ».</p><p><a href="${url}/admin#settings">Ouvrir les réglages</a></p></div>` };
+  return { sujet: `Aura : ${nom.toLowerCase()} à ${Math.round((total / max) * 100)} % de la limite du ${periode}`, html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.6;color:#1c2433"><p>Bonjour,</p><p><b>${nom}</b> : ${total} utilisées sur ${max} pour tout le site ${periode === "mois" ? "ce mois-ci" : "aujourd'hui"}.</p><p>Quand la limite sera atteinte, ce service s'arrêtera jusqu'à minuit (temps universel). Vous pouvez la modifier dans la console, rubrique « Réglages ».</p><p><a href="${url}/admin#settings">Ouvrir les réglages</a></p></div>` };
 }

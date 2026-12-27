@@ -18,7 +18,7 @@ export const surete = (k) => sais(SURETE, k) ?? [lisible(k), ''];
 
 const MODELES = [[/gpt-oss-120b/, 'GPT-OSS grand', 'le plus fort des gratuits, pour les réponses difficiles'], [/gpt-oss-20b/, 'GPT-OSS rapide', 'plus petit, pour répondre vite'], [/qwen/, 'Qwen', 'bon en langues et en code'], [/gemini/, 'Gemini de Google', 'lit aussi les images'], [/llama/, 'Llama de Meta', 'modèle général'], [/lora|aura-v|mistral-7b/, 'Modèle Aura', 'votre modèle, en secours'], [/mistral/, 'Mistral', 'modèle général'], [/glm/, 'GLM', 'modèle général'], [/deepseek/, 'DeepSeek', 'bon en raisonnement'], [/gemma/, 'Gemma de Google', 'petit modèle']];
 export function nomModele(m) { const t = String(m ?? '').toLowerCase(), x = MODELES.find(([r]) => r.test(t)); return x ? { nom: x[1], role: x[2] } : { nom: lisible(t.split('/').at(-1).replace(/:free$/, '')) || 'Sans modèle', role: '' }; }
-const MANQUE = [[/BUDGET/, 'le budget du jour'], [/_KEY$/, 'la clé du service'], [/_MODELS?$/, 'le nom du modèle'], [/_PRIX$/, 'le prix du modèle']];
+const MANQUE = [[/BUDGET_MOIS/, 'le budget du mois'], [/BUDGET/, 'le budget du jour'], [/_KEY$/, 'la clé du service'], [/_MODELS?$/, 'le nom du modèle'], [/_PRIX$/, 'le prix du modèle']];
 export const manque = (k) => MANQUE.find(([r]) => r.test(k))?.[1] ?? lisible(k).toLowerCase();
 export function erreurFil(e) {
   const t = String(e ?? '');

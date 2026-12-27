@@ -17,7 +17,7 @@ srv.listen(4275, async () => {
       switch (c.action) {
         case 'me': return rend({ id: 'u1', role: 'admin', mfa: 'ok' });
         case 'settings_get': return rend({ values: { web_search: true, banner: '', local_ai: 'off' } });
-        case 'quotas_lire': return rend({ jour: '2026-12-25', minute: 15, email: true, consommation: [ligne('conversation', 'Questions', 2500, 3000, { proches: 2, atteints: 1 }), ligne('oral', 'Phrases à voix haute', 10, 1500), ligne('image', 'Images', 200, 200)] });
+        case 'quotas_lire': return rend({ jour: '2026-12-25', minute: 15, email: true, mois: { pret: true, regle: null, total: 0, personnes: 0, record: 0 }, consommation: [ligne('conversation', 'Questions', 2500, 3000, { proches: 2, atteints: 1 }), ligne('oral', 'Phrases à voix haute', 10, 1500), ligne('image', 'Images', 200, 200)] });
         case 'settings_save': return rend({ ok: true, note: 'Appliqué dans la minute qui suit.' });
         default: return rend({ ok: true });
       }
@@ -30,6 +30,8 @@ srv.listen(4275, async () => {
     check(await p.inputValue('#s_crea') === 'equilibree' && await p.inputValue('#s_long') === 'normale' && await p.inputValue('#s_cons') === '', 'comportement : valeurs habituelles par défaut'); await p.selectOption('#s_long', 'courte'); await p.fill('#s_cons', '  Sois chaleureuse.  ');
     await p.fill('.quota[data-type="conversation"] [data-l="free"]', '40'); await p.fill('#s_rate', '10'); await p.click('#setForm .primary[type="submit"]'); await p.waitForFunction(() => /Réglages enregistrés/.test(document.body.innerText));
     const v = appels.find((a) => a.action === 'settings_save').values; check(v.quotas.minute === 10 && v.quotas.limites.conversation.free === 40 && v.quotas.limites.conversation.site === 3000 && v.quotas.limites.image.premium === 600, 'le nouveau quota est enregistré, les autres sont gardés');
+    check(v.quotas.mois === null && /rien n’est limité au mois/.test(await p.innerText('#s_mois_bloc')), 'plafond du mois : éteint par défaut');
+    await p.check('#s_mois'); check(/après l’enregistrement/.test(await p.innerText('#s_mois_bloc')), 'plafond du mois : l’écran suit la case cochée'); await p.fill('[data-m="free"]', '300'); const avantM = appels.length; await p.click('#setForm .primary[type="submit"]'); await p.waitForTimeout(300); check(JSON.stringify(appels.slice(avantM).find((a) => a.action === 'settings_save')?.values.quotas.mois) === '{"free":300,"premium":1500,"site":4500}', 'plafond du mois : allumé et enregistré'); await photo('mois');
     check(v.comportement.longueur === 'courte' && v.comportement.creativite === 'equilibree' && v.comportement.consignes === 'Sois chaleureuse.', 'comportement enregistré');
     await p.fill('.quota[data-type="oral"] [data-l="free"]', '0'); const n = appels.length; await p.click('#setForm .primary[type="submit"]'); await p.waitForTimeout(200); check(appels.length === n, 'un quota à zéro est refusé');
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'aucun débordement sur téléphone'); check(!errors.length, `aucune erreur (${errors.join(' | ')})`);

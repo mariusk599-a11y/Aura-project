@@ -55,3 +55,20 @@ Deno.test("trace : si son enregistrement échoue, la réponse part quand même",
   const r = await demander(RIZ, true, () => "Il te reste 145 000 francs.", true); assert(r.trace && r.brut.includes("event: done") && /145 000/.test(r.texte), r.brut);
   const ok = await demander(RIZ, true, () => "Il te reste 145 000 francs."); assert(!ok.brut.includes("AURA-TRACE"), "numéro montré à un visiteur");
 });
+Deno.test("cache : la partie fixe des consignes vient en premier, ce qui change vient après", async () => {
+  const { messagesPlan } = await import("../_shared/noyau.ts"), { systemConversation, systemOral } = await import("../aura-fiches/fiches.ts");
+  const commun = (a: string, b: string) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i / Math.min(a.length, b.length); }, j1 = new Date("2026-01-02T03:04:05Z"), j2 = new Date("2027-11-23T16:17:18Z");
+  assert(commun(messagesPlan("a", [], { jour: "lundi", pays: "le Sénégal" })[0].content, messagesPlan("b", [], { jour: "mardi", pays: null })[0].content) > 0.95);
+  for (const f of [systemConversation, systemOral]) assert(commun(f(j1, "UTC"), f(j2, "Africa/Abidjan")) > 0.9, f.name);
+});
+Deno.test("cache : le texte déjà lu est relevé, dans les deux formes connues", async () => {
+  const { hostedChat } = await import("../_shared/heberge.ts"), envois: { cache?: number; entree: number }[] = [], g = globalThis as { EdgeRuntime?: unknown }, vrai = globalThis.fetch, attente: Promise<unknown>[] = [];
+  Deno.env.set("SUPABASE_URL", "https://x.supabase.co"); Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "cle"); g.EdgeRuntime = { waitUntil: (p: Promise<unknown>) => { attente.push(p); } };
+  globalThis.fetch = (async (_u: unknown, i?: RequestInit) => { const c = JSON.parse(String(i?.body)); if (c.m) envois.push(c.m); return Response.json({ lignes: [], notes: [], depense_jour: 0 }); }) as typeof fetch;
+  try {
+    for (const usage of [{ usage: { prompt_tokens: 2000, completion_tokens: 9, prompt_tokens_details: { cached_tokens: 1500 } } }, { x_groq: { usage: { prompt_tokens: 2000, completion_tokens: 9, prompt_tokens_details: { cached_tokens: 1500 } } } }]) {
+      resetCatalog(); await hostedChat([{ role: "user", content: "bonjour" }], () => {}, { env: (k) => k === "GROQ_API_KEY" ? "cle-test-groq-123456" : "", fetchImpl: (async (u: string) => String(u).endsWith("/models") ? Response.json({ data: [{ id: "openai/gpt-oss-120b" }] }) : new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Salut" } }] })}\n\ndata: ${JSON.stringify({ choices: [], ...usage })}\n\ndata: [DONE]\n\n`)) as typeof fetch });
+    }
+    await Promise.all(attente); assertEquals(envois.map((x) => [x.entree, x.cache]), [[2000, 1500], [2000, 1500]]);
+  } finally { globalThis.fetch = vrai; delete g.EdgeRuntime; Deno.env.delete("SUPABASE_URL"); Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); resetCatalog(); }
+});

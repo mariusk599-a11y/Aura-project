@@ -814,6 +814,11 @@ const VIEWS = {
         <progress max="${c.limites.site}" value="${c.total}" aria-label="${esc(c.nom)} : ${c.total} sur ${c.limites.site}"></progress>
         <p class="small">Aujourd’hui : <b>${fmt(c.total)}</b> sur ${fmt(c.limites.site)} · ${fmt(c.personnes)} personne${c.personnes > 1 ? 's' : ''} · la plus active : ${fmt(c.record)}${c.proches ? ` · <b>${c.proches} proche${c.proches > 1 ? 's' : ''} de la limite</b>` : ''}${c.atteints ? ` · <b>${c.atteints} à la limite</b>` : ''}</p>
         <div class="quota-champs">${[['free', 'Gratuit', 10000], ['premium', 'Premium', 100000], ['site', 'Tout le site', 1000000]].map(([k, n, m]) => `<label class="small">${n}<input class="input" type="number" inputmode="numeric" required min="1" max="${m}" data-l="${k}" value="${c.limites[k]}"></label>`).join('')}</div></fieldset>`).join('')}</div>
+      <h3>Plafond du mois</h3>
+      ${q.mois?.pret ? `<fieldset class="quota" id="s_mois_bloc"><legend>Questions du mois, écrites et orales</legend>
+        <label class="switch"><span><strong>Limiter aussi au mois</strong><br><span class="s">Au plafond, Aura prévient la personne et répond plus simplement. Le compteur repart le 1er du mois.</span></span><input id="s_mois" type="checkbox" ${q.mois.regle ? 'checked' : ''}></label>
+        ${q.mois.regle ? `<progress max="${q.mois.regle.site}" value="${q.mois.total}" aria-label="Ce mois : ${q.mois.total} sur ${q.mois.regle.site}"></progress><p class="small">Ce mois-ci : <b>${fmt(q.mois.total)}</b> sur ${fmt(q.mois.regle.site)} · ${fmt(q.mois.personnes)} personne${q.mois.personnes > 1 ? 's' : ''} · la plus active : ${fmt(q.mois.record)}</p>` : '<p class="small" id="s_mois_etat">Éteint : rien n’est limité au mois.</p>'}
+        <div class="quota-champs">${[['free', 'Gratuit', 600, 100000], ['premium', 'Premium', 1500, 1000000], ['site', 'Tout le site', 4500, 10000000]].map(([k, n, d, m]) => `<label class="small">${n}<input class="input" type="number" inputmode="numeric" required min="1" max="${m}" data-m="${k}" value="${q.mois.regle?.[k] ?? d}"></label>`).join('')}</div></fieldset>` : '<p class="muted small">Le compteur du mois reste à créer dans la base.</p>'}
       <div class="field"><label for="s_banner">Message affiché en haut de l’application</label><input id="s_banner" class="input" maxlength="200" value="${esc(v.banner ?? '')}" placeholder="Ex. : Nouveau : importez vos PDF !"></div>
       <label class="switch"><span><strong>Mode maintenance</strong><br><span class="s">Suspend les questions à l’IA. Les outils hors ligne restent disponibles.</span></span><input id="s_maint" type="checkbox" ${v.maintenance?.active ? 'checked' : ''}></label>
       <div class="field"><label for="s_maintmsg">Message de maintenance</label><input id="s_maintmsg" class="input" maxlength="300" value="${esc(v.maintenance?.message ?? '')}"></div>
@@ -824,10 +829,12 @@ const VIEWS = {
         <option value="admins" ${v.local_ai !== 'off' ? 'selected' : ''}>Activée pour les administrateurs</option>
 </select><span class="help">Les utilisateurs ne téléchargent rien : ils choisissent parmi vos modèles (rubrique « Modèles d’IA »).</span></div>
       <button class="btn primary" type="submit">Enregistrer les réglages</button></form>`;
+    if ($('#s_mois_etat')) $('#s_mois').onchange = (e) => { $('#s_mois_etat').textContent = e.target.checked ? 'Le plafond s’appliquera après l’enregistrement.' : 'Éteint : rien n’est limité au mois.'; };
     $('#setForm').onsubmit = async (e) => {
       e.preventDefault();
       const limites = Object.fromEntries([...document.querySelectorAll('#s_quotas .quota')].map((x) => [x.dataset.type, Object.fromEntries([...x.querySelectorAll('[data-l]')].map((c) => [c.dataset.l, Number(c.value)]))]));
-      const values = { comportement: { creativite: $('#s_crea').value, longueur: $('#s_long').value, consignes: $('#s_cons').value.trim() }, quotas: { minute: Number($('#s_rate').value), limites }, web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
+      const mois = $('#s_mois')?.checked ? Object.fromEntries([...document.querySelectorAll('#s_mois_bloc [data-m]')].map((c) => [c.dataset.m, Number(c.value)])) : null;
+      const values = { comportement: { creativite: $('#s_crea').value, longueur: $('#s_long').value, consignes: $('#s_cons').value.trim() }, quotas: { minute: Number($('#s_rate').value), limites, mois }, web_search: $('#s_web').checked, banner: $('#s_banner').value.trim(), local_ai: $('#s_localai').value, maintenance: { active: $('#s_maint').checked, message: $('#s_maintmsg').value.trim() } };
       try { const r = await api('settings_save', { values }); toast(`Réglages enregistrés. ${r.note}`); } catch (err) { toast(err.message, true); }
     };
   },
