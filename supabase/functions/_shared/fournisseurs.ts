@@ -33,7 +33,7 @@ export type Provider = {
   body?: (env: (k: string) => string, model: string, messages: ChatMessage[], o: { temperature: number; maxTokens: number }) => Record<string, unknown>;
 };
 
-// Ordre : modèles ouverts sans réutilisation des conversations d'abord ; Mistral et Gemini (offres gratuites qui peuvent
+// Ordre : modèles ouverts sans réutilisation des conversations d'abord ; Gemini (offre gratuite qui peut
 // réutiliser les conversations) en dernier recours.
 export const SERVEUR = "aura_serveur";
 /** HTTPS seulement : une adresse illisible ou non chiffrée laisse le serveur éteint. */
@@ -68,7 +68,6 @@ export const PROVIDERS: Provider[] = [
     chat: (env) => `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(env("CLOUDFLARE_ACCOUNT_ID"))}/ai/v1/chat/completions`, models: () => null,
     fallback: ["@cf/openai/gpt-oss-120b", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"], aussi: ["@cf/openai/gpt-oss-20b", "@cf/qwen/qwen3.8-27b"], specialistes: { code: ["@cf/qwen/qwen2.5-coder-32b-instruct"] },
     vision: { modele: "@cf/qwen/qwen3.8-27b", plus: { reasoning_effort: "low", max_tokens: 2500 } } },
-  { id: "mistral", label: "Mistral", keyEnv: "MISTRAL_API_KEY", host: "api.mistral.ai", chat: () => "https://api.mistral.ai/v1/chat/completions", models: () => "https://api.mistral.ai/v1/models", fallback: ["mistral-small-latest"] },
   { id: "gemini", label: "Gemini", keyEnv: "GEMINI_API_KEY", host: "generativelanguage.googleapis.com", chat: () => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", models: () => "https://generativelanguage.googleapis.com/v1beta/openai/models", fallback: ["gemini-flash-latest"] },
   // Places prêtes, éteintes : sans clé, sans modèle nommé, sans prix et sans budget du jour, elles ne servent jamais.
   { id: "openai", label: "OpenAI", keyEnv: "OPENAI_API_KEY", needEnv: ["OPENAI_MODELS", "OPENAI_PRIX", "PAYANT_BUDGET_JOUR", "PAYANT_BUDGET_MOIS"], payant: true, host: "api.openai.com", chat: () => "https://api.openai.com/v1/chat/completions", models: () => null, fallback: [],

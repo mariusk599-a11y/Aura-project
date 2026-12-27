@@ -14,7 +14,7 @@ Edge Function aura-fiches (Deno)
   3. Recherche : fiches officielles vérifiées, bibliothèque (vecteurs bge-m3 + plein texte),
      fichiers de la personne, liens fournis, et web (Tavily) seulement pour l'actualité
   4. Rédaction en flux continu par le premier fournisseur gratuit disponible
-     (Groq, puis Cerebras, SambaNova, NVIDIA, OpenRouter, Hugging Face, Cloudflare, Mistral, Gemini)
+     (Groq, puis Cerebras, SambaNova, NVIDIA, OpenRouter, Hugging Face, Cloudflare, Gemini)
   5. Sources affichées, enregistrement, proposition de souvenir avec consentement
   ▼
 Flux SSE : state → sources → delta… → done (ou error)

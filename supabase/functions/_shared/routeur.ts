@@ -81,7 +81,7 @@ function rang(metier: Metier | undefined, p: Provider, m: string, effort?: Effor
 }
 
 /** Les places que les mesures ne changent pas : petit modèle, service qui réutilise les conversations, modèle retenu pour les problèmes difficiles. */
-const place = (c: Commande, p: Provider, m: string) => `${petit(m)}${p.id === "mistral" || p.id === "gemini"}${p.id === SERVEUR || Boolean(p.payant)}${c.metier === "raisonnement" ? rang(c.metier, p, m, c.effort) : ""}`;
+const place = (c: Commande, p: Provider, m: string) => `${petit(m)}${p.id === "gemini"}${p.id === SERVEUR || Boolean(p.payant)}${c.metier === "raisonnement" ? rang(c.metier, p, m, c.effort) : ""}`;
 /** Un modèle mesuré nettement meilleur remonte devant son voisin de même rang. */
 function selonMesures(suite: Etape[], c: Commande): Etape[] {
   if (!c.mesure || c.eco) return suite;
@@ -114,8 +114,8 @@ export function ordonner(actifs: Provider[], c: Commande): Etape[] {
     if (reste !== null && reste <= GARDE_FORT) { e.noms = autres; suite.push({ p: e.p, noms: [fort] }); if (!autres.length) suite.splice(suite.indexOf(e), 1); }
     else { const i = autres.findIndex((m) => !petit(m)); e.noms = [...autres.slice(0, i + 1), fort, ...autres.slice(i + 1)]; }
   }
-  // À l'oral : les services qui ne réutilisent pas les conversations, puis Mistral et Gemini.
-  if (c.oral) { const reserve = (e: Etape) => e.p.id === "mistral" || e.p.id === "gemini"; suite = [...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)]; }
+  // À l'oral : les services qui ne réutilisent pas les conversations, puis Gemini.
+  if (c.oral) { const reserve = (e: Etape) => e.p.id === "gemini"; suite = [...suite.filter((e) => !reserve(e)), ...suite.filter(reserve)]; }
   // Le serveur propre à Aura passe devant pour les seuls métiers que l'administrateur lui confie ; sinon il reste dernier.
   const alui = (e: Etape) => e.p.id === SERVEUR, confie = Boolean(c.metier && c.metiersServeur?.includes(c.metier));
   if (suite.some(alui)) suite = confie ? [...suite.filter(alui), ...suite.filter((e) => !alui(e))] : [...suite.filter((e) => !alui(e)), ...suite.filter(alui)];

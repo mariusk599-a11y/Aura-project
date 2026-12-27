@@ -614,7 +614,7 @@ const VIEWS = {
   /** Modèles du sélecteur du site : ordre, noms, activation, essai réel et ajout depuis les catalogues lus en direct. */
   async ligne(el) {
     let { modeles, enregistre_le: date, catalogue, services } = await api('modeles_ligne_lire');
-    const CLES = { groq: 'GROQ_API_KEY', cerebras: 'CEREBRAS_API_KEY', sambanova: 'SAMBANOVA_API_KEY', nvidia: 'NVIDIA_API_KEY', openrouter: 'OPENROUTER_API_KEY', huggingface: 'HF_API_KEY', cloudflare: 'CLOUDFLARE_API_TOKEN', mistral: 'MISTRAL_API_KEY', gemini: 'GEMINI_API_KEY' };
+    const CLES = { groq: 'GROQ_API_KEY', cerebras: 'CEREBRAS_API_KEY', sambanova: 'SAMBANOVA_API_KEY', nvidia: 'NVIDIA_API_KEY', openrouter: 'OPENROUTER_API_KEY', huggingface: 'HF_API_KEY', cloudflare: 'CLOUDFLARE_API_TOKEN', gemini: 'GEMINI_API_KEY' };
     const service = (id) => services.find((x) => x.id === id) ?? { nom: id };
     const pret = (m) => service(m.fournisseur).pret;
     const publie = (m) => catalogue.find((c) => c.fournisseur === m.fournisseur && c.modele === m.modele);

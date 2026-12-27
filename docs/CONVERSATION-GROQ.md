@@ -27,9 +27,9 @@ La fonction `aura-fiches` est déployée en important le code de ce dépôt publ
 
 ## Relais entre services gratuits
 Ordre : Groq → Cerebras → SambaNova → NVIDIA → OpenRouter (modèles « :free » seulement) → Hugging Face
-→ Cloudflare → Mistral → Gemini (ces deux derniers peuvent réutiliser les conversations sur leur offre gratuite).
+→ Cloudflare → Gemini (ce dernier peut réutiliser les conversations sur leur offre gratuite).
 Secrets : `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `SAMBANOVA_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`,
-`HF_API_KEY`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, `MISTRAL_API_KEY`, `GEMINI_API_KEY`.
+`HF_API_KEY`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, `GEMINI_API_KEY`.
 Les modèles sont choisis au démarrage dans la liste publiée par chaque service (`<SERVICE>_MODELS` pour les imposer).
 Le journal « aura-fournisseurs » de la fonction indique, sans aucune clé, quels services répondent et quels modèles sont retenus.
 
