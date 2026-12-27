@@ -10,7 +10,7 @@ Le modèle de base demande d'accepter ses conditions sur huggingface.co (gratuit
 Hugging Face dans les « Secrets » Kaggle sous le nom HF_TOKEN. Il n'est jamais écrit dans ce fichier.
 
 Résultat : un dossier aura-lora/ avec adapter_config.json et adapter_model.safetensors, prêts pour
-Cloudflare Workers AI (rang 8, modèle de base non quantifié, moins de 300 Mo).
+Cloudflare Workers AI (rang 16, modèle de base non quantifié, moins de 300 Mo).
 """
 from __future__ import annotations
 
@@ -21,8 +21,9 @@ import os
 from pathlib import Path
 
 MODELE_BASE = "mistralai/Mistral-7B-Instruct-v0.2"   # le modèle que Cloudflare accepte avec une couche LoRA
-RANG = 8                                              # Cloudflare : rang 8 recommandé (32 au plus)
+RANG = 16                                             # Cloudflare : 32 au plus. 16 depuis la version 3 : beaucoup plus de choses à apprendre
 CIBLES = ["q_proj", "v_proj"]
+VALIDATION = 400                                      # exemples relus à chaque contrôle : assez pour juger, sans y passer des heures
 
 
 def vers_prompt_completion(exemple: dict) -> dict:
@@ -62,6 +63,25 @@ def config_compatible(classe, **voulu):
     return classe(**retenu)
 
 
+def temps_ecoule(debut: float, maintenant: float, heures: float) -> bool:
+    return maintenant - debut >= heures * 3600
+
+
+def gardien_du_temps(classe, heures: float, horloge=None):
+    """Kaggle coupe une session trop longue et tout est perdu : on contrôle, on enregistre et on s'arrête avant."""
+    import time
+    horloge = horloge or time.monotonic
+    debut = horloge()
+
+    class Gardien(classe):
+        def on_step_end(self, args, state, control, **kw):
+            if temps_ecoule(debut, horloge(), heures):
+                print(f"Temps prévu atteint ({heures} h) : dernier contrôle, puis enregistrement.")
+                control.should_evaluate = control.should_save = control.should_training_stop = True
+            return control
+    return Gardien()
+
+
 def preparer_pour_cloudflare(dossier: Path) -> None:
     """Cloudflare exige model_type dans adapter_config.json et des fichiers aux noms exacts, de moins de 300 Mo."""
     cfg_path = dossier / "adapter_config.json"
@@ -81,6 +101,7 @@ def main() -> None:
     a = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     a.add_argument("--donnees", type=Path, required=True)
     a.add_argument("--sortie", type=Path, default=Path("aura-lora"))
+    a.add_argument("--heures", type=float, default=10.5, help="arrêt propre après ce temps d'entraînement")
     a.add_argument("--epoques", type=float, default=2.0, help="un plafond : l'entraînement s'arrête seul quand la validation ne progresse plus")
     a.add_argument("--patience", type=int, default=3, help="nombre de contrôles sans progrès avant l'arrêt")
     args = a.parse_args()
@@ -93,7 +114,7 @@ def main() -> None:
     import torch
     from datasets import Dataset
     from peft import LoraConfig, prepare_model_for_kbit_training
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, EarlyStoppingCallback
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, EarlyStoppingCallback, TrainerCallback
     from trl import SFTConfig, SFTTrainer
 
     if not torch.cuda.is_available() and not os.environ.get("AURA_SANS_GPU"):   # AURA_SANS_GPU : essais avec un modèle miniature
@@ -108,7 +129,7 @@ def main() -> None:
             jeton = None
 
     entrainement = Dataset.from_list(lire(args.donnees / "entrainement.jsonl"))
-    validation = Dataset.from_list(lire(args.donnees / "validation.jsonl"))
+    validation = Dataset.from_list(lire(args.donnees / "validation.jsonl")[:VALIDATION])     # déjà mélangée
 
     tok = AutoTokenizer.from_pretrained(MODELE_BASE, token=jeton)
     tok.pad_token = tok.pad_token or tok.eos_token
@@ -121,7 +142,7 @@ def main() -> None:
 
     # Montée en douceur sur les 3 premiers pour cent des pas (en nombre de pas : accepté par toutes les versions).
     pas = math.ceil(len(entrainement) / (2 * 8) * args.epoques)
-    controle = max(1, pas // 8)                  # huit contrôles sur des documents jamais vus
+    controle = max(1, pas // 6)                  # six contrôles sur des documents jamais vus
     config = config_compatible(
         SFTConfig,
         output_dir=str(args.sortie / "travail"), num_train_epochs=args.epoques,
@@ -131,11 +152,11 @@ def main() -> None:
         # Le meilleur point est gardé, pas le dernier : trop d'entraînement fait réciter les exemples au lieu de comprendre.
         save_strategy="steps", save_steps=controle, save_total_limit=2, load_best_model_at_end=True, metric_for_best_model="eval_loss", greater_is_better=False,
     )
-    lora = LoraConfig(r=RANG, lora_alpha=16, lora_dropout=0.05, target_modules=CIBLES, task_type="CAUSAL_LM")
+    lora = LoraConfig(r=RANG, lora_alpha=2 * RANG, lora_dropout=0.05, target_modules=CIBLES, task_type="CAUSAL_LM")
     import inspect
     # Le tokenizer s'appelle processing_class dans les versions récentes, tokenizer dans les anciennes.
     nom_tok = "processing_class" if "processing_class" in inspect.signature(SFTTrainer.__init__).parameters else "tokenizer"
-    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, callbacks=[EarlyStoppingCallback(early_stopping_patience=args.patience)], **{nom_tok: tok})
+    entraineur = SFTTrainer(model=modele, args=config, train_dataset=entrainement, eval_dataset=validation, peft_config=lora, callbacks=[EarlyStoppingCallback(early_stopping_patience=args.patience), gardien_du_temps(TrainerCallback, args.heures)], **{nom_tok: tok})
     entraineur.train()
 
     # La couche est enregistrée tout de suite : un problème dans la suite ne doit pas faire perdre des heures de calcul.

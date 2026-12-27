@@ -1,0 +1,1079 @@
+{
+"tatoeba": {
+"acm": "arabe irakien",
+"afb": "arabe du Golfe",
+"afr": "afrikaans",
+"ain": "aïnou",
+"alt": "altaï du Sud",
+"amh": "amharique",
+"aoz": "uab meto",
+"apc": "arabe levantin",
+"ara": "arabe",
+"arg": "aragonais",
+"arq": "arabe algérien",
+"ary": "arabe marocain",
+"arz": "arabe égyptien",
+"asm": "assamais",
+"ast": "asturien",
+"aze": "azerbaïdjanais",
+"bak": "bachkir",
+"bar": "bavarois",
+"bel": "biélorusse",
+"ben": "bengali",
+"ber": "tamazight (latin)",
+"bos": "bosniaque",
+"bre": "breton",
+"bua": "bouriate",
+"bul": "bulgare",
+"cat": "catalan",
+"cay": "cayuga",
+"cbk": "chavacano",
+"ceb": "cebuano",
+"ces": "tchèque",
+"cha": "chamorro",
+"che": "tchétchène",
+"cho": "choctaw",
+"chv": "tchouvache",
+"ckb": "sorani",
+"cmn": "chinois",
+"cor": "cornique",
+"cos": "corse",
+"crh": "tatar de Crimée",
+"crs": "créole seychellois",
+"cym": "gallois",
+"dan": "danois",
+"deu": "allemand",
+"dng": "doungane",
+"drt": "drents",
+"dsb": "bas-sorabe",
+"dtp": "kadazan-dusun",
+"egl": "émilien",
+"ell": "grec",
+"eng": "anglais",
+"epo": "espéranto",
+"est": "estonien",
+"eus": "basque",
+"ewe": "éwé",
+"fao": "féroïen",
+"fin": "finnois",
+"fkv": "kvène",
+"frr": "frison septentrional",
+"fry": "frison occidental",
+"fuc": "pulaar",
+"gcf": "créole guadeloupéen",
+"gla": "gaélique écossais",
+"gle": "irlandais",
+"glg": "galicien",
+"grc": "grec ancien",
+"grn": "guarani",
+"gsw": "suisse allemand",
+"hat": "créole haïtien",
+"haw": "hawaïen",
+"heb": "hébreu",
+"hif": "hindi fidjien",
+"hin": "hindi",
+"hrv": "croate",
+"hrx": "hunsrik",
+"hsb": "haut-sorabe",
+"hun": "hongrois",
+"hye": "arménien",
+"iba": "iban",
+"ike": "inuktitut",
+"ilo": "ilocano",
+"ind": "indonésien",
+"isl": "islandais",
+"ita": "italien",
+"izh": "ingrien",
+"jam": "créole jamaïcain",
+"jav": "javanais",
+"jpn": "japonais",
+"kaa": "karakalpak",
+"kab": "kabyle",
+"kal": "groenlandais",
+"kan": "kannada",
+"kas": "cachemiri",
+"kat": "géorgien",
+"kaz": "kazakh",
+"kbd": "kabarde",
+"khm": "khmer",
+"kin": "kinyarwanda",
+"kir": "kirghize",
+"kmr": "kurde",
+"kor": "coréen",
+"krl": "carélien",
+"ksh": "kölsch",
+"kum": "koumyk",
+"kzj": "kadazan-dusun",
+"lad": "ladino",
+"lat": "latin",
+"lij": "ligure",
+"lim": "limbourgeois",
+"lin": "lingala",
+"lit": "lituanien",
+"liv": "livonien",
+"lld": "ladin",
+"lmo": "lombard",
+"lou": "créole louisianais",
+"ltg": "latgalien",
+"ltz": "luxembourgeois",
+"lvs": "letton",
+"lzz": "laze",
+"mal": "malayalam",
+"mar": "marathi",
+"mhr": "mari",
+"mic": "micmac",
+"mkd": "macédonien",
+"mlg": "malgache",
+"mlt": "maltais",
+"moh": "mohawk",
+"mon": "mongol",
+"mri": "maori",
+"mwl": "mirandais",
+"mya": "birman",
+"myv": "erzya",
+"nan": "minnan",
+"nch": "nahuatl de la Huasteca",
+"nds": "bas-allemand",
+"niu": "niuéen",
+"nld": "néerlandais",
+"nnb": "nande",
+"nno": "norvégien nynorsk",
+"nob": "norvégien bokmål",
+"npi": "népalais",
+"nus": "nuer",
+"oci": "occitan",
+"oss": "ossète",
+"pag": "pangasinan",
+"pam": "pampangan",
+"pan": "pendjabi",
+"pap": "papiamento",
+"pcd": "picard",
+"pdc": "allemand de Pennsylvanie",
+"pes": "persan",
+"pms": "piémontais",
+"pnb": "pendjabi occidental",
+"pol": "polonais",
+"por": "portugais",
+"pus": "pachto",
+"que": "quechua",
+"rif": "rifain",
+"roh": "romanche",
+"rom": "romani",
+"ron": "roumain",
+"rue": "ruthène",
+"run": "roundi",
+"rus": "russe",
+"san": "sanskrit",
+"scn": "sicilien",
+"sco": "écossais",
+"shi": "chleuh",
+"shy": "chaoui",
+"sin": "cingalais",
+"slk": "slovaque",
+"slv": "slovène",
+"sme": "same du Nord",
+"smo": "samoan",
+"sna": "shona",
+"som": "somali",
+"spa": "espagnol",
+"sqi": "albanais",
+"srd": "sarde",
+"srp": "serbe",
+"stq": "saterlandais",
+"swc": "swahili du Congo",
+"swe": "suédois",
+"swg": "souabe",
+"swh": "swahili",
+"tah": "tahitien",
+"tam": "tamoul",
+"tat": "tatar",
+"tgk": "tadjik",
+"tgl": "filipino",
+"tha": "thaï",
+"tig": "tigré",
+"tly": "talysh",
+"ton": "tongien",
+"tpi": "tok pisin",
+"ttq": "tamacheq",
+"tuk": "turkmène",
+"tur": "turc",
+"tvl": "tuvalu",
+"udm": "oudmourte",
+"uig": "ouïghour",
+"ukr": "ukrainien",
+"urd": "ourdou",
+"uzb": "ouzbek",
+"vec": "vénitien",
+"vep": "vepse",
+"vie": "vietnamien",
+"vro": "võro",
+"war": "waray",
+"wln": "wallon",
+"wol": "wolof",
+"wuu": "wu",
+"xal": "kalmouk",
+"xho": "xhosa",
+"xmf": "mingrélien",
+"yid": "yiddish",
+"yua": "maya yucatèque",
+"yue": "cantonais",
+"zea": "zélandais",
+"zgh": "amazighe standard marocain",
+"zsm": "malais",
+"zza": "zazaki"
+},
+"smol": {
+"aa": [
+"afar",
+"s"
+],
+"ab": [
+"abkhaze",
+"g"
+],
+"ace": [
+"aceh",
+"g"
+],
+"ach": [
+"acoli",
+"s"
+],
+"ady": [
+"adyguéen",
+"g"
+],
+"aeb": [
+"arabe tunisien",
+"s"
+],
+"af": [
+"afrikaans",
+"s"
+],
+"aii": [
+"néo-araméen assyrien",
+"g"
+],
+"ak": [
+"akan",
+"s"
+],
+"alz": [
+"alur",
+"s"
+],
+"am": [
+"amharique",
+"s"
+],
+"apc": [
+"arabe levantin",
+"g"
+],
+"apd": [
+"arabe soudanais",
+"s"
+],
+"ar-MA": [
+"arabe marocain",
+"s"
+],
+"arn": [
+"mapuche",
+"g"
+],
+"arz": [
+"arabe égyptien",
+"s"
+],
+"as": [
+"assamais",
+"g"
+],
+"av": [
+"avar",
+"g"
+],
+"awa": [
+"awadhi",
+"g"
+],
+"ay": [
+"aymara",
+"s"
+],
+"ayl": [
+"arabe libyen",
+"s"
+],
+"ba": [
+"bachkir",
+"g"
+],
+"bal": [
+"baloutchi",
+"g"
+],
+"ban": [
+"balinais",
+"g"
+],
+"bbc": [
+"batak toba",
+"g"
+],
+"bci": [
+"baoulé",
+"s"
+],
+"bem": [
+"bemba",
+"s"
+],
+"ber": [
+"tamazight (tifinagh)",
+"s"
+],
+"ber-Latn": [
+"tamazight (latin)",
+"s"
+],
+"bew": [
+"betawi",
+"g"
+],
+"bho": [
+"bhodjpouri",
+"g"
+],
+"bik": [
+"bikol",
+"g"
+],
+"bjn": [
+"banjar",
+"g"
+],
+"bjn-Arab": [
+"banjar (arabe)",
+"g"
+],
+"bm": [
+"bambara",
+"s"
+],
+"bn": [
+"bengali",
+"s"
+],
+"bo": [
+"tibétain",
+"s"
+],
+"br": [
+"breton",
+"g"
+],
+"brh": [
+"brahoui",
+"s"
+],
+"brx": [
+"bodo",
+"s"
+],
+"bts": [
+"batak simalungun",
+"g"
+],
+"btx": [
+"batak karo",
+"g"
+],
+"bua": [
+"bouriate",
+"g"
+],
+"bug": [
+"bugi",
+"g"
+],
+"ce": [
+"tchétchène",
+"g"
+],
+"cgg": [
+"kiga",
+"s"
+],
+"ch": [
+"chamorro",
+"g"
+],
+"chk": [
+"chuuk",
+"g"
+],
+"ckb": [
+"sorani",
+"s"
+],
+"cnh": [
+"chin hakha",
+"g"
+],
+"crh": [
+"tatar de Crimée",
+"g"
+],
+"crh-Latn": [
+"tatar de Crimée (latin)",
+"g"
+],
+"crs": [
+"créole seychellois",
+"g"
+],
+"ctg": [
+"chittagonien",
+"g"
+],
+"cv": [
+"tchouvache",
+"g"
+],
+"din": [
+"dinka",
+"s"
+],
+"dje": [
+"zarma",
+"s"
+],
+"doi": [
+"dogri",
+"g"
+],
+"dov": [
+"dombe",
+"s"
+],
+"dv": [
+"maldivien",
+"g"
+],
+"dyu": [
+"dioula",
+"s"
+],
+"dz": [
+"dzongkha",
+"g"
+],
+"ee": [
+"éwé",
+"s"
+],
+"efi": [
+"éfik",
+"s"
+],
+"es": [
+"espagnol",
+"s"
+],
+"fa": [
+"persan",
+"s"
+],
+"fa-AF": [
+"dari",
+"g"
+],
+"ff": [
+"peul",
+"s"
+],
+"fil": [
+"filipino",
+"s"
+],
+"fj": [
+"fidjien",
+"g"
+],
+"fo": [
+"féroïen",
+"g"
+],
+"fon": [
+"fon",
+"s"
+],
+"fuc": [
+"pulaar",
+"s"
+],
+"fur": [
+"frioulan",
+"g"
+],
+"gaa": [
+"ga",
+"s"
+],
+"glk": [
+"gilaki",
+"s"
+],
+"gn": [
+"guarani",
+"s"
+],
+"gom": [
+"konkani",
+"g"
+],
+"gu": [
+"goudjarati",
+"s"
+],
+"ha": [
+"haoussa",
+"s"
+],
+"hac": [
+"hawrami",
+"s"
+],
+"hi": [
+"hindi",
+"s"
+],
+"hil": [
+"hiligaynon",
+"g"
+],
+"hne": [
+"chhattisgarhi",
+"g"
+],
+"hrx": [
+"hunsrik",
+"g"
+],
+"iba": [
+"iban",
+"g"
+],
+"id": [
+"indonésien",
+"s"
+],
+"ig": [
+"igbo",
+"s"
+],
+"ilo": [
+"ilocano",
+"g"
+],
+"is": [
+"islandais",
+"s"
+],
+"iso": [
+"isoko",
+"g"
+],
+"iu": [
+"inuktitut",
+"g"
+],
+"iu-Latn": [
+"inuktitut (latin)",
+"g"
+],
+"ja": [
+"japonais",
+"s"
+],
+"jam": [
+"créole jamaïcain",
+"g"
+],
+"kaa": [
+"karakalpak",
+"g"
+],
+"kac": [
+"kachin",
+"g"
+],
+"kbd": [
+"kabarde",
+"g"
+],
+"kek": [
+"kekchi",
+"g"
+],
+"kg": [
+"kikongo",
+"s"
+],
+"kha": [
+"khasi",
+"g"
+],
+"ki": [
+"kikuyu",
+"s"
+],
+"kl": [
+"groenlandais",
+"s"
+],
+"km": [
+"khmer",
+"s"
+],
+"kn": [
+"kannada",
+"s"
+],
+"ko": [
+"coréen",
+"s"
+],
+"kr": [
+"kanouri",
+"s"
+],
+"kri": [
+"krio",
+"s"
+],
+"ks": [
+"cachemiri",
+"s"
+],
+"ks-Deva": [
+"cachemiri (dévanagari)",
+"s"
+],
+"ktu": [
+"kituba",
+"s"
+],
+"kv": [
+"komi",
+"g"
+],
+"lg": [
+"ganda",
+"s"
+],
+"li": [
+"limbourgeois",
+"g"
+],
+"lij": [
+"ligure",
+"s"
+],
+"lmo": [
+"lombard",
+"g"
+],
+"ln": [
+"lingala",
+"s"
+],
+"ltg": [
+"latgalien",
+"g"
+],
+"lu": [
+"luba-katanga (kiluba)",
+"s"
+],
+"lua": [
+"luba-kasaï (ciluba)",
+"g"
+],
+"luo": [
+"luo",
+"s"
+],
+"lus": [
+"mizo",
+"s"
+],
+"mad": [
+"madurais",
+"g"
+],
+"mag": [
+"magahi",
+"g"
+],
+"mai": [
+"maïthili",
+"g"
+],
+"mak": [
+"makassar",
+"g"
+],
+"mam": [
+"mam",
+"g"
+],
+"meo": [
+"malais de Kedah",
+"g"
+],
+"mfe": [
+"créole mauricien",
+"s"
+],
+"mg": [
+"malgache",
+"s"
+],
+"mh": [
+"marshallais",
+"g"
+],
+"min": [
+"minangkabau",
+"g"
+],
+"ml": [
+"malayalam",
+"s"
+],
+"mni-Mtei": [
+"manipuri (meitei mayek)",
+"s"
+],
+"mos": [
+"moré",
+"s"
+],
+"mr": [
+"marathi",
+"s"
+],
+"ms-Arab": [
+"malais (arabe)",
+"g"
+],
+"mwr": [
+"marwarî",
+"g"
+],
+"my": [
+"birman",
+"s"
+],
+"nd": [
+"ndébélé du Nord",
+"s"
+],
+"ndc": [
+"ndau",
+"s"
+],
+"ne": [
+"népalais",
+"s"
+],
+"new": [
+"newari",
+"g"
+],
+"nhe": [
+"nahuatl de la Huasteca",
+"g"
+],
+"nqo": [
+"n’ko",
+"s"
+],
+"nr": [
+"ndébélé du Sud",
+"s"
+],
+"nso": [
+"sotho du Nord",
+"s"
+],
+"nus": [
+"nuer",
+"g"
+],
+"nv": [
+"navajo",
+"g"
+],
+"ny": [
+"chewa",
+"s"
+],
+"oc": [
+"occitan",
+"g"
+],
+"om": [
+"oromo",
+"s"
+],
+"os": [
+"ossète",
+"g"
+],
+"pa": [
+"pendjabi",
+"s"
+],
+"pa-Arab": [
+"pendjabi (arabe)",
+"s"
+],
+"pag": [
+"pangasinan",
+"g"
+],
+"pam": [
+"pampangan",
+"g"
+],
+"pap": [
+"papiamento",
+"g"
+],
+"pcm": [
+"pidgin nigérian",
+"s"
+],
+"pt-PT": [
+"portugais européen",
+"g"
+],
+"qu": [
+"quechua",
+"s"
+],
+"quc": [
+"quiché",
+"g"
+],
+"rhg-Latn": [
+"rohingya (latin)",
+"g"
+],
+"rn": [
+"roundi",
+"s"
+],
+"rom": [
+"romani",
+"g"
+],
+"rw": [
+"kinyarwanda",
+"s"
+],
+"sa": [
+"sanskrit",
+"s"
+],
+"sah": [
+"iakoute",
+"g"
+],
+"sat": [
+"santali",
+"s"
+],
+"sat-Latn": [
+"santali (latin)",
+"s"
+],
+"scn": [
+"sicilien",
+"g"
+],
+"se": [
+"same du Nord",
+"g"
+],
+"sg": [
+"sango",
+"g"
+],
+"shn": [
+"shan",
+"g"
+],
+"si": [
+"cingalais",
+"s"
+],
+"skr": [
+"saraiki",
+"g"
+],
+"sn": [
+"shona",
+"s"
+],
+"so": [
+"somali",
+"s"
+],
+"ss": [
+"swati",
+"s"
+],
+"st": [
+"sotho du Sud",
+"s"
+],
+"sus": [
+"soussou",
+"s"
+],
+"sw": [
+"swahili",
+"s"
+],
+"syl": [
+"sylheti",
+"g"
+],
+"szl": [
+"silésien",
+"g"
+],
+"ta": [
+"tamoul",
+"s"
+],
+"tcy": [
+"toulou",
+"g"
+],
+"te": [
+"télougou",
+"s"
+],
+"tet": [
+"tétoum",
+"g"
+],
+"th": [
+"thaï",
+"s"
+],
+"ti": [
+"tigrigna",
+"s"
+],
+"tig": [
+"tigré",
+"s"
+],
+"tiv": [
+"tiv",
+"s"
+],
+"tn": [
+"tswana",
+"s"
+],
+"to": [
+"tongien",
+"g"
+],
+"tpi": [
+"tok pisin",
+"g"
+],
+"trp": [
+"kokborok",
+"g"
+],
+"ts": [
+"tsonga",
+"s"
+],
+"tum": [
+"tumbuka",
+"s"
+],
+"ty": [
+"tahitien",
+"g"
+],
+"tyv": [
+"touvain",
+"s"
+],
+"udm": [
+"oudmourte",
+"g"
+],
+"ur": [
+"ourdou",
+"s"
+],
+"ve": [
+"venda",
+"s"
+],
+"vec": [
+"vénitien",
+"g"
+],
+"war": [
+"waray",
+"g"
+],
+"wo": [
+"wolof",
+"s"
+],
+"xh": [
+"xhosa",
+"s"
+],
+"yo": [
+"yoruba",
+"s"
+],
+"yua": [
+"maya yucatèque",
+"g"
+],
+"yue": [
+"cantonais",
+"s"
+],
+"zap": [
+"zapotèque",
+"g"
+],
+"zu": [
+"zoulou",
+"s"
+],
+"zza": [
+"zazaki",
+"g"
+]
+}
+}

@@ -18,6 +18,9 @@ Le modèle Aura est une roue de secours : il répond seulement quand tous les gr
 
 Le jour même, sans nouvel entraînement, il reçoit déjà avec chaque question les textes ajoutés à la bibliothèque, les corrections de la console et la consigne d'excuse : l'entraînement sert aux façons de faire, la bibliothèque aux faits récents. Ne pas y mettre de réponses écrites par un autre assistant d'IA : leurs conditions d'utilisation l'interdisent souvent. Les conversations ne servent que pour les personnes qui l'ont accepté (`user_metadata.entrainement_depuis`), seulement après cette date, anonymisées et sans sujet sensible (politique de confidentialité). Leur export n'existe pas encore : aucune conversation n'est utilisée aujourd'hui.
 
+4. Raisonner pas à pas : 4 000 problèmes de structure différente et 800 énigmes (`problemes.py`), dont les tests recalculent chaque réponse à partir de l'énoncé.
+5. Traduire : des traductions faites par des personnes, dans environ 350 langues ou écritures (`exercices.py`, `langues.json`). Quelques exemples par langue apprennent à accepter la demande et à répondre dans la bonne langue ; ils ne suffisent pas à maîtriser une langue rare.
+
 Le fichier `Modelfile` est une autre voie, sans entraînement : il donne l'identité d'Aura à un modèle ouvert sur un serveur Ollama personnel.
 
 Ses consignes (`systeme_aura.txt`) sont envoyées mot pour mot par le serveur : un test le vérifie.
@@ -44,4 +47,4 @@ Aucune clé n'est écrite dans ces fichiers.
 
 ## Licences
 
-Les textes d'entraînement viennent de Wikipédia, Wikiversité, Wikilivres, Wikisource (CC BY-SA 4.0 ou domaine public) et de l'Union européenne (réutilisation autorisée), et, avec `collecter.py`, de Service Public (DILA, Licence Ouverte 2.0) et de MedlinePlus (résumés du domaine public), avec leurs attributions dans `bibliotheque.jsonl`. Le modèle de base est publié sous licence Apache 2.0.
+Les textes d'entraînement viennent de Wikipédia, Wikiversité, Wikilivres, Wikisource (CC BY-SA 4.0 ou domaine public) et de l'Union européenne (réutilisation autorisée), et, avec `collecter.py`, de Service Public (DILA, Licence Ouverte 2.0) et de MedlinePlus (résumés du domaine public), avec leurs attributions dans `bibliotheque.jsonl`. Les traductions viennent de Tatoeba (tatoeba.org, CC BY 2.0) et de SMOL (Google et contributeurs, CC BY 4.0). Le modèle de base est publié sous licence Apache 2.0.
