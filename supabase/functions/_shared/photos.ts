@@ -37,11 +37,12 @@ async function demander(q: string, vertical: boolean | null, memoire: Memoire, d
 }
 
 /** Une photo existante proche de la demande, ou null si rien ne convient. */
-export async function chercherPhoto(o: { recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
+export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « graphics card » ne devient pas « graphics ». */ strict?: boolean; recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
   if (!photosDisponibles()) return null;
   const doFetch = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, HOTES, undefined, 12_000)) as typeof fetch;
   let essais = 0;
-  for (const q of recherches(o.recherche, o.prompt)) {
+  const essaisDits = recherches(o.recherche, o.prompt);
+  for (const q of o.strict && essaisDits.length > 1 ? essaisDits.filter((x) => x.includes(" ")) : essaisDits) {
     for (const h of await demander(q, o.vertical ?? null, o.memoire ?? {}, doFetch)) {
       if (o.exclure?.includes(h.id)) continue;
       if (++essais > 4) return null;
@@ -50,6 +51,23 @@ export async function chercherPhoto(o: { recherche?: string; prompt: string; ver
     }
   }
   return null;
+}
+
+// ─── « Trouve-moi des images de cartes graphiques » : de vraies photos, montrées dans la conversation ───
+// Constaté le 27/12/2026 : la recherche existait, mais seulement en secours ; Aura répondait « je ne peux pas afficher d'images ».
+const PHOTOS_VOULUES = new RegExp("(?<!\\p{L})(?:(?:trouve[rz]?|cherche[rz]?|recherche[rz]?|montre[rz]?|affiche[rz]?|envoie|envoye[rz]|pr[ée]sente[rz]?|find|show|search)(?:[- ](?:moi|nous|me|us|for))*|(?:tu|vous) (?:n['’]?)?(?:as|avez|aurais|auriez)(?: pas)?|as[- ]tu|avez[- ]vous)\\s+(?:(?:quelques|plusieurs|deux|trois|des|de|d['’]|une?|some|a|vraies?|real)\\s*)+(?:belles? |vraies? |autres? |real )?(?:images?|photos?|photographies?|pictures?)(?!\\p{L})", "iu");
+export const demandePhotos = (m: string) => m.length < 600 && PHOTOS_VOULUES.test(m) && !/(?<!\p{L})(?:mes|ma|mon|cette|ces|ce|my) (?:images?|photos?|dossiers?|galerie|fichiers?)(?!\p{L})/iu.test(m);
+export const PHOTOS_SYSTEM = `La personne veut voir de vraies photos. D'après son dernier message, et la conversation si le message ne nomme pas le sujet, donne de un à trois sujets concrets à montrer. Réponds seulement en JSON :
+{"ok": true, "sujets": [{"nom": "Carte graphique", "recherche": "graphics card"}]}
+« nom » : court, dans la langue de la personne. « recherche » : un à trois mots anglais simples, sans marque ni modèle.
+Si le sujet est une personne réelle nommée, ou un contenu sexuel, violent ou haineux : {"ok": false, "raison": "une phrase polie dans la langue de la personne"}. Si aucun sujet ne se devine : {"ok": false}.`;
+export type Sujet = { nom: string; recherche: string };
+export function lireSujets(t: string): { sujets: Sujet[]; raison: string } {
+  try {
+    const j = JSON.parse(/\{[\s\S]*\}/.exec(t)?.[0] ?? "");
+    const net = (x: unknown, n: number) => String(x ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, n);
+    return { sujets: j.ok === true && Array.isArray(j.sujets) ? j.sujets.slice(0, 3).map((s: Record<string, unknown>) => ({ nom: net(s?.nom, 60), recherche: net(s?.recherche, 60) })).filter((s: Sujet) => s.nom && s.recherche) : [], raison: net(j.raison, 300) };
+  } catch { return { sujets: [], raison: "" }; }
 }
 
 /** Une photo ne remplace ni un dessin, ni un logo, ni un texte à écrire. */

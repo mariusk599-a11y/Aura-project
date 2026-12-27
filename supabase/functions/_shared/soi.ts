@@ -21,19 +21,29 @@ const ORIGINE = [new RegExp(`(?<!\\p{L})(?<!(?:il|elle|on|qui|y|n['’]|l['’]|
 /** Une page web sur un autre « Aura » ne justifie un propriétaire que si la personne parle bien de cet autre Aura. */
 export const homonymeDemande = (m: string) => /(?<!\p{L})aura(?!\p{L})/iu.test(m) && !demandeOrigine(m);
 export const demandeOrigine = (m: string) => ORIGINE.some((r) => r.test(m));
-export const parleDAura = (m: string) => SOI.test(m) || demandeOrigine(m);
+export const parleDAura = (m: string) => SOI.test(m) || douteCapacite(m) || demandeOrigine(m);
+/** Constaté le 27/12/2026 : « Pourquoi tu ne peux pas afficher d'image ici ? », « tu peux bien le faire, vérifie » n'apportaient aucun fait : Aura devinait ses capacités. */
+const PEUX = "(?:(?:tu|vous) (?:ne |n['’])?(?:peux|peut|pouvez|sais|savez|arrives?|arrivez|refuses?|refusez|veux|as refus[ée]r?|avez refus[ée]r?|es capable|[êe]tes capables?)|(?:peux|sais|arrives|refuses)[- ]tu|(?:pouvez|savez|refusez)[- ]vous)";
+const CHOSE = "(?:images?|photos?|vid[ée]os?|films?|musiques?|chansons?|sch[ée]mas?|logos?|dessins?|pdf|word|powerpoint|pr[ée]sentations?|documents?|fichiers?|liens?|sites?|audios?|3d|e-?mails?|rappels?|t[âa]ches?|internet|recherches?)";
+// Un doute (« tu ne peux pas », « pourquoi tu refuses ») ou une question entière (« tu peux afficher des images ici ? »). « Tu peux faire une recherche sur le cacao » reste une commande.
+const CAPABLE = [mot(`${PEUX} (?:pas|plus|jamais)(?!\\p{L})[^.?!\n]{0,40}?(?<!\\p{L})${CHOSE}`), mot(`(?:pourquoi|c['’]est faux|mais)[^.?!\n]{0,20} (?:tu |vous )(?:as |avez |a )?refus\\p{L}*[^.?!\n]{0,40}?(?<!\\p{L})(?:${CHOSE}|(?:l['’]|le |la |les )(?:envoyer|montrer|faire|cr[ée]er|afficher))`),
+  new RegExp(`^[^\\p{L}]*(?:(?:aura|dis|mais|et|donc|est[- ]ce que)[\\s,!]+)*${PEUX} (?:me |nous |m['’])?(?:\\p{L}+ )?(?:afficher|montrer|envoyer|trouver|chercher|joindre|ouvrir|lire|voir|regarder|[ée]couter) (?:de |d['’]|des |les |une? )*${CHOSE}(?: (?:ici|dans (?:la|cette) (?:conversation|discussion)|sur internet|existante?s?|r[ée]el\\p{L}*))*\\s*[?!.]*\\s*$`, "iu"),
+  mot("(?:tu|vous) (?:peux|pouvez|sais|savez) (?:bien |tr[èe]s bien |pourtant )+(?:le |la |les )?faire|(?:tu|vous) te? ?trompe[sz]? (?:beaucoup |souvent |encore )?sur (?:tes|vos|toi)|pourquoi (?:tu |vous )?(?:as|avez|a)[- ]?(?:tu|vous)? refus[ée]r?|de quoi (?:tu es|vous [êe]tes|es[- ]tu) capables?|n['’]oublie (?:jamais |pas )?de quoi tu es capable")];
+/** Une question ou un reproche sur ce qu'Aura sait faire, et non une commande (« tu peux créer une image de lion ? » part à la création avant). */
+export const douteCapacite = (m: string) => m.length < 300 && CAPABLE.some((r) => r.test(m));
 /** Un nom de modèle ou de logiciel enregistré comme prénom ne sert pas à appeler quelqu'un. */
 export const prenomValable = (n: string | null | undefined): string | null => n && !/(?<!\p{L})(?:qwen|gpt|chatgpt|llama|mistral|gemini|claude|deepseek|groq)[\s-]*\d|(?<!\p{L})(?:qwen|gpt|chatgpt|llama|deepseek|aura)(?!\p{L})/iu.test(n) ? n : null;
 export const demandeAudio = (m: string) => AUDIO.test(m);
 
-export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
+export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Recherche de vraies photos branchée. */ photos?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
   const out: string[] = [];
   if (demandeOrigine(message)) out.push(`[Qui est Aura, faits exacts : Aura, c'est toi, et c'est l'application où la personne t'écrit en ce moment. C'est un projet indépendant et gratuit, créé par son propre fondateur. Il n'appartient à aucune autre entreprise, aucun autre site ni aucun autre projet, et n'a ni « portail développeur » ni clé API publique. ${o.admin ? "La personne qui t'écrit dirige Aura : c'est son projet, dis-le-lui clairement si elle en doute." : "Tu ne connais pas l'identité du fondateur : ne la devine pas."} Tu t'appuies sur plusieurs modèles d'IA, choisis selon la demande, sans en nommer. D'autres choses dans le monde portent le nom « Aura » : elles n'ont aucun lien avec toi. Si tu as écrit autre chose plus haut dans la conversation, c'était faux : corrige-le en une phrase.]`);
-  if (SOI.test(message)) {
+  if (SOI.test(message) || douteCapacite(message)) {
     out.push(`[La personne parle de toi. Faits exacts, qui remplacent ce que tu aurais dit plus tôt dans la conversation :
 - Internet : tu fais des recherches sur le web et dans l'actualité quand la question le demande, et tu lis les liens envoyés.
 - Voix : on peut te parler et t'entendre avec la conversation orale, dicter un message et écouter chaque réponse.
 - Tu regardes les photos jointes, tu lis et traduis des documents, tu écris textes et programmes, tu crées images, vidéos, musiques, documents et PowerPoint.
+- Images : elles s'affichent ici même, dans la conversation. ${o.photos === false ? "" : "Tu montres aussi de vraies photos existantes : « trouve des images de cartes graphiques ». "}Rien n'apparaît tant que tu ne l'as pas fait : n'écris jamais « voici l'image » ou « voici un schéma » sans rien montrer ; propose « Crée l'image de… » avec le sujet dont vous parlez.
 - Actualité : tu suis environ 150 fils de médias reconnus, relevés toutes les demi-heures, sur toutes les régions du monde et 25 sujets (économie, santé, sport, football, jeux vidéo, automobile, mode, cuisine, musique, cinéma, religions, insolite…). On demande « résume toute l'actualité du monde », d'une région, d'un pays ou d'un sujet.
 - Ce que tu fais seule : chercher, lire, écrire, calculer, créer des fichiers et des images. Ce que tu fais seulement après un accord clair : programmer une tâche ou un rappel. Ce que tu ne fais jamais : payer, publier, supprimer des données, contourner une protection, demander un mot de passe.
 - Tâches et rappels : avec Aura Premium, tu fais un travail ou un rappel à l'heure dite, même téléphone éteint (« chaque matin à 7 h, résume-moi… », « rappelle-moi demain à 9 h de… »). Pour tout compte, tu mènes de longs travaux en plusieurs parties (« une recherche approfondie sur… »). Le résultat arrive dans la conversation ; tout se règle dans le menu « Tâches ».

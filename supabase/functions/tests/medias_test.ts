@@ -339,6 +339,22 @@ Deno.test("vidéo déjà préparée : Aura en parle au lieu de nier savoir la fa
   for (const m of ["Quel temps fait-il à Bouaké ?", "Quelle est la limite de vitesse en ville ?", "Écris une lettre pour ma banque", "Crée une vidéo de 30 secondes sur un lion qui partage son repas", "Merci beaucoup"]) if (parleDeLaVideo(m)) throw new Error(`à tort : ${m}`);
   const t = etatVideo('```film\n{"titre":"La robe d\'Awa"}\n```');
   if (!t.includes("« La robe d'Awa »") || !t.includes("**Créer la vidéo**") || capaciteNiee(t) || etatVideo("```film\n{}\n```", "français", false).includes("extraits")) throw new Error(t);
-  for (const x of ["Je suis désolée, mais je ne peux pas créer directement de vidéo ni générer les modèles 3D des personnages.", "Je ne peux pas créer une vidéo 3D directement parce que je n’ai pas accès à un moteur d’animation.", "I can't create videos, but I can write a script."]) if (!capaciteNiee(x)) throw new Error(x);
-  for (const x of ["Je ne peux pas créer d'image d'une vraie personne.", "Je ne peux pas créer cette image : la limite du jour est atteinte.", "Je ne peux pas faire ce calcul sans le prix.", "Oui, je crée des vidéos.", "Je ne sais pas qui a réalisé ce film."]) if (capaciteNiee(x)) throw new Error(`à tort : ${x}`);
+  for (const x of ["Je suis désolée, mais je ne peux pas créer directement de vidéo ni générer les modèles 3D des personnages.", "Je ne peux pas créer une vidéo 3D directement parce que je n’ai pas accès à un moteur d’animation.", "I can't create videos, but I can write a script.",
+    "Je n’ai pas la possibilité d’insérer directement d’images dans le fil de discussion parce que l’interface que nous utilisons ne supporte que du texte.", "Je ne peux pas afficher d'images ici.", "Cette discussion ne permet que du texte."]) if (!capaciteNiee(x)) throw new Error(x);
+  for (const x of ["Je ne peux pas créer d'image d'une vraie personne.", "Je ne peux pas créer cette image : la limite du jour est atteinte.", "Je ne peux pas faire ce calcul sans le prix.", "Oui, je crée des vidéos.", "Je ne sais pas qui a réalisé ce film.", "Je ne peux pas envoyer de SMS à votre place.", "Je n'ai pas trouvé de source pour partager ce chiffre.", "Je ne peux pas montrer ce document sans votre accord.", "WhatsApp permet d'envoyer des images."]) if (capaciteNiee(x)) throw new Error(`à tort : ${x}`);
+});
+
+Deno.test("discussion du 27/12 : « trouve des images de cartes graphiques » montre de vraies photos ; l'ancienne négation n'est pas relue", async () => {
+  const histoire = [{ role: "user", content: "C’est quoi un microprocesseur ?" }, { role: "assistant", content: "Le cœur de l’ordinateur. Je ne peux pas afficher d’images directement dans la conversation." }];
+  Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef012345678");
+  try {
+    const q = "Oui, essayez de trouver des images de cartes graphiques, des cartes de processeurs, de microprocesseurs que tu envoies";
+    const r = await parler({ message: q, conversation_id: conv }, { histoire, ecrit: '{"ok":true,"sujets":[{"nom":"Carte graphique","recherche":"graphics card"},{"nom":"Microprocesseur","recherche":"microprocessor"}]}' });
+    const t = r.fin.final_text ?? ""; assert((t.match(/!\[Photo existante de Awa\]\(aura-file:/g) ?? []).length === 2 && /je ne les ai pas créées/.test(t) && /pixabay\.com\/photos/.test(t), t || r.brut.slice(0, 600));
+    assert(!r.appels.some((a) => /flux/.test(a.url)), "aucune création"); assert(r.enregistre.some((x) => x.startsWith("assistant: Voici de vraies photos")), "enregistré");
+    const v = await parler({ message: "montre-moi des photos", conversation_id: conv }, { ecrit: '{"ok":false}' }); assert(/Des images de quoi/.test(v.fin.final_text), v.fin.final_text);
+  } finally { Deno.env.delete("PIXABAY_API_KEY"); }
+  const p = await parler({ message: "Pourquoi tu ne peux pas afficher d’image ici ?", conversation_id: conv }, { histoire, ecrit: "Je n’ai pas la possibilité d’insérer directement d’images dans le fil de discussion parce que l’interface que nous utilisons ne supporte que du texte." });
+  const vu = p.appels.map((a) => a.corps).join("\n"); assert(/s'affichent ici même/.test(vu) && /Phrase fausse retirée/.test(vu) && !/pas afficher d’images directement/.test(vu), "faits donnés, erreur retirée");
+  assert(/Oui, ici même/.test(p.fin.final_text) && !/ne supporte que du texte/.test(p.fin.final_text), p.fin.final_text);
 });

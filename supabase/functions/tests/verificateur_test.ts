@@ -153,6 +153,9 @@ Deno.test("« le logo est prêt » sans image : Aura dit la vérité", () => {
     const r = actionsFausses(t, p);
     if (!r.n || r.texte.split(SANS_IMAGE).length !== 2 || /prêt|generated|enverrai|voici/i.test(r.texte)) throw new Error(r.texte);
   }
+  const s = actionsFausses("Je suis désolée, j’ai mal indiqué mes possibilités. Voici un schéma simple montrant le rôle du microprocesseur et de la carte graphique ainsi que leurs échanges avec la mémoire.", p);
+  if (s.n !== 1 || !s.texte.includes(SANS_IMAGE) || /voici/i.test(s.texte)) throw new Error(s.texte);
+  for (const t of ["Voici un schéma simple.\n\nProcesseur → Mémoire → Carte graphique", "Voici le schéma à suivre : ouvrez le menu, puis validez.", "Voici un schéma simple.\n\n- Processeur\n- Mémoire", "Voici un schéma.\n\n```mermaid\ngraph LR; A-->B\n```", "Un schéma aide à comprendre."]) if (actionsFausses(t, p).n) throw new Error(`à tort : ${t}`);
   if (!/ne reviendrai pas/.test(actionsFausses("Je te tiens au courant dès que c'est prêt.", p).texte)) throw new Error("promesse");
   for (const t of ["Voici le logo :\n\n![Logo](aura-file:a/b.jpg)", "Voici le logo en SVG :\n\n```svg\n<svg/>\n```", "Le logo d'une entreprise doit être simple.", "Voici l'image que je retiens : une mer calme.", "Quel style veux-tu pour le logo ?"]) if (actionsFausses(t, p).n) throw new Error(`à tort : ${t}`);
 });

@@ -22,7 +22,7 @@ import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.t
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
 import { OUTILS } from "../_shared/outils.ts";
-import { actionsFausses, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
+import { actionsFausses, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, sansNegation, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
 import { accepter, type Changement, reecrire, signaler, trace } from "../_shared/redacteur.ts";
 import { aiguiller, type Outil, webInutile } from "../_shared/routeur.ts";
 import { consigneEchecs, direFiche, ficheDocument } from "../_shared/mission.ts";
@@ -74,7 +74,7 @@ import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentatio
 import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
 import { CONSIGNE_APERCU, consigneLien, consigneSite, findLinks, liensUtiles, parleDuSite, siteDuFil, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
-import { chercherPhoto, photoConvient, photosDisponibles } from "../_shared/photos.ts";
+import { chercherPhoto, demandePhotos, lireSujets, photoConvient, photosDisponibles, PHOTOS_SYSTEM } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
 import { aRefaire, etatVideo, parleDeLaVideo, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
@@ -997,6 +997,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   } else if (!body.images?.length && demandeCapacite(body.message)) {
     answer = { text: REPONSE_CAPACITE, sources: [] };
     used = "capacites";
+  } else if (!film && !montage && !due && sansPiece && !IMAGE_REQUEST.test(body.message) && demandePhotos(body.message) && photosDisponibles() && hostedAvailable() && store.saveImage) {
+    answer = { text: "", sources: [] };
+    used = "photos";
   } else if ((film || montage) && hostedAvailable()) {
     answer = { text: "", sources: [] };
     used = film ? "film" : "montage";
@@ -1207,6 +1210,36 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     return new Response(sse.stream, { headers });
   }
 
+  // De vraies photos existantes, cherchées et montrées ici, avec leur auteur : jamais présentées comme créées par Aura.
+  if (used === "photos") {
+    (async () => {
+      sse.send({ event: "state", data: { state: "searching" } });
+      const fr = /^fr/i.test(langueReponse(body.message, echanges.filter((m) => m.role === "user").map((m) => m.content), body.lang) ?? "fr");
+      let text = "";
+      try {
+        if (forbiddenRequest(body.message)) throw new Refus(fr ? "Je ne peux pas montrer ce type d'image." : "I can't show this kind of image.");
+        if (!await quota()) throw new Refus(fr ? "Vous avez atteint la limite de demandes pour aujourd'hui. Revenez demain !" : "You have reached today's limit. Come back tomorrow!");
+        const { sujets, raison } = lireSujets((await hostedChat([{ role: "system", content: PHOTOS_SYSTEM }, ...echanges.slice(-6).map((m) => ({ role: m.role, content: alleger(m.content).slice(0, 700) }) as ChatMessage), { role: "user", content: body.message }], () => {}, { eco: true, effort: "low", temperature: 0, maxTokens: 500, maxChars: 1500, timeoutMs: 15000 })).text);
+        if (!sujets.length) throw new Refus(raison || (fr ? "Des images de quoi ? Dites-moi le sujet et je vous montre de vraies photos." : "Pictures of what? Tell me the subject and I will show you real photos."));
+        const trouvees = await Promise.all(sujets.map(async (s) => {
+          const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, memoire: store }).catch(() => null);
+          return p ? { s, p, chemin: await store.saveImage!(user.id, p.octets) } : { s, p: null, chemin: "" };
+        }));
+        const vues = trouvees.filter((t) => t.p), manque = trouvees.filter((t) => !t.p).map((t) => t.s.nom);
+        if (!vues.length) throw new Refus(fr ? `Je n'ai pas trouvé de vraie photo pour : ${manque.join(", ")}. Je peux créer une image à la place : dites « Crée une image de ${manque[0]} ».` : `I found no real photo for: ${manque.join(", ")}. I can create one instead: say “Create an image of ${manque[0]}”.`);
+        text = `${fr ? "Voici de vraies photos existantes ; je ne les ai pas créées." : "Here are real existing photos; I did not create them."}\n\n${vues.map(({ s, p, chemin }) => `**${s.nom}**\n\n![Photo existante de ${p!.auteur}](aura-file:${chemin})\n\n${fr ? "Photo de" : "Photo by"} ${p!.auteur}, ${fr ? "sur" : "on"} [Pixabay](${p!.page}).`).join("\n\n")}${manque.length ? `\n\n${fr ? "Rien trouvé pour" : "Nothing found for"} : ${manque.join(", ")}.` : ""}`;
+      } catch (e) {
+        text = e instanceof Refus ? e.message : fr ? "La recherche de photos n'a pas abouti cette fois-ci. Réessayez dans un instant." : "The photo search did not work this time. Please try again in a moment.";
+        if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "photos").catch(() => {});
+      }
+      sse.send({ event: "delta", data: { text } });
+      const id = await save(text, [], "image", "Aura (photos)");
+      sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited: [], charged: 0, balance: null, model: tech("photos"), fallback: false, intent: "image", suggestions: suggerer(), final_text: text, ...piece } });
+      sse.close();
+    })();
+    return new Response(sse.stream, { headers });
+  }
+
   // Création d'image : demande réécrite par le modèle (garde-fous compris), image produite par Cloudflare, rangée dans
   // l'espace privé de la personne et affichée dans la conversation.
   if (used === "image" && !model && hostedAvailable() && imagesAvailable()) {
@@ -1248,7 +1281,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Conversation par le modèle hébergé gratuit (aucun modèle choisi dans le catalogue) : Aura comprend, discute et
   // décide elle-même d'utiliser les passages trouvés. Calculs, détresse, refus et budgets restent exacts et sans modèle.
-  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "film", "montage", "application", "fichier"].includes(used) &&
+  const canConverse = !model && hostedAvailable() && kind !== "budget" && !["calcul", "detresse", "refus", "capacites", "image", "photos", "film", "montage", "application", "fichier"].includes(used) &&
     generating < maxGenerations() && await quota();
   if (canConverse) {
     generating++;
@@ -1448,8 +1481,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
     const services = body.voice || ownText ? "" : consigneServices(body.message);
     const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "", notePays = pays && !body.voice ? consignePays(pays) : "";
-    const history = (await historyP).map((m) => ({ ...m, content: alleger(m.content) }));
-    const resumeFil = await resumeFilP, tout = (await toutP).slice(0, -1).map((m) => ({ ...m, content: alleger(m.content) }));
+    const relire = (m: { role: string; content: string }) => m.role === "assistant" ? sansNegation(alleger(m.content)) : alleger(m.content);
+    const history = (await historyP).map((m) => ({ ...m, content: relire(m) }));
+    const resumeFil = await resumeFilP, tout = (await toutP).slice(0, -1).map((m) => ({ ...m, content: relire(m) }));
     lap("historique");
     // Les mots de la personne décident de la langue ; celle de son téléphone ne sert que si rien d'autre ne l'indique.
     const langue = langueReponse(body.message, history.slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang);
@@ -1467,7 +1501,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const rappel = discute ? rappelCourt(passees, { tz: fuseau }).slice(0, 1400) : "";
     const fixes = suivre ? dejaFixe(passees, body.message, { tz: fuseau, budget: body.voice ? 500 : 900 }) : [], noteFixe = consigneDejaFixe(fixes);
     const notePasse = dePasse && rappelPermis ? consignePasse(passees, { tz: fuseau, periode, mots: motsPasse, budget: body.voice ? 1800 : 3600 }) : "";
-    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech })].filter(Boolean).join("\n")
+    const soi = notePasse || deSoi || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech, photos: photosDisponibles() })].filter(Boolean).join("\n")
       : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.

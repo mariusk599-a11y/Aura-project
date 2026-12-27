@@ -139,6 +139,7 @@ export const REPONSE_CAPACITE = `Oui, ici même dans la conversation. Dites-moi 
 
 - **Une image** : « Crée une photo d'une couturière dans son atelier »
 - **Une vidéo ou un dessin animé** : « Crée un dessin animé de 30 secondes sur un lion qui partage »
+- **De vraies photos** : « Trouve des images de cartes graphiques »
 - **À partir d'une photo jointe** : « Fais-moi deux autres modèles comme celui-ci »
 
 Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez-vous créer ?`;
@@ -146,7 +147,7 @@ Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez
 /** Ce que le modèle de conversation relit : ni le détail technique d'un film, ni l'adresse d'une image. */
 export const alleger = (t: string) => deballer(t).replace(/```plan-application\n[\s\S]*?```/g, "[Plan de l'application affiché]").replace(/```application\n[\s\S]*?```/g, "[Application créée dans la conversation]").replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[(Photo existante[^\]]*)\]\(aura-file:[^)]*\)/g, "[$1]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
 
-export const CAPACITES = `Tu crées images, vidéos, musiques, objets 3D, documents et PowerPoint ; tu regardes les images jointes, les fichiers, les liens, les sons : ne le nie jamais. IA utilisée : « plusieurs modèles, selon la demande », sans en nommer.`;
+export const CAPACITES = `Tu crées et montres ici images, vidéos, musiques, objets 3D, documents, PowerPoint ; tu trouves des photos ; tu lis images, fichiers, liens, sons : ne le nie pas. IA utilisée : « plusieurs modèles, selon la demande », sans en nommer.`;
 
 // ---------------------------------------------------------------- Demander avant de créer
 /** Ce qui reste d'une demande une fois retirés le verbe, « une vidéo », la politesse et les mots vides : son sujet. */

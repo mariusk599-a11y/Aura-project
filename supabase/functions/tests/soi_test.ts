@@ -43,3 +43,24 @@ Deno.test("météo : relevé mis en mots, ville inconnue signalée", async () =>
   ok(r && /27 °C \(ressenti 32 °C\), ciel dégagé/.test(r.texte) && /demain : 25 à 30 °C, orage, risque de pluie inconnu/.test(r.texte), r?.texte ?? "vide");
   ok(await meteo("Zzz", faux) === null, "inconnue");
 });
+
+import { demandePhotos, lireSujets } from "../_shared/photos.ts";
+import { capaciteNiee, sansNegation } from "../_shared/verificateur.ts";
+Deno.test("capacités mises en doute (discussion du 27/12) : Aura reçoit les faits au lieu de deviner", () => {
+  for (const m of ["Pourquoi tu ne peux pas afficher d’image ici ?", "C’est faux tu peux bien le faire verifie bien", "Alors pourquoi tu as refuser de me l’envoyer ?", "Mais tu te trompe beaucoup sur tes possibilités tu devrais revoir ca", "Tu ne sais pas créer de vidéo ?", "Est-ce que tu peux afficher des images ici ?"]) {
+    ok(parleDAura(m), m); ok(/s'affichent ici même/.test(consigneSoi(m, { memoire: true })), m);
+  }
+  for (const m of ["Tu peux faire une recherche sur le cacao ?", "Tu peux créer une image de lion ?", "Pourquoi mon téléphone ne peut pas afficher les images ?", "Peux-tu écrire un document sur les droits ?", "Tu peux chercher des images de lion ?", "Pourquoi il a refusé le document ?", "Tu sais faire du pain ?"]) ok(!parleDAura(m), m);
+  ok(!/vraies photos/.test(consigneSoi("Tu ne peux pas afficher d'image ?", { memoire: true, photos: false })), "photos non branchées");
+});
+Deno.test("« trouve des images de… » : demande de vraies photos, distincte d'une création", () => {
+  for (const m of ["Oui, essayez de trouver des images de cartes graphiques, des cartes de processeurs, de microprocesseurs que tu envoies", "Tu as des images a me presenter ?", "Montre-moi des photos de Bouaké", "cherche une photo de panneau solaire", "Find some pictures of a lion"]) ok(demandePhotos(m), m);
+  for (const m of ["Crée une image de lion", "Range mes photos", "Trouve l'erreur dans ces images", "As-tu bien dormi ?", "Tu as vu cette photo ?", "Montre-moi le code", "Les images de cartes graphiques sont lourdes"]) ok(!demandePhotos(m), m);
+  const j = lireSujets('{"ok":true,"sujets":[{"nom":"Carte](x)","recherche":"graphics card"},{"nom":"","recherche":"x"}]}'); ok(j.sujets.length === 1 && !/[\](]/.test(j.sujets[0].nom), JSON.stringify(j));
+  ok(!lireSujets("non").sujets.length && lireSujets('{"ok":false,"raison":"Non."}').raison === "Non.", "refus");
+});
+Deno.test("une ancienne négation fausse n'est pas relue : elle se répétait de message en message", () => {
+  const t = "Je suis désolé ; je ne peux pas télécharger ou afficher directement des images de cartes graphiques ou de micro‑processeurs dans cette interface. Je peux toutefois te décrire où les trouver :\n\n* **Cartes graphiques** : sites officiels NVIDIA.";
+  ok(capaciteNiee(t), "niée"); const n = sansNegation(t); ok(!/je ne peux pas/.test(n) && /Phrase fausse retirée/.test(n) && /sites officiels NVIDIA/.test(n), n);
+  ok(sansNegation("Un GPU affiche les images.") === "Un GPU affiche les images.", "intact");
+});
