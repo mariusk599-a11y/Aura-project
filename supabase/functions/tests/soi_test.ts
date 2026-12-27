@@ -86,12 +86,12 @@ import { modelePrecis, trouverPhoto } from "../_shared/photos.ts";
 Deno.test("carte graphique : jamais une carte de vœux ; un modèle précis, ou la chose en général dite comme telle", async () => {
   Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef0123");
   const jpg = new Uint8Array(3000); jpg[0] = 0xff; jpg[1] = 0xd8;
-  const hit = (id: number, tags: string) => ({ id, user: "u", pageURL: `https://pixabay.com/photos/x-${id}/`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, tags });
+  const hit = (id: number, tags: string, titre = "x") => ({ id, user: "u", pageURL: `https://pixabay.com/photos/${titre}-${id}/`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, tags });
   const info = [{ mime: "image/jpeg", thumburl: "https://thumb.wikimedia.org/a.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:A.jpg", extmetadata: { LicenseShortName: { value: "CC BY 4.0" } } }];
   const faux = (o: { hits?: unknown[]; fichiers?: unknown }) => (async (u: string) => u.includes("pixabay.com/api") ? Response.json({ hits: o.hits ?? [] }) : u.includes("gsrnamespace=6") ? Response.json(o.fichiers ?? { error: { code: "cirrussearch-too-busy-error" } })
     : u.includes("generator=search") ? Response.json({ query: { pages: [{ title: "Carte graphique", index: 1, pageimage: "KL_ATI.jpg" }] } }) : u.includes("imageinfo") ? Response.json({ query: { pages: [{ imageinfo: info }] } }) : new Response(jpg)) as unknown as typeof fetch;
   const s = { nom: "Carte graphique", recherche: "graphics card", precis: false };
-  const coeur = hit(1, "heart, flowers, graphic, love, greeting card"), vraie = hit(2, "gpu, graphics card, computer");
+  const coeur = hit(1, "heart, flowers, graphic, love, greeting card"), vraie = hit(2, "gpu, graphics card, computer", "gpu-graphics-card");
   ok((await trouverPhoto(s, { fetchImpl: faux({ hits: [coeur, vraie] }) }))?.id === "2", "bonne étiquette");
   ok((await trouverPhoto(s, { fetchImpl: faux({ hits: [coeur] }) }))?.source === "Wikimedia Commons", "encyclopédie plutôt que le cœur");
   const rtx = { nom: "Carte graphique NVIDIA GeForce RTX 3080", recherche: "RTX 3080", precis: true };
@@ -115,4 +115,28 @@ Deno.test("ce qui se vérifie : liste, existence, chiffre, doute, origine ; pas 
   const q = ["Est ce que la centrale thermique Atinkou existe en cote d'ivoire", "Tu es sûr que Atinkou a une capacité de 1200 MW ?"];
   ok(/centrale thermique Atinkou/.test(sujetAVerifier("où as-tu pris cette information ?", "origine", q)), "sujet repris");
   ok(/N'écris aucun chiffre/.test(consigneVerification("fait", false)) && /n'invente ni source/i.test(consigneVerification("origine", true)) && consigneVerification(null, true) === "", "consignes");
+});
+import { etaitSourcee, fautChercher as chercheQ } from "../_shared/recherche.ts";
+import { aRefaire as refaireQ, questionPanne } from "../_shared/medias.ts";
+import { hostedChat, resetCatalog as videCatalogue } from "../_shared/heberge.ts";
+Deno.test("conversation du 27/12 : reprise après une panne, vraie raison, origine sourcée, politesse anglaise", () => {
+  const panne = "Votre application n'est pas terminée : les services d'IA gratuits…", h = [{ role: "user", content: "Oui, construis l’application" }, { role: "assistant", content: panne }];
+  for (const m of ["repond", "continue", "Réessaie", "vas-y", "ok continue la construction"]) ok(refaireQ(m, h) === "Oui, construis l’application", m);
+  ok(refaireQ("Réponds à ma mère qui demande l'heure", h) === null && refaireQ("continue", [{ role: "user", content: "a" }, { role: "assistant", content: "b" }]) === null, "pas de fausse reprise");
+  ok(questionPanne("on construisait une application et tu tes arreter en route pourquoi ?", h) && questionPanne("et tu utilisais qu'elle server d'IA ?", h) && !questionPanne("Quelle est la capitale du Mali ?", h) && !questionPanne("pourquoi tu t'es arrêté ?", []), "raison");
+  ok(etaitSourcee("Où as-tu pris ça ?", ["Oui, 390 MW [1]."]) && !etaitSourcee("où as-tu pris 1200 MW ?", ["Environ 1 200 MW.", "Non, 390 MW [2]."]), "origine");
+  ok(!chercheQ("what are you doing ?") && !chercheQ("How are you?") && chercheQ("What is photosynthesis?"), "anglais");
+});
+Deno.test("délai passé au milieu d'un long travail : le début est gardé, la suite peut être demandée", async () => {
+  Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); videCatalogue(); const enc = new TextEncoder();
+  const f = (async (u: string, i?: RequestInit) => String(u).endsWith("/models") ? Response.json({ data: [{ id: "openai/gpt-oss-120b" }] }) : new Response(new ReadableStream({ start(c) { c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "x".repeat(900) } }] })}\n\n`)); i?.signal?.addEventListener("abort", () => c.error(i.signal!.reason)); } }))) as unknown as typeof fetch;
+  try { const r = await hostedChat([{ role: "user", content: "code" }], () => {}, { fetchImpl: f, deadlineMs: 2500, timeoutMs: 2500 }); ok(r.coupe === true && r.text.length === 900, JSON.stringify({ ...r, text: r.text.length })); }
+  finally { Deno.env.delete("GROQ_API_KEY"); videCatalogue(); }
+});
+Deno.test("photo : le portefeuille étiqueté « graphics card » ne passe pas ; clés de mémoire de 64 caractères", async () => {
+  const jpg = new Uint8Array(3000); jpg[0] = 0xff; jpg[1] = 0xd8; const cles: string[] = [];
+  const h = (id: number, p: string) => ({ id, user: "u", pageURL: `https://pixabay.com/photos/${p}-${id}/`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, tags: "graphics card" });
+  const f = (async (u: string) => u.includes("pixabay.com/api") ? Response.json({ hits: [h(1, "leather-wallet-business-cards-visa"), h(2, "graphics-card-computer-parts")] }) : new Response(jpg)) as unknown as typeof fetch;
+  const p = await trouverPhoto({ nom: "carte graphique", recherche: "graphics card", precis: false }, { fetchImpl: f, memoire: { webMemoire: async (c) => { cles.push(c); return null; }, retenirWeb: async () => {} } });
+  ok(p?.id === "2" && cles.every((c) => c.length === 64), JSON.stringify([p?.page, cles]));
 });

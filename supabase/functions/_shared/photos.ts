@@ -22,8 +22,10 @@ export function recherches(recherche: string | undefined, prompt: string): strin
   return [...new Set([m.join(" "), m.slice(0, 2).join(" "), m[0] ?? ""])].filter((q) => q.length > 1).map((q) => q.slice(0, 100));
 }
 
+/** La base n'accepte que des clés de 64 caractères : sans cette empreinte, rien n'était gardé. */
+const empreinte = async (t: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 async function demander(q: string, vertical: boolean | null, memoire: Memoire, doFetch: typeof fetch): Promise<Trouvee[]> {
-  const nom = `photo2:${vertical === null ? "" : vertical ? "v" : "h"}:${q}`;
+  const nom = await empreinte(`photo2:${vertical === null ? "" : vertical ? "v" : "h"}:${q}`);
   const garde = await memoire.webMemoire?.(nom, JOUR).catch(() => null);
   if (garde) return garde.map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
   const p = new URLSearchParams({ key: cle(), q, lang: "en", image_type: "photo", safesearch: "true", per_page: "20", ...(vertical === null ? {} : { orientation: vertical ? "vertical" : "horizontal" }) });
@@ -37,19 +39,21 @@ async function demander(q: string, vertical: boolean | null, memoire: Memoire, d
 }
 
 /** « graphics card » ramenait un cœur fleuri (« graphic », « greeting card »). Demandée telle quelle, la chose doit être une étiquette de la photo, pas deux mots épars. */
-function triees(l: Trouvee[], q: string, strict: boolean): Trouvee[] {
+function triees(l: Trouvee[], q: string, strict: boolean, titre: boolean): Trouvee[] {
   if (!strict) return l;
   const voulus = mots(q).map(racine), dans = (t: string) => { const m = mots(t).map(racine); return voulus.every((x) => m.includes(x)); };
+  // Le nom de la page dit le vrai sujet : un portefeuille plein de cartes portait aussi l'étiquette « graphics card ».
+  if (titre && voulus.length > 1) return l.filter((h) => dans(h.page.split("/").at(-2) ?? ""));
   return l.filter((h) => (h.tags ?? "").split(",").some(dans));
 }
 /** Une photo existante proche de la demande, ou null si rien ne convient. */
-export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « graphics card » ne devient pas « graphics ». */ strict?: boolean; recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; pagesVues?: Set<string>; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
+export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « graphics card » ne devient pas « graphics ». */ strict?: boolean; /** Seulement les photos dont la page porte le sujet. */ titre?: boolean; recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; pagesVues?: Set<string>; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
   if (!photosDisponibles()) return null;
   const doFetch = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, HOTES, undefined, 12_000)) as typeof fetch;
   let essais = 0;
   const essaisDits = recherches(o.recherche, o.prompt);
   for (const q of o.strict && essaisDits.length > 1 ? essaisDits.filter((x) => x.includes(" ")) : essaisDits) {
-    for (const h of triees(await demander(q, o.vertical ?? null, o.memoire ?? {}, doFetch), q, Boolean(o.strict))) {
+    for (const h of triees(await demander(q, o.vertical ?? null, o.memoire ?? {}, doFetch), q, Boolean(o.strict), Boolean(o.titre))) {
       if (o.exclure?.includes(h.id) || o.pagesVues?.has(h.page)) continue;
       if (++essais > 4) return null;
       const octets = await doFetch(h.image).then(async (r) => r.ok ? new Uint8Array(await r.arrayBuffer()) : null).catch(() => null);
@@ -167,8 +171,8 @@ export async function trouverPhoto(s: Sujet, o: { langue?: "fr" | "en"; exclure?
     const autre = m.chose.length > 3 ? await wiki(m.chose, null) : null; if (autre) return { ...autre, general: m.chose };
   }
   if (s.precis) return await wiki(s.nom, s.recherche);
-  const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, pagesVues: o.exclure, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(rate);
-  return p ? { ...p, source: "Pixabay", licence: "" } : await wiki(s.nom, s.recherche);
+  const banque = async (titre: boolean) => { const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, titre, pagesVues: o.exclure, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(rate); return p ? { ...p, source: "Pixabay" as const, licence: "" } : null; };
+  return await banque(true) ?? await wiki(s.nom, s.recherche) ?? await banque(false);
 }
 
 /** Une photo ne remplace ni un dessin, ni un logo, ni un texte à écrire. */
@@ -183,7 +187,7 @@ export async function chercherClip(o: { recherche?: string; prompt: string; excl
   const m = [...new Set((o.recherche ? mots(o.recherche) : mots(o.prompt)).filter((x) => !VIDES.has(x) && !HORS_SUJET.has(x)))].slice(0, 4);
   // Plusieurs recherches à la fois, puis les extraits dont les mots-clés ressemblent le plus à la scène passent devant.
   const cherche = async (q: string): Promise<ClipTrouve[]> => {
-    const nom = `extrait:${q}`, garde = await o.memoire?.webMemoire?.(nom, JOUR).catch(() => null);
+    const nom = await empreinte(`extrait:${q}`), garde = await o.memoire?.webMemoire?.(nom, JOUR).catch(() => null);
     if (garde) return garde.map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
     let j: { hits?: Record<string, any>[] };
     try { const r = await doFetch(`https://pixabay.com/api/videos/?${new URLSearchParams({ key: cle(), q, lang: "en", video_type: "film", safesearch: "true", per_page: "50" })}`); if (!r.ok) throw 0; j = await r.json(); } catch { throw new Error("extraits : recherche impossible"); }

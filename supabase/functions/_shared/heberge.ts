@@ -198,7 +198,7 @@ export function stripThinking(text: string): string {
   return text.replace(/<(think|thought)>[\s\S]*?(<\/\1>|$)/gi, "").replace(/^\s+/, "");
 }
 
-type Fin = { coupe?: boolean; /** Jetons comptés par le service. */ entree?: number; sortie?: number; /** Dont déjà lus par le service. */ cache?: number };
+type Fin = { coupe?: boolean; /** Ce qui était écrit quand le flux s'est arrêté. */ partiel?: string; /** Jetons comptés par le service. */ entree?: number; sortie?: number; /** Dont déjà lus par le service. */ cache?: number };
 /** Lit le flux SSE (« data: {...} ») et transmet chaque morceau de texte, sans le raisonnement. */
 async function readStream(res: Response, onDelta: (t: string) => void, maxChars: number, fin: Fin = {}, lire?: Provider["lire"]): Promise<string> {
   const reader = res.body!.getReader();
@@ -219,7 +219,7 @@ async function readStream(res: Response, onDelta: (t: string) => void, maxChars:
       // Cloudflare envoie un chiffre seul comme un nombre.
       try { const j = JSON.parse(payload), u = j?.usage ?? j?.message?.usage ?? j?.x_groq?.usage; if (u) { fin.entree = u.prompt_tokens ?? u.input_tokens ?? fin.entree; fin.sortie = u.completion_tokens ?? u.output_tokens ?? fin.sortie; fin.cache = u.prompt_tokens_details?.cached_tokens ?? u.cache_read_input_tokens ?? fin.cache; } const propre = lire?.(j); if (propre?.coupe) fin.coupe = true; if (j?.choices?.[0]?.finish_reason === "length") fin.coupe = true; const lu = propre ? propre.texte : j?.choices?.[0]?.delta?.content ?? j?.response; piece = typeof lu === "string" || typeof lu === "number" ? String(lu) : ""; } catch { continue; }
       if (!piece) continue;
-      out += piece;
+      out += piece; fin.partiel = out;
       if (out.length > maxChars) { await reader.cancel().catch(() => {}); throw new Error("réponse du modèle trop longue"); }
       const visible = stripThinking(out);
       const inThink = /<(think|thought)>(?![\s\S]*<\/\1>)/i.test(out) || /^\s*<[a-z]{0,7}$/i.test(out);
@@ -378,6 +378,9 @@ export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) =
       catch (e) {
         lastError = `${p.id}/${model} : ${e instanceof Error ? e.message.slice(0, 80) : "flux"}`;
         if (!opts.signal?.aborted) mesurer(start.signal.aborted || total.aborted ? "lent" : "panne");
+        // Le délai est passé au milieu d'un long travail : ce qui est écrit est gardé et la suite sera demandée, au lieu de tout jeter (application du 27/12/2026).
+        const partiel = commence && total.aborted && !opts.signal?.aborted ? stripThinking(fin.partiel ?? "").trimEnd() : "";
+        if (partiel.length >= 400) return { text: partiel, model, provider: p.label, coupe: true };
         if (opts.signal?.aborted || commence) throw e;   // déjà commencée : un autre modèle ne peut pas reprendre la phrase
         noterLent(`${p.id}/${model}`); continue;
       } finally { clearTimeout(muet); }

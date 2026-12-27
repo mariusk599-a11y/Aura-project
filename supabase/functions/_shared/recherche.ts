@@ -9,6 +9,8 @@ const ENTRE_NOUS = /^\s*((aura|salut|bon|alors|et|mais|ok|dis|euh|non|oui)[\s,!.
 /** Ce qui se partage dans une conversation et ne se trouve dans aucune source. */
 const ECHANGE = /\b(d[ée]fis?|blagues?|devinettes?|jeux?|jouer|joue|jouons|secrets?|id[ée]es?|conseils?|avis|opinion|histoire dr[ôo]le|compliment|po[èe]me|chanson)\b/i;
 const INTERROGATIF = /^\s*(quels?|quelles?|qui|pourquoi|comment|combien|quand|o[uù]|c['’]est quoi|qu['’]est[- ]ce)(?!\p{L})/iu;
+/** « What are you doing ? » s'adresse à Aura ; ce n'est pas une question de grammaire. */
+export const POLITESSE_ANGLAISE = /^\s*(?:(?:hey|hi|hello|so|ok|okay|aura)[\s,!.]+)*(?:what(?:'s| is| are|’s)? (?:are )?(?:you|u) (?:doing|up to)|what['’]?s up|how are (?:you|u)(?: doing)?|are you (?:there|ok|okay|ready)|can you (?:help me|hear me|talk))[\s?!.]*(?:aura|today|now)?[\s?!.]*$/i;
 const PRESENTATION = /\b(je m['’]appelle|mon (pr[ée]nom|nom)|moi,? c['’]est|appelle[- ]moi)\b/i;
 /** Nom propre au milieu de la phrase (Aura n'en est pas un), ou sigle. */
 export const nomsPropres = (m: string): string[] => [...m.matchAll(/(?<=[\p{L}\d,;:'’-]\s?)(\p{Lu}[\p{L}\d'’-]{2,})|\b(\p{Lu}{2,8})\b/gu)].map((x) => x[1] ?? x[2]).filter((w) => !/^aura$/i.test(w));
@@ -19,7 +21,7 @@ const mots = (m: string) => m.trim().split(/\s+/).filter(Boolean).length;
  * `avant` : ce qu'Aura et la personne viennent de dire, pour comprendre une réponse d'un ou deux mots (« marius »).
  */
 export function fautChercher(message: string, o: { forte?: boolean; avant?: { aura: string; personne: string } } = {}): boolean {
-  if (PRESENTATION.test(message)) return false;
+  if (PRESENTATION.test(message) || POLITESSE_ANGLAISE.test(message)) return false;
   if (o.forte) return true;
   // Réponse courte à une question d'Aura : la recherche ne reprend que si le sujet en cours en demandait une.
   if (o.avant && mots(message) <= 2 && !/\?/.test(message) && /\?\s*$/.test(o.avant.aura)) return Boolean(o.avant.personne) && fautChercher(o.avant.personne);
@@ -75,9 +77,16 @@ export const sujetAVerifier = (message: string, v: Verification, questions: stri
   const avant = questions.filter((q) => q !== message && !aVerifierMemoire(q)).at(-1) ?? ""; return `${avant.slice(0, 200)} ${v === "doute" ? message.slice(0, 200) : ""}`.trim() || message;
 };
 const aVerifierMemoire = (q: string) => DOUTE.test(q) || ORIGINE_INFO.test(q);
-export const consigneVerification = (v: Verification, sources: boolean): string => !v ? "" : [
+/** La réponse mise en cause (celle qui porte le chiffre cité, sinon la dernière) s'appuyait-elle sur des sources ? */
+export const etaitSourcee = (message: string, reponses: string[]): boolean => {
+  const chiffre = /\d[\d\s.,]{2,}\d|\d{2,}/.exec(message)?.[0].replace(/\D/g, "");
+  const visee = chiffre ? reponses.filter((r) => r.replace(/(?<=\d)[\s\u00a0\u202f.,](?=\d)/g, "").includes(chiffre))[0] : undefined;
+  return /\[\d{1,2}\](?!\()|\]\(https?:/.test(visee ?? reponses.at(-1) ?? "");
+};
+export const consigneVerification = (v: Verification, sources: boolean, sourcee = false): string => !v ? "" : [
   sources ? "Fait à vérifier : n'écris un nom, un lieu, une date ou un chiffre que s'il est dans les sources ci-dessus, avec leur numéro. Ce qu'elles ne disent pas, dis en une phrase que tu ne l'as pas trouvé. Si elles se contredisent, donne les deux valeurs avec leur date."
     : "Fait à vérifier, et aucune source trouvée : dis en premier que tu n'as pas pu vérifier. N'écris aucun chiffre, aucune date ni aucune liste de mémoire : cite seulement ce dont tu es certain, en le disant non vérifié.",
   "Une liste tirée de quelques sources est incomplète : dis-le, sans prétendre qu'elle est exhaustive.",
-  v === "origine" ? "La personne demande d'où venait ta réponse. Si une réponse précédente ne citait aucune source, dis simplement : « Elle venait de ma mémoire, sans vérification, et c'était une erreur. » N'invente ni source, ni article, ni raison, ni communiqué ; ne parle pas de numéros de sources. Donne ensuite la bonne information si une source ci-dessus la contient." : "",
+  v === "origine" && sourcee ? "La personne demande d'où venait ta réponse. Elle s'appuyait sur des pages trouvées sur internet : dis-le, et donne le nom et le numéro des sources ci-dessus qui portent l'information. N'invente aucune source." : "",
+  v === "origine" && !sourcee ? "La personne demande d'où venait ta réponse. Si une réponse précédente ne citait aucune source, dis simplement : « Elle venait de ma mémoire, sans vérification, et c'était une erreur. » N'invente ni source, ni article, ni raison, ni communiqué ; ne parle pas de numéros de sources. Donne ensuite la bonne information si une source ci-dessus la contient." : "",
   v === "doute" ? "La personne doute de ta réponse : si les sources disent autre chose, reconnais l'erreur en une phrase et donne la valeur trouvée." : ""].filter(Boolean).join(" ");

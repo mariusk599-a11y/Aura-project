@@ -44,9 +44,17 @@ export function imageDue(m: string, echanges: { role: string; content: string }[
   const aura = reste.at(-1)?.role === "assistant" ? reste.at(-1)!.content : "";
   return RECLAME.test(m) && !/(?<!\p{L})(?:code|texte|liste|prix|recette|tableau|document|fichier)(?!\p{L})/iu.test(m) || ACCORD.test(m) && PROPOSE.test(aura);
 }
+/** Aucun modèle n'a pu répondre : la phrase dite dans chaque langue (langue.ts, fiches.ts). */
+export const PANNE_IA = /services d'intelligence artificielle que j'utilise ne sont pas disponibles|AI services I rely on are unavailable|Votre application n'est pas terminée|Your app is not finished/;
+const REPRENDS = /^\s*(?:(?:ok|oui|allez|bon|alors|aura|yes|please|stp|et)[\s,!.]+)*(?:r[ée]pond\p{L}*|contin\p{L}+|repren\p{L}+|poursui\p{L}+|r[ée]+s+a\p{L}*|recommen\p{L}+|vas[- ]?y|alors|oui|ok|answer|go on|go ahead|resume|retry|try again)(?:[- ](?:moi|le|la|me|it|juste|maintenant|now|l['’]application|la construction))*[\s.!?]*$/iu;
+/** « Pourquoi tu t'es arrêté ? », « quel serveur ? » peu après une panne : la vraie raison, jamais une invention. */
+export const questionPanne = (m: string, echanges: { role: string; content: string }[]): boolean =>
+  echanges.slice(-6).some((x) => x.role === "assistant" && PANNE_IA.test(x.content)) && m.length <= 200 && /(?<!\p{L})(?:arr[êe]t\p{L}*|bloqu\p{L}*|en panne|serve(?:u?r)s?|pas (?:r[ée]pondu|fini|termin[ée])|stopped|why did you stop|server)(?!\p{L})/iu.test(m);
+export const CONSIGNE_PANNE = "(Vraie raison de l'arrêt : le service gratuit d'intelligence artificielle utilisé par Aura a dépassé le temps permis ou sa limite du jour, et le travail en cours n'a pas été gardé. Dis-le en une ou deux phrases simples, présente des excuses, et propose de reprendre en écrivant « continue ». N'invente aucune autre raison ni aucun nom de serveur ou de matériel ; si on demande lequel, réponds que ce sont des services d'IA gratuits en ligne. N'écris ni code ni plan.)";
 /** « On réessaie » juste après une image ou une vidéo manquée : c'est la demande d'avant qu'il faut refaire. */
 export const aRefaire = (m: string, echanges: { role: string; content: string }[]): string | null => {
   const [p, a] = echanges.slice(-2);
+  if (p?.role === "user" && a?.role === "assistant" && PANNE_IA.test(a.content) && REPRENDS.test(m)) return p.content;
   return p?.role === "user" && a?.role === "assistant" && /^Je n'ai pas réussi à (?:écrire ce scénario|créer l'image)/.test(a.content) && !p.content.includes("📎")
     && /^\s*(?:(?:ok|oui|allez|bon|d['’]accord|stp)[\s,]+)*(?:(?:on|je|tu peux|peux[- ]tu|il faut)\s+)?(?:r[ée]+s+a\p{L}*|recommen\p{L}+|retent\p{L}+|refai\p{L}+|encore|essa[iy]\p{L}* encore|try again|retry)(?:[- ]?(?:le|la|moi))?(?:\s+(?:encore|stp|svp|maintenant|une fois|s['’]il (?:te|vous) pla[îi]t))*[\s.!?]*$/iu.test(m) ? p.content : null;
 };
