@@ -7,7 +7,7 @@ const png = (r, g, b) => { const bloc = (t, d) => { const l = Buffer.alloc(4), c
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), bloc('IHDR', h), bloc('IDAT', zlib.deflateSync(Buffer.concat(Array(64).fill(Buffer.from([0, ...Array(64).fill([r, g, b]).flat()]))))), bloc('IEND', Buffer.alloc(0))]); };
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' };
-srv.listen(4232, async () => {
+srv.listen(4301, async () => {
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1 }), p = await ctx.newPage(), errors = [], recus = []; p.on('pageerror', (e) => errors.push(e.message)); let n = 0, notes = 0;
@@ -17,7 +17,7 @@ srv.listen(4232, async () => {
       if (u.includes('aura-fiches') && r.request().method() === 'POST') { const q = r.request().postDataJSON(); recus.push(q); return r.fulfill({ contentType: 'text/event-stream', body: `event: done\ndata: ${JSON.stringify({ message_id: `m${++n}`, conversation_id: 'c1', cited: [], intent: 'conversation', suggestions: {}, final_text: `Réponse ${n}`, ...(q.images ? { vue: 'Un carré rouge.' } : {}) })}\n\n` }); }
       if (u.includes('aura-document')) { notes++; return r.fulfill({ json: { notes: 'Point important.' } }); }
       return r.fulfill({ json: {} }); });
-    await p.goto('http://localhost:4232/'); await p.waitForTimeout(1000);
+    await p.goto('http://localhost:4301/'); await p.waitForTimeout(1000);
     const envoyer = async (t) => { const k = recus.length; if (t) await p.fill('#input', t); await p.click('#sendBtn'); await p.waitForFunction((x) => document.querySelectorAll('.msg-actions:not([hidden]) [data-act="copy"]').length > x, k, { timeout: 20000 }); return recus.at(-1); };
     const joindre = async (f) => { await p.setInputFiles('#fileInput', f); await p.waitForFunction(() => document.querySelector('.piece') && !document.querySelector('.piece[aria-busy]')); };
     await joindre({ name: 'photo.png', mimeType: 'image/png', buffer: png(200, 40, 40) });

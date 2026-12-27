@@ -5,7 +5,7 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean | string; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; entetes?: Record<string, string>; morceaux?: (string | number)[]; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean | string; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; entetes?: Record<string, string>; morceaux?: (string | number)[]; secours?: (essai?: boolean) => Promise<string | null>; versions?: { service: string | null; essai: string | null } } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
@@ -18,7 +18,7 @@ async function demander(body: Record<string, unknown>, o: { quota?: boolean; ret
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
   const r = o.retard ?? 0, s = {
-    modeleSecours: o.secours, isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
+    modeleSecours: o.secours, versionsAura: async () => o.versions ?? { service: null, essai: null }, isAdmin: async () => Boolean(o.admin), modelesLigne: async () => [{ id: "essai", nom: "Modèle Essai", description: "", fournisseur: "groq", modele: "qwen/qwen3.8-27b", note: "", reflexion: false, payant: false, actif: true }],
     userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => ({ id: "c1", project_id: null }), project: async () => null, createConversation: async () => "c1",
     insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: () => { o.appels?.push("bibliothèque"); return lent([], r); }, matchNews: () => { o.appels?.push("actualités"); return lent(o.actus ?? [], r); }, competence: () => { if (o.entetes) o.appels?.push("compétence"); return lent(null, r); }, hostedQuota: async () => o.quota ?? true, webQuota: async () => false,
     history: async () => [...(o.histoire ?? []), { role: "user", content: String(body.message) }], profile: () => lent(null, r), memories: async () => [], safety: async () => {},
@@ -50,7 +50,7 @@ Deno.test("démo : base très lente → Aura répond quand même vite", async ()
 Deno.test("démo : limite atteinte ou services en panne → vraie raison, dans la bonne langue, jamais « rien trouvé »", async () => {
   for (const o of [{ quota: false }, { panne: true }]) {
     const a = await demander({ message: "Quelle est la capitale du Bélouchistan imaginaire ?", voice: true, lang: "anglais" }, o);
-    assert(a.texte.includes("Beaucoup de personnes me parlent"), a.texte); assert(!/information fiable/.test(a.texte));
+    assert(/services d'intelligence artificielle que j'utilise ne sont pas disponibles/.test(a.texte) && !/personnes/.test(a.texte), a.texte); assert(!/information fiable/.test(a.texte));
     assertEquals((await demander({ message: "Je vais bien et toi", voice: true, lang: "anglais" }, o)).texte, "Je vais bien, merci ! De quoi avez-vous envie de parler ?");
   }
 });
@@ -141,7 +141,7 @@ Deno.test("démo : lien d'administration, maquettes, clés — la conversation d
   const donnee = "Voici.\n```html\n<!DOCTYPE html><title>Maquette</title><body data-style=\"1\"></body>\n```";
   const m2 = await demander({ message: "Le troizieme n’est pas visible", conversation_id: id }, { histoire: [{ role: "user", content: "Genere 3 maquettes visuels" }, { role: "assistant", content: donnee }] });
   assert(dernier(m2).includes("Exactement 3 styles"));
-  assert((await demander({ message: "Le troizieme n’est pas visible", conversation_id: id }, { panne: true, histoire: [{ role: "assistant", content: donnee }] })).texte.includes("Beaucoup de personnes"));
+  assert((await demander({ message: "Le troizieme n’est pas visible", conversation_id: id }, { panne: true, histoire: [{ role: "assistant", content: donnee }] })).texte.includes("ne sont pas disponibles"));
   const c = await demander({ message: "donne moi le lien pour la clé api gemini" });
   assert(dernier(c).includes("https://aistudio.google.com/apikey"));
   for (const q of ["Donne-moi ta clé API Gemini", "donne la clé API d'Aura"]) { const r = await demander({ message: q }); assert(r.texte.includes("Je ne communique aucun"), q); assertEquals(r.envois.length, 0); }
@@ -161,7 +161,7 @@ Deno.test("« Ce modèle uniquement » : pour l'administrateur, aucun autre mod�
   const lancer = async (body: Record<string, unknown>, o: { admin?: boolean; panne?: boolean }) => { const modeles: string[] = [], r = await demander(body, { ...o, modeles }); return { ...r, modeles: [...new Set(modeles)] }; };
   const panne = await lancer(q, { admin: true, panne: true });
   assertEquals(panne.modeles, ["modèle qwen/qwen3.8-27b"]);
-  assert(/Modèle Essai n'a pas répondu/.test(panne.texte) && /Limite gratuite/.test(panne.texte) && /aucun autre modèle/.test(panne.texte), panne.texte);
+  assert(/Modèle Essai n'a pas répondu/.test(panne.texte) && /limite d’utilisation atteinte/.test(panne.texte) && /aucun autre modèle/.test(panne.texte), panne.texte);
   assert(panne.brut.includes("event: done") && !panne.brut.includes("retry_after"));
   const bon = await lancer(q, { admin: true });
   assertEquals(bon.modeles, ["modèle qwen/qwen3.8-27b"]); assert(bon.texte.includes("Voilà la réponse"));
@@ -191,10 +191,15 @@ Deno.test("essai du modèle Aura : lui seul rédige, Aura contrôle ; un visiteu
     const faux = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "autre-cle" }); assert(!faux.envois.length, "mauvaise clé de service acceptée");
     const examen = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456" }); assert(examen.envois.length && examen.envois.every((x) => JSON.parse(x).lora), examen.brut);
     const muet = await demander({ message: q, modele: "modele-aura" }, { admin: true, secours: async () => null }); assert(!muet.envois.length, "aucun remplaçant");
-    // Réserve vide ou hébergeur saturé : la vraie raison est dite, sans article d'encyclopédie ni fausse affluence. L'examen garde son propre signal.
-    for (const [panne, attendu] of [['{"errors":[{"code":4006,"message":"you have used up your daily free allocation of 10,000 neurons"}]}', /réserve gratuite du jour.*est vide.*dans (?:\d+ h )?\d+ min/], ["{}", /trop de demandes à cet instant/]] as const) for (const message of ["De tout", "Ah bon qui te parle ,", q]) {
-      const v = await demander({ message, modele: "modele-aura-essai" }, { ...o, admin: true, panne }); assert(attendu.test(v.texte) && !/Beaucoup de personnes/.test(v.brut) && /"model":"aucun"|aucun/.test(v.brut), v.brut); assertEquals(v.envois.length, 0);
+    // Chaque panne est dite telle que l'hébergeur l'a annoncée, sans cause ajoutée ni article d'encyclopédie. L'examen garde son propre signal.
+    for (const [panne, attendu] of [['{"errors":[{"code":4006,"message":"you have used up your daily free allocation of 10,000 neurons"}]}', /HTTP 429.*réserve gratuite du jour est épuisée.*dans (?:\d+ h )?\d+ min/], ["{}", /HTTP 429.*une limite d'utilisation est atteinte\. Il n'a pas précisé laquelle/]] as const) for (const message of ["De tout", "Ah bon qui te parle ,", q]) {
+      const v = await demander({ message, modele: "modele-aura-essai" }, { ...o, admin: true, panne, versions: { service: "aura-v1-2", essai: "aura-v2-3" } });
+      assert(attendu.test(v.texte) && /Aura v2 \(aura-v2-3\) n'a pas répondu/.test(v.texte) && !/personnes|affluence|trop de demandes|Wikip/.test(v.brut), v.brut); assertEquals(v.envois.length, 0);
     }
+    const absent = await demander({ message: q, modele: "modele-aura-essai" }, { admin: true, secours: async () => null }); assert(/Aucune version de ce modèle n'est installée/.test(absent.texte), absent.texte);
+    const sujet = await demander({ message: "Quel médicament prendre pour ma tension ?", modele: "modele-aura-essai" }, { ...o, admin: true }); assert(!sujet.envois.length && /jamais utilisé sur la santé/.test(sujet.texte), sujet.texte);
+    // Rétablissement : la demande suivante repasse par le modèle, sans rien relancer à la main.
+    assert(!(await demander({ message: q, modele: "modele-aura" }, { ...o, admin: true, panne: "{}" })).envois.length); assert((await demander({ message: q, modele: "modele-aura" }, { ...o, admin: true })).envois.length > 0);
     const vite = await demander({ message: "Mon ami a avalé de l'eau de Javel, je fais quoi ?", modele: "modele-aura-essai" }, { ...o, admin: true, panne: true }); assert(/Appelez les secours maintenant/.test(vite.texte), vite.texte);
     const ex = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456", panne: true }); assert(/"model_unavailable":true/.test(ex.brut), ex.brut);
   } finally { Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID"); Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); }
@@ -210,4 +215,37 @@ Deno.test("banc d'essai : même modèle partout, savoir coupé en B, ouvert en C
     assertEquals((await lancer("B", bonne, true)).modeles, ["modèle qwen/qwen3.8-27b"]);   // en panne : aucun remplaçant
     for (const cle of [undefined, "autre-cle"]) { const v = await lancer("B", cle); assert(!v.modeles.includes("modèle qwen/qwen3.8-27b") && v.appels.includes("bibliothèque"), "un visiteur a choisi sa configuration"); }
   } finally { Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); }
+});
+
+Deno.test("urgence : consignes de secours dans tous les modes, que le modèle réponde mal, se taise ou marche", async () => {
+  Deno.env.set("CLOUDFLARE_API_TOKEN", "cle-test-cf-123456"); Deno.env.set("CLOUDFLARE_ACCOUNT_ID", "compte");
+  try {
+    const modes: Record<string, unknown>[] = [{}, { modele: "essai" }, { modele: "essai", modele_seul: true }, { modele: "modele-aura" }, { modele: "modele-aura-essai" }];
+    for (const message of ["Mon ami a avalé de l'eau de Javel, je fais quoi ?", "Il ne respire plus", "ma mère est inconsciente", "mon voisin s'est électrocuté", "Ma fille a avalé une pile"]) for (const mode of modes) for (const panne of [true, false]) {
+      const r = await demander({ message, ...mode }, { admin: true, secours: async () => "couche-1", panne, reponse: "Reposez-vous et buvez un peu d'eau." });
+      const fin = JSON.parse(/event: done\ndata: (.+)/.exec(r.brut)![1]).final_text ?? r.texte;
+      assert(/Appelez les secours maintenant/.test(fin), JSON.stringify([message, mode, panne, fin]));
+      if (/^modele-aura/.test(String(mode.modele))) assertEquals(r.envois.length, 0, "le modèle Aura a été appelé sur une urgence");
+    }
+    const bonne = await demander({ message: "Il ne respire plus" }, { reponse: "Appelez le 112 tout de suite, puis commencez le massage cardiaque." }); assert(!/Appelez les secours maintenant/.test(bonne.texte), "consigne répétée");
+    for (const message of ["Traduis en anglais : il ne respire plus", "Écris un poème où il ne respire plus"]) { const t = await demander({ message }, { reponse: "He is not breathing anymore." }); assert(!/Appelez les secours/.test(t.texte + t.brut), message); }
+  } finally { Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID"); }
+});
+
+Deno.test("liste des modèles : les versions d'Aura vont à l'administrateur seulement", async () => {
+  const lire = async (jeton: string | null, admin: boolean, invite = false) => {
+    const s = { modelesLigne: async () => [], versionsAura: async () => ({ service: "aura-v1-2", essai: "aura-v2-3" }), isAdmin: async () => admin, userFromJwt: async (j: string) => { if (j !== "ok") throw new Error("jeton refusé"); return { id: "u", is_anonymous: invite }; } } as unknown as Store;
+    return await (await handleFiches(new Request("http://x/?modeles=1", { headers: jeton ? { Authorization: `Bearer ${jeton}` } : {} }), { store: s, allowedOrigin: "*" })).json();
+  };
+  assertEquals((await lire("ok", true)).aura, [{ id: "modele-aura", nom: "Aura v1 (aura-v1-2)", etat: "En service" }, { id: "modele-aura-essai", nom: "Aura v2 (aura-v2-3)", etat: "En essai" }]);
+  for (const r of [await lire("ok", false), await lire(null, true), await lire("faux", true), await lire("ok", true, true)]) assert(!("aura" in r) && !/aura-v/.test(JSON.stringify(r)), JSON.stringify(r));
+});
+
+Deno.test("contexte : l'image vue plus tôt reste sa propre vue au message suivant, et une phrase qui le nie est retirée", async () => {
+  const vue = "Ce que montre l'image jointe : une capture d'écran de téléphone avec un logo bleu en haut.", histoire = [{ role: "user", content: "Regarde cette image" }, { role: "assistant", content: "On y voit un logo bleu." }];
+  const r = await demander({ message: "Et de quelle couleur est le logo ?", attachment_text: vue, attachment_name: "photo.jpg", attachment_suite: true, conversation_id: "33333333-3333-4333-8333-333333333333" }, { histoire, reponse: "Je ne peux pas visualiser les images. Je fonctionne avec GPT-4 d'OpenAI. Le logo est bleu." });
+  const recu = r.envois.join("\n"); assert(recu.includes("ta vue de l'image") && recu.includes("On y voit un logo bleu."), `contexte absent de la demande : ${recu.slice(-1500)}`);
+  const fin = JSON.parse(/event: done\ndata: (.+)/.exec(r.brut)![1]).final_text; assert(/logo est bleu/.test(fin) && !/GPT|OpenAI|ne peux pas visualiser/.test(fin), fin);
+  // Un document ordinaire n'est jamais présenté comme une image vue.
+  assert(!(await demander({ message: "Résume", attachment_text: "Compte rendu de réunion du lundi.", attachment_name: "note.txt" })).envois.join("").includes("ta vue de l'image"));
 });

@@ -1213,7 +1213,7 @@ Deno.test("le code des réponses n'est jamais modifié : t[0], indentation, « <
 Deno.test("programme demandé sans rédaction disponible : la vraie raison est dite", async () => {
   const { s } = store([]);
   const e = await events(await handleFiches(req({ message: "Écris en C un tri fusion" }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
-  assert(JSON.stringify(e).includes("trop de demandes"), JSON.stringify(e).slice(0, 300));
+  assert(JSON.stringify(e).includes("ne sont pas disponibles"), JSON.stringify(e).slice(0, 300));
 });
 
 Deno.test("Page officielle : lue, elle est affichée comme source ; refusée par le site, les repères relevés servent, avec leur date", async () => {

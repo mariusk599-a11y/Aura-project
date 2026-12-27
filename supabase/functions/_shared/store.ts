@@ -78,6 +78,8 @@ export interface Store {
   modeleSecours?(essai?: boolean): Promise<string | null>;
   /** Modèles du sélecteur, réglés dans la console (gardés une minute). */
   modelesLigne?(): Promise<ModeleLigne[]>;
+  /** Noms des versions du modèle Aura en service et en essai (null : aucune). */
+  versionsAura?(): Promise<{ service: string | null; essai: string | null }>;
   /** Le compte est-il administrateur ? (noms techniques et usage sans limite) */
   isAdmin?(userId: string): Promise<boolean>;
   /** Quota de recherche web (offre gratuite mensuelle répartie par jour). */
@@ -441,6 +443,11 @@ export class SupabaseStore implements Store {
     const r = must(await this.db.from("app_settings").select("value").eq("key", CLE_MODELES).maybeSingle()) as { value?: unknown } | null;
     this.ligne = { at: Date.now(), liste: lireModeles(r?.value) };
     return this.ligne.liste;
+  }
+  async versionsAura() {
+    const r = must(await this.db.from("app_settings").select("key,value").in("key", ["modele_aura", "modele_aura_essai"])) as { key: string; value: { nom?: string } | null }[];
+    const nom = (k: string) => r.find((x) => x.key === k)?.value?.nom || null;
+    return { service: nom("modele_aura"), essai: nom("modele_aura_essai") };
   }
   async modeleSecours(essai = false) {
     const r = must(await this.db.from("app_settings").select("value").eq("key", essai ? "modele_aura_essai" : "modele_aura").maybeSingle()) as { value?: { id?: string } } | null;

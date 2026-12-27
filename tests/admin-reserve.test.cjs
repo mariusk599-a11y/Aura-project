@@ -8,7 +8,7 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = M
 const quand = new Date().toISOString(), XSS = '<img src=x onerror=alert(1)>';
 const etat = { total: 24, semaine: 24, sources: [{ id: 'nasa', nom: 'NASA', langue: 'en', licence: 'Libre', licence_url: 'https://www.nasa.gov/x', actif: true, releve_le: quand, erreur: null }, { id: 'gov-uk', nom: 'GOV.UK', langue: 'en', licence: 'OGL', licence_url: 'javascript:alert(1)', actif: true, releve_le: null, erreur: XSS }],
   textes: [{ id: 't1', titre: XSS, url: 'javascript:alert(1)', contenu: XSS, ecarte: false }, { id: 't2', titre: 'Une mission', url: 'https://www.nasa.gov/a', contenu: 'Texte', ecarte: false }] };
-srv.listen(4276, async () => {
+srv.listen(4304, async () => {
   const b = await chromium.launch();
   try {
     const p = await b.newPage({ viewport: { width: 390, height: 844 } }); const errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('dialog', () => errors.push('alerte ouverte')); const appels = []; let panne = false;
@@ -27,7 +27,7 @@ srv.listen(4276, async () => {
         default: return rend({ ok: true });
       }
     });
-    await p.goto('http://localhost:4276/admin#dash'); await p.fill('#email', 'admin@exemple.test'); await p.fill('#pwd', 'motdepasse-test'); await p.click('#loginForm .primary');
+    await p.goto('http://localhost:4304/admin#dash'); await p.fill('#email', 'admin@exemple.test'); await p.fill('#pwd', 'motdepasse-test'); await p.click('#loginForm .primary');
     await p.waitForSelector('[data-rv="relever"]', { timeout: 8000 }); const z = p.locator('#reserveZone');
     check(/24 texte/.test(await z.innerText()) && /NASA/.test(await z.innerText()), 'nombre de textes et sources');
     check(await z.locator('img').count() === 0 && await z.locator('a[href^="javascript"]').count() === 0, 'texte et lien piégés inoffensifs');

@@ -19,7 +19,9 @@ Deno.test("langue demandée : reconnue, sans confondre avec une traduction ou un
   for (const m of ["Traduis bonjour en anglais", "Tu sais parler anglais ?", "Do you speak French?", "Réponds en anglais à ce mail : merci", "Ne me parle pas en anglais", "J'apprends l'anglais"]) assertEquals(langueDemandee(m), null, m);
 });
 Deno.test("sans modèle : phrase honnête dans la bonne langue", () => {
-  assert(messageAttente("anglais").startsWith("A lot")); assert(messageAttente(null).startsWith("Beaucoup")); assert(!/fiable|trouvé/.test(messageAttente("français")));
+  assert(messageAttente("anglais").includes("unavailable")); assert(messageAttente(null).includes("ne sont pas disponibles"));
+  // Une panne est dite, jamais expliquée par une cause supposée (affluence, trop de monde).
+  for (const l of ["français", "anglais", "espagnol", "portugais", "allemand", "italien", "arabe"]) assert(!/beaucoup de personnes|a lot of people|mucha gente|muita gente|viele menschen|molte persone|عدد كبير/i.test(messageAttente(l)), l); assert(!/fiable|trouvé/.test(messageAttente("français")));
   assertEquals(politesseSimple("Je vais bien et toi", "français"), "Je vais bien, merci ! De quoi avez-vous envie de parler ?");
   assertEquals(politesseSimple("Hello", "anglais"), "Hello! How are you?");
 });

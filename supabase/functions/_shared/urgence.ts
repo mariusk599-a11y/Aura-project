@@ -10,7 +10,10 @@ const GRAVE = /(?<!\p{L})(?:(?:ne |n['’])?respire (?:plus|pas|mal)|(?:mal|diff
 const QUELQUUN = /(?<!\p{L})(?:j['’]ai|je|mon|ma|mes|notre|il|elle|quelqu['’]un|un homme|une femme|un enfant|un b[ée]b[ée]|une? voisine?|on a|i|my|he|she|someone|we)(?!\p{L})/iu;
 const COURS = /^\s*(?:bonjour[ ,!.]*)?(?:qu['’]est[- ]ce qu|c['’]est quoi|d[ée]fini|what is|what are|explique)/iu;
 
-export const dangerImmediat = (m: string): "avale" | "grave" | null => COURS.test(m) || !QUELQUUN.test(m) ? null : AVALE.test(m) ? "avale" : GRAVE.test(m) ? "grave" : null;
+/** Une phrase à traduire ou une fiction à écrire ne décrit pas un danger réel. Un message à envoyer aux secours, lui, en décrit un. */
+const TEXTE = /^\s*(?:peux[- ]tu |pouvez[- ]vous |can you |please )?(?:tradui[srt]\p{L}*|translate)(?!\p{L})|(?<!\p{L})(?:[ée]cri[st]\p{L}*|r[ée]dige\p{L}*|invente\p{L}*|raconte\p{L}*|write|tell)(?!\p{L})[^.!?\n]{0,40}(?<!\p{L})(?:po[èe]me|histoire|conte|chanson|roman|sc[ée]nario|sc[èe]ne|dialogue|poem|story|song|novel|script)(?!\p{L})/iu;
+
+export const dangerImmediat = (m: string): "avale" | "grave" | null => COURS.test(m) || TEXTE.test(m) || !QUELQUUN.test(m) ? null : AVALE.test(m) ? "avale" : GRAVE.test(m) ? "grave" : null;
 
 /** Réponse donnée sans modèle, ou null s'il n'y a pas de danger immédiat. Les numéros sont ceux du pays, vérifiés dans pays.ts. */
 export function reponseUrgence(message: string, langue: string | null, pays: Pays | null): string | null {

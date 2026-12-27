@@ -25,7 +25,7 @@ srv.listen(4282, async () => {
     await p.click('summary:has-text("Jeux vidéo")'); t = await p.innerText('#main'); check(/refuse la lecture automatique/.test(t) && /France/.test(t) && !CODE.test(t), 'souci expliqué, pays en toutes lettres', t); if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}-actualites.png` });
     await p.click('[data-feed="b"]'); check(await p.inputValue('#fd_url') === 'https://b.test/rss', 'modifier une source marche toujours');
     t = await ecran('log'); check(/Fiche modifiée/.test(t) && /titre : Passeport/.test(t) && /statut : publiée/.test(t) && /Chose inconnue/.test(t) && !CODE.test(t), 'journal en phrases', t);
-    t = await ecran('safety'); check(/n’a pas répondu/.test(t) && /Part gratuite épuisée/.test(t) && !CODE.test(t), 'sécurité expliquée', t);
+    t = await ecran('safety'); check(/n’a pas répondu/.test(t) && /Limite atteinte/.test(t) && !CODE.test(t), 'sécurité expliquée', t);
     check(!(await p.$('#main img')) && !errors.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nom piégé affiché en texte, aucun débordement', errors);
   } catch (e) { check(false, e.message); }
   await b.close(); srv.close(); console.log(`${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);

@@ -4,7 +4,7 @@ const page0 = fs.readFileSync(path.resolve(__dirname, '..', 'dist', 'index.html'
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(page0); });
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' };
-srv.listen(4291, async () => {
+srv.listen(4306, async () => {
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(6000); p.on('pageerror', (e) => errors.push(e.message));
@@ -18,7 +18,7 @@ srv.listen(4291, async () => {
     // Un compte qui avait activé l'ancien réglage : rien ne doit se lire tout seul.
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: r.request().url().includes('/profiles') ? (/object/.test(r.request().headers().accept) ? { voice_enabled: true, is_anonymous: true } : [{ voice_enabled: true, is_anonymous: true }]) : [] }));
     await ctx.route('**/functions/v1/**', (r) => { if (!r.request().url().includes('aura-fiches') || !r.request().postData()) return r.fulfill({ json: {} }); return r.fulfill({ contentType: 'text/event-stream', body: `event: delta\ndata: ${JSON.stringify({ text: textes[n] })}\n\nevent: done\ndata: ${JSON.stringify({ message_id: `m${++n}`, conversation_id: 'c1' })}\n\n` }); });
-    await p.goto('http://localhost:4291/'); await p.waitForTimeout(800);
+    await p.goto('http://localhost:4306/'); await p.waitForTimeout(800);
     for (const [i, q] of ['À quelle heure ouvre le marché ?', 'Et la pharmacie ?'].entries()) { await p.fill('#input', q); await p.click('#sendBtn'); await p.waitForFunction((k) => document.querySelectorAll('.msg.assistant .msg-actions:not([hidden])').length > k, i); }
     await p.waitForTimeout(300); await p.evaluate(() => document.activeElement?.blur());
     check((await p.evaluate(() => window.lus.length)) === 0, 'rien ne se lit sans appui, même avec l’ancien réglage actif');

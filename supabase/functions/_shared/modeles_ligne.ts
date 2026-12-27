@@ -46,11 +46,17 @@ export const trouverModele = (l: ModeleLigne[], id: string, env?: Env) => l.find
 
 /** Modèle Aura en essai : il rédige, Aura Core contrôle. Réservé à l'administrateur et à l'examen automatique ; absent de la liste publique. */
 const essaiAura = (id: string, nom: string): ModeleLigne => ({ id, nom, description: "", fournisseur: "cloudflare", modele: "mistral-7b-instruct-v0.2-lora", note: "", reflexion: false, payant: false, actif: true });
-export const MODELES_AURA: ModeleLigne[] = [essaiAura("modele-aura", "Modèle Aura"), essaiAura("modele-aura-essai", "Modèle Aura en essai")];
+export const MODELES_AURA: ModeleLigne[] = [essaiAura("modele-aura", "Modèle Aura en service"), essaiAura("modele-aura-essai", "Modèle Aura en essai")];
+/** « aura-v2-3 » → « Aura v2 (aura-v2-3) » : le nom vient de la version réellement installée, jamais d'une étiquette écrite d'avance. */
+export const nomVersion = (nom: string | null | undefined, defaut: string) => { const v = /^aura-v(\d+)/i.exec(nom ?? ""); return v ? `Aura v${v[1]} (${nom})` : nom ? `Modèle Aura (${nom.slice(0, 40)})` : defaut; };
+/** Modèles Aura montrés à l'administrateur : seulement les versions présentes. */
+export const versionsAura = (v: { service: string | null; essai: string | null }) => [
+  ...(v.service ? [{ id: "modele-aura", nom: nomVersion(v.service, ""), etat: "En service" }] : []), ...(v.essai ? [{ id: "modele-aura-essai", nom: nomVersion(v.essai, ""), etat: "En essai" }] : [])];
 
 /** Raison d'un essai manqué, en clair pour la console. */
 export function raisonEssai(m: string): string {
-  const r = /429|402|quota|pause/i.test(m) ? "Limite gratuite atteinte pour ce modèle : réessayez plus tard, ou demain."
+  const r = /429|quota|pause|limite d.utilisation/i.test(m) ? "Le fournisseur refuse la demande : limite d’utilisation atteinte pour ce modèle."
+    : /402/.test(m) ? "Le fournisseur demande un paiement pour ce modèle."
     : /410|404/.test(m) ? "Ce modèle n’existe plus chez ce service : retirez-le."
     : /401|403/.test(m) ? "Clé refusée par ce service."
     : /timed? ?out|timeout|à temps|délai/i.test(m) ? "Trop lent : aucune réponse à temps."

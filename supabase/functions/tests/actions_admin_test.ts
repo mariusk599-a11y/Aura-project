@@ -114,3 +114,11 @@ Deno.test("à voix haute : rappel confirmé par « oui », rien sur une phrase m
   assert(/confirmé et enregistré/.test(await dire("Oui, je confirme.")), fil.at(-1)!.content); assertEquals([w.crees.length, new Date(String(w.crees[0].prochaine)).getUTCHours()], [1, 9]);
   assert(/par écrit/.test(await dire("Envoie un e-mail à a@b.fr pour dire bonjour")), fil.at(-1)!.content); assertEquals(w.modele(), 0);
 });
+
+Deno.test("console : double authentification avant toute action, et chaque modification est inscrite au journal", async () => {
+  const code = await Deno.readTextFile(new URL("../aura-admin/index.ts", import.meta.url));
+  const garde = code.indexOf('if (jwtAal(jwt) !== "aal2")'), debut = code.indexOf('case "me": return'); assert(garde > 0 && garde < debut, "la double authentification doit précéder les actions");
+  const actions = code.slice(debut).split(/\n {6}(?=case ")/), ecrit = /\.(insert|update|upsert|delete|remove)\(|deleteFactor|poser\(|createSignedUrl/;
+  const oublis = actions.filter((a) => ecrit.test(a) && !/\blog\(/.test(a)).map((a) => /case "([a-z_]+)"/.exec(a)?.[1]);
+  assert(actions.length > 60, String(actions.length)); assertEquals(oublis, []);
+});

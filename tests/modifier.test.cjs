@@ -4,7 +4,7 @@ const page0 = fs.readFileSync(path.resolve(__dirname, '..', 'dist', 'index.html'
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(page0); });
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' };
-srv.listen(4233, async () => {
+srv.listen(4303, async () => {
   const b = await chromium.launch();
   try {
     for (const [nom, w, tel] of [['tel', 390, true], ['pc', 1200, false]]) {
@@ -13,7 +13,7 @@ srv.listen(4233, async () => {
       await ctx.route('**/functions/v1/**', (r) => { if (!r.request().url().includes('aura-fiches') || !r.request().postData()) return r.fulfill({ json: {} }); const c = JSON.parse(r.request().postData()); envois.push(c); if (panne) { panne = false; return r.fulfill({ contentType: 'text/event-stream', body: `event: error\ndata: ${JSON.stringify({ code: 'x', message: 'Panne' })}\n\n` }); } return r.fulfill({ contentType: 'text/event-stream', body: `event: delta\ndata: ${JSON.stringify({ text: `Réponse à : ${c.message}` })}\n\nevent: done\ndata: ${JSON.stringify({ message_id: `m${++n}`, conversation_id: 'c1', cited: [] })}\n\n` }); });
       const fini = (k) => p.waitForFunction((x) => document.querySelectorAll('.msg.assistant > .msg-actions:not([hidden])').length === x && !document.querySelector('#sendBtn.stop'), k), photo = async (x) => { if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/${nom}-${x}.png` }); };
       const demander = async (q, k) => { await p.fill('#input', q); await p.click('#sendBtn'); await fini(k); }, bulles = () => p.locator('.msg.user .bubble').allInnerTexts();
-      await p.goto('http://localhost:4233/'); await p.waitForTimeout(900);
+      await p.goto('http://localhost:4303/'); await p.waitForTimeout(900);
       await demander('Combien coûte le passeport ?', 1); await demander('Et pour un enfant ?', 2); await demander('Merci', 3); await photo('fil');
       const m = await p.evaluate(() => { const li = [...document.querySelectorAll('.msg.assistant')], v = (x) => [...x.querySelectorAll(':scope > .msg-actions > button')].filter((e) => e.offsetWidth).length, u = document.querySelector('.msg.user'); return { h: li.map((x) => x.querySelector('.msg-actions').offsetHeight), vieux: v(li[0]), der: v(li[2]), u: u.offsetHeight - u.querySelector('.bubble').offsetHeight, l: document.documentElement.scrollWidth }; });
       check(m.h.every((h) => h <= 30) && m.u <= 1 && m.l <= w, `${nom} : barre basse fine (${m.h[2]} px), rien sous mon message`); check(m.vieux === 3 && m.der >= 5, `${nom} : anciennes réponses, trois icônes (copier, écouter, « ⋯ ») ; la dernière les garde toutes`);

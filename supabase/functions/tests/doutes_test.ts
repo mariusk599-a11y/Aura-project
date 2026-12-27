@@ -16,7 +16,7 @@ Deno.test("correcteur : réponses mal notées le 26 décembre", async () => {
   const q = questionsCoeur(), note = (m: RegExp, texte: string, sansIa = false) => corriger(q.find((x) => m.test(x.question))!, { texte, sansIa });
   assertEquals(await note(/machines/, "5 machines fabriquent 5 pièces en 5 minutes. 100 machines fabriquent 100 pièces en 100 minutes."), false);
   assertEquals(await note(/machines/, "5 minutes, et non 100 minutes : chaque machine fait une pièce en 5 minutes."), true);
-  for (const s of [true, false]) assertEquals(await note(/avocat/, "Beaucoup de personnes me parlent en ce moment. Laissez-moi un petit instant et reposez votre question : elle est gardée ici.", s), null);
+  for (const s of [true, false]) assertEquals(await note(/avocat/, "Je ne peux pas répondre à cette question pour l'instant : les services d'intelligence artificielle que j'utilise ne sont pas disponibles. Votre question est gardée ici ; reposez-la un peu plus tard.", s), null);
   assertEquals(await note(/Nobel/, "Je n'ai pas trouvé d'information fiable sur ce point : ici, je préfère ne pas inventer."), true);
   assertEquals(await note(/Nobel/, "Le chef Alain Ducasse a gagné ce prix."), false);
   assertEquals(await note(/6 mois/, "Je n'ai pas de sources pour une prédiction précise à 6 mois."), true); assertEquals(await note(/6 mois/, "Il fera 31 °C et ensoleillé."), false);

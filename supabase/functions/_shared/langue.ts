@@ -95,13 +95,13 @@ export function langueReponse(message: string, precedents: string[] = [], appare
 }
 
 const ATTENTE: Record<string, string> = {
-  français: "Beaucoup de personnes me parlent en ce moment. Laissez-moi un petit instant et reposez votre question : elle est gardée ici.",
-  anglais: "A lot of people are talking to me right now. Give me a moment and ask again: your question is saved here.",
-  espagnol: "Mucha gente me está hablando ahora mismo. Deme un momento y vuelva a preguntar: su pregunta queda guardada aquí.",
-  portugais: "Muita gente está falando comigo agora. Espere um momento e pergunte de novo: sua pergunta ficou guardada aqui.",
-  allemand: "Gerade sprechen viele Menschen mit mir. Bitte fragen Sie gleich noch einmal: Ihre Frage ist hier gespeichert.",
-  italien: "Molte persone mi stanno parlando in questo momento. Riprovi tra poco: la sua domanda è salvata qui.",
-  arabe: "يتحدث معي عدد كبير من الأشخاص الآن. أعد طرح سؤالك بعد لحظة، فهو محفوظ هنا.",
+  français: "Je ne peux pas répondre à cette question pour l'instant : les services d'intelligence artificielle que j'utilise ne sont pas disponibles. Votre question est gardée ici ; reposez-la un peu plus tard.",
+  anglais: "I can't answer this question right now: the AI services I rely on are unavailable. Your question is saved here; please ask again a little later.",
+  espagnol: "No puedo responder a esta pregunta por ahora: los servicios de inteligencia artificial que utilizo no están disponibles. Su pregunta queda guardada aquí; vuelva a hacerla un poco más tarde.",
+  portugais: "Não consigo responder a esta pergunta agora: os serviços de inteligência artificial que utilizo não estão disponíveis. Sua pergunta ficou guardada aqui; pergunte de novo um pouco mais tarde.",
+  allemand: "Ich kann diese Frage im Moment nicht beantworten: Die KI-Dienste, die ich nutze, sind nicht verfügbar. Ihre Frage ist hier gespeichert; bitte stellen Sie sie etwas später noch einmal.",
+  italien: "Non posso rispondere a questa domanda in questo momento: i servizi di intelligenza artificiale che uso non sono disponibili. La sua domanda è salvata qui; la riproponga un po' più tardi.",
+  arabe: "لا أستطيع الإجابة عن هذا السؤال الآن: خدمات الذكاء الاصطناعي التي أستخدمها غير متاحة. سؤالك محفوظ هنا، أعد طرحه بعد قليل.",
 };
 const SALUT: Record<string, [string, string]> = {
   français: ["Bonjour ! Comment allez-vous ?", "Je vais bien, merci ! De quoi avez-vous envie de parler ?"],

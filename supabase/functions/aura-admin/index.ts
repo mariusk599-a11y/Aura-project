@@ -312,6 +312,7 @@ Deno.serve(async (req) => {
       }
       case "sauvegarde_telechargee": {
         must(await db.from("sauvegardes").update({ telechargee_le: new Date().toISOString() }).eq("id", String(body.id ?? "")));
+        await log(user.id, "sauvegarde_telechargee", { id: String(body.id ?? "").slice(0, 60) });
         return json({ ok: true }, 200, cors);
       }
       case "competence_essayer": {
@@ -723,6 +724,7 @@ Deno.serve(async (req) => {
       case "reserve_ecarter": {
         const r = z.object({ id: z.string().uuid(), ecarte: z.boolean() }).parse(body);
         must(await db.from("reserve_textes").update({ ecarte: r.ecarte }).eq("id", r.id));
+        await log(user.id, "reserve_ecarter", r);
         return json({ ok: true }, 200, cors);
       }
       case "reserve_source": {
@@ -734,6 +736,7 @@ Deno.serve(async (req) => {
       case "suivi_statut": {
         const r = z.object({ message_id: z.string().uuid(), statut: z.enum(["ignoree", "a_revoir"]) }).parse(body);
         if (r.statut === "a_revoir") must(await db.from("aura_revues").delete().eq("message_id", r.message_id)); else must(await db.from("aura_revues").upsert({ ...r, correction_id: null, le: new Date().toISOString() }));
+        await log(user.id, "suivi_statut", r);
         return json({ ok: true }, 200, cors);
       }
       case "correction_enregistrer": {

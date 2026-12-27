@@ -698,7 +698,7 @@ async function send() {
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
     else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'texte') { st.text = data.text; S.oral?.onPartiel?.(st.text, true); }
-    else if (ev === 'replace') { if (data?.text && !data.seul) toast('Le modèle choisi ne répond pas pour l’instant : réponse sourcée donnée à la place.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
+    else if (ev === 'replace') { if (data?.text && !data.seul) toast('Les modèles d’IA ne sont pas disponibles pour l’instant : Aura a répondu sans eux.', true); st.text = data.text; if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
     else if (ev === 'done') { if (data.vue && S.contexte) S.contexte.vue = data.vue; if (typeof data.final_text === 'string') st.text = data.final_text; finish(st, data); }
     else if (ev === 'error') fail(st, data);
   });

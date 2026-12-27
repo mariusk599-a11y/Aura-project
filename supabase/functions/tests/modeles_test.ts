@@ -70,7 +70,7 @@ Deno.test("Gemma : aucun réglage de réflexion envoyé, raisonnement masqué ; 
   const faux = (async (u: string) => u.includes("/models") ? new Response('{"data":[]}') : new Response(sse)) as unknown as typeof fetch;
   const r = await hostedChat([{ role: "user", content: "x" }], (t) => vu.push(t), { choisi: { fournisseur: "gemini", modele: "gemma-4-31b-it" }, seul: true, fetchImpl: faux, env: (k) => k === "GEMINI_API_KEY" ? "cle-test-gemini-12345" : "" });
   assertEquals([r.text, vu.join("")], ["Yamoussoukro.", "Yamoussoukro."]); resetCatalog();
-  assert(/Limite gratuite/.test(raisonEssai("groq/x : HTTP 429")) && /n’existe plus/.test(raisonEssai("HTTP 410")) && /Trop lent/.test(raisonEssai("Signal timed out.")));
+  assert(/limite d’utilisation atteinte/.test(raisonEssai("groq/x : HTTP 429")) && /n’existe plus/.test(raisonEssai("HTTP 410")) && /Trop lent/.test(raisonEssai("Signal timed out.")));
 });
 
 Deno.test("images : réserve du jour vide reconnue, simple saturation non", async () => {

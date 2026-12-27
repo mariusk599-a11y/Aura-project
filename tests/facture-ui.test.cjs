@@ -4,7 +4,7 @@ const page0 = fs.readFileSync(path.resolve(__dirname, '..', 'dist', 'index.html'
 const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(page0); });
 let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; console.log(`  ${ok ? '✓' : '✗'} ${m}`); };
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated' };
-srv.listen(4231, async () => {
+srv.listen(4307, async () => {
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1, acceptDownloads: true }), p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message)); let appels = 0;
@@ -12,7 +12,7 @@ srv.listen(4231, async () => {
     await ctx.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await ctx.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
     await ctx.route('**/functions/v1/**', (r) => { if (r.request().method() === 'POST') appels++; return r.request().method() === 'GET' ? r.fulfill({ status: 204 }) : r.fulfill({ contentType: 'text/event-stream', body: 'event: delta\ndata: {"text":"Le **ciel** est bleu [1]."}\n\nevent: done\ndata: {"message_id":"m1"}\n\n' }); });
-    await p.goto('http://localhost:4231/'); await p.waitForTimeout(1000);
+    await p.goto('http://localhost:4307/'); await p.waitForTimeout(1000);
     const photo = async (n) => { if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/${n}.png` }); };
     const ouvrir = async () => { await p.click('#menuBtn'); await p.click('[data-panel="facture"]'); await p.waitForSelector('#faNumero'); };
     const deborde = () => p.evaluate(() => { const s = document.querySelector('#sheetBody'); return document.documentElement.scrollWidth > innerWidth || s.scrollWidth > s.clientWidth + 1; });

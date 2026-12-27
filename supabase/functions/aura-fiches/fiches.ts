@@ -63,7 +63,7 @@ import { CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUt
 import { elementsDouteux } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
-import { MODELES_DEPART, modelesPublics, raisonEssai, MODELES_AURA, trouverModele } from "../_shared/modeles_ligne.ts";
+import { MODELES_DEPART, modelesPublics, nomVersion, raisonEssai, MODELES_AURA, trouverModele, versionsAura } from "../_shared/modeles_ligne.ts";
 import { AuraMuette, hostedAvailable, hostedChat as appelerModele, memeModele, QuotaEpuise, prechauffer } from "../_shared/heberge.ts";
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { empreinteWeb, needsWeb, type WebHit, webSearchAvailable } from "../_shared/web.ts";
@@ -434,11 +434,19 @@ export function extractMemory(text: string, known: string[] = []): { text: strin
   return { text: clean, memory };
 }
 
-/** Essai du modèle Aura par l'administrateur : la vraie raison du silence, jamais « beaucoup de personnes me parlent ». */
+/** Essai du modèle Aura par l'administrateur : la vraie raison du silence, jamais une cause supposée. */
 export function auraMuette(nom: string, e: unknown): string {
   const raison = e instanceof AuraMuette ? e.raison : "panne", min = e instanceof AuraMuette && e.waitMs ? Math.ceil(e.waitMs / 60_000) : 0;
-  const pourquoi = raison === "reserve" ? `La réserve gratuite du jour, chez l'hébergeur qui le fait tourner, est vide. Elle se remplit dans ${min >= 60 ? `${Math.floor(min / 60)} h ` : ""}${min % 60} min.`
-    : raison === "occupe" ? "L'hébergeur qui le fait tourner reçoit trop de demandes à cet instant. Réessayez dans une minute." : "L'hébergeur qui le fait tourner ne répond pas, ou aucune version n'est encore envoyée dans la console.";
+  const code = e instanceof AuraMuette && e.code ? ` (HTTP ${e.code})` : "";
+  // Chaque phrase répète ce que l'hébergeur a répondu, et rien de plus.
+  const pourquoi = {
+    reserve: `Cloudflare, qui le fait tourner, a refusé la demande${code} : sa réserve gratuite du jour est épuisée. Elle est renouvelée dans ${min >= 60 ? `${Math.floor(min / 60)} h ` : ""}${min % 60} min.`,
+    limite: `Cloudflare, qui le fait tourner, a refusé la demande${code} : une limite d'utilisation est atteinte. Il n'a pas précisé laquelle, ni quand elle se termine.`,
+    refus: `Cloudflare, qui le fait tourner, a renvoyé une erreur${code}.`,
+    panne: "Cloudflare, qui le fait tourner, n'a rien renvoyé d'utilisable. La cause n'est pas connue.",
+    absent: "Aucune version de ce modèle n'est installée dans la console.",
+    sujet: "Par sécurité, ce modèle n'est jamais utilisé sur la santé, un danger, le droit ou l'argent, ni dans une langue autre que le français ou l'anglais.",
+  }[raison];
   return `**${nom} n'a pas répondu.** ${pourquoi}\n\nAucun autre modèle n'a répondu à sa place. Pour continuer maintenant, choisissez « Auto ».`;
 }
 
@@ -604,7 +612,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method === "GET" && new URL(req.url).searchParams.has("modeles")) {
     prechauffer();
-    return json({ modeles: modelesPublics(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? []) }, 200, cors);
+    const modeles = modelesPublics(await store.modelesLigne?.().catch(() => MODELES_DEPART) ?? []);
+    // Les versions du modèle Aura ne sont envoyées qu'à l'administrateur, reconnu par sa session.
+    const jeton = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, ""), qui = jeton ? await store.userFromJwt(jeton).catch(() => null) : null;
+    const admin = qui && !qui.is_anonymous ? await store.isAdmin?.(qui.id).catch(() => false) ?? false : false;
+    return json({ modeles, ...(admin ? { aura: versionsAura(await store.versionsAura?.().catch(() => null) ?? { service: null, essai: null }) } : {}) }, 200, cors);
   }
   if (req.method === "GET") { prechauffer(); return new Response(null, { status: 204, headers: cors }); }   // réveil à l'ouverture de la page
   if (req.method !== "POST") return json({ error: "Méthode non autorisée." }, 405, cors);
@@ -645,9 +657,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
 
   // Modèle du sélecteur : seulement un modèle activé dans la console et dont le service a sa clé.
   // Mode d'essai : le modèle Aura rédige seul, Aura Core contrôle. L'administrateur, ou l'examen automatique du serveur.
-  const essaiAura = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
+  const auraDemande = !body.voice && !body.model_id && (examen || showTech && !body.as_public) ? MODELES_AURA.find((m) => m.id === body.modele) ?? null : null;
+  const installees = auraDemande && !examen ? await store.versionsAura?.().catch(() => null) ?? null : null;
+  const essaiAura = auraDemande ? { ...auraDemande, nom: nomVersion(auraDemande.id === "modele-aura" ? installees?.service : installees?.essai, auraDemande.nom) } : null;
+  // Le modèle Aura à l'essai ne parle ni d'une urgence ni d'un sujet sensible.
+  const auraPermis = secoursPermis([body.message], null) && !reponseUrgence(body.message, null, null);
   // Comme en secours : jamais sur la santé, un danger, le droit ou l'argent. Aura donne alors sa propre réponse, sans modèle.
-  const brutChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, aura: async () => secoursPermis([body.message], null) ? await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null : null })
+  const brutChat: typeof appelerModele = essaiAura ? (m, d, o = {}) => appelerModele(m, d, { ...o, auraPermis, aura: async () => await store.modeleSecours?.(essaiAura.id !== "modele-aura") ?? null })
     // Banc d'essai : le même modèle pour chaque étape, sans aucun remplaçant.
     : banc ? (m, d, o = {}) => appelerModele(m, d, { ...o, choisi: banc.modele, seul: true, secours: undefined }) : appelerModele, suivi = ouvrirTrace(body.voice ? "oral" : "ecrit");
   const hostedChat = suivi.suivre(brutChat as never) as unknown as typeof appelerModele;
@@ -1296,6 +1312,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       sse.close();
       return new Response(sse.stream, { headers });
     };
+    if (reponseUrgence(body.message, null, null)) cleReponse = null;   // danger immédiat : jamais une réponse gardée
     const [gardee, avecSources] = cleReponse && gardeAdmin ? await within(store.webMemoire?.(cleReponse, (generale ? 30 : 7) * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
     if (gardee && avecSources) return await redonner(gardee.content, JSON.parse(avecSources.content) as PublicSource[], "réponse gardée");
     const cap = generale && body.allure !== "approfondi" && !body.tone ? capitale(lisible) : null;
@@ -1723,7 +1740,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         }
         if (demarche) text = avertirDemarche(text);
         text = teteVecu + text;
-        if (out.provider === "Aura" && !body.voice && !essaiAura) text += `\n\n> ⚠️ **À vérifier :** réponse rapide, donnée pendant une forte affluence. Contrôlez les points importants.`;
+        if (out.provider === "Aura" && !body.voice && !essaiAura) text += `\n\n> ⚠️ **À vérifier :** mes modèles habituels ne sont pas disponibles, cette réponse vient de mon modèle de secours. Contrôlez les points importants.`;
         // Gardée avec ses sources, si elle montre la page officielle (ou, pour une question générale, cite une source stable)
         // et ne contient rien de la personne : ni fichier, ni souvenir, ni prénom.
         if (cleReponse && gardeAdmin && !sse.signal.aborted && !memories.length && !rappel && out.provider !== "Aura" && !(generale && petitModele(out.model)) && (officielles.length ? shown.some((x) => pagesLues.has(x.n)) : sourcesStables(citees(text), shown)) && !shown.some((x) => provided.has(x.n) || x.type === "file") && !(profile?.display_name && text.toLowerCase().includes(profile.display_name.toLowerCase().split(/\s+/)[0]))) {
@@ -1735,6 +1752,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         text = sansRenvois(text, new Set(shown.map((x) => x.n)));
         cited = citees(text);
         if (shown.length) sse.send({ event: "sources", data: shown });
+        // Danger immédiat : quel que soit le modèle ou le mode, l'appel aux secours est écrit en premier.
+        const danger = reponseUrgence(body.message, langue, paysConcerne(body.message, userTimeZone(body)));
+        if (danger && !/(?:appel|call|compos|contact|dial)\p{L}*[^.!?\n]{0,60}(?:secours|urgences?|samu|pompiers|emergency|ambulance|\b(?:15|18|112|119|911|999|185|180)\b)/iu.test(text)) text = `${danger}\n\n${text}`;
         // À l'oral, la dernière phrase est lue sans attendre l'enregistrement en base.
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
@@ -1742,8 +1762,10 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...await resteDuJour(), ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: aRetenir && memories.includes(aRetenir) ? {} : suggerer(memo.memory), final_text: text, relu, competence: methode?.titre ?? null, role: roleAura } });
       } catch (e) {
         // « Ce modèle uniquement » : la panne est dite telle quelle, rien d'autre ne répond à sa place.
-        // Le modèle Aura à l'essai suit la même règle, sauf pour une urgence : les consignes de secours passent toujours.
-        if ((modeleSeul || essaiAura && !examen && secoursPermis([body.message], null)) && !sse.signal.aborted) {
+        // Le modèle Aura à l'essai suit la même règle. Une urgence passe avant tout : les consignes de secours sont données plus bas.
+        const urgence = reponseUrgence(body.message, langue, paysConcerne(body.message, userTimeZone(body))) !== null;
+        const taire = essaiAura && !examen && (auraPermis || sansModele(answer, used, body.message, langue).text === messageAttente(langue));   // sujet interdit au modèle : une fiche vérifiée reste donnée si elle existe
+        if (!urgence && (modeleSeul || taire) && !sse.signal.aborted) {
           const attente = e instanceof QuotaEpuise && e.waitMs ? ` Prochain essai possible dans ${e.waitMs >= 60_000 ? `${Math.ceil(e.waitMs / 60_000)} min` : `${Math.ceil(e.waitMs / 1000)} s`}.` : "";
           const dit = essaiAura ? auraMuette(essaiAura.nom, e) : `**${choix!.nom} n'a pas répondu.** ${raisonEssai(e instanceof Error ? e.message : "erreur")}${attente}\n\nL'option « Ce modèle uniquement » est active : aucun autre modèle n'a été appelé.`;
           const id = await save(dit, [], "modele_seul", "aucun");
@@ -1821,7 +1843,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   }
 
   // Un programme demandé alors que la rédaction est saturée ou épuisée : on dit la vraie raison, pas « aucune information ».
-  if (used === "aucune_source" && (planLibre || demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme à cet instant : trop de demandes sont en cours. Réessayez dans une minute, votre question est gardée dans la conversation." };
+  if (used === "aucune_source" && (planLibre || demandeCode(body.message) || demandeCode(comprendre(body.message) ?? ""))) answer = { ...answer, text: "Je ne peux pas écrire ce programme pour l'instant : les services d'intelligence artificielle que j'utilise ne sont pas disponibles. Votre question est gardée dans la conversation ; reposez-la un peu plus tard." };
   else if (!model && hostedAvailable()) answer = sansModele(answer, used, body.message, langueReponse(body.message, (await historyP).slice(0, -1).filter((m) => m.role === "user").map((m) => m.content), body.lang), paysConcerne(body.message, userTimeZone(body)));
   // Limite du jour et réserve épuisées : on ne prétend pas qu'il suffit de réessayer tout de suite.
   if (quotaP && answer.text === messageAttente("français") && await quota() === false && (await resteDuJour() as { quota?: { reste: number } }).quota?.reste === 0) answer = { ...answer, text: "Cette question demande que j'y réfléchisse vraiment, et je ne peux plus le faire aujourd'hui. Je préfère vous le dire plutôt que de vous répondre à côté. Elle est gardée ici : reposez-la dès que le compteur repart." };

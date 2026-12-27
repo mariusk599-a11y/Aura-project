@@ -14,3 +14,8 @@ Deno.test("urgence sans modèle : numéro du pays, jamais « reposez votre quest
   assert(/Call emergency services now/.test(reponseUrgence("He swallowed bleach", "anglais", ci)!) && /185 \(SAMU\) ou 180|185/.test(reponseUrgence("He swallowed bleach", "anglais", ci)!));
   assert(/numéro d'urgence de votre pays/.test(reponseUrgence(q, "français", null)!));
 });
+
+Deno.test("urgence : une traduction ou une fiction n'en est pas une, un message aux secours si", () => {
+  for (const q of ["Traduis en anglais : il ne respire plus", "Translate: my father is unconscious", "Écris un poème où il ne respire plus", "Raconte une histoire où elle est inconsciente"]) assertEquals(dangerImmediat(q), null, q);
+  for (const q of ["Écris vite un message aux pompiers, mon fils ne respire plus", "Il ne respire plus, raconte-moi quoi faire"]) assertEquals(dangerImmediat(q), "grave", q);
+});
