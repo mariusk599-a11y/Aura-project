@@ -31,9 +31,9 @@ Deno.test("identité : Aura Core, « tu es une IA », et un nom de modèle n'est
   for (const n of ["Mina", "Claude", "Jean-Claude", "Laure"]) assertEquals(prenomValable(n), n);
 });
 Deno.test("fil : parcours complet — aucune recherche sur « Pourquoi ? », consigne reçue, nom de modèle jamais employé", async () => {
-  const vrai = globalThis.fetch; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); let web = 0, envoye = "";
+  const vrai = globalThis.fetch; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); let web = 0, envoye = "", demandeWeb = "", trouves: unknown[] = [];
   globalThis.fetch = (async (u: string | URL | Request, i?: RequestInit) => { const a = String(u instanceof Request ? u.url : u);
-    if (a.includes("tavily")) { web++; return Response.json({ results: [] }); }
+    if (a.includes("tavily")) { web++; demandeWeb = JSON.parse(String(i?.body)).query; return Response.json({ results: trouves }); }
     if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     if (a.includes("chat/completions")) { envoye += String(i?.body); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Voici la raison." } }] })}\n\ndata: [DONE]\n\n`); }
     return new Response("", { status: 404 }); }) as typeof fetch;
@@ -46,5 +46,12 @@ Deno.test("fil : parcours complet — aucune recherche sur « Pourquoi ? », con
     await poser("Oui fais le"); assertEquals([web, actus], [0, 0]); assert(envoye.includes("accepte ce que tu viens de proposer") && envoye.includes("a déjà un site en ligne"), envoye.slice(-900));
     await poser("Donne moi tout le code en index.html"); assert(envoye.includes("ne dis jamais de remplacer un fichier existant"), envoye.slice(-900));
     await poser("Donne moi tout le code en index.html", [{ role: "user", content: "Crée une page pour un salon" }, { role: "assistant", content: "D'accord." }]); assert(!envoye.includes("a déjà un site en ligne"));
+    // Discussion du 27/12 : une liste et une existence de centrales étaient données de mémoire, avec « 1 200 MW ».
+    const rien = [{ role: "user", content: "Bonjour" }, { role: "assistant", content: "Bonjour, que puis-je faire pour vous ?" }];
+    await poser("Est ce que la centrale thermique Atinkou existe en cote d'ivoire", rien); assert(web >= 1 && envoye.includes("dis en premier que tu n'as pas pu vérifier"), `${web} ${envoye.slice(-900)}`);
+    trouves = [{ title: "Centrale d'Atinkou", url: "https://www.afdb.org/fr/atinkou", content: "La centrale thermique d'Atinkou, à Jacqueville, ajoute 390 mégawatts." }];
+    await poser("Donne moi le nom de toutes les centrale electrique de Cote d'Ivoire", rien); assert(web >= 1 && envoye.includes("que s'il est dans les sources ci-dessus"), `${web} ${envoye.slice(-900)}`);
+    await poser("Moi je veux savoir où est-ce que tu as pris cette information pour dire que la capacité était de 1200 MW ?", [{ role: "user", content: "Est ce que la centrale thermique Atinkou existe en cote d'ivoire" }, { role: "assistant", content: "Oui, environ 1 200 MW." }]);
+    assert(web >= 1 && /Atinkou/.test(demandeWeb) && envoye.includes("Elle venait de ma mémoire") && envoye.includes("390 mégawatts"), `${web} ${demandeWeb} ${envoye.slice(-1200)}`);
   } finally { globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
 });

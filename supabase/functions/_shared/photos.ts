@@ -11,7 +11,7 @@ export const photosDisponibles = () => /^\d{3,12}-[a-f0-9]{16,40}$/i.test(cle())
 const HOTES = ["pixabay.com", "cdn.pixabay.com"], JOUR = 23 * 3_600_000;
 
 export type Photo = { id: string; auteur: string; page: string; octets: Uint8Array };
-type Trouvee = { id: string; auteur: string; page: string; image: string };
+type Trouvee = { id: string; auteur: string; page: string; image: string; tags?: string };
 export type Memoire = { webMemoire?(cle: string, dureeMs: number): Promise<WebHit[] | null>; retenirWeb?(cle: string, hits: WebHit[]): Promise<void> };
 
 const mots = (t: string) => t.normalize("NFKC").toLowerCase().match(/\p{L}{2,}/gu) ?? [];
@@ -23,28 +23,34 @@ export function recherches(recherche: string | undefined, prompt: string): strin
 }
 
 async function demander(q: string, vertical: boolean | null, memoire: Memoire, doFetch: typeof fetch): Promise<Trouvee[]> {
-  const nom = `photo:${vertical === null ? "" : vertical ? "v" : "h"}:${q}`;
+  const nom = `photo2:${vertical === null ? "" : vertical ? "v" : "h"}:${q}`;
   const garde = await memoire.webMemoire?.(nom, JOUR).catch(() => null);
   if (garde) return garde.map((h) => ({ auteur: h.title, page: h.url, ...JSON.parse(h.content) }));
   const p = new URLSearchParams({ key: cle(), q, lang: "en", image_type: "photo", safesearch: "true", per_page: "20", ...(vertical === null ? {} : { orientation: vertical ? "vertical" : "horizontal" }) });
   let j: { hits?: Record<string, unknown>[] };
   // L'adresse contient la clé : l'erreur d'origine, qui peut la citer, n'est jamais transmise.
   try { const r = await doFetch(`https://pixabay.com/api/?${p}`); if (!r.ok) throw 0; j = await r.json(); } catch { throw new Error("photos : recherche impossible"); }
-  const liste = (Array.isArray(j.hits) ? j.hits : []).map((h) => ({ id: String(h.id ?? ""), auteur: String(h.user ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, 60) || "auteur Pixabay", page: String(h.pageURL ?? ""), image: String(h.largeImageURL ?? h.webformatURL ?? "") }))
+  const liste = (Array.isArray(j.hits) ? j.hits : []).map((h) => ({ id: String(h.id ?? ""), auteur: String(h.user ?? "").replace(/[\[\]()*`<>\n]/g, " ").trim().slice(0, 60) || "auteur Pixabay", page: String(h.pageURL ?? ""), image: String(h.largeImageURL ?? h.webformatURL ?? ""), tags: String(h.tags ?? "").toLowerCase().slice(0, 300) }))
     .filter((h) => /^\d+$/.test(h.id) && /^https:\/\/pixabay\.com\/[^\s()<>"]+$/.test(h.page) && h.image.startsWith("https://"));
-  if (liste.length) await memoire.retenirWeb?.(nom, liste.map((h) => ({ title: h.auteur, url: h.page, content: JSON.stringify({ id: h.id, image: h.image }), date: null }))).catch(() => {});
+  if (liste.length) await memoire.retenirWeb?.(nom, liste.map((h) => ({ title: h.auteur, url: h.page, content: JSON.stringify({ id: h.id, image: h.image, tags: h.tags }), date: null }))).catch(() => {});
   return liste;
 }
 
+/** « graphics card » ramenait un cœur fleuri (« graphic », « greeting card »). Demandée telle quelle, la chose doit être une étiquette de la photo, pas deux mots épars. */
+function triees(l: Trouvee[], q: string, strict: boolean): Trouvee[] {
+  if (!strict) return l;
+  const voulus = mots(q).map(racine), dans = (t: string) => { const m = mots(t).map(racine); return voulus.every((x) => m.includes(x)); };
+  return l.filter((h) => (h.tags ?? "").split(",").some(dans));
+}
 /** Une photo existante proche de la demande, ou null si rien ne convient. */
-export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « graphics card » ne devient pas « graphics ». */ strict?: boolean; recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
+export async function chercherPhoto(o: { /** Jamais élargi à un seul mot : « graphics card » ne devient pas « graphics ». */ strict?: boolean; recherche?: string; prompt: string; vertical?: boolean | null; exclure?: string[]; pagesVues?: Set<string>; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<Photo | null> {
   if (!photosDisponibles()) return null;
   const doFetch = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, HOTES, undefined, 12_000)) as typeof fetch;
   let essais = 0;
   const essaisDits = recherches(o.recherche, o.prompt);
   for (const q of o.strict && essaisDits.length > 1 ? essaisDits.filter((x) => x.includes(" ")) : essaisDits) {
-    for (const h of await demander(q, o.vertical ?? null, o.memoire ?? {}, doFetch)) {
-      if (o.exclure?.includes(h.id)) continue;
+    for (const h of triees(await demander(q, o.vertical ?? null, o.memoire ?? {}, doFetch), q, Boolean(o.strict))) {
+      if (o.exclure?.includes(h.id) || o.pagesVues?.has(h.page)) continue;
       if (++essais > 4) return null;
       const octets = await doFetch(h.image).then(async (r) => r.ok ? new Uint8Array(await r.arrayBuffer()) : null).catch(() => null);
       if (octets && octets.length > 1000 && octets.length < 4_000_000 && octets[0] === 0xff && octets[1] === 0xd8) return { id: h.id, auteur: h.auteur, page: h.page, octets };
@@ -67,7 +73,7 @@ export function questionDImage(m: string, echanges: { role: string; content: str
 }
 export const SENS_SYSTEM = `Tu lis le dernier message d'une personne qui parle à Aura, une application qui sait chercher de vraies photos existantes ET créer de nouvelles images. Comprends ce qu'elle veut d'après le sens et la discussion, quels que soient les mots, les fautes et la langue. Réponds seulement en JSON.
 - Elle veut VOIR quelque chose qui existe (lieu, monument, objet, animal, plante, plat, personnalité publique) : {"action":"trouver","sujets":[{"nom":"Palais de l'Élysée","recherche":"Elysee Palace Paris","precis":true}]}
-  Un à trois sujets. Si le message ne nomme rien (« non, cherche sur internet », « et l'intérieur ? »), reprends le sujet de la discussion. « nom » : nom correct et complet, dans la langue de la personne, fautes corrigées. « recherche » : un à trois mots anglais. « precis » : true pour un lieu, une œuvre, une marque ou une personne qui porte un nom propre ; false pour une chose en général.
+  Un à trois sujets. Si le message ne nomme rien (« non, cherche sur internet », « et l'intérieur ? »), reprends le sujet de la discussion. « nom » : nom correct et complet, dans la langue de la personne, fautes corrigées. « recherche » : un à trois mots anglais. « precis » : true pour un lieu, une œuvre, une marque ou une personne qui porte un nom propre ; false pour une chose en général. N'ajoute jamais une marque ou un modèle que la personne n'a pas dit : « carte graphique » reste « carte graphique ».
 - Elle veut une image NOUVELLE, imaginaire, un logo, une affiche, un dessin, un schéma, ou modifier une image : {"action":"creer"}
 - Elle demande si Aura sait le faire, pourquoi elle ne l'a pas fait, ou lui reproche un refus : {"action":"question"}
 - Elle demande une photo d'un particulier, ou un contenu sexuel, violent ou haineux : {"action":"refus","raison":"une phrase polie dans sa langue"}
@@ -102,28 +108,67 @@ export function memeSujet(nom: string, titre: string): boolean {
   const voulus = forts.length ? forts : tous; return voulus.length > 0 && voulus.filter((x) => t.has(x)).length >= Math.ceil(voulus.length * 0.6);
 }
 export type PhotoLibre = Photo & { source: string; licence: string };
-export async function chercherWikimedia(nom: string, o: { langue?: "fr" | "en"; fetchImpl?: typeof fetch } = {}): Promise<PhotoLibre | null> {
-  const lire = o.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, WIKI, undefined, 9_000)) as typeof fetch;
-  const entetes = { headers: { "User-Agent": "AuraAssistant/1.0" } };
-  const api = async (hote: string, p: Record<string, string>) => { const r = await lire(`https://${hote}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...p })}`, entetes); if (!r.ok) throw new Error(`photos : encyclopédie ${r.status}`); return await r.json(); };
-  const j = await api(`${o.langue ?? "fr"}.wikipedia.org`, { generator: "search", gsrsearch: nom, gsrlimit: "5", prop: "pageimages", piprop: "name", pilicense: "free" });
-  const pages = ((j?.query?.pages ?? []) as { title: string; index: number; pageimage?: string }[]).sort((a, b) => a.index - b.index);
-  const page = pages.find((p) => p.pageimage && /\.jpe?g$/i.test(p.pageimage) && memeSujet(nom, p.title)); if (!page) return null;
-  const f = await api("commons.wikimedia.org", { titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1280" });
-  const i = f?.query?.pages?.[0]?.imageinfo?.[0], licence = String(i?.extmetadata?.LicenseShortName?.value ?? "").replace(/<[^>]*>/g, "").trim().slice(0, 40);
-  if (i?.mime !== "image/jpeg" || !/^(?:CC|Public domain|Domaine public|FAL|GFDL|No restrictions|Attribution)/i.test(licence) || !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(i.thumburl ?? "") || !/^https:\/\/commons\.wikimedia\.org\/[^\s()<>"]+$/.test(String(i.descriptionurl ?? "").replace(/[()]/g, ""))) return null;
-  const r = await lire(i.thumburl, entetes); if (!r.ok) return null;
+type InfoImage = { mime?: string; thumburl?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> };
+const ENTETES = { headers: { "User-Agent": "AuraAssistant/1.0" } };
+const lecteur = (f?: typeof fetch) => f ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, WIKI, undefined, 9_000)) as typeof fetch;
+/** « Search is currently too busy » arrive avec un code 200 (vu le 27/12/2026) : un second essai, puis l'échec est dit. */
+async function encyclopedie(lire: typeof fetch, hote: string, p: Record<string, string>): Promise<any> {
+  for (let essai = 0; ; essai++) {
+    const r = await lire(`https://${hote}/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...p })}`, ENTETES);
+    const j = r.ok ? await r.json() : null; if (j && !j.error) return j;
+    if (essai || r.status === 429) throw new Error(`photos : encyclopédie ${j?.error?.code ?? r.status}`);
+    await new Promise((f) => setTimeout(f, 700));
+  }
+}
+/** Le fichier n'est gardé que s'il est une vraie photo, sous licence libre, avec sa page. */
+async function telechargerLibre(lire: typeof fetch, id: string, i?: InfoImage): Promise<PhotoLibre | null> {
+  const licence = String(i?.extmetadata?.LicenseShortName?.value ?? "").replace(/<[^>]*>/g, "").trim().slice(0, 40), page = String(i?.descriptionurl ?? "");
+  if (i?.mime !== "image/jpeg" || !/^(?:CC|Public domain|Domaine public|FAL|GFDL|No restrictions|Attribution)/i.test(licence) || !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(i.thumburl ?? "") || !/^https:\/\/commons\.wikimedia\.org\/[^\s()<>"]+$/.test(page.replace(/[()]/g, ""))) return null;
+  const r = await lire(i.thumburl!, ENTETES); if (!r.ok) return null;
   const octets = new Uint8Array(await r.arrayBuffer()); if (octets.length < 1000 || octets.length > 6_000_000 || octets[0] !== 0xff || octets[1] !== 0xd8) return null;
   const auteur = String(i.extmetadata?.Artist?.value ?? "").replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/[\[\]()*`<>\n]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "auteur indiqué sur la page";
-  return { id: page.pageimage!, auteur, page: encodeURI(decodeURI(i.descriptionurl)).replace(/\(/g, "%28").replace(/\)/g, "%29"), octets, source: "Wikimedia Commons", licence };
+  return { id, auteur, page: encodeURI(decodeURI(page)).replace(/\(/g, "%28").replace(/\)/g, "%29"), octets, source: "Wikimedia Commons", licence };
 }
-/** Un nom propre se cherche dans l'encyclopédie, et rien d'approchant ne le remplace ; une chose en général, dans la banque de photos puis l'encyclopédie. */
-export async function trouverPhoto(s: Sujet, o: { langue?: "fr" | "en"; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<PhotoLibre | null> {
+export async function chercherWikimedia(nom: string, o: { langue?: "fr" | "en"; exclure?: Set<string>; fetchImpl?: typeof fetch } = {}): Promise<PhotoLibre | null> {
+  const lire = lecteur(o.fetchImpl);
+  const j = await encyclopedie(lire, `${o.langue ?? "fr"}.wikipedia.org`, { generator: "search", gsrsearch: nom, gsrlimit: "5", prop: "pageimages", piprop: "name", pilicense: "free" });
+  const pages = ((j?.query?.pages ?? []) as { title: string; index: number; pageimage?: string }[]).sort((a, b) => a.index - b.index);
+  const page = pages.find((p) => p.pageimage && /\.jpe?g$/i.test(p.pageimage) && memeSujet(nom, p.title)); if (!page) return null;
+  const f = await encyclopedie(lire, "commons.wikimedia.org", { titles: `File:${page.pageimage}`, prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1280" });
+  const x = await telechargerLibre(lire, page.pageimage!, f?.query?.pages?.[0]?.imageinfo?.[0]); return x && o.exclure?.has(x.page) ? null : x;
+}
+/** « Carte graphique NVIDIA GeForce RTX 3080 » : la partie qui désigne ce modèle-là, et celle qui dit de quelle chose il s'agit. */
+export function modelePrecis(nom: string): { modele: string; chose: string } | null {
+  const m = nom.trim().split(/\s+/); if (!m.some((x) => /\d/.test(x))) return null;
+  const debut = m.findIndex((x, i) => /\d/.test(x) || i > 0 && /^\p{Lu}/u.test(x)); if (debut < 0) return null;
+  return { modele: m.slice(debut).join(" "), chose: m.slice(0, debut).join(" ") };
+}
+/** Un objet précis a rarement sa page, mais souvent sa photo : cherchée parmi les fichiers. Chaque nombre du modèle doit être dans le titre. */
+export async function chercherFichier(modele: string, o: { exclure?: Set<string>; fetchImpl?: typeof fetch } = {}): Promise<PhotoLibre | null> {
+  const lire = lecteur(o.fetchImpl), nus = (t: string) => plat(t).match(/[\p{L}\p{N}]+/gu) ?? [], voulus = nus(modele), nombres = voulus.filter((x) => /\d/.test(x));
+  const j = await encyclopedie(lire, "commons.wikimedia.org", { generator: "search", gsrnamespace: "6", gsrsearch: modele, gsrlimit: "8", prop: "imageinfo", iiprop: "url|extmetadata|mime", iiurlwidth: "1280" });
+  const pages = ((j?.query?.pages ?? []) as { title: string; index: number; imageinfo?: InfoImage[] }[]).sort((a, b) => a.index - b.index);
+  let essais = 0;
+  for (const p of pages) {
+    const t = new Set(nus(p.title)); if (!nombres.every((x) => t.has(x)) || voulus.filter((x) => t.has(x)).length < Math.ceil(voulus.length * 0.6)) continue;
+    if (++essais > 3) return null;
+    const x = await telechargerLibre(lire, p.title, p.imageinfo?.[0]); if (x && !o.exclure?.has(x.page)) return x;
+  }
+  return null;
+}
+/** Un nom propre se cherche dans l'encyclopédie, et rien d'approchant ne le remplace. Un modèle précis se cherche parmi les photos de l'encyclopédie ;
+ *  s'il n'y est pas, la chose en général est montrée et dite comme telle (`general`). Une chose en général : banque de photos bien étiquetée, puis encyclopédie. */
+export async function trouverPhoto(s: Sujet, o: { langue?: "fr" | "en"; exclure?: Set<string>; memoire?: Memoire; fetchImpl?: typeof fetch }): Promise<PhotoLibre & { general?: string } | null> {
   const rate = (e: unknown) => { console.log("aura-photo-echec", String((e as Error)?.message ?? e).slice(0, 120)); return null; };
-  const wiki = async () => await chercherWikimedia(s.nom, o).catch(rate) ?? (o.langue !== "en" && s.precis ? await chercherWikimedia(s.recherche, { ...o, langue: "en" }).catch(rate) : null);
-  if (s.precis) return await wiki();
-  const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(() => null);
-  return p ? { ...p, source: "Pixabay", licence: "" } : await wiki();
+  const wiki = async (nom: string, anglais: string | null) => await chercherWikimedia(nom, o).catch(rate) ?? (o.langue !== "en" && anglais ? await chercherWikimedia(anglais, { ...o, langue: "en" }).catch(rate) : null);
+  const m = modelePrecis(s.nom);
+  if (m) {
+    const exact = await chercherFichier(m.modele, o).catch(rate); if (exact) return exact;
+    const autre = m.chose.length > 3 ? await wiki(m.chose, null) : null; if (autre) return { ...autre, general: m.chose };
+  }
+  if (s.precis) return await wiki(s.nom, s.recherche);
+  const p = await chercherPhoto({ recherche: s.recherche, prompt: s.recherche, strict: true, pagesVues: o.exclure, memoire: o.memoire, fetchImpl: o.fetchImpl }).catch(rate);
+  return p ? { ...p, source: "Pixabay", licence: "" } : await wiki(s.nom, s.recherche);
 }
 
 /** Une photo ne remplace ni un dessin, ni un logo, ni un texte à écrire. */

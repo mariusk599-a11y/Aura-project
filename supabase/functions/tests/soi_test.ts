@@ -82,3 +82,37 @@ Deno.test("une ancienne négation fausse n'est pas relue : elle se répétait de
   ok(capaciteNiee(t), "niée"); const n = sansNegation(t); ok(!/je ne peux pas/.test(n) && /Phrase fausse retirée/.test(n) && /sites officiels NVIDIA/.test(n), n);
   ok(sansNegation("Un GPU affiche les images.") === "Un GPU affiche les images.", "intact");
 });
+import { modelePrecis, trouverPhoto } from "../_shared/photos.ts";
+Deno.test("carte graphique : jamais une carte de vœux ; un modèle précis, ou la chose en général dite comme telle", async () => {
+  Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef0123");
+  const jpg = new Uint8Array(3000); jpg[0] = 0xff; jpg[1] = 0xd8;
+  const hit = (id: number, tags: string) => ({ id, user: "u", pageURL: `https://pixabay.com/photos/x-${id}/`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, tags });
+  const info = [{ mime: "image/jpeg", thumburl: "https://thumb.wikimedia.org/a.jpg", descriptionurl: "https://commons.wikimedia.org/wiki/File:A.jpg", extmetadata: { LicenseShortName: { value: "CC BY 4.0" } } }];
+  const faux = (o: { hits?: unknown[]; fichiers?: unknown }) => (async (u: string) => u.includes("pixabay.com/api") ? Response.json({ hits: o.hits ?? [] }) : u.includes("gsrnamespace=6") ? Response.json(o.fichiers ?? { error: { code: "cirrussearch-too-busy-error" } })
+    : u.includes("generator=search") ? Response.json({ query: { pages: [{ title: "Carte graphique", index: 1, pageimage: "KL_ATI.jpg" }] } }) : u.includes("imageinfo") ? Response.json({ query: { pages: [{ imageinfo: info }] } }) : new Response(jpg)) as unknown as typeof fetch;
+  const s = { nom: "Carte graphique", recherche: "graphics card", precis: false };
+  const coeur = hit(1, "heart, flowers, graphic, love, greeting card"), vraie = hit(2, "gpu, graphics card, computer");
+  ok((await trouverPhoto(s, { fetchImpl: faux({ hits: [coeur, vraie] }) }))?.id === "2", "bonne étiquette");
+  ok((await trouverPhoto(s, { fetchImpl: faux({ hits: [coeur] }) }))?.source === "Wikimedia Commons", "encyclopédie plutôt que le cœur");
+  const rtx = { nom: "Carte graphique NVIDIA GeForce RTX 3080", recherche: "RTX 3080", precis: true };
+  ok(JSON.stringify(modelePrecis(rtx.nom)) === JSON.stringify({ modele: "NVIDIA GeForce RTX 3080", chose: "Carte graphique" }) && modelePrecis("Palais de l'Élysée") === null, "modèle");
+  const f = (titre: string) => ({ query: { pages: [{ title: titre, index: 1, imageinfo: info }] } });
+  const exact = await trouverPhoto(rtx, { fetchImpl: faux({ fichiers: f("File:NVIDIA GeForce RTX 3080 Founders Edition.jpg") }) }); ok(exact && !exact.general, "modèle exact");
+  ok((await trouverPhoto(rtx, { fetchImpl: faux({ fichiers: f("File:NVIDIA GeForce RTX 2080.jpg") }) }))?.general === "Carte graphique", "autre modèle refusé"); ok((await trouverPhoto(rtx, { fetchImpl: faux({}) }))?.general === "Carte graphique", "recherche occupée");
+});
+Deno.test("« pas ça » : la photo déjà montrée n'est pas proposée de nouveau", async () => {
+  const jpg = new Uint8Array(3000); jpg[0] = 0xff; jpg[1] = 0xd8;
+  const h = (id: number) => ({ id, user: "u", pageURL: `https://pixabay.com/photos/gpu-${id}/`, largeImageURL: `https://pixabay.com/get/${id}.jpg`, tags: "gpu, graphics card" });
+  const f = (async (u: string) => u.includes("pixabay.com/api") ? Response.json({ hits: [h(1), h(2)] }) : new Response(jpg)) as unknown as typeof fetch;
+  const p = await trouverPhoto({ nom: "Carte graphique", recherche: "graphics card", precis: false }, { fetchImpl: f, exclure: new Set(["https://pixabay.com/photos/gpu-1/"]) }); ok(p?.id === "2", JSON.stringify(p?.page));
+});
+import { aVerifier, consigneVerification, sujetAVerifier } from "../_shared/recherche.ts";
+Deno.test("ce qui se vérifie : liste, existence, chiffre, doute, origine ; pas la conversation ni le travail sur un texte", () => {
+  for (const m of ["Donne moi le nom de toutes les centrale de Cote d'Ivoire", "Donne moi le nom de toutes les centrale electrique de Cote d'Ivoire", "Est ce que la centrale thermique Atinkou existe en cote d'ivoire", "Quelle est la capacité de la centrale de Soubré ?", "Liste les barrages du Ghana"]) ok(aVerifier(m, false) === "fait", `${m} → ${aVerifier(m, false)}`);
+  ok(aVerifier("Tu es sûr que Atinkou a une capacité de 1200 MW ? Fais bien tes vérifications, est-ce que tu es sûr ?", true) === "doute", "doute");
+  for (const m of ["Moi je veux savoir où est-ce que tu as pris cette information pour pouvoir dire que la capacité était de 1200 MW ?", "D'où vient ce chiffre ?", "quelles sont tes sources ?"]) ok(aVerifier(m, true) === "origine", `${m} → ${aVerifier(m, true)}`);
+  for (const m of ["Donne-moi trois idées de repas rapides avec du riz", "Raconte une blague sur Abidjan", "Explique la photosynthèse", "Vérifie mon texte s'il te plaît", "Bonjour Aura", "Écris une lettre à la mairie d'Abidjan", "Donne-moi des idées de noms pour ma boutique à Bouaké"]) ok(aVerifier(m, true) === null, `${m} → ${aVerifier(m, true)}`);
+  const q = ["Est ce que la centrale thermique Atinkou existe en cote d'ivoire", "Tu es sûr que Atinkou a une capacité de 1200 MW ?"];
+  ok(/centrale thermique Atinkou/.test(sujetAVerifier("où as-tu pris cette information ?", "origine", q)), "sujet repris");
+  ok(/N'écris aucun chiffre/.test(consigneVerification("fait", false)) && /n'invente ni source/i.test(consigneVerification("origine", true)) && consigneVerification(null, true) === "", "consignes");
+});

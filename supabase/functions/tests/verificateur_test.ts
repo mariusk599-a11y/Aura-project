@@ -183,3 +183,8 @@ Deno.test("« pas que tu crées, trouve les vraies » n'est pas une création ; 
   const p = await trouverPhoto({ nom: "Palais de l'Élysée", recherche: "Elysee Palace", precis: true }, { fetchImpl: f });
   if (p?.source !== "Wikimedia Commons" || !vus.includes("thumb.wikimedia.org")) throw new Error(JSON.stringify([vus, p?.page]));
 });
+Deno.test("une adresse d'image inventée ne reste pas ; celle que la personne a donnée, oui", () => {
+  const r = actionsFausses("Voici une image de ce périphérique :\n\n![](https://cdn.pixabay.com/photo/2020/01/31/16/51/gpu-4808159_1280.jpg)\n[image]\n\nEst-ce cela ?", { demande: "une carte graphique" } as never);
+  if (r.n < 1 || /pixabay|\[image\]/.test(r.texte)) throw new Error(r.texte);
+  const u = "https://exemple.org/a.png"; if (!actionsFausses(`![a](${u})`, { demande: `affiche ${u}` } as never).texte.includes(u)) throw new Error("donnée");
+});

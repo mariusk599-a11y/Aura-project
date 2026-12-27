@@ -51,3 +51,33 @@ export const sourcesUtiles = (message: string, forte: boolean): boolean => forte
 
 /** Limite de recherches du jour atteinte et rien trouvé ailleurs : Aura le dit au lieu de prétendre que le sujet n'existe pas. */
 export const CONSIGNE_WEB_COUPE = "(Tu n'as pas pu chercher sur internet pour cette question : la limite de recherches du jour est atteinte. Si tu connais bien la réponse, donne-la. Sinon, dis en une phrase que ta recherche en ligne reprend demain, sans prétendre que le sujet est inconnu, et demande une précision utile.)";
+
+// ─── Ce qui se vérifie : liste, existence, chiffre d'une chose réelle, doute ───
+// Constaté le 27/12/2026 : « toutes les centrales de Côte d'Ivoire » et « la centrale d'Atinkou existe-t-elle ? » ont eu une réponse de mémoire,
+// avec des centrales inventées et « 1 200 MW » : une fiche sans rapport dans la bibliothèque suffisait à annuler la recherche sur internet.
+const LISTE = /(?<!\p{L})(?:(?:noms?|listes?|liste[rz]?|cit(?:e|er|ez)|donne[rz]?|quel(?:le)?s sont|which|list|names?)(?!\p{L})[^.?!\n]{0,40}(?<!\p{L})(?:tou(?:te)?s (?:les|l['’])|les|des|all|the)|tou(?:te)?s les)(?!\p{L})/iu;
+const EXISTENCE = /(?<!\p{L})(?:existe(?:nt|[- ]t[- ](?:il|elle))?|y a[- ]t[- ]il|(?:does|do|is there)(?=[^.?!\n]{0,60}exists?))(?!\p{L})/iu;
+const MESURE = /(?<!\p{L})(?:capacit[ée]|puissance|superficie|altitude|hauteur|longueur|profondeur|population|nombre d['’e]|chiffre d['’]affaires|date de cr[ée]ation|mise en service|inaugur\p{L}*|m[ée]gawatts?|\d+ ?(?:mw|kw|gw|km2|km²))(?!\p{L})/iu;
+const DOUTE = /(?<!\p{L})(?:(?:tu es|t['’]es|vous [êe]tes|es[- ]tu) (?:vraiment |bien )?(?:s[ûu]re?|certaine?)|v[ée]rifi(?:e|es|er|ez|cations?)|c['’]est (?:faux|pas vrai)|fausse information|tu te trompes|tu (?:as )?inventes?|are you sure|that['’]?s wrong)(?!\p{L})/iu;
+/** « Où as-tu pris ça ? » : la question porte sur l'origine d'une réponse d'Aura. */
+const ORIGINE_INFO = /(?<!\p{L})(?:(?:o[ùu]|d['’]o[ùu]|dans quel\p{L}*|quelle (?:est )?(?:ta|la|votre) source)[^.?!\n]{0,50}(?:pris|tir[ée]e?|trouv[ée]e?|sors|tiens|vient|sources?)(?!\p{L})|(?:quelles? sont |donne (?:moi )?|c['’]est quoi )(?:tes|ta|vos|votre) sources?|where did you (?:get|find))/iu;
+const lieuOuNom = (m: string) => nomsPropres(m).length > 0 || /(?<!\p{L})(?:c[ôo]te d['’ ]?ivoire|s[ée]n[ée]gal|mali|burkina|b[ée]nin|togo|cameroun|france|afrique|monde|pays|ville)(?!\p{L})/iu.test(m);
+export type Verification = "fait" | "doute" | "origine" | null;
+export function aVerifier(message: string, dejaParle: boolean): Verification {
+  const m = message.trim(); if (m.length > 600 || /```/.test(m)) return null;
+  if (dejaParle && ORIGINE_INFO.test(m)) return "origine";
+  if (dejaParle && DOUTE.test(m) && !/(?<!\p{L})(?:mon|ma|mes|ce|cette) (?:texte|code|calcul|lettre|cv|phrase|fichier|orthographe)/iu.test(m)) return "doute";
+  return lieuOuNom(m) && (LISTE.test(m) || EXISTENCE.test(m) || MESURE.test(m)) && !ECHANGE.test(m) ? "fait" : null;
+}
+/** Le doute porte sur ce qui vient d'être dit : la recherche reprend le sujet de la question d'avant. */
+export const sujetAVerifier = (message: string, v: Verification, questions: string[]): string => {
+  if (v !== "doute" && v !== "origine") return message;
+  const avant = questions.filter((q) => q !== message && !aVerifierMemoire(q)).at(-1) ?? ""; return `${avant.slice(0, 200)} ${v === "doute" ? message.slice(0, 200) : ""}`.trim() || message;
+};
+const aVerifierMemoire = (q: string) => DOUTE.test(q) || ORIGINE_INFO.test(q);
+export const consigneVerification = (v: Verification, sources: boolean): string => !v ? "" : [
+  sources ? "Fait à vérifier : n'écris un nom, un lieu, une date ou un chiffre que s'il est dans les sources ci-dessus, avec leur numéro. Ce qu'elles ne disent pas, dis en une phrase que tu ne l'as pas trouvé. Si elles se contredisent, donne les deux valeurs avec leur date."
+    : "Fait à vérifier, et aucune source trouvée : dis en premier que tu n'as pas pu vérifier. N'écris aucun chiffre, aucune date ni aucune liste de mémoire : cite seulement ce dont tu es certain, en le disant non vérifié.",
+  "Une liste tirée de quelques sources est incomplète : dis-le, sans prétendre qu'elle est exhaustive.",
+  v === "origine" ? "La personne demande d'où venait ta réponse. Si une réponse précédente ne citait aucune source, dis simplement : « Elle venait de ma mémoire, sans vérification, et c'était une erreur. » N'invente ni source, ni article, ni raison, ni communiqué ; ne parle pas de numéros de sources. Donne ensuite la bonne information si une source ci-dessus la contient." : "",
+  v === "doute" ? "La personne doute de ta réponse : si les sources disent autre chose, reconnais l'erreur en une phrase et donne la valeur trouvée." : ""].filter(Boolean).join(" ");

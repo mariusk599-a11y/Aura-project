@@ -175,9 +175,11 @@ export const reponseOrigine = (langue: string, dirige: boolean): string => /^(?:
 /** Une phrase qui annonce une action sans preuve est remplacée par ce qui est vrai. */
 export function actionsFausses(texte: string, p: Preuves): { texte: string; n: number } {
   let n = 0, image = false;
+  // Une adresse d'image n'est vraie que si la personne l'a donnée : un modèle en invente de très vraisemblables.
+  const connue = (u: string) => /^https?:/.test(u) && Boolean(p.demande?.includes(u.trim()));
   // Une image écrite avec une adresse inventée ne montre rien : seules celles qu'Aura a vraiment rangées restent.
-  const montre = /!\[[^\]\n]*\]\((?:aura-file:|https?:|data:)/.test(texte) || /```/.test(texte);
-  const vu = texte.replace(/!\[[^\]\n]*\]\((?!aura-file:|https?:|data:)[^)\n]*\)/g, () => { n++; return ""; });
+  const montre = (/!\[[^\]\n]*\]\((?:aura-file:|data:)/.test(texte) || [...texte.matchAll(/!\[[^\]\n]*\]\((https?:[^)\s]+)/g)].some((m) => connue(m[1]))) || /```/.test(texte);
+  const vu = texte.split(/(```[\s\S]*?(?:```|(?![\s\S])))/).map((b, i) => i % 2 ? b : b.replace(/!\[[^\]\n]*\]\((?!aura-file:|data:)([^)\n]*)\)(?:\s*\[image\])?/gi, (m, u) => connue(u) ? m : (n++, ""))).join("");
   // « [Image générée : vue de l'Élysée…] » : une étiquette entre crochets n'est pas une image.
   const dit = montre ? vu : vu.replace(FAUX_CADRE, () => { n++; if (image) return ""; image = true; return SANS_IMAGE; });
   const net = dit.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/[^.!?\n]+[.!?]*(?: |(?=\n)|$)/g, (ph) => {

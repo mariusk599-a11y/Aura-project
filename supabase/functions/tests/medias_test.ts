@@ -51,7 +51,7 @@ async function parler(body: Record<string, unknown>, o: { histoire?: { role: str
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     appels.push({ url, corps });
     if (o.reserveVide && /flux/.test(url)) return new Response('{"errors":[{"message":"daily free allocation of 10,000 neurons"}]}', { status: 429 });
-    if (url.startsWith("https://pixabay.com/api/")) return Response.json({ hits: [{ id: 7, user: "Awa", pageURL: "https://pixabay.com/photos/marche-7/", largeImageURL: "https://pixabay.com/get/7.jpg" }] });
+    if (url.startsWith("https://pixabay.com/api/")) return Response.json({ hits: [{ id: 7, user: "Awa", pageURL: "https://pixabay.com/photos/marche-7/", largeImageURL: "https://pixabay.com/get/7.jpg", tags: decodeURIComponent(new URL(url).searchParams.get("q") ?? "") }] });
     if (url.startsWith("https://pixabay.com/get/")) { const b = new Uint8Array(2000); b[0] = 0xff; b[1] = 0xd8; return new Response(b); }
     if (/flux/.test(url)) return Response.json({ result: { image: btoa("i".repeat(2000)) } });
     if (corps.includes("image_url")) return o.visionEnPanne ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: o.vue } }] });
