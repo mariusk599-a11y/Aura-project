@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 
 const MARQUEURS: Record<string, string> = {
-  "identité/féminin": "au féminin",
+  "identité/neutre": "ni homme ni femme",
   "pays": "Ne suppose jamais le pays",
   "pays source": "demande son pays",
   "ton": "relancer par une question ouverte",

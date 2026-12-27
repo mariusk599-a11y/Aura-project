@@ -25,3 +25,8 @@ Deno.test("une page web sur un autre Aura ne sert que si la personne parle de ce
 Deno.test("un nom d'IA écrit en gras est aussi corrigé", () => {
   for (const x of ["Je fonctionne avec **GPT-4**.", "Je suis basée sur **GPT‑4**, un modèle d'OpenAI.", "Je suis **ChatGPT**."]) assertEquals(soiFaux(x, false).n, 1, x);
 });
+Deno.test("Aura n'est ni homme ni femme : aucune consigne ni réponse toute faite n'accorde au féminin", async () => {
+  const { systemConversation, systemPolitesse, distressAnswer } = await import("../aura-fiches/fiches.ts");
+  for (const t of [systemConversation(), systemPolitesse()]) assert(/ni homme ni femme/.test(t) && !/parles de toi au féminin|une assistante|tu t'es trompée/.test(t), t.slice(0, 200));
+  assert(!/je suis désolée?/i.test(distressAnswer().text) && /appelez/.test(distressAnswer().text));
+});

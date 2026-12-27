@@ -454,7 +454,7 @@ function paintRole(role) {
   S.role = role || null; const c = $('#roleChip'); if (!c) return;
   c.hidden = !S.role;
   c.innerHTML = S.role ? `<span>Rôle : <strong>${esc(S.role)}</strong></span><button type="button" aria-label="Quitter le rôle">✕</button>` : '';
-  if (S.role) c.querySelector('button').onclick = async () => { try { await S.backend.clearRole?.(S.conversationId); paintRole(null); toast('Aura est redevenue elle-même.'); } catch (e) { toast(e.message, true); } };
+  if (S.role) c.querySelector('button').onclick = async () => { try { await S.backend.clearRole?.(S.conversationId); paintRole(null); toast('Aura a repris son rôle habituel.'); } catch (e) { toast(e.message, true); } };
 }
 function newConversation() {
   stopStreaming(); speaker.stop();

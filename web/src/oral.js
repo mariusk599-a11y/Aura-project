@@ -338,7 +338,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
   // Écran gardé allumé pendant la conversation ; au retour d'une autre application, ce que le téléphone a coupé reprend tout seul.
   let veille = null; const eveil = async () => { try { if (!document.hidden && !st.closed) veille = await navigator.wakeLock?.request('screen'); if (st.closed) veille?.release(); } catch { /* refusé : sans importance */ } };
   const revenir = () => { if (st.closed) return; if (document.hidden) { if (!ecoute && !['paused', 'error', 'idle'].includes(st.phase)) ouvrir(st.gen).catch(() => {}); return; } const piste = presence.joue, gel = presence.revenir(); onRetour?.({ gel, micro: ecoute ? (ecoute.niveau < 0.0002 ? 'muet' : 'ouvert') : 'ferme', piste: piste ? 'oui' : 'non' });
-    if (gel) $('.oral-hint').textContent = 'Votre téléphone avait mis Aura en pause. Elle vous écoute de nouveau.';
+    if (gel) $('.oral-hint').textContent = 'Votre téléphone avait mis Aura en pause. L’écoute a repris.';
     st.fautes = 0; ac.resume().catch(() => {}); eveil(); if (ecoute && !ecoute.parle && ecoute.niveau < 0.0002) { fermerMicro(); sonner(); } if (st.absent && ['paused', 'error', 'listening'].includes(st.phase)) loop(); st.absent = false; };
   document.addEventListener('visibilitychange', revenir); eveil();
   const onKey = (e) => { if (e.key === 'Escape' && !el.classList.contains('reduit')) close(); };
