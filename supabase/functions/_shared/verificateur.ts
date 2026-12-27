@@ -122,6 +122,25 @@ export const SANS_IMAGE = "Je n'ai pas encore créé l'image : dites « Crée l'
 const NIE = /(?<!\p{L})(?:je (?:ne |n['’])(?:peux|sais|suis|dispose|possède|ai)\p{L}* ?(?:malheureusement )?pas|je suis incapable|il m['’]est impossible)(?!\p{L})[^.!?\n]{0,60}?(?:cr[ée]er|g[ée]n[ée]rer|produire|r[ée]aliser|faire|fabriquer|dessiner|moteur|logiciel)[^.!?\n]{0,40}?(?<!\p{L})(?:vid[ée]os?|images?|films?|dessins? anim[ée]s?|animations?|rendu)(?!\p{L})|(?<![\w'])I (?:can(?:no|['’])t|am (?:not able|unable) to) (?:directly )?(?:create|generate|make|produce) [^.!?\n]{0,30}(?:videos?|images?|animations?)(?!\w)/iu;
 const NIE_FONDE = /visage|vraie? personne|personne r[ée]elle|c[ée]l[ée]brit|identifiable|prot[ée]g|droits? d['’]auteur|marque|violen|sexuel|nue?s?(?!\p{L})|mineur|haine|trompeu|fausse?|officiel|limite|[ée]puis|aujourd['’]hui|demain|plus de \d|real person|celebrit|copyright/iu;
 export const capaciteNiee = (texte: string): boolean => texte.replace(/```[\s\S]*?(?:```|(?![\s\S]))|^>.*$/gm, "").split(/(?<=[.!?])\s|\n/).some((ph) => !/[«"“]/.test(ph) && NIE.test(ph)) && !NIE_FONDE.test(texte);
+// ─── Ce qu'Aura dit d'elle-même : elle regarde les images, et elle est Aura ───
+const VUE_NIEE = /(?<!\p{L})(?:je (?:ne |n['’])(?:peux|sais|suis)\p{L}* ?(?:malheureusement )?pas|je suis incapable|il m['’]est impossible)(?!\p{L})(?: (?:capable|en mesure))?(?: de| d['’])?(?: \p{L}+ment)? ?(?:voir|visualiser|regarder|analyser|lire|ouvrir|traiter|interpréter)(?: \p{L}+ment)? (?:(?:les|des|vos|tes) (?:fichiers? )?(?:images?|photos?|captures?)|d['’]images?|de photos?)(?!\p{L})|(?:pas|sans|aucune?) (?:de )?(?:module|capacité|fonction)\p{L}* (?:de vision|visuel\p{L}*)|je ne (?:traite|lis|comprends|gère) que (?:du|le) texte|(?<![\w'])I (?:can(?:no|['’])t|am (?:not able|unable) to) (?:directly )?(?:see|view|analy[sz]e|read|process) (?:images|photos|pictures|screenshots)(?!\w)/iu;
+/** La même négation pour l'image de cette discussion : fausse seulement si elle a bien été regardée. */
+const CETTE_VUE_NIEE = /(?<!\p{L})je (?:ne |n['’])(?:peux|pouvais|ai)\p{L}* ?pas(?: pu)? (?:\p{L}+ment )?(?:voir|visualiser|regarder|analyser|ouvrir)(?: \p{L}+ment)? (?:l['’]image|la photo|(?:cette|votre|ta) (?:image|photo|capture)|(?:le|ce|votre|ton) fichier)(?!\p{L})|(?<!\p{L})(?:la|une) description (?:textuelle|(?:qui (?:m['’]a été|est) |que (?:vous|tu) (?:m['’]?)?(?:avez|as) )?(?:fournie|donnée|transmise))/iu;
+const NOM_IA = String.raw`(?:GPT|ChatGPT|OpenAI|Open AI|Llama|Meta(?: AI)?|Mistral|Gemini|Google|Claude|Anthropic|Qwen|DeepSeek|Copilot)(?![\p{L}])`;
+/** Seulement une présentation (« je suis », « je fonctionne avec le modèle de langage… ») suivie du nom d'une autre IA ; « ravie de comparer Gemini » reste. */
+const AUTRE_IA = new RegExp(String.raw`(?<!\p{L})(?:je (?:suis|fonctionne|m['’]appuie|repose|tourne|me base)|j['’](?:ai été|utilise)|mon modèle est)(?: (?:actuellement|en fait|basée?|développée?|créée?|conçue?|entraînée?|propulsée?|alimentée?|sur|avec|grâce|à|au|par|de|du|des|un|une|le|la|les|grande?|modèles?|langage|langue|assistante?|IA|version|famille|technologie|architecture|intelligence|artificielle|conversationnelle?|et|appelée?|nommée?),?| ?[dl]['’](?:IA|intelligence|assistante?|architecture)| d['’]?| l['’]?){0,10} ?(?:d['’]|l['’])?${NOM_IA}|(?<![\w'])I(?:['’]m| am| was| run| use)(?: (?:actually|based|built|made|created|developed|trained|powered|on|by|with|a|an|the|large|language|model|AI|assistant|from|called),?){0,8} ${NOM_IA}`, "iu");
+/** `vue` : une image de cette discussion a été regardée. Les phrases fausses partent ; la première est remplacée par la vérité. */
+export function soiFaux(texte: string, vue: boolean): { texte: string; n: number } {
+  let n = 0, ditVue = false, ditNom = false;
+  const net = texte.split(/(```[\s\S]*?(?:```|(?![\s\S]))|^>.*$)/m).map((bout, i) => i % 2 ? bout : bout.replace(/(?:[^.!?\n]|\.(?=\p{L}|\d))+[.!?]*(?: |(?=\n)|$)/gu, (ph) => {
+    const nu = ph.replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ""), anglais = /(?<![\w'])I(?:['’]m)? /.test(nu), bord = (v: string) => `${/^\s*/.exec(ph)![0]}${v}${/ $/.test(ph) ? " " : ""}`;
+    if (AUTRE_IA.test(nu)) { n++; if (ditNom) return ""; ditNom = true; return bord(anglais ? "I'm Aura, and I rely on several AI models, chosen for each request." : "Je suis Aura, et je m'appuie sur plusieurs modèles d'IA, choisis selon la demande."); }
+    if (!VUE_NIEE.test(nu) && !(vue && CETTE_VUE_NIEE.test(nu))) return ph;
+    n++; if (ditVue || /\?\s*$/.test(ph)) return ""; ditVue = true;
+    return bord(vue ? (anglais ? "I did look at the attached image." : "J'ai bien regardé l'image jointe.") : anglais ? "I can look at images: just attach one." : "Je peux regarder les images : il suffit d'en joindre une.");
+  })).join("");
+  return { texte: n ? net.replace(/\n{3,}/g, "\n\n").trim() : texte, n };
+}
 /** Une phrase qui annonce une action sans preuve est remplacée par ce qui est vrai. */
 export function actionsFausses(texte: string, p: Preuves): { texte: string; n: number } {
   let n = 0, image = false;

@@ -135,7 +135,8 @@ async function boot() {
   S.localAiPolicy = pub.local_ai === 'off' ? 'off' : 'admins';
   if (pub.maintenance?.active) banner(pub.maintenance.message || 'Aura est en maintenance. Les outils hors ligne restent disponibles.');
   else if (typeof pub.banner === 'string' && pub.banner.trim()) banner(pub.banner.trim());
-  S.profile = await S.backend.profile().catch(() => ({}));
+  // Un second essai : sans profil, l'administrateur perdrait ses modèles et ses outils jusqu'au prochain rechargement.
+  S.profile = await S.backend.profile().catch(() => new Promise((r) => setTimeout(r, 700)).then(() => S.backend.profile())).catch(() => ({}));
   await loadModels();
   if (document.body.classList.contains('pinned')) refreshDrawer();   // ordinateur : conversations récentes dans la barre latérale
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
@@ -1437,7 +1438,7 @@ function renderSettings(body) {
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
   const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
-  const asPub = $('#setAsPublic', body); if (asPub) asPub.onchange = (e) => { localStorage.setItem('aura-voir-public', e.target.checked ? 'oui' : 'non'); toast(e.target.checked ? 'Vous voyez Aura comme le public.' : 'Vue administrateur rétablie.'); };
+  const asPub = $('#setAsPublic', body); if (asPub) asPub.onchange = (e) => { localStorage.setItem('aura-voir-public', e.target.checked ? 'oui' : 'non'); loadModels(); toast(e.target.checked ? 'Vous voyez Aura comme le public.' : 'Vue administrateur rétablie.'); };
   if (remote) $('#setEntrainement', body).onchange = async (e) => { const c = e.target, oui = c.checked; c.disabled = true; try { await S.backend.setAccordEntrainement(oui); toast(oui ? 'Merci. Vos prochaines conversations pourront aider Aura.' : 'C’est noté : vos conversations ne serviront plus à l’entraînement.'); } catch (x) { c.checked = !oui; toast(x.message, true); } c.disabled = false; };
   $('#setProactive', body).onchange = (e) => saveProfile({ proactive_enabled: e.target.checked });
   $('#setDocs', body).onchange = (e) => { saveProfile({ private_docs_enabled: e.target.checked }); $('#filesToggle').checked = e.target.checked; };

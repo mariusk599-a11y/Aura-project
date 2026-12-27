@@ -60,6 +60,11 @@ const noterLent = (cle: string) => { lents.set(cle, Date.now() + 120_000); };
 /** Réserve gratuite du jour vide (Cloudflare) : inutile de rappeler ce service avant minuit, heure universelle. */
 const jusquaMinuit = (now = Date.now()) => 86_400_000 - now % 86_400_000;
 
+/** Le modèle Aura, demandé seul, n'a rien rendu. `reserve` : la réserve gratuite du jour est vide ; `occupe` : trop de demandes à cet instant. */
+export class AuraMuette extends Error {
+  constructor(public raison: "reserve" | "occupe" | "panne", public waitMs?: number) { super("le modèle Aura n'a pas répondu"); }
+}
+
 /** Consignes du modèle Aura : identiques mot pour mot à modele/systeme_aura.txt, sur lequel il a été entraîné. */
 export const AURA_SYSTEME = `Tu es Aura, une intelligence artificielle conversationnelle gratuite, ouverte à tout le monde, dans toutes les langues. Tu es chaleureuse, attentive et simple.
 Langue : réponds toujours dans la langue du message de la personne.
@@ -112,7 +117,9 @@ type Opts = { /** Métier demandé par Aura Router : il décide de l'ordre des m
   /** Identifiant du modèle Aura chez Cloudflare, lu seulement si tous les grands modèles ont échoué. Réservé à la conversation. */
   secours?: () => Promise<string | null>;
   /** Mode d'essai « modèle Aura » : lui seul répond, aucun grand modèle n'est appelé. */
-  aura?: () => Promise<string | null> };
+  aura?: () => Promise<string | null>;
+  /** Rempli par le modèle Aura quand il ne répond pas. */
+  refus?: { raison: AuraMuette["raison"] } };
 const fetcherFor = (p: Provider, opts: Opts, timeoutMs: number) =>
   opts.fetchImpl ?? ((u: string | URL | Request, init?: RequestInit) => safeFetch(String(u), init ?? {}, [hoteDe(p, opts.env ?? realEnv)], undefined, timeoutMs));
 
@@ -240,7 +247,11 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
         signal: AbortSignal.any([AbortSignal.timeout(limite), ...(opts.signal ? [opts.signal] : [])]),
         body: JSON.stringify({ prompt: mistralPrompt(m), raw: true, lora, stream: true, temperature: Math.min(opts.temperature ?? 0.5, 0.5), max_tokens: Math.min(opts.maxTokens ?? 1000, 1000) }),
       });
-      if (!res.ok) { await res.body?.cancel().catch(() => {}); console.log("aura-secours-echec", `HTTP ${res.status}`); return ""; }
+      if (!res.ok) {
+        const vide = /daily|allocation|neuron/i.test(await res.text().catch(() => "")), raison = res.status !== 429 ? "panne" : vide ? "reserve" : "occupe";
+        if (opts.refus) opts.refus.raison = raison;
+        console.log("aura-secours-echec", `HTTP ${res.status}`, raison); return "";
+      }
       return stripThinking(await readStream(res, dire, opts.maxChars ?? 20_000)).replace(/ *\[\]/g, "").replace(/<sources>/.test(m.at(-1)?.content ?? "") ? /$^/ : / *\[\d{1,2}\](?!\()/g, "").trim();   // il écrit « [1] » par habitude : sans source sous les yeux, ce renvoi serait faux
     };
     let text: string;
@@ -267,8 +278,8 @@ async function secoursAura(messages: ChatMessage[], onDelta: (t: string) => void
 export async function hostedChat(messages: ChatMessage[], onDelta: (t: string) => void, opts: Opts = {}): Promise<{ text: string; model: string; provider: string; /** Arrêtée par la limite de longueur du service, avant la fin. */ coupe?: boolean }> {
   const env = opts.env ?? realEnv;
   if (opts.aura) {
-    const r = await secoursAura(messages, onDelta, { ...opts, secours: opts.aura }, env);
-    if (!r) throw new Error("le modèle Aura n'a pas répondu");
+    const refus: NonNullable<Opts["refus"]> = { raison: "panne" }, r = await secoursAura(messages, onDelta, { ...opts, secours: opts.aura, refus }, env);
+    if (!r) throw new AuraMuette(refus.raison, refus.raison === "reserve" ? jusquaMinuit() : undefined);
     return r;
   }
   // Un service payant ne compte que si son prix est lisible et s'il reste du budget aujourd'hui.

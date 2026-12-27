@@ -5,7 +5,7 @@ import type { Store } from "../_shared/store.ts";
 import { resetCatalog } from "../_shared/heberge.ts";
 
 const lent = <T>(v: T, ms: number) => new Promise<T>((ok) => { const t = setTimeout(() => ok(v), ms); Deno.unrefTimer(t); });
-async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; entetes?: Record<string, string>; morceaux?: (string | number)[]; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
+async function demander(body: Record<string, unknown>, o: { quota?: boolean; retard?: number; panne?: boolean | string; histoire?: { role: string; content: string }[]; actus?: unknown[]; appels?: string[]; reponse?: string; admin?: boolean; modeles?: string[]; cle?: string; entetes?: Record<string, string>; morceaux?: (string | number)[]; secours?: (essai?: boolean) => Promise<string | null> } = {}) {
   const vrai = globalThis.fetch, dns = Deno.resolveDns, envois: string[] = [];
   Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); resetCatalog();
   Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
@@ -13,7 +13,7 @@ async function demander(body: Record<string, unknown>, o: { quota?: boolean; ret
     const url = String(u instanceof Request ? u.url : u);
     if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
     o.modeles?.push(`modèle ${JSON.parse(String(init?.body ?? "{}")).model}`);
-    if (o.panne) return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+    if (o.panne) return new Response(typeof o.panne === "string" ? o.panne : "{}", { status: 429, headers: { "retry-after": "600" } });
     envois.push(String(init?.body)); if (o.morceaux) return new Response(o.morceaux.map((response) => `data: ${JSON.stringify({ response })}\n\n`).join("") + "data: [DONE]\n\n");
     return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: o.reponse ?? "Voilà la réponse." } }] })}\n\ndata: [DONE]\n\n`);
   }) as typeof fetch;
@@ -191,6 +191,12 @@ Deno.test("essai du modèle Aura : lui seul rédige, Aura contrôle ; un visiteu
     const faux = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "autre-cle" }); assert(!faux.envois.length, "mauvaise clé de service acceptée");
     const examen = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456" }); assert(examen.envois.length && examen.envois.every((x) => JSON.parse(x).lora), examen.brut);
     const muet = await demander({ message: q, modele: "modele-aura" }, { admin: true, secours: async () => null }); assert(!muet.envois.length, "aucun remplaçant");
+    // Réserve vide ou hébergeur saturé : la vraie raison est dite, sans article d'encyclopédie ni fausse affluence. L'examen garde son propre signal.
+    for (const [panne, attendu] of [['{"errors":[{"code":4006,"message":"you have used up your daily free allocation of 10,000 neurons"}]}', /réserve gratuite du jour.*est vide.*dans (?:\d+ h )?\d+ min/], ["{}", /trop de demandes à cet instant/]] as const) for (const message of ["De tout", "Ah bon qui te parle ,", q]) {
+      const v = await demander({ message, modele: "modele-aura-essai" }, { ...o, admin: true, panne }); assert(attendu.test(v.texte) && !/Beaucoup de personnes/.test(v.brut) && /"model":"aucun"|aucun/.test(v.brut), v.brut); assertEquals(v.envois.length, 0);
+    }
+    const vite = await demander({ message: "Mon ami a avalé de l'eau de Javel, je fais quoi ?", modele: "modele-aura-essai" }, { ...o, admin: true, panne: true }); assert(/Appelez les secours maintenant/.test(vite.texte), vite.texte);
+    const ex = await demander({ message: q, modele: "modele-aura" }, { ...o, cle: "cle-de-service-de-test-123456", panne: true }); assert(/"model_unavailable":true/.test(ex.brut), ex.brut);
   } finally { Deno.env.delete("CLOUDFLARE_API_TOKEN"); Deno.env.delete("CLOUDFLARE_ACCOUNT_ID"); Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY"); }
 });
 
