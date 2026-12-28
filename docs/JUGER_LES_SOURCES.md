@@ -56,7 +56,7 @@ La même pour tous les sujets, à l'écrit, sans appel de modèle :
 1. **Mots** : la question seule si elle se suffit ; sinon le sujet du fil. Un nouveau sujet n'est plus mélangé au précédent.
 2. **À côté ?** : si moins de deux pages parlent du sujet, une seule autre recherche, formulée autrement. Les pages sans rapport sont écartées.
 3. **Lire** : trois pages ouvertes au plus, trois secondes chacune, en même temps. Les extraits sont pris là où la page répond.
-4. **Comparer** : les valeurs lues dans plusieurs sources indépendantes sont signalées au modèle.
+4. **Comparer** : les valeurs lues dans plusieurs sources indépendantes sont signalées au modèle. Le sens aussi (`comparer_sources.ts`) : négations, mots contraires, noms et mesures différents sont mis face à face, deux oppositions et deux accords au plus. Le modèle vérifie que l'opposition est réelle avant d'en parler.
 5. **Répondre** avec les sources, ou dire ce qui manque.
 
-Limites : la lecture d'un PDF reste exclue ; la comparaison porte sur les chiffres et les années, pas sur le sens des phrases ; un site qui refuse la lecture automatique n'est pas contourné.
+Limites : la lecture d'un PDF reste exclue ; la comparaison du sens repère les oppositions nettes, pas les nuances ni les synonymes éloignés ; une phrase niée qui parle d'un autre cas peut être signalée à tort ; un site qui refuse la lecture automatique n'est pas contourné.

@@ -22,6 +22,7 @@ import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.t
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
 import { aCote, autrement, choisirMots, concordances, consigneMethode, extraitsUtiles, garderSujet, LECTURE } from "../_shared/methode_recherche.ts";
+import { comparer, consigneComparer } from "../_shared/comparer_sources.ts";
 import { aEcarter, classer, consigneIntrouvable, consigneOrthographe, nomCherche, orthographe, portent } from "../_shared/classement.ts";
 import { suivrePreuves } from "../_shared/preuves.ts";
 import { OUTILS } from "../_shared/outils.ts";
@@ -1473,6 +1474,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         webText += `\n[${h.n}]${etiquette(h, numero, change)} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${lue ? `${h.content.slice(0, 250)}\nPage ouverte à l'instant : ${lue}` : lues.size && !fine ? h.content.slice(0, LECTURE.nonLue) : h.content}`;
       }
       if (!body.voice && !noteNom.startsWith("[Nom introuvable")) noteMethode = consigneMethode({ lues: lues.size, total: juges.length, horsSujet: pagesACote, accord: concordances(juges.map((x) => ({ n: x.n, niveau: x.niveau, copieDe: x.copieDe, texte: textesWeb.get(x.n) ?? "" }))) });
+      if (!body.voice && !pagesACote && noteMethode) {
+        const seules = juges.filter((x) => !x.copieDe && x.niveau !== "faible" && !x.interesse), points = comparer(viseLue, seules.map((x) => ({ n: x.n, niveau: x.niveau, copieDe: x.copieDe, texte: sanitizeSourceText(lues.get(x.url) ?? x.content) })));
+        noteMethode = [noteMethode, consigneComparer(points, seules.slice(0, 4).map((x) => x.n))].filter(Boolean).join("\n");
+        console.log("aura-comparaison", JSON.stringify({ sources: seules.length, contraires: points.filter((p) => p.genre !== "accord").length, accords: points.filter((p) => p.genre === "accord").length }));
+      }
       if (juges.length) console.log("aura-sources", JSON.stringify({ trouvees: juges.length, officielles: juges.filter((x) => x.niveau === "officiel").length, copies: juges.filter((x) => x.copieDe).length, lues: lues.size, change, rangs: juges.map((x) => x.classe.rang).join("") }));
     }
     const pagesLues = new Set<number>(), pagesOfficielles: (Lue & { n: number })[] = [];
