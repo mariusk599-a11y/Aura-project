@@ -36,3 +36,15 @@ Aucun mot de la conversation n'est enregistré. Effacé avec le message, sinon a
 
 ## Comprendre avant de consulter
 La logique d'une situation (« pourquoi l'âge dépend de l'année de naissance ? ») s'explique par le raisonnement d'Aura, sans recherche ni renvoi à un site officiel (`seComprend`). Un chiffre exact qui change avec la loi ou l'année, une valeur du moment, ou une demande de sources de la personne se vérifie toujours. La réserve « site officiel » n'apparaît que si la réponse donne des chiffres.
+
+## La réponse est-elle d'accord avec les sources ?
+
+`_shared/accord.ts` relit la réponse sans appeler de modèle, quand la question attend une date, un prix, un nombre ou un nom :
+
+| Panne | Ce qu'Aura fait |
+| --- | --- |
+| Elle dit « je n'ai pas trouvé » alors qu'une page lue le dit | Une seule reprise courte, gardée si la valeur vient bien de la page citée |
+| Elle répond à côté de la question | Même reprise |
+| Deux pages donnent deux années différentes | Les deux sont dites, sauf si une source sûre (A ou B) tranche |
+
+Si la reprise échoue ou si la réserve est vide, la phrase de la source est montrée telle quelle. Une bonne réponse ne coûte aucun appel de plus. Limites : réponses en français, à l'écrit, avec recherche sur internet. Tests : `accord_test.ts`.

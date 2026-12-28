@@ -64,6 +64,7 @@ import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
+import { desaccord, direAccord, messagesAccord, resolu } from "../_shared/accord.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
 import { MODELES_DEPART, modelesPublics, nomVersion, raisonEssai, MODELES_AURA, trouverModele, versionsAura } from "../_shared/modeles_ligne.ts";
@@ -1706,6 +1707,20 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
               if (harmonise) out.text = neuf;
             }
             if (net.faites.length || defauts.length) { console.log("aura-coherence", JSON.stringify({ reparees: net.faites.map((x) => x.type), defauts: defauts.map((x) => x.type), harmonise })); constats.push({ controle: "demande", etat: defauts.length && !harmonise ? "reserve" : "corrige" }); }
+          }
+          // Accord entre les sources lues et la réponse : information lue mais non utilisée, réponse à côté, dates opposées. Une seule reprise courte, sinon la source est montrée.
+          if ((juges.length || pagesOfficielles.length) && !redige && !body.voice && !out.coupe && enFrancais && !COMPUTATION.test(body.message)) {
+            const lues = [...juges.filter((x) => textesWeb.has(x.n)).map((x) => ({ n: x.n, texte: sanitizeSourceText(textesWeb.get(x.n)!), rang: x.classe?.rang as string | undefined })), ...pagesOfficielles.map((x) => ({ n: x.n, texte: sanitizeSourceText(x.texte), rang: "A" }))], d = desaccord(lisible, out.text, lues);
+            if (d) {
+              let issue = "montree";
+              if (d.type === "a_comparer") out.text += direAccord(d);
+              else {
+                const neuf = demander && !sse.signal.aborted ? (await demander(messagesAccord(lisible, out.text, d)).catch(() => ({ texte: "" }))).texte.trim() : "";
+                if (neuf && resolu(lisible, neuf, d, lues) && constater(neuf, ctx).length <= constater(out.text, ctx).length) { out.text = neuf; issue = "corrigee"; }
+                else out.text = d.type === "a_cote" ? `${out.text.trim()}\n\n${direAccord(d)}` : direAccord(d);
+              }
+              constats.push({ controle: "sources", etat: d.type === "a_comparer" ? "reserve" : "corrige" }); console.log("aura-accord", JSON.stringify({ type: d.type, attendu: d.attendu, issue }));
+            }
           }
           // Un chiffre cité doit se lire dans la source dont il porte le numéro ; seulement si toutes les sources de la réponse viennent de cette recherche.
           if ((juges.length || pagesOfficielles.length) && !redige && !COMPUTATION.test(body.message)) {
