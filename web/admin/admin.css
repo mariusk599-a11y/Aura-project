@@ -108,4 +108,6 @@ body.admin { --titre: 'Manrope Aura', system-ui, sans-serif; --muted: #b3bdce; f
 .as-fil p { margin: 0; overflow-wrap: anywhere; } .as-fil > li > :not(:first-child) { margin-top: 10px; }
 .as-moi { align-self: flex-end; max-width: 85%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; }
 .as-fil ul { list-style: none; padding: 0; margin: 0; } .as-fil ul li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.as-carte { padding: 14px; border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; } .as-carte h2 { margin: 0; font-size: 1rem; } .as-carte label { display: block; } .as-carte .textarea { width: 100%; margin-top: 4px; }
+.as-cas { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; } .as-cas p + p { margin-top: 6px; }
 .assistant .btn { min-height: 44px; flex: none; white-space: nowrap; overflow-wrap: normal; }

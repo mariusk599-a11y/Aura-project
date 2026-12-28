@@ -10,7 +10,8 @@ import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corre
 import { lirePubliees, retenue } from "../_shared/competences_validees.ts";
 import { choisirCompetence, type Fiche, nombre, plat, premiersTitres, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
-import { type Compte, repondre } from "../_shared/assistant_console.ts";
+import { type Compte, lireDemande, repondre, type Reponse } from "../_shared/assistant_console.ts";
+import { type Cas, dialoguer, type Dit, type Echange, sansPerso, veutCorriger, veutSuivant } from "../_shared/assistant_dialogue.ts";
 import { bilanCoeur, CLE_COEUR, type Coeur, lancer } from "../_shared/coeur.ts";
 import { continuer, type Essai, total as totalEssai, verdict, type Version } from "../_shared/essai_modele.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
@@ -48,6 +49,16 @@ const CATEGORIES = ["demarche", "travail", "ohada", "fiscalite", "entreprise", "
 
 const must = <T>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new Error(r.error.message); return r.data; };
 const log = (admin: string, action: string, detail: unknown) => db.from("admin_log").insert({ admin_id: admin, action, detail });
+
+/** Avant cette date, la liste contenait aussi des questions auxquelles l'IA avait bien répondu : elles restent en base, sans être montrées. */
+const SANS_REPONSE_JUSTE = "2026-12-28T02:00:00Z";
+type Revoir = Cas & { created_at: string; a_moi: boolean; statut: string | null };
+/** Réponses à revoir de l'administrateur lui-même, une par question : jamais la conversation d'une autre personne. */
+async function aRevoir(admin: string): Promise<Revoir[]> {
+  const l = (must(await db.rpc("aura_suivi", { p_admin: admin, p_jours: 30 })) as { liste: Revoir[] }).liste;
+  return l.filter((r) => r.a_moi && !r.statut && r.signal !== "avis_positif").map((r) => ({ ...r, question: r.question ?? "", reponse: r.reponse ?? "" }));
+}
+const Reparation = z.object({ titre: z.string().trim().min(3).max(200), detail: z.string().trim().min(10).max(3000), message_id: z.string().uuid().nullish() });
 
 const SourceSchema = z.object({
   id: z.string().uuid().nullish(),
@@ -687,7 +698,7 @@ Deno.serve(async (req) => {
       }
       case "unanswered_list": {
         // Regroupe les questions identiques (casse et accents ignorés), les plus fréquentes d'abord.
-        const rows = must(await db.from("unanswered_queries").select("query_text,created_at").order("created_at", { ascending: false }).limit(1000)) as { query_text: string; created_at: string }[];
+        const rows = must(await db.from("unanswered_queries").select("query_text,created_at").gte("created_at", SANS_REPONSE_JUSTE).order("created_at", { ascending: false }).limit(1000)) as { query_text: string; created_at: string }[];
         const key = (q: string) => q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
         const groups = new Map<string, { question: string; count: number; last: string }>();
         for (const r of rows) {
@@ -790,14 +801,55 @@ Deno.serve(async (req) => {
         await log(user.id, "audit_compte", g);
         return json(r, 200, cors);
       }
-      // Assistant de la console : lecture seule. Il ne lit jamais un compte administrateur ni une conversation ; un compte s'ouvre après accord, avec une trace.
+      // Assistant de la console. Il ne lit jamais un compte administrateur ni la conversation d'une autre personne ; un compte s'ouvre après accord, avec une trace.
+      // Hors demande simple, un modèle gratuit propose : rien n'est changé sans un appui de l'administrateur (correction_enregistrer, reparation_noter, suivi_statut).
+      case "assistant_historique": {
+        const l = ((must(await db.from("assistant_echanges").select("id,role,texte,detail,cree_le").eq("admin_id", user.id).order("id", { ascending: false }).limit(60)) ?? []) as { detail: Dit | null }[]).reverse(), p = l.at(-1)?.detail?.proposition;
+        // Une proposition déjà traitée n'est pas proposée deux fois.
+        if (p && (!p.message_id || (must(await db.from("aura_revues").select("message_id").eq("message_id", p.message_id)) ?? []).length)) delete l.at(-1)!.detail!.proposition;
+        return json(l, 200, cors);
+      }
+      case "assistant_effacer":
+        must(await db.from("assistant_echanges").delete().eq("admin_id", user.id)); await log(user.id, "assistant_effacer", {});
+        return json({ ok: true }, 200, cors);
+      case "reparations_lire":
+        return json(must(await db.from("aura_reparations").select("id,titre,detail,faite,cree_le").order("faite").order("cree_le", { ascending: false }).limit(100)), 200, cors);
+      case "reparation_noter": {
+        const r = Reparation.parse(body), id = (must(await db.from("aura_reparations").insert({ titre: sansPerso(r.titre), detail: sansPerso(r.detail), message_id: r.message_id ?? null, cree_par: user.id }).select("id").single()) as { id: string }).id;
+        await log(user.id, "reparation", { id, titre: r.titre.slice(0, 120) });
+        return json({ id }, 200, cors);
+      }
+      case "reparation_faite": {
+        const r = z.object({ id: z.string().uuid(), faite: z.boolean() }).parse(body);
+        must(await db.from("aura_reparations").update({ faite: r.faite }).eq("id", r.id)); await log(user.id, "reparation_faite", r);
+        return json({ ok: true }, 200, cors);
+      }
       case "assistant": {
-        const g = z.object({ message: z.string().trim().min(1).max(300), accord: z.string().max(200).nullish() }).parse(body);
+        const g = z.object({ message: z.string().trim().min(1).max(1500), accord: z.string().max(200).nullish(), cas: z.string().uuid().nullish() }).parse(body), demande = lireDemande(g.message);
+        const garder = async (r: Dit | Reponse) => {
+          // Un compte consulté ne laisse que le fait de l'avoir demandé, jamais ses informations.
+          const compte = demande.genre === "compte", { texte, ...detail } = r;
+          const e = await db.from("assistant_echanges").insert([{ admin_id: user.id, role: "user", texte: sansPerso(g.message) }, { admin_id: user.id, role: "assistant", texte: compte ? "Demande sur un compte. Le détail n'est pas gardé ici." : texte.slice(0, 6000), detail: compte ? null : detail }]);
+          if (e.error) console.log("aura-assistant-garde-echec", e.error.message.slice(0, 80));
+          await db.from("assistant_echanges").delete().eq("admin_id", user.id).lt("cree_le", new Date(Date.now() - 90 * 86400e3).toISOString());
+          return json({ ...r, garde: !e.error }, 200, cors);
+        };
+        if (demande.genre === "aide" || g.cas && demande.genre !== "compte" && demande.genre !== "point") {
+          const [avant, liste, corrections, reparations] = await Promise.all([
+            db.from("assistant_echanges").select("role,texte").eq("admin_id", user.id).order("id", { ascending: false }).limit(12).then(must) as Promise<Echange[]>, aRevoir(user.id),
+            db.from("aura_corrections").select("question,consigne").eq("actif", true).order("modifie_le", { ascending: false }).limit(20).then(must), db.from("aura_reparations").select("titre").eq("faite", false).order("cree_le", { ascending: false }).limit(15).then(must)]);
+          const place = liste.findIndex((c) => c.id === g.cas), suivant = veutSuivant(g.message);
+          let choisi: Revoir | null = suivant ? liste[place + 1] ?? (place > 0 ? liste[0] : null) : liste[place] ?? (veutCorriger(g.message) ? liste[0] ?? null : null);
+          if ((suivant || veutCorriger(g.message)) && !liste.length) return await garder({ texte: "Bonne nouvelle : il n'y a plus aucune réponse à revoir dans vos conversations." });
+          if (choisi) { const d = must(await db.rpc("aura_suivi_detail", { p_admin: user.id, p_message: choisi.id })) as { a_moi: boolean; messages: NonNullable<Cas["fil"]> } | null; choisi = d?.a_moi ? { ...choisi, fil: d.messages } : null; }
+          return await garder(await dialoguer(g.message, avant.reverse(), { cas: liste, enCours: choisi, corrections: corrections ?? [], reparations: reparations ?? [] },
+            async (m) => (await hostedChat(m, () => {}, { gratuit: true, epargne: true, timeoutMs: 40_000, maxChars: 6000, temperature: 0.2 })).text));
+        }
         const depuis = new Date(Date.now() - 7 * 86400e3).toISOString(), compter = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0; }, compte = { count: "exact" as const, head: true };
-        return json(await repondre(g.message, g.accord ?? null, {
+        return await garder(await repondre(g.message, g.accord ?? null, {
           chiffres: async () => {
             const [negatifs, sansReponse, inscrits, fluxEnPanne, s, e] = await Promise.all([
-              compter(db.from("feedback").select("message_id", compte).eq("rating", -1).gte("created_at", depuis)), compter(db.from("unanswered_queries").select("id", compte).gte("created_at", depuis)),
+              compter(db.from("feedback").select("message_id", compte).eq("rating", -1).gte("created_at", depuis)), compter(db.from("unanswered_queries").select("id", compte).gte("created_at", depuis > SANS_REPONSE_JUSTE ? depuis : SANS_REPONSE_JUSTE)),
               compter(db.from("profiles").select("id", compte).eq("is_anonymous", false).gte("created_at", depuis)), compter(db.from("news_feeds").select("id", compte).eq("enabled", true).not("last_error", "is", null)),
               db.from("sauvegardes").select("fin,telechargee_le").eq("etat", "terminee").order("fin", { ascending: false }).limit(1), db.from("examens").select("justes,notees,serie").eq("etat", "termine").order("fin", { ascending: false }).limit(10)]);
             const sv = must(s)?.[0], ex = must(e) ?? [];
@@ -810,7 +862,7 @@ Deno.serve(async (req) => {
           },
           compte: async (email) => (must(await db.rpc("aura_admin_users", { p_query: email.replace(/[\\%_]/g, "\\$&"), p_limit: 20 })) as Compte[]).find((c) => c.email?.toLowerCase() === email) ?? null,
           noter: async (cible) => must(await log(user.id, "assistant_compte", { user_id: cible }).select("action")),
-        }), 200, cors);
+        }));
       }
       case "log_list":
         return json(must(await db.from("admin_log").select("action,detail,created_at,admin_id").order("created_at", { ascending: false }).limit(200)), 200, cors);

@@ -9,11 +9,13 @@ const COMPTE = 'Ouvre le compte awa@exemple.com';
 srv.listen(4291, async () => {
   const b = await chromium.launch();
   try {
-    const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(8000); const errors = [], appels = []; p.on('pageerror', (e) => errors.push(e.message));
+    const p = await b.newPage({ viewport: { width: 390, height: 844 } }); p.setDefaultTimeout(8000); const errors = [], appels = [], gestes = []; let histoire = []; p.on('pageerror', (e) => errors.push(e.message));
     await p.route('**/auth/v1/**', (r) => r.fulfill({ json: r.request().url().includes('/user') ? user : { access_token: jeton, refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp, user } }));
     await p.route('**/rest/v1/**', (r) => r.fulfill({ json: [] }));
     await p.route('**/functions/v1/**', (r) => {
-      const c = r.request().postDataJSON(); if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } }); if (c.action !== 'assistant') return r.fulfill({ json: { ok: true } }); appels.push(c);
+      const c = r.request().postDataJSON(); if (c.action === 'me') return r.fulfill({ json: { id: 'u1', role: 'admin', mfa: 'ok' } }); if (c.action === 'assistant_historique') return r.fulfill({ json: histoire }); if (c.action !== 'assistant') { gestes.push(c); return r.fulfill({ json: { ok: true } }); } appels.push(c);
+      if (/Corrigeons/.test(c.message)) return r.fulfill({ json: { texte: 'Voici ce que je propose.', cas: { id: 'm1', question: 'ADO, c’est qui ?', reponse: 'Une autorité.' }, proposition: { type: 'correction', message_id: 'm1', question: 'Qui est ADO en Côte d’Ivoire ?', formulations: 'ADO c’est qui', consigne: 'Ado désigne une personne.' } } });
+      if (/Suivant/.test(c.message)) return r.fulfill({ json: { texte: 'Celui-ci est une panne.', cas: { id: 'm2', question: 'repond', reponse: 'Un plan.' }, proposition: { type: 'programme', message_id: 'm2', titre: 'Reprise', detail: 'La demande n’a pas été reprise.' } } });
       if (/point/.test(c.message)) return r.fulfill({ json: { texte: 'Vous avez 1 chose à faire.', lignes: [{ texte: 'Relire <img src=x onerror=alert(1)> 2 avis négatifs.', ecran: 'feedback' }] } });
       if (c.message === COMPTE) return r.fulfill({ json: c.accord ? { texte: 'Compte awa@exemple.com.', lignes: [{ texte: 'Accès gratuit.' }] } : { texte: 'Voulez-vous que j’ouvre ce compte ?', confirmer: 'awa@exemple.com' } });
       if (/panne/.test(c.message)) return r.fulfill({ status: 500, json: { error: 'Le serveur ne répond pas.' } });
@@ -30,6 +32,13 @@ srv.listen(4291, async () => {
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}.png`, fullPage: true });
     await p.fill('#asTexte', 'panne'); await p.press('#asTexte', 'Enter'); await p.waitForFunction(() => /ne répond pas/.test(document.querySelector('[data-etat]').textContent)); check(true, 'une panne est dite clairement');
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'aucun débordement sur téléphone');
+    await dire('Corrigeons ensemble'); check(/ADO, c’est qui/.test(await p.innerText('.as-cas')) && !gestes.some((g) => g.action === 'correction_enregistrer'), 'une correction est proposée, rien n’est enregistré tout seul');
+    await p.fill('.as-carte [name=consigne]', 'ADO est le surnom d’Alassane Ouattara.'); if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}-carte.png`, fullPage: true });
+    await p.click('.as-carte button:has-text("Enregistrer la correction")'); await p.waitForSelector('button:has-text("Passer au suivant")'); const g1 = gestes.find((g) => g.action === 'correction_enregistrer'); check(g1?.message_id === 'm1' && /surnom/.test(g1.consigne), 'la correction part avec le texte modifié');
+    await p.click('button:has-text("Passer au suivant")'); await p.waitForSelector('button:has-text("Noter la réparation")'); await p.click('button:has-text("Noter la réparation")'); await p.waitForFunction(() => /pas encore réparé/.test(document.querySelector('.as-fil').innerText)); check(gestes.some((g) => g.action === 'reparation_noter') && gestes.some((g) => g.action === 'suivi_statut' && g.message_id === 'm2'), 'un défaut du programme est noté et la réponse classée');
+    check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'la proposition tient sur téléphone');
+    histoire = [{ id: 1, role: 'user', texte: 'Bonjour assistant' }, { id: 2, role: 'assistant', texte: 'On en était à ADO.', detail: { cas: { id: 'm3', question: 'ADO ?', reponse: 'x' } } }]; await p.reload(); await p.waitForFunction(() => /On en était à ADO/.test(document.querySelector('.as-fil')?.innerText ?? '')); check(true, 'la conversation est retrouvée au retour');
+    await dire('Et donc ?'); check(appels.at(-1).cas === 'm3', 'la suite porte sur la même réponse');
     await dire('Ouvre les réglages'); await p.click('.as-elle button:has-text("Réglages")'); await p.waitForFunction(() => location.hash === '#settings' || !document.querySelector('#asTexte')); check(true, 'le bouton ouvre le bon écran'); check(!errors.length, `aucune erreur (${errors.join(' | ')})`);
   } catch (e) { fails++; console.log('  ✗', e.message.slice(0, 400)); }
   await b.close(); srv.close(); console.log(`\n${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);

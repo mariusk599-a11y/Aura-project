@@ -1,6 +1,7 @@
 /**
  * Assistant de la console d'administration (volet d'Aura Core), à l'écrit et à la voix. Il s’ajoute à celui de la discussion, qui reste à sa place.
- * Lecture seule, sans modèle de langage : rien n'est envoyé à un service extérieur. Il ne lit jamais un compte administrateur ni une conversation.
+ * Ici, les demandes simples, sans modèle de langage : rien n'est envoyé à un service extérieur. Il ne lit jamais un compte administrateur.
+ * Tout le reste est une conversation : assistant_dialogue.ts.
  * Texte expliqué : docs/ASSISTANT_CONSOLE.md.
  */
 const plat = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
@@ -11,7 +12,7 @@ export type Chiffres = { negatifs: number; sansReponse: number; inscrits: number
 export type Compte = { id: string; email: string | null; role: string | null; is_anonymous: boolean; created_at: string; last_sign_in_at: string | null; premium_until: string | null; mfa: boolean; questions: number };
 export type Sources = { chiffres(): Promise<Chiffres>; chercher(mots: string[]): Promise<{ titre: string; genre: string; ecran: string }[]>; compte(email: string): Promise<Compte | null>; noter(cible: string): Promise<unknown> };
 
-const ECRANS: [cle: string, nom: string, mots: RegExp, quoi: string][] = [
+export const ECRANS: [cle: string, nom: string, mots: RegExp, quoi: string][] = [
   ["feedback", "À améliorer", /a ameliorer|avis negatifs?|mauvaises? reponses?|pouces? (?:en )?bas/, "Les réponses que des personnes n'ont pas aimées. Vous y écrivez la bonne consigne, et Aura s'en sert la fois suivante."],
   ["examen", "Examen de nuit", /examens?/, "Aura répond à une série de questions dont on connaît la réponse. La note montre si elle progresse ou recule."],
   ["mesures", "Mesures des modèles", /mesures?/, "Quel modèle répond, à quelle vitesse, et avec combien d'échecs."],
@@ -43,11 +44,13 @@ export function lireDemande(message: string): Demande {
   if (email) return { genre: "compte", email };
   if (/(?:fais|fait|faire|donne)\S*(?: moi)? (?:le|un|mon) point|point du jour|quoi (?:a )?faire|(?:j'ai|je dois|dois[- ]je) (?:a )?faire|mes taches|(?:etat|resume|bilan) (?:de|du|d')|comment va aura/.test(p)) return { genre: "point" };
   if (/(?:voir|ouvre|ouvrir|montre|acced\w+|consulte\w*|regarde\w*)\b.*\b(?:le|un|ce|au) compte\b/.test(p)) return { genre: "compte", email: null };
+  // Une phrase longue est une conversation, pas une commande : un mot reconnu dedans ne suffit pas.
+  if (p.split(" ").length > 9) return { genre: "aide" };
   const ch = /^(?:.*\b)?(?:re)?(?:cherche|trouve)[rz]?\b(.*)$/.exec(p);
   if (ch) { const mots = [...new Set(ch[1].match(/[a-z0-9]{3,}/g) ?? [])].filter((m) => !VIDES.has(m)).slice(0, 5); if (mots.length) return { genre: "cherche", mots }; }
   const sens = /c'est quoi|qu'est[- ]ce|expli|a quoi|que veut dire|ca veut dire|comprends pas/.test(p);
   const o = ORGANES.find(([m]) => m.test(p)); if (o) return { genre: "explique", reponse: { texte: o[1], ecran: "comprendre" } };
-  const e = ECRANS.find(([, , m]) => new RegExp(`(?<![a-z])(?:${m.source})(?![a-z])`).test(p)); if (!e) return { genre: "aide" };
+  const e = ECRANS.find(([, , m]) => new RegExp(`(?<![a-z])(?:${m.source})(?![a-z])`).test(p)); if (!e || !sens && !/^(?:(?:tu )?(?:peux|pourrais|va|vas)[- ](?:tu )?)?(?:m')?(?:ouvr|montr|affich|va |aller|voir|ou (?:est|sont|se|je|puis)|donne)/.test(p) && p.split(" ").length > 3) return { genre: "aide" };
   return { genre: sens ? "explique" : "ouvre", reponse: { texte: `${e[1]}. ${e[3]}`, ecran: e[0] } };
 }
 const J = 86_400_000, n = (x: number, un: string, des: string) => `${x} ${x > 1 ? des : un}`;

@@ -34,6 +34,8 @@ async function api(action, payload = {}) {
   return data;
 }
 
+/** Demande lancée par un autre écran (« Corriger avec l'assistant »). */
+let departAssistant = '';
 /** Phrase dite à l'assistant : même service de transcription que le site ; le son n'est pas gardé. */
 async function transcrire(fichier) {
   const { data: { session } } = await db.auth.getSession(), form = new FormData(); form.append('file', fichier, fichier.name); form.append('mode', 'oral'); form.append('language', 'fr');
@@ -888,11 +890,11 @@ const VIEWS = {
     const st = { initiated: 'Créé', pending: 'En attente', paid: 'Payé', failed: 'Échoué', refunded: 'Remboursé' };
     el.innerHTML = `<section class="card"><h2>Paiements Mobile Money</h2><p class="muted small">Les abonnements par carte sont visibles dans « Utilisateurs » (filtre Abonnés Premium) et dans votre espace Lemon Squeezy.</p>${table(['Date', 'Offre', 'Montant', 'Statut', 'Référence'], list.map((p) => `<tr><td>${dt(p.created_at)}</td><td>${esc(p.plan_code)}</td><td>${fmt(p.amount_xof)} F</td><td>${st[p.status] ?? p.status}</td><td class="small">${esc(p.provider_reference ?? '')}</td></tr>`))}</section>`;
   },
-  feedback: (el) => suivi(el, { api, table, dt, toast }),
+  feedback: (el) => suivi(el, { api, table, dt, toast, aider: () => { departAssistant = 'Corrigeons ensemble'; go('assistant'); } }),
   examen: (el) => examen(el, { api, dt, toast }),
   mesures: (el) => mesures(el, { api }),
   comprendre: (el) => comprendre(el, go),
-  assistant: (el) => assistant(el, { api, go, nom: (k) => GROUPES.flatMap(([, l]) => l).find(([c]) => c === k)?.[1] ?? k, transcrire }),
+  assistant: (el) => { const depart = departAssistant; departAssistant = ''; return assistant(el, { api, go, nom: (k) => GROUPES.flatMap(([, l]) => l).find(([c]) => c === k)?.[1] ?? k, transcrire, depart }); },
   async safety(el) {
     const list = await api('safety_list');
     el.innerHTML = `<section class="card"><h2>Événements de sécurité</h2>${table(['Date', 'Ce qui s’est passé', 'Ce que cela veut dire'], list.map((x) => { const [nom, sens] = surete(x.kind); return `<tr><td>${dt(x.created_at)}</td><td>${esc(nom)}</td><td class="small">${esc(sens || x.detail || '')}</td></tr>`; }))}</section>`;

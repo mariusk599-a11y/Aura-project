@@ -1093,7 +1093,6 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     used = composed ? [chunks.some((c) => !LIBRARY.test(c.publisher)) && "fiches", (wikiUsed || chunks.some((c) => LIBRARY.test(c.publisher))) && "encyclopedie", news.length && "actualites"].filter(Boolean).join("+") : "aucune_source";
     answer = composed ?? noFicheAnswer();
     answer.parSens = chunks.some((c) => (c as { parSens?: boolean }).parSens);
-    if (!composed) store.unanswered?.(body.message).catch(() => {});
     // Synergie web ↔ bibliothèque : l'article d'encyclopédie qui a servi, s'il manque à la bibliothèque, y entre pour la prochaine fois.
     if (wikiUsed && !chunks.some((c) => norm(c.title) === norm(wikiUsed.title))) store.learn?.([{ lang: wikiUsed.lang, title: wikiUsed.title }]).catch(() => {});
   }
@@ -1108,6 +1107,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     });
     await store.insertSources(id, sources.map((s) => ({ position: s.n, url: s.url, title: s.title.slice(0, 300), publisher: s.publisher, snippet: s.snippet, cited: true, file_id: null, knowledge_source_id: null, source_type: s.type === "local" ? "local" : "web" }))).catch(() => {});
     await store.touchConversation(conversationId!).catch(() => {});
+    // « Sans réponse » : seulement quand la personne n'a vraiment rien reçu, pas quand l'IA a répondu sans fiche.
+    if (/^sans_ia:.*aucune_source$/.test(intent)) store.unanswered?.(body.message).catch(() => {});
     // La trace part après la réponse et ne peut jamais la gêner.
     const t = store.tracer?.(conversationId!, id, suivi.clore({ chemin: intent, competence: competenceId, modele: modelName, sources: sources.length, durees: chrono, ms: Date.now() - t0 })).then((n) => console.log("aura-trace", n)).catch((e) => console.log("aura-trace-echec", String((e as Error)?.message ?? e).slice(0, 120)));
     if (t) (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(t);

@@ -9,17 +9,18 @@ const s = (n) => (n > 1 ? 's' : '');
 /** Prérempli sans ce qui pourrait désigner quelqu'un. */
 const sansPerso = (t) => String(t ?? '').replace(/\S+@\S+/g, '').replace(/\+?\d[\d .-]{7,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 
-export async function suivi(el, { api, table, dt, toast }) {
-  const f = { jours: 30, etat: 'a_revoir' }; let d = null, manque = [], q = { days: [] };
+export async function suivi(el, { api, table, dt, toast, aider }) {
+  const f = { jours: 30, etat: 'a_revoir' }; let d = null, manque = [], q = { days: [] }, travaux = [];
   const $ = (x) => el.querySelector(x);
   el.innerHTML = `<section class="card"><h1>À améliorer</h1><p class="muted small">Retrouvez une réponse dans sa conversation, écrivez la correction une fois : Aura la suivra dans les autres conversations quand une question semblable revient.</p>
       <div class="row-gap"><label class="small">Période <select id="suJours" class="select"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">90 jours</option></select></label></div>
-      <h2>Par quoi commencer</h2><div id="suPriorites"></div></section>
+      <p><button type="button" class="btn primary" data-su="aide">Corriger avec l’assistant</button></p><h2>Par quoi commencer</h2><div id="suPriorites"></div></section>
     <section class="card"><h2>Suivi des réponses</h2><div class="row-gap" role="group" aria-label="Réponses à afficher">${[['a_revoir', 'À revoir'], ['traitees', 'Traitées'], ['bien', 'Appréciées']].map(([k, n]) => `<button type="button" class="btn small" data-su="filtre" data-v="${k}" aria-pressed="${k === f.etat}">${n}</button>`).join('')}</div>
       <p class="muted small">Vos propres conversations s’affichent en entier. Pour les autres personnes, seul l’échange qu’elles ont noté est visible, comme l’annonce la politique de confidentialité.</p><div id="suListe"></div></section>
     <section class="card"><div class="row-between"><h2>Vos corrections</h2><button type="button" class="btn small" data-su="nouvelle">Ajouter</button></div><div id="suNouvelle"></div>
       <form id="suEssai" class="row-gap"><input name="q" class="input" maxlength="500" required minlength="3" aria-label="Question à essayer" placeholder="Essayer une question…"><button class="btn small">Essayer</button></form><p id="suEssaiR" class="small" role="status"></p><div id="suCorrections"></div></section>
-    <section class="card"><h2>Questions sans réponse</h2><p class="muted small">90 derniers jours, sans nom d’utilisateur. Les plus demandées en premier.</p><div id="suManque"></div></section>
+    <section class="card"><h2>À réparer dans le programme</h2><p class="muted small">Les défauts qu’une consigne ne peut pas corriger. Copiez la liste pour la donner à la personne qui modifie Aura.</p><div class="row-gap"><button type="button" class="btn small" data-su="copier">Copier la liste</button></div><div id="suTravaux"></div></section>
+    <section class="card"><h2>Questions sans réponse</h2><p class="muted small">Depuis le 28 décembre 2026, sans nom d’utilisateur : seulement les questions où la personne n’a reçu aucune réponse. Les plus demandées en premier.</p><div id="suManque"></div></section>
     <section class="card"><h2>Les chiffres, jour par jour</h2><p class="muted small">Avec source : une source est citée. Par l’IA : réponse rédigée par un modèle. Sans information : Aura a dit qu’elle ne savait pas.</p><div id="suJour"></div></section>`;
 
   const formulaire = (c, message = '') => `<form class="su-form" data-message="${esc(message)}" data-id="${esc(c.id ?? '')}">
@@ -50,10 +51,12 @@ export async function suivi(el, { api, table, dt, toast }) {
     if (g.echec) p.push(`<b>${g.echec} réponse${s(g.echec)} interrompue${s(g.echec)}</b>.`);
     $('#suPriorites').innerHTML = p.length ? `<ol>${p.map((x) => `<li>${x}</li>`).join('')}</ol>` : '<p class="muted">Aucun problème repéré sur cette période.</p>';
     peindreListe(); peindreCorrections();
+    $('#suTravaux').innerHTML = travaux.map((t) => `<article class="su-rep" data-t="${esc(t.id)}"><p><b>${esc(t.titre)}</b></p><p class="small">${esc(t.detail)}</p><div class="row-gap"><span class="muted small">${t.faite ? 'Réparé · ' : ''}${dt(t.cree_le)}</span><button type="button" class="btn small" data-su="faite">${t.faite ? 'Remettre à réparer' : 'C’est réparé'}</button></div></article>`).join('') || '<p class="muted">Rien à réparer pour le moment.</p>';
+    el.querySelector('[data-su="copier"]').hidden = !travaux.some((t) => !t.faite);
     $('#suManque').innerHTML = manque.slice(0, 30).map((m, i) => `<article class="su-rep" data-q="${i}"><p>${esc(m.question)}</p><div class="row-gap"><span class="muted small">${m.count} fois · ${dt(m.last)}</span><button type="button" class="btn small" data-su="repondre">Écrire la réponse</button></div><div class="su-zone"></div></article>`).join('') || '<p class="muted">Aucune pour le moment.</p>';
     $('#suJour').innerHTML = table(['Jour', 'Réponses', 'Avec source', 'Par l’IA', 'Sans information', 'Interrompues', 'Durée habituelle', 'Les plus lentes', 'Avis +', 'Avis −'], q.days.map((j) => `<tr><td>${esc(j.jour)}</td><td>${j.reponses}</td><td>${j.sourcees}</td><td>${j.generees_modele}</td><td>${j.abstentions}</td><td>${j.echecs}</td><td>${secondes(j.latence_mediane_ms)}</td><td>${secondes(j.latence_p95_ms)}</td><td>${j.avis_utiles}</td><td>${j.avis_negatifs}</td></tr>`));
   };
-  const charger = async () => { [d, manque, q] = await Promise.all([api('suivi', { jours: f.jours }), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [] }))]); peindre(); };
+  const charger = async () => { [d, manque, q, travaux] = await Promise.all([api('suivi', { jours: f.jours }), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [] })), api('reparations_lire').then((l) => (Array.isArray(l) ? l : [])).catch(() => [])]); peindre(); };
 
   const voir = async (art, b) => {
     const z = art.querySelector('.su-zone'); if (z.dataset.vue) { z.innerHTML = ''; delete z.dataset.vue; b.setAttribute('aria-expanded', 'false'); return; }
@@ -68,6 +71,9 @@ export async function suivi(el, { api, table, dt, toast }) {
     b.disabled = true;
     try {
       switch (b.dataset.su) {
+        case 'aide': aider(); break;
+        case 'faite': { const t = travaux.find((x) => x.id === art.dataset.t); await api('reparation_faite', { id: t.id, faite: !t.faite }); await charger(); break; }
+        case 'copier': await navigator.clipboard.writeText(travaux.filter((t) => !t.faite).map((t, i) => `${i + 1}. ${t.titre}\n${t.detail}`).join('\n\n')); toast('Liste copiée.'); break;
         case 'filtre': f.etat = b.dataset.v; el.querySelectorAll('[data-su="filtre"]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); peindreListe(); break;
         case 'voir': await voir(art, b); break;
         case 'corriger': ouvrir(z, { question: sansPerso(r.question) }, r.id); break;
