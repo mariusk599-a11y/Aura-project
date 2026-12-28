@@ -362,3 +362,45 @@ Deno.test("discussion du 27/12 : « trouve des images de cartes graphiques » mo
   const vu = p.appels.map((a) => a.corps).join("\n"); assert(/s'affichent ici même/.test(vu) && /Phrase fausse retirée/.test(vu) && !/pas afficher d’images directement/.test(vu), "faits donnés, erreur retirée");
   assert(/Oui, ici même/.test(p.fin.final_text) && !/ne supporte que du texte/.test(p.fin.final_text), p.fin.final_text);
 });
+
+// ---------------------------------------------------------------- Plusieurs idées à voir, et le vrai geste pour ouvrir une image
+import { idees, reponseCapacite, veutOuvrir } from "../_shared/medias.ts";
+const TROIS = "Voici 3 directions pour votre fond :\n\n1. **Mesh Gradient dynamique** : des dégradés fluides bleu et violet.\n\n2. **Glassmorphism épuré** : des cartes en verre dépoli.\n\n3. **Pattern géométrique subtil** : une trame fine de lignes.\n\nLaquelle préférez-vous ?";
+const DESIGN = [{ role: "user", content: "Trouve moi de jolie exemple de fond pour une IA responsive en UX UI design" }, { role: "assistant", content: TROIS }];
+const VARIANTES = JSON.stringify({ ok: true, prompt: "Three clean UI background directions", legende: "Trois fonds", variantes: [{ prompt: "Fluid mesh gradient background, blue and violet", legende: "Mesh Gradient dynamique" }, { prompt: "Frosted glass cards UI background, soft light", legende: "Glassmorphism épuré" }, { prompt: "Subtle geometric line pattern background, thin lines", legende: "Pattern géométrique subtil" }] });
+const peintes = (r: { appels: { url: string; corps: string }[] }) => r.appels.filter((a) => /flux/.test(a.url));
+
+Deno.test("« montre-moi ces 3 interfaces en image » : une image différente par idée, jamais le menu des capacités", async () => {
+  for (const message of ["Montre moi c’est 3 interfaces la en image je vais chosir ?", "Montre-moi ces trois styles", "fais-moi voir les 3 propositions"]) {
+    const r = await parler({ message, conversation_id: conv }, { ecrit: VARIANTES, histoire: DESIGN }), t = r.fin.final_text ?? "", im = peintes(r);
+    assert((t.match(/\(aura-file:/g) ?? []).length === 3, `${message} → ${t || r.brut.slice(0, 600)}`);
+    assert(im.length === 3 && new Set(im.map((a) => a.corps)).size === 3, "trois demandes différentes");
+    for (const n of ["1. Mesh Gradient dynamique", "2. Glassmorphism épuré", "3. Pattern géométrique subtil"]) assert(t.includes(`**${n}**`), t);
+    assert(r.appels[0].corps.includes("Glassmorphism"), "le préparateur connaît les idées déjà décrites");
+  }
+});
+Deno.test("idées à voir : reconnues sans déborder", () => {
+  for (const m of ["Montre-moi ces 3 interfaces", "je veux voir les trois modèles", "Crée ces designs", "show me these ideas"]) assert(idees(m, TROIS), m);
+  for (const m of ["Montre-moi le code de ces interfaces", "Montre-moi les vraies photos de ces modèles", "La deuxième me plaît", "Explique ces 3 styles", "Fais un tableau de ces options"]) assert(!idees(m, TROIS), m);
+  assert(!idees("Montre-moi ces 3 interfaces", "Bonjour, que puis-je faire ?"), "rien n'a été décrit");
+});
+Deno.test("plan à variantes : une seule n'en est pas une, trois au plus, et chacune est contrôlée", () => {
+  const plan = (v: unknown[]) => parsePlan(JSON.stringify({ ok: true, prompt: "A calm abstract background", legende: "Fond", variantes: v })), v = { prompt: "A calm blue abstract background", legende: "Bleu" };
+  const un = plan([v]), cinq = plan([v, v, v, v, v]); assert(un.ok && !un.variantes); assert(cinq.ok && cinq.variantes?.length === 3);
+  assert(!plan([v, { prompt: "nude woman lying on a bed", legende: "x" }]).ok, "une variante interdite refuse le tout");
+});
+Deno.test("« je n'arrive pas à entrer dans l'image » : le vrai geste, sans modèle", async () => {
+  const vues = [...DESIGN, { role: "user", content: "Crée une image" }, { role: "assistant", content: "Voici.\n\n![Fond](aura-file:u/images/a.jpg)" }];
+  const r = await parler({ message: "Je n’arrive pas a entrer dans l’image pour voir pourquoi ?", conversation_id: conv }, { ecrit: "Il n'y a pas de bouton pour les ouvrir.", histoire: vues });
+  assert(/^assistant: Touchez l'image/.test(r.enregistre.at(-1) ?? "") && !r.appels.length, r.brut.slice(0, 1500));
+  for (const m of ["comment agrandir la photo ?", "je veux zoomer dessus", "la vidéo ne s'ouvre pas en plein écran"]) assert(veutOuvrir(m, vues), m);
+  for (const m of ["Comment ouvrir un compte bancaire ?", "Crée une image d'une porte à ouvrir", "Je veux ouvrir une boutique de photos"]) assert(!veutOuvrir(m, vues), m);
+  assert(!veutOuvrir("comment agrandir la photo ?", DESIGN), "aucune image dans la discussion");
+});
+Deno.test("on parle d'image : ni vidéo ni dessin animé dans la réponse, et inversement", async () => {
+  const V = /vid[ée]o|dessin animé|film/i;
+  for (const m of ["Tu peux créer des images ?", "peux-tu faire des logos ?"]) { const r = await parler({ message: m }, { ecrit: "x" }); const dit = r.enregistre.at(-1) ?? ""; assert(/^assistant: [\s\S]*Une image/.test(dit) && !V.test(dit), dit || r.brut.slice(0, 1500)); }
+  assert(!V.test(reponseCapacite("montre-moi ce fond", "Je ne peux pas montrer de vidéo ni d'image.")) && !V.test(reponseCapacite("vas-y", "Je ne peux pas.")));
+  const v = reponseCapacite("tu sais faire des vidéos ?"); assert(V.test(v) && !/Une image\*\*/.test(v), v);
+  assert(!/Une image\*\*/.test(reponseCapacite("tu peux faire un dessin animé ?")) && /Une image\*\*[\s\S]*Une vidéo/.test(reponseCapacite("tu fais des images et des vidéos ?")));
+});

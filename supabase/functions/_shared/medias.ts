@@ -44,6 +44,20 @@ export function imageDue(m: string, echanges: { role: string; content: string }[
   const aura = reste.at(-1)?.role === "assistant" ? reste.at(-1)!.content : "";
   return RECLAME.test(m) && !/(?<!\p{L})(?:code|texte|liste|prix|recette|tableau|document|fichier)(?!\p{L})/iu.test(m) || ACCORD.test(m) && PROPOSE.test(aura);
 }
+/** « Montre-moi ces 3 interfaces en image » : Aura vient de décrire plusieurs idées, la personne veut les voir pour choisir. Elles n'existent nulle part : il faut les créer. */
+export function idees(m: string, avant: string): boolean {
+  const n = (avant.match(/^\s*(?:#{1,4}\s*)?(?:\*\*)?\s*[1-9][.)]\s+\S/gm) ?? []).length; if (n < 2 || m.trim().split(/\s+/).length > 30 || demandeCode(m) || demandeFilm(m)) return false;
+  return /(?<!\p{L})(?:montre\p{L}*|(?:fais|faites|laisse)[- ](?:moi |les |nous )*voir|(?:veux|voudrais|peux|aimerais)\p{L}*[^.?!]{0,20} voir|dessine\p{L}*|cr[ée]e\p{L}*|g[ée]n[èe]re\p{L}*|show)(?!\p{L})/iu.test(m)
+    && /(?<!\p{L})(?:ces|c['’](?:est|es)|ses|les|chacune?|tes|vos|the|these|those)(?!\p{L})(?: (?:deux|trois|quatre|[2-4]|two|three|m[êe]mes?))?(?: (?:\p{L}+ ){0,1}?)?\s*(?:interfaces?|styles?|id[ée]es?|fonds?|directions?|propositions?|mod[èe]les?|designs?|exemples?|options?|versions?|maquettes?|logos?|visuels?|ideas?)(?!\p{L})/iu.test(m)
+    && !/(?<!\p{L})(?:vraies?|existantes?|internet|web|code|texte|tableau|liste)(?!\p{L})/iu.test(m);
+}
+/** « Je n'arrive pas à entrer dans l'image », « comment l'agrandir ? » : le vrai geste, jamais une supposition. */
+export const veutOuvrir = (m: string, echanges: { role: string; content: string }[]): boolean => m.length <= 200 && !IMAGE_REQUEST.test(m)
+  && /(?<!\p{L})(?:ouvr\p{L}+|agrandi\p{L}*|zoom\p{L}*|entrer|rentrer|voir (?:l['’]image |la photo |la vid[ée]o |les? |la )?en (?:plus )?grand|plein [ée]cran|cliquer|open|enlarge)(?!\p{L})/iu.test(m)
+  && !/(?<!\p{L})(?:boutique|magasin|compte|studio|entreprise|commerce|cha[îi]ne|galerie|[ée]cole)(?!\p{L})/iu.test(m) && (/(?<!\p{L})(?:l['’]|(?:la|les|cette|ces|ta|tes|ma|mes|une|the|this|these|my) )(?:images?|photos?|vid[ée]os?|videos?|pictures?)(?!\p{L})/iu.test(m) || /(?<!\p{L})(?:dedans|dessus|l['’]?(?:ouvrir|agrandir)|zoomer)(?!\p{L})/iu.test(m)) && echanges.slice(-6).some((x) => /\]\(aura-file:|📎|^```film\s*$/m.test(x.content));
+export const REPONSE_OUVRIR = "Touchez l'image : elle s'ouvre en grand.\n\n- **Zoomer** : écartez deux doigts, ou touchez deux fois de suite.\n- **Passer à la suivante** : glissez vers la gauche ou la droite.\n- **La garder** : la flèche vers le bas, en haut de l'écran.\n\nUne vidéo que vous avez envoyée s'ouvre de la même façon. Si rien ne s'ouvre, fermez l'application et rouvrez-la : elle utilise encore une ancienne version.";
+export const REPONSE_OUVRIR_EN = "Tap the image and it opens full screen. Pinch or double-tap to zoom, swipe for the next one, and use the down arrow to save it. If nothing opens, close the app and open it again: it is still on an older version.";
+
 /** Aucun modèle n'a pu répondre : la phrase dite dans chaque langue (langue.ts, fiches.ts). */
 export const PANNE_IA = /services d'intelligence artificielle que j'utilise ne sont pas disponibles|AI services I rely on are unavailable|Votre application n'est pas terminée|Your app is not finished/;
 const REPRENDS = /^\s*(?:(?:ok|oui|allez|bon|alors|aura|yes|please|stp|et)[\s,!.]+)*(?:r[ée]pond\p{L}*|contin\p{L}+|repren\p{L}+|poursui\p{L}+|r[ée]+s+a\p{L}*|recommen\p{L}+|vas[- ]?y|alors|oui|ok|answer|go on|go ahead|resume|retry|try again)(?:[- ](?:moi|le|la|me|it|juste|maintenant|now|l['’]application|la construction))*[\s.!?]*$/iu;
@@ -105,8 +119,8 @@ const TEXTE_VOULU = /(?<!\p{L})(lettre|cv|contrat|texte|r[ée]sum[ée]|tableau|e
 export const imageDepuisJointe = (m: string, document: boolean) => !QUESTION.test(m) && !demandeCode(m) && !TEXTE_VOULU.test(m) && VERBE_IMAGE.test(m) && OBJET_IMAGE.test(m)
   && (!document || /(?<!\p{L})(image|photo|visuel|logo|affiche|flyer|dessin|illustration)s?(?!\p{L})/iu.test(m));
 /** « Trois modèles », « d'autres versions » : plusieurs images, trois au plus. */
-export const combienImages = (m: string) => /(?<!\p{L})(trois|three|[3-9]|quatre|cinq|plusieurs|several)\s+(?:autres? |nouve\p{L}+ )?(images?|photos?|mod[èe]les?|versions?|variantes?|logos?|affiches?|visuels?|propositions?|designs?)/iu.test(m) ? 3
-  : /(?<!\p{L})(deux|two|2|d['’]autres|des)\s+(?:autres? |nouve\p{L}+ )?(images?|photos?|mod[èe]les?|versions?|variantes?|logos?|affiches?|visuels?|propositions?|designs?)/iu.test(m) ? 2 : 1;
+export const combienImages = (m: string) => /(?<!\p{L})(trois|three|[3-9]|quatre|cinq|plusieurs|several)\s+(?:autres? |nouve\p{L}+ )?(images?|photos?|mod[èe]les?|versions?|variantes?|logos?|affiches?|visuels?|propositions?|designs?|interfaces?|fonds?|styles?|id[ée]es?|exemples?|[ée]crans?|directions?)/iu.test(m) ? 3
+  : /(?<!\p{L})(deux|two|2|d['’]autres|des)\s+(?:autres? |nouve\p{L}+ )?(images?|photos?|mod[èe]les?|versions?|variantes?|logos?|affiches?|visuels?|propositions?|designs?|interfaces?|fonds?|styles?|id[ée]es?|exemples?|[ée]crans?|directions?)/iu.test(m) ? 2 : 1;
 
 /** Style, durée et format demandés en toutes lettres. */
 export function reglagesFilm(m: string): { style: string; duree: number; format: "16:9" | "9:16" | "1:1" } {
@@ -143,19 +157,20 @@ export function etatVideo(film: string, langue = "français", extraits = true): 
 }
 /** « Tu peux générer des images ? » : une question sur Aura, sans sujet à dessiner. */
 export const demandeCapacite = (m: string) => /^\s*(?:(?:salut|bonjour|bonsoir|aura|dis|dis-moi)[\s,!]+)*(?:est[- ]ce que )?(?:tu|vous|aura)?\s*(?:peux|peut|pouvez|sais|sait|savez|es capable de)[- ]*(?:tu|vous)?\s*(?:aussi |me |nous )?(?:g[ée]n[ée]rer|cr[ée]er|faire|dessiner|produire|generate|create|make)\s+(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*(?:(?:images?|photos?|vid[ée]os?|films?|dessins?(?: anim[ée]s?)?|logos?|affiches?|sc[ée]narios?|videos?|movies?)\s*(?:(?:des|de|les|d['’]|et|ou|aussi|and|or|,)\s*)*)+[?!.\s]*$/iu.test(m);
-export const REPONSE_CAPACITE = `Oui, ici même dans la conversation. Dites-moi simplement ce que vous voulez :
-
-- **Une image** : « Crée une photo d'une couturière dans son atelier »
-- **Une vidéo ou un dessin animé** : « Crée un dessin animé de 30 secondes sur un lion qui partage »
-- **De vraies photos** : « Trouve des images de cartes graphiques »
-- **À partir d'une photo jointe** : « Fais-moi deux autres modèles comme celui-ci »
-
-Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez-vous créer ?`;
+/** La réponse reste sur le sujet : qui parle d'image n'entend parler ni de vidéo ni de dessin animé, et inversement. « repli » : la réponse du modèle, quand la demande ne nomme ni l'un ni l'autre. */
+export function reponseCapacite(m: string, repli = ""): string {
+  const video = /(?<!\p{L})(?:vid[ée]os?|films?|dessins? anim[ée]s?|movies?|cartoons?)(?!\p{L})/iu, image = /(?<!\p{L})(?:images?|photos?|dessin(?:e\p{L}*|s)?(?! anim)|logos?|affiches?|illustrations?|visuels?|interfaces?|designs?|fonds?|pictures?)(?!\p{L})/iu;
+  const t = video.test(m) || image.test(m) ? m : repli, v = video.test(t), im = image.test(t) || !v;
+  return ["Oui, ici même dans la conversation. Décrivez-moi simplement ce que vous voulez, par exemple :", [
+    im && "- **Une image** : « Crée une photo d'une couturière dans son atelier »", im && "- **De vraies photos** : « Trouve des photos de cartes graphiques »", im && "- **À partir d'une photo jointe** : « Fais-moi deux autres modèles comme celui-ci »",
+    v && "- **Une vidéo ou un dessin animé** : « Crée un dessin animé de 30 secondes sur un lion qui partage »"].filter(Boolean).join("\n"),
+    v ? "Les vidéos sont faites d'images animées, avec une voix qui raconte. Que voulez-vous créer ?" : "Quelle image voulez-vous ?"].join("\n\n");
+}
 
 /** Ce que le modèle de conversation relit : ni le détail technique d'un film, ni l'adresse d'une image. */
 export const alleger = (t: string) => deballer(t).replace(/```plan-application\n[\s\S]*?```/g, "[Plan de l'application affiché]").replace(/```application\n[\s\S]*?```/g, "[Application créée dans la conversation]").replace(/```film\n[\s\S]*?```/g, "[Vidéo préparée dans la conversation]").replace(/```montage\n[\s\S]*?```/g, "[Outil de montage affiché]").replace(/!\[(Photo existante[^\]]*)\]\(aura-file:[^)]*\)/g, "[$1]").replace(/!\[([^\]]*)\]\(aura-file:[^)]*\)/g, "[Image créée : $1]");
 
-export const CAPACITES = `Tu crées et montres ici images, vidéos, musiques, objets 3D, documents, PowerPoint ; tu trouves des photos ; tu lis images, fichiers, liens, sons : ne le nie pas. IA utilisée : « plusieurs modèles, selon la demande », sans en nommer.`;
+export const CAPACITES = `Tu crées ici images, vidéos, musiques, objets 3D, documents, PowerPoint ; tu trouves des photos, lis images, fichiers, liens, sons : ne le nie pas ; reste au sujet. IA utilisée : « plusieurs modèles, selon la demande », sans en nommer.`;
 
 // ---------------------------------------------------------------- Demander avant de créer
 /** Ce qui reste d'une demande une fois retirés le verbe, « une vidéo », la politesse et les mots vides : son sujet. */

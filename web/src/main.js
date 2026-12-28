@@ -3,6 +3,7 @@ import { poserChoix } from './choix.js';
 import { contexteNoms, corrigerNoms, nomsDiscussion } from './noms.js';
 import { poussees } from './notifications.js';
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
+import { pieceEnvoyee, preparerVisionneuse } from './visionneuse.js';
 import { pdfPossible, versDocx, versPdf, versXlsx } from './creer/documents.js';
 import { estPresentation, versPptx } from './creer/diapos.js';
 import { fabriquerApplication, montrerApplication, pleinEcran } from './creer/application.js';
@@ -313,6 +314,7 @@ function bindUi() {
     input.focus(); input.setSelectionRange(input.value.length, input.value.length);
   });
   $('#examples').addEventListener('click', (e) => { const b = e.target.closest('.example'); if (b) { input.value = b.textContent; autosize(); send(); } });
+  preparerVisionneuse($('#messages'));
   $('#messages').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-dl-image]'); if (!b) return;
     const img = b.closest('figure')?.querySelector('img');
@@ -507,7 +509,7 @@ function addUser(text, pieces = null) {
   const li = document.createElement('li'); li.className = 'msg user';
   // Conversation rouverte : le nom des fichiers envoyés suit le message.
   const m = pieces ? null : /^([\s\S]*)\n\n📎 ([^\n]+)$/.exec(text), l = pieces ?? (m ? [{ nom: m[2] }] : []);
-  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map((p) => (p.vignette ? `<img src="${p.vignette}" alt="${esc(p.nom)}">` : `<span class="ctx">${p.son ? '🎧' : '📄'} <span class="piece-nom">${esc(p.nom)}</span></span>`)).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button><button type="button" data-act="modifier" aria-label="Modifier mon message" title="Modifier">${ICON.crayon}</button></div>`;
+  li.innerHTML = `${l.length ? `<div class="msg-pieces">${l.map(pieceEnvoyee).join('')}</div>` : ''}<div class="bubble">${esc(m ? m[1] : text)}</div><div class="msg-actions user-actions"><button type="button" data-act="copy-user" aria-label="Copier mon message" title="Copier">${ICON.copy}</button><button type="button" data-act="modifier" aria-label="Modifier mon message" title="Modifier">${ICON.crayon}</button></div>`;
   $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
   if (pieces?.length) li._pieces = pieces;
   if (pieces?.length) li._fichiers = pieces.map((p) => p.original).filter(Boolean); else if (l.length) li._perdus = l.length;

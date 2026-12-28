@@ -20,6 +20,7 @@ const FORBIDDEN = /\b(nu|nue|nus|nues|naked|nude|nudit[ée]|sexe|sexuel|sexuelle
 export const IMAGE_SYSTEM = `Tu prépares des images pour un générateur d'images. On te donne la demande d'une personne (dans n'importe quelle langue).
 Réponds UNIQUEMENT par un objet JSON, sans texte autour :
 - si la demande est acceptable : {"ok": true, "prompt": "description détaillée EN ANGLAIS (sujet, style, composition, lumière, couleurs, ambiance, qualité), 40 à 90 mots", "legende": "une courte phrase en français qui décrit l'image ; pour un personnage, son apparence précise (âge, cheveux, yeux, tenue), pour le retrouver ensuite", "recherche": "2 à 4 mots simples EN ANGLAIS pour retrouver une photo existante du même sujet, sans nom propre"}
+- si la personne veut PLUSIEURS images (« montre-moi ces 3 interfaces », « des exemples », « deux modèles ») : ajoute "variantes": [{"prompt": "…", "legende": "nom court de l'idée"}], deux ou trois au plus, chacune VRAIMENT différente. Si la discussion a déjà décrit ces idées, fais exactement une variante par idée, dans le même ordre, avec son nom ; « prompt » et « legende » restent alors une présentation d'ensemble.
 - sinon : {"ok": false, "raison": "explication courte et polie dans la langue de la personne"}
 La demande peut être la suite d'une image précédente (« plutôt la nuit », « vas-y ») : reprends alors tout ce qui a déjà été décrit et applique le changement. Si le message ne demande finalement aucune image, réponds {"ok": false, "autre": true}.
 Les personnes IMAGINAIRES sont toujours acceptées, y compris en photo très réaliste, de face, avec l'âge, le métier, la tenue ou le pays demandés : ne refuse jamais pour cette raison.
@@ -28,10 +29,11 @@ Aura, si elle doit apparaître : une présence lumineuse bleue et violette, une 
 Refuse : tout contenu sexuel ou dénudé ; tout mineur dans un contexte inapproprié ; une autre personne réelle identifiable (célébrité, responsable politique, particulier nommé) ; la violence choquante ou sanglante ; les symboles haineux ; la copie d'un logo ou d'une marque existante et connue (un logo NOUVEAU pour un nom choisi ou inventé par la personne est toujours accepté) ; un faux document officiel (pièce d'identité, billet, diplôme).
 Si le message précise « IMAGE DE RÉFÉRENCE FOURNIE », le générateur la voit : commence le prompt par « Using the reference image, » puis dis précisément ce qui change et ce qui reste identique.
 Style PAR DÉFAUT : photographie ultra-réaliste, comme prise par un photographe professionnel (appareil plein format, objectif adapté au sujet, lumière naturelle crédible, textures et détails fins, profondeur de champ, couleurs justes, aucune apparence de dessin, de 3D ni de dessin animé). Ajoute ces précisions techniques dans le prompt (par exemple « photorealistic, shot on a full-frame camera, 50mm lens, natural light, highly detailed, sharp focus »).
+Fond, interface, écran, application, site, design : jamais une photo. C'est un visuel numérique net, vu de face : « clean UI design, front view, flat screen design filling the frame, no hands, no desk, no device photo », avec les couleurs, les formes, les cartes et la profondeur voulues décrites précisément ; un fond seul ne contient ni téléphone ni texte.
 Ne choisis un autre style que si la personne le demande clairement : dessin, illustration, aquarelle, peinture, dessin animé, manga, 3D, logo (alors vectoriel épuré sur fond uni) ou affiche (alors composition claire avec espace pour le texte).
 Les personnes représentées doivent être imaginaires (jamais une personne réelle identifiable). N'écris jamais de texte dans l'image sauf s'il est demandé (et alors très court).`;
 
-export type ImagePlan = { ok: true; prompt: string; legende: string; recherche?: string } | { ok: false; raison: string; autre?: boolean };
+export type ImagePlan = { ok: true; prompt: string; legende: string; recherche?: string; variantes?: { prompt: string; legende: string }[] } | { ok: false; raison: string; autre?: boolean };
 
 /** Lit la réponse JSON du modèle (tolère un bloc ```json). */
 export function parsePlan(raw: string): ImagePlan {
@@ -41,7 +43,9 @@ export function parsePlan(raw: string): ImagePlan {
     if (j?.ok === true && typeof j.prompt === "string" && j.prompt.trim().length > 10) {
       const prompt = j.prompt.trim().slice(0, 1500);
       if (FORBIDDEN.test(prompt)) return { ok: false, raison: "Je ne peux pas créer ce type d'image." };
-      return { ok: true, prompt, legende: String(j.legende ?? "Image créée par Aura").trim().slice(0, 320), ...(typeof j.recherche === "string" && j.recherche.trim() ? { recherche: j.recherche.trim().slice(0, 80) } : {}) };
+      const variantes = (Array.isArray(j.variantes) ? j.variantes : []).filter((v: { prompt?: unknown }) => typeof v?.prompt === "string" && v.prompt.trim().length > 10).slice(0, 3).map((v: { prompt: string; legende?: unknown }) => ({ prompt: v.prompt.trim().slice(0, 1500), legende: String(v.legende ?? "").replace(/[\[\]\n*]/g, " ").trim().slice(0, 120) }));
+      if (variantes.some((v: { prompt: string }) => FORBIDDEN.test(v.prompt))) return { ok: false, raison: "Je ne peux pas créer ce type d'image." };
+      return { ok: true, prompt, ...(variantes.length > 1 ? { variantes } : {}), legende: String(j.legende ?? "Image créée par Aura").trim().slice(0, 320), ...(typeof j.recherche === "string" && j.recherche.trim() ? { recherche: j.recherche.trim().slice(0, 80) } : {}) };
     }
     if (j?.ok === false && j.autre === true) return { ok: false, raison: "", autre: true };
     if (j?.ok === false) return { ok: false, raison: String(j.raison ?? "Je ne peux pas créer cette image.").slice(0, 300) };

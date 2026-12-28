@@ -48,3 +48,9 @@ Le navigateur propose lui-même l'installation. Le bouton des Réglages n'appara
 - La zone d'écriture tient sur une ligne tant que le texte y tient (`autosize`, classe `ligne`), puis grandit. Au téléphone, une ligne : le choix du modèle est dans « + ».
 - Excel n'est pas affiché sous les tableaux : « mets-le en Excel » (`tableauEnExcel`, tableau repris tel quel) ou le menu « ⋯ » de la réponse.
 - `_shared/salut.ts` : pas de « Salut ! » avant une réponse quand la personne n'a pas salué.
+
+## Images et vidéos en grand
+
+Un appui sur une image (créée, trouvée ou envoyée) ou sur une vidéo envoyée l'ouvre en plein écran (`web/src/visionneuse.js`) : deux doigts ou un double appui pour zoomer, un glissement pour passer à la suivante, une flèche pour la garder. Une image garde sa forme dans la discussion.
+
+Quand Aura a décrit plusieurs idées et que la personne veut les voir, elle crée une image distincte par idée, avec son nom (`idees` dans `_shared/medias.ts`, `variantes` dans `_shared/images.ts`).
