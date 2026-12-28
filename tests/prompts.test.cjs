@@ -23,6 +23,11 @@ srv.listen(4197, async () => {
     const ouvrir = async () => { await p.click('#tabbar [data-tab="tools"]'); await p.click('#drawer [data-panel="prompts"]'); await p.waitForSelector('#prListe'); };
     await ouvrir();
     check((await p.locator('[data-copie]').count()) === 18, '18 modèles prêts à l’emploi');
+    const c = p.locator('.prompt-item').first(), haut = (await c.boundingBox()).height;
+    check(await p.isHidden('.prompt-entier') && await c.evaluate((x) => { const t = getComputedStyle(x.querySelector('.t')), d = getComputedStyle(x.querySelector('.s')); return parseFloat(t.fontSize) >= parseFloat(d.fontSize) + 3 && x.querySelector('.s').offsetHeight < 30; }), 'le titre domine, le texte tient sur une ligne');
+    await c.locator('[data-voir]').click(); check(/avis honnête\.$/.test((await c.locator('.prompt-entier p').textContent()).trim()) && await c.locator('[data-copie]').isVisible() && await c.locator('[data-voir]').getAttribute('aria-expanded') === 'true', 'l’aperçu montre le prompt entier');
+    if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/prompts-apercu.png` });
+    await c.locator('[data-voir]').click(); check(await c.locator('.prompt-entier').isHidden() && Math.abs((await c.boundingBox()).height - haut) < 1, 'l’aperçu se replie');
     await p.fill('#prQ', 'recruteur'); check((await p.locator('[data-copie]').count()) === 1, 'la recherche filtre les modèles');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/prompts.png` });
     await p.click('[data-use]'); await p.fill('#prZone textarea', 'vendeur'); await p.click('#prZone .primary');
@@ -36,7 +41,7 @@ srv.listen(4197, async () => {
     await ouvrir(); await p.click('#prLast'); check(/poste de vendeur/.test(await p.inputValue('#prZone textarea')), 'la dernière demande peut être enregistrée');
     await p.fill('#prZone [name="titre"]', 'Mon <b>entretien'); await p.click('#prZone .primary'); await p.waitForTimeout(400);
     check((await p.locator('[data-edit]').count()) === 1 && (await p.locator('#prListe b').count()) === 0, 'le prompt est enregistré, son titre affiché sans danger');
-    p.on('dialog', (d) => d.accept()); await p.click('[data-del]'); await p.waitForTimeout(400);
+    p.on('dialog', (d) => d.accept()); await p.locator('.prompt-item').first().locator('[data-voir]').click(); await p.click('[data-del]'); await p.waitForTimeout(400);
     check((await p.locator('[data-edit]').count()) === 0, 'le prompt est supprimé');
     check(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'aucun débordement sur téléphone');
     check(errors.length === 0, `aucune erreur JavaScript${errors.length ? ` (${errors[0]})` : ''}`);

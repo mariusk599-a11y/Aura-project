@@ -29,8 +29,10 @@ export const remplir = (contenu, valeurs) => contenu.replace(/\[([^\[\]\n]{1,40}
 export async function renderPrompts(body, { backend, toast, utiliser, dernier }) {
   let miens = [];
   try { miens = await backend.prompts(); } catch (e) { toast(e.message, true); }
-  const carte = (p, i, perso) => `<li class="item prompt-item"><div class="grow"><div class="t">${esc(p.titre)} <span class="tag">${p.type === 'role' ? 'Rôle' : 'Prompt'}</span></div><div class="s">${esc(p.contenu.slice(0, 140))}${p.contenu.length > 140 ? '…' : ''}</div></div>
-    <div class="row-gap"><button type="button" class="btn small primary" data-use="${perso ? 'm' : 'b'}${i}">Utiliser</button>${perso ? `<button type="button" class="btn small" data-edit="${i}">Modifier</button><button type="button" class="btn small" data-del="${i}">Supprimer</button>` : `<button type="button" class="btn small" data-copie="${i}">Personnaliser</button>`}</div></li>`;
+  // Le titre d'abord, une ligne de texte, et le prompt entier seulement quand on ouvre l'aperçu.
+  const carte = (p, i, perso) => { const id = `pr-${perso ? 'm' : 'b'}${i}`; return `<li class="item prompt-item"><div class="grow"><div class="t">${esc(p.titre)}</div><div class="s" data-court>${p.type === 'role' ? 'Rôle' : 'Prompt'} · ${esc(p.contenu.replace(/\s+/g, ' ').slice(0, 140))}</div></div>
+    <div class="row-gap"><button type="button" class="btn small" data-voir aria-expanded="false" aria-controls="${id}" aria-label="Aperçu : ${esc(p.titre)}">Aperçu</button><button type="button" class="btn small primary" data-use="${perso ? 'm' : 'b'}${i}" aria-label="Utiliser : ${esc(p.titre)}">Utiliser</button></div>
+    <div class="prompt-entier" id="${id}" hidden><p>${esc(p.contenu)}</p><div class="row-gap">${perso ? `<button type="button" class="btn small" data-edit="${i}">Modifier</button><button type="button" class="btn small" data-del="${i}">Supprimer</button>` : `<button type="button" class="btn small" data-copie="${i}">Personnaliser</button>`}</div></div></li>`; };
   const liste = (q = '') => {
     const ok = (p) => !q || `${p.titre} ${p.contenu}`.toLowerCase().includes(q.toLowerCase());
     const l = (ps, perso) => ps.map((p, i) => (ok(p) ? carte(p, i, perso) : '')).join('');
@@ -65,6 +67,7 @@ export async function renderPrompts(body, { backend, toast, utiliser, dernier })
   if (dernier) $('#prLast').onclick = () => formulaire({ titre: dernier.slice(0, 50), contenu: dernier.slice(0, 4000) });
   $('#prListe').onclick = async (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if ('voir' in d) { const li = b.closest('li'), z = li.querySelector('.prompt-entier'); z.hidden = !z.hidden; li.querySelector('[data-court]').hidden = !z.hidden; b.setAttribute('aria-expanded', String(!z.hidden)); b.textContent = z.hidden ? 'Aperçu' : 'Replier'; return; }
     if (d.use) lancer(d.use[0] === 'm' ? miens[d.use.slice(1)] : MODELES[d.use.slice(1)]);
     if (d.edit) { formulaire(miens[d.edit]); zone.scrollIntoView({ block: 'nearest' }); }
     if (d.copie) { const { titre, contenu, type } = MODELES[d.copie]; formulaire({ titre, contenu, type }); zone.scrollIntoView({ block: 'nearest' }); }
