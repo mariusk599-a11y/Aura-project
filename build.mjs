@@ -18,7 +18,7 @@ const css = await build({ entryPoints: ['web/src/style.css'], bundle: true, mini
 // 'unsafe-inline' est nécessaire au fichier unique et à l'aperçu de code (qui ajoute sa propre politique sans réseau) ;
 // le rendu des réponses échappe tout le HTML, et aucune donnée ne passe par innerHTML sans échappement.
 const csp = [
-  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "font-src 'self'", "img-src 'self' data: blob:", "media-src 'self' blob:",
+  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "font-src 'self'", "img-src 'self' data: blob:", "media-src 'self' blob:", "manifest-src 'self'",
   "connect-src https://*.supabase.co wss://*.supabase.co", "worker-src 'self' blob:", "frame-src 'self' about: data: blob:", "base-uri 'none'", "form-action 'none'", "object-src 'none'",
 ].join('; ');
 const config = `window.AURA_CONFIG = ${JSON.stringify({ supabaseUrl: url, supabaseKey: key, supabaseRegion: process.env.AURA_SUPABASE_REGION ?? fileCfg.supabaseRegion ?? '' })};`;
@@ -33,7 +33,7 @@ writeFileSync(out, html);
 if (!process.env.AURA_OUT) writeFileSync('dist/index.html', html); // page d'accueil du site (Vercel, tout hébergeur statique)
 if (!process.env.AURA_OUT) writeFileSync('dist/connexion.html', html); // lien reçu par e-mail : …/connexion?token_hash=…
 if (!process.env.AURA_OUT) { mkdirSync('dist/assets/aura', { recursive: true }); for (const f of readdirSync('web/assets/aura')) copyFileSync(`web/assets/aura/${f}`, `dist/assets/aura/${f}`); } // visuels d'Aura
-if (!process.env.AURA_OUT) for (const d of ['planetes', 'apparences', 'police']) if (existsSync(`web/assets/${d}`)) { mkdirSync(`dist/assets/${d}`, { recursive: true }); for (const f of readdirSync(`web/assets/${d}`)) copyFileSync(`web/assets/${d}/${f}`, `dist/assets/${d}/${f}`); } // décor et miniatures de la console
+if (!process.env.AURA_OUT) for (const d of ['planetes', 'apparences', 'police', 'icones']) if (existsSync(`web/assets/${d}`)) { mkdirSync(`dist/assets/${d}`, { recursive: true }); for (const f of readdirSync(`web/assets/${d}`)) copyFileSync(`web/assets/${d}/${f}`, `dist/assets/${d}/${f}`); } // décor et miniatures de la console
 console.log(`${out} : ${(html.length / 1024).toFixed(0)} Ko${url ? ' (connecté à ' + url + ')' : ' (mode hors ligne)'}`);
 
 // IA locale : module chargé seulement à l'activation (dist/ia/worker.js) + moteur ONNX servi par le site lui-même.
@@ -71,7 +71,7 @@ if (!process.env.AURA_OUT) {
 }
 
 // Politique de confidentialité : page simple, sans script.
-if (!process.env.AURA_OUT) for (const f of ['sw.js', 'confidentialite.html', 'decouvrir.html', 'robots.txt', 'sitemap.xml']) copyFileSync(`web/${f}`, `dist/${f}`);   // les trois derniers : pour être trouvé par les moteurs de recherche
+if (!process.env.AURA_OUT) for (const f of ['sw.js', 'manifest.webmanifest', 'confidentialite.html', 'decouvrir.html', 'robots.txt', 'sitemap.xml']) copyFileSync(`web/${f}`, `dist/${f}`);   // les trois derniers : pour être trouvé par les moteurs de recherche
 
 // Audit : à qui appartient une plage d'adresses IP (domaine public, iptoasn.com), lu par le serveur morceau par morceau.
 if (!process.env.AURA_OUT) { mkdirSync('dist/reseaux', { recursive: true }); for (const f of readdirSync('web/reseaux')) copyFileSync(`web/reseaux/${f}`, `dist/reseaux/${f}`); }

@@ -13,6 +13,7 @@ import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from '
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
 import { etape, perimer, preparerAccueils } from './accueils.js';
+import { zoneInstaller } from './installer.js';
 import { oublierRapports, renderRapports } from './rapports.js';
 import { renderProjet, renderProjets, renderRecherche } from './espace.js';
 import { enCadre, exemple, suivreConsole } from './cadre.js';
@@ -1447,7 +1448,7 @@ function renderSettings(body) {
   const remote = S.backend.kind === 'remote';
   body.innerHTML = `<label class="switch" ${themeLibre() ? '' : 'hidden'}><span><strong>Thème clair</strong><br><span class="s">Fond clair, plus lisible en plein soleil. Désactivez-le pour un fond sombre.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div id="zoneVoix"></div>
+    <div id="zoneVoix"></div><div id="zoneInstaller"></div>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') === 'oui' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
     ${remote && S.user?.anonymous === false ? `<label class="switch"><span><strong>Résumé du matin par e-mail</strong><br><span class="s">Nouvelles offres d’emploi, rappels et relances. Désactivé par défaut.</span></span><input type="checkbox" id="setDigest" ${S.profile.email_digest ? 'checked' : ''}></label>` : ''}
@@ -1473,7 +1474,7 @@ function renderSettings(body) {
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; localStorage.setItem('aura-theme', t); couleurs(); };
-  renderVoix($('#zoneVoix', body), optionsVoix());
+  renderVoix($('#zoneVoix', body), optionsVoix()); zoneInstaller($('#zoneInstaller', body), toast);
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
   const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };
