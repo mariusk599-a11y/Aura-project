@@ -43,3 +43,8 @@ Un relevé ne se modifie pas : il se supprime et se refait. Deux relevés du mê
 
 ### Installer Aura (`web/manifest.webmanifest`, `web/src/installer.js`)
 Le navigateur propose lui-même l'installation. Le bouton des Réglages n'apparaît que si elle est possible. Icônes : `web/assets/icones/`.
+
+## Zone d'écriture, Excel et entrée en matière
+- La zone d'écriture tient sur une ligne tant que le texte y tient (`autosize`, classe `ligne`), puis grandit. Au téléphone, une ligne : le choix du modèle est dans « + ».
+- Excel n'est pas affiché sous les tableaux : « mets-le en Excel » (`tableauEnExcel`, tableau repris tel quel) ou le menu « ⋯ » de la réponse.
+- `_shared/salut.ts` : pas de « Salut ! » avant une réponse quand la personne n'a pas salué.

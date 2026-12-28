@@ -570,7 +570,6 @@ html, body { overflow-x: hidden; }
 figure.code figcaption { flex-wrap: wrap; } .code-actions { flex-wrap: wrap; }
 .creation-zone { padding: 12px; display: grid; gap: 10px; } .creation-zone p { margin: 0; } .creation-zone canvas { display: block; width: 100%; height: 280px; border-radius: 10px; background: #111a28; touch-action: none; cursor: grab; } .creation-zone audio { width: 100%; }
 figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summary { cursor: pointer; padding: 10px 12px; font-size: 13px; color: #9fb0c8; }
-.table-actions { margin: -4px 0 12px; } .table-actions button { min-height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 13px; } .table-actions button:hover { background: var(--surface-2); color: var(--text); }
 
 /* Écran « Document » : lire, traduire, corriger, convertir */
 .cap-large { grid-column: 1 / -1; }
@@ -588,7 +587,7 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 .fa-deux { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; align-items: end; }
 .fa-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
 .fa-ligne legend { padding: 0 6px; color: var(--muted); font-size: 13px; } .fa-ligne label { min-width: 0; font-size: 14px; } .fa-ligne label:first-of-type { grid-column: 1 / -1; }
-.fa-total { font-size: 20px; font-weight: 700; } .fa-doc { overflow-wrap: anywhere; } .fa-doc table { overflow-wrap: normal; word-break: normal; } .fa-doc .table-actions { display: none; }
+.fa-total { font-size: 20px; font-weight: 700; } .fa-doc { overflow-wrap: anywhere; } .fa-doc table { overflow-wrap: normal; word-break: normal; }
 .fa-doc table { font-size: 14px; } .fa-doc th, .fa-doc td { padding-left: 8px; padding-right: 8px; } .fa-doc td:nth-child(n+3) { white-space: nowrap; }
 .dock-meta .toggle { white-space: nowrap; } #input::placeholder { white-space: nowrap; }
 /* Choix du modèle et de la voix */
@@ -775,10 +774,12 @@ body:has(#aura:is([data-state="listening"], [data-state="speaking"])) .composer:
 .fleche[hidden], .en-edition .fleches, body:not(.en-conversation) .fleches { display: none; } .fleche svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #basBtn.neuve::after { content: ""; position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; border: 2px solid var(--bg); border-radius: 50%; background: var(--accent); }
 .app > .fleches, body.pinned .app > .fleches { width: auto; max-width: none; margin: 0; }
-/* On remonte pour lire : la zone d'écriture se réduit à une ligne ; un toucher la rouvre. */
-.compact .composer:not(.rec), .compact .neuf .composer:not(.rec) { flex-wrap: nowrap; padding: 2px 6px; }
-.compact .composer:not(.rec) > textarea { order: 0; flex: 1; height: 42px !important; min-height: 42px; padding: 9px 10px; overflow: hidden; white-space: nowrap; }
-.compact .composer:not(.rec) > :not(textarea, .send-btn), .compact :is(.dock-meta, .dock-choix, .suggestion, .etapes) { display: none !important; }
+/* Vide ou courte, la zone d'écriture tient sur une ligne ; en remontant pour lire, un long brouillon s'y replie aussi. */
+.composer.ligne.ligne:not(.rec), .neuf[data-theme] .composer.ligne:not(.rec) { flex-wrap: nowrap; padding: 4px 6px; }
+.composer.ligne:not(.rec) > textarea { order: 0; flex: 1 1 0; min-width: 0; height: 46px; min-height: 46px; padding: 10px 6px; overflow: hidden; }
+.compact .composer.ligne > textarea { white-space: nowrap; text-overflow: ellipsis; } .compact :is(.dock-meta, .dock-choix, .suggestion, .etapes) { display: none !important; }
+@media (max-width: 560px) { .composer.ligne > .modele-btn { display: none; } }
+.composer.ligne:not(.rec):has(textarea:placeholder-shown):has(#oralBtn:not([hidden])) > .send-btn:not(.stop) { display: none; } .dock:has(#contextRow .piece) .composer.ligne > .send-btn { display: inline-grid !important; }
 /* Pendant une sélection, seul le message commencé peut être sélectionné : elle ne saute plus à toute la conversation. */
 body.selection * { user-select: none; -webkit-user-select: none; } body.selection .zone-choisie, body.selection .zone-choisie * { user-select: text; -webkit-user-select: text; }
 .choix-texte { padding: 4px 2px 24px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; line-height: 1.65; user-select: text; -webkit-user-select: text; } .choix-bas { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0; background: var(--bg); } .choix-bas .btn { flex: 1; justify-content: center; }

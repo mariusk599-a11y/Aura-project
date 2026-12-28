@@ -91,7 +91,7 @@ export function renderMarkdown(md, sourceCount = 0) {
       i += 2;
       const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(row(lines[i++]));
-      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${cell(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_h, k) => `<td>${cell(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="table-actions"><button type="button" data-act="excel">Télécharger en Excel</button></p>`);
+      out.push(`<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${cell(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${head.map((_h, k) => `<td>${cell(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
       continue;
     }
     const h = /^(#{1,4})\s+(.+)$/.exec(line);

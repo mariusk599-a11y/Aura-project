@@ -206,7 +206,7 @@ function barreMicro(etat) {
   const on = ['opening', 'listening', 'transcribing'].includes(etat), b = $('#recBar'), w = $('#recWave');
   $('#micBtn').setAttribute('aria-pressed', String(etat === 'opening' || etat === 'listening'));
   $('#micBtn').setAttribute('aria-label', on ? 'Terminer le message vocal' : 'Dicter votre question');
-  $('#composer').classList.toggle('rec', on); b.hidden = !on; b.dataset.etat = etat;
+  $('#composer').classList.toggle('rec', on); b.hidden = !on; b.dataset.etat = etat; if (!on) autosize();
   if (etat === 'opening' || (on && !w.children.length)) { $('#recTime').textContent = '0:00'; w.innerHTML = '<i></i>'.repeat(32); }
   if (on) $('#stateLabel').textContent = '';
   $('#recState').textContent = etat === 'listening' ? 'Je vous écoute' : '';
@@ -221,9 +221,14 @@ async function lirePhrase() {
   speaker.stop(); S.avantDictee = ''; S.lecture = true;
   try { await dictation.start({ silenceMs: 1500, courtMs: 2200, attenteMs: 25000, maxMs: 30000 }); } catch (e) { toast(e.message, true); } finally { S.lecture = false; }
 }
-/** La case grandit avec le texte. Clavier ouvert, l'écran utile est coupé en deux : 40 % ne laissaient que quatre lignes. */
+/** Vide ou courte, la case tient sur une seule ligne ; dès la deuxième, le texte prend toute la largeur et elle grandit avec lui. Clavier ouvert, l'écran utile est coupé en deux : 40 % ne laissaient que quatre lignes. */
 function autosize() {
-  const el = $('#input'), c = $('#composer'), haut = el.scrollTop; if (document.body.classList.contains('compact')) return; el.style.height = 'auto';
+  const el = $('#input'), c = $('#composer'), haut = el.scrollTop, compact = document.body.classList.contains('compact');
+  c.classList.add('ligne'); el.style.height = 'auto';   // mesurée d'abord sur une ligne, entre les boutons
+  // Sans menu « + » (ancien accueil), le choix du modèle garde sa place sous le texte.
+  const place1 = document.documentElement.classList.contains('neuf') || $('#modelBtn').hidden || innerWidth > 560;
+  if (compact || place1 && el.scrollHeight <= 52) { if (!compact) c.classList.remove('grand'); else el.scrollTop = 0; $('#grandBtn').hidden = true; return; }
+  c.classList.remove('ligne');
   const besoin = el.scrollHeight, long = besoin > 120; if (!long) c.classList.remove('grand');
   const grand = c.classList.contains('grand'), autour = $('.dock').offsetHeight - el.offsetHeight, place = innerHeight - autour - 12, b = $('#grandBtn');
   el.style.height = `${grand ? Math.max(120, place) : Math.min(besoin, Math.max(innerHeight * 0.5, 150), Math.max(120, place))}px`; el.scrollTop = haut;
@@ -568,6 +573,8 @@ function fabriquerDocument(format, texte, titre, soin = false, modele) {
     toast('Fichier prêt dans vos téléchargements.');
   } catch (e) { toast(e.message, true); }
 }
+/** Les tableaux de la réponse ; ceux d'un fichier préparé ont déjà leurs propres boutons. */
+const tableauxDe = (li) => [...li.querySelectorAll('.body .table-wrap table')].filter((t) => !t.closest('.fichier, .docu'));
 async function donnerCreation(act, btn, li, block) {
   try {
     if (act === 'telecharger') donner(block.code, nomFichier(block));
@@ -575,7 +582,7 @@ async function donnerCreation(act, btn, li, block) {
     if (act === 'zip') donner(archive(li._blocks.filter((b) => !b.objet && !b.musique)), 'aura-projet.zip');
     if (act === 'word' || act === 'pdf') return fabriquerDocument(act, texteDocument(li), titreDe(li), true, li.querySelector('.fichier')?.dataset.style);
     if (act === 'pptx') { const t = titreDe(li); donner(versPptx(li._text), `${nomSur(t.replace(/\//g, '-'))}.pptx`, 'application/vnd.openxmlformats-officedocument.presentationml.presentation'); }
-    if (act === 'excel') { const t = btn.closest('p').previousElementSibling.querySelector('table'); donner(versXlsx([{ nom: 'Tableau', lignes: [...t.rows].map((r) => [...r.cells].map((c) => c.innerText)) }]), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
+    if (act === 'excel') { const t = tableauxDe(li); donner(versXlsx(t.map((x, i) => ({ nom: t.length > 1 ? `Tableau ${i + 1}` : 'Tableau', lignes: [...x.rows].map((r) => [...r.cells].map((c) => c.innerText)) }))), `${nomSur(titreDe(li).replace(/\//g, '-'))}.xlsx`); }
     if (act === 'stl') donner(versStl(block.objet), `${nomSur(block.objet.titre)}.stl`, 'model/stl');
     if (act === 'obj') donner(versObj(block.objet), `${nomSur(block.objet.titre)}.obj`);
     if (act === 'midi') donner(versMidi(block.musique), `${nomSur(block.musique.titre)}.mid`, 'audio/midi');
@@ -610,7 +617,7 @@ function fillAssistant(li, text, sources, final) {
     const canListen = 'speechSynthesis' in window;
 const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act="${act}" aria-label="${nom}" title="${nom}"${plus}>${dessin}</button>`;
     // Une seule ligne d'icônes ; le reste s'ouvre avec « ⋯ ». Une présentation montre tout de suite son fichier.
-    const suite = [['choisir', 'Choisir un passage'], aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
+    const suite = [['choisir', 'Choisir un passage'], aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], tableauxDe(li).length > 0 && ['excel', 'Excel'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
     acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${canListen ? bouton('listen', 'Écouter', ICON.play, ' aria-pressed="false"') : ''}${li.previousElementSibling?.matches('.msg.user') ? bouton('regenerer', 'Régénérer la réponse', ICON.retry) : ''}${bouton('partager', 'Partager', ICON.share)}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
     acts.hidden = false;
     surveillerLongueur(li, body, false);
@@ -640,7 +647,7 @@ function poserEnHaut(li) {
 function compacter(oui) {
   const b = document.body.classList; if (oui === b.contains('compact') || oui && (S.oral || dictation.active || document.querySelector('.edition-zone'))) return;
   if (oui && document.activeElement === $('#input')) { if (matchMedia('(hover: hover)').matches) return; $('#input').blur(); }
-  b.toggle('compact', oui); defil.montee = 0; if (!oui) autosize();
+  b.toggle('compact', oui); defil.montee = 0; autosize();
 }
 function surveillerDefilement() {
   const t = $('#thread'); let geste = 0; for (const g of ['touchmove', 'wheel', 'keydown', 'pointerdown']) t.addEventListener(g, () => { geste = Date.now(); if (defil.place && g !== 'pointerdown') defil.place = null; }, { passive: true });

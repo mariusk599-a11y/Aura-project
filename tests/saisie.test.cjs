@@ -12,7 +12,8 @@ srv.listen(4311, async () => {
     await p.goto('http://localhost:4311/'); await p.waitForSelector('#input'); await p.waitForTimeout(700);
     const photo = async (n) => { if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/${n}.png` }); };
     const h = () => p.evaluate(() => document.querySelector('#input').offsetHeight), long = 'Bonjour Aura, voici mon projet avec toutes mes idées pour bien expliquer ce que je veux. '.repeat(9);
-    await p.click('#input'); const vide = await h(); check(!(await p.locator('#grandBtn').isVisible()), 'case vide : pas de bouton « agrandir »');
+    await p.click('#input'); const vide = await h(); check(!(await p.locator('#grandBtn').isVisible()), 'case vide : pas de bouton « agrandir »'); check(await p.evaluate(() => { const y = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top + r.height / 2; }, i = document.querySelector('#input'); return document.querySelector('#composer').offsetHeight < 62 && ['#attachBtn', '#micBtn', '#oralBtn'].every((q) => Math.abs(y(q) - y('#input')) < 4) && i.scrollHeight <= i.clientHeight + 1; }), 'vide : une seule ligne, texte et boutons côte à côte'); await photo('saisie-vide');
+    const tailles = []; for (const n of [1, 2, 3, 4]) { await p.fill('#input', Array(n).fill('ligne').join('\n')); tailles.push(await h()); if (n === 2) await photo('saisie-deux'); } check(tailles.every((x, i) => !i || x > tailles[i - 1]), `elle s’ouvre ligne après ligne (${tailles.join(' → ')})`);
     await p.fill('#input', long); check(await h() > vide * 4, 'un long message agrandit la case');
     await p.setViewportSize({ width: 384, height: 420 }); await p.waitForTimeout(250); await photo('saisie-clavier');
     check(await h() >= 200, `clavier ouvert : au moins 200 points de haut, contre 168 avant (${await h()})`);

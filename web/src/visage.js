@@ -90,7 +90,7 @@ export function appliquer(id) {
   const essai = apercu(), a = choisie(essai?.id ?? valeur, essai?.nuit ?? estLaNuit());
   if (!essai && !enCadre) { garder('aura-apparence', a.id); garder('aura-apparence-valeur', personnel(valeur) ? JSON.stringify(valeur) : valeur); }
   const cle = JSON.stringify([a.id, a.reglages]), change = cle !== cleActuelle || !racine.dataset.apparence; cleActuelle = cle; actuel = a;
-  racine.dataset.apparence = a.id; racine.dataset.famille = a.scene ? (estNuit(a.scene) ? 'nuit' : 'ciel') : 'simple'; racine.classList.toggle('neuf', a.id !== 'actuelle');
+  racine.dataset.apparence = a.id; racine.dataset.famille = a.scene ? (estNuit(a.scene) ? 'nuit' : 'ciel') : 'simple'; racine.classList.toggle('neuf', a.id !== 'actuelle'); dispatchEvent(new Event('resize'));
   couleurs(); if (change) { disposer(); animer(); }
   if (change) actualiserMeteo();
   options.moteur?.taire(a.id !== 'actuelle');

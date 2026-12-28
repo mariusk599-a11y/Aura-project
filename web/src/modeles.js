@@ -30,7 +30,7 @@ export function feuille(titre, remplir) {
 /** Carte à choix unique : nom, courte explication, étiquette. */
 export const carteChoix = (groupe, valeur, coche, nom, detail, etiquette = '') => `<label class="choix"><input type="radio" name="${groupe}" value="${esc(valeur)}" ${coche ? 'checked' : ''}><span class="choix-t"><strong>${esc(nom)}</strong><small>${esc(detail)}</small></span>${etiquette ? `<span class="choix-e">${esc(etiquette)}</span>` : ''}</label>`;
 
-function peindreBouton() { const b = document.querySelector('#modelBtn'); b.querySelector('b').textContent = actuel().nom + (exclusif() ? ' · seul' : ''); b.setAttribute('aria-label', `Modèle d’IA : ${b.textContent.trim()}. Changer de modèle`); b.hidden = liste.length < 2; }
+function peindreBouton() { const b = document.querySelector('#modelBtn'); b.querySelector('b').textContent = actuel().nom + (exclusif() ? ' · seul' : ''); b.setAttribute('aria-label', `Modèle d’IA : ${b.textContent.trim()}. Changer de modèle`); b.hidden = liste.length < 2; dispatchEvent(new Event('resize')); }
 
 /** Le vrai nom du modèle qui a écrit la dernière réponse : montré seulement dans le menu, jamais dans la discussion. */
 let dernier = '';
@@ -54,7 +54,7 @@ export function ouvrirModeles(admin = false) {
     regler();
   });
   d.classList.add('menu-modeles');
-  const b = document.querySelector('#modelBtn').getBoundingClientRect(), large = d.offsetWidth;
+  const bouton = document.querySelector('#modelBtn'), b = (bouton.offsetWidth ? bouton : document.querySelector('#composer')).getBoundingClientRect(), large = d.offsetWidth;
   d.style.left = `${Math.max(12, Math.min(b.left, innerWidth - large - 12))}px`; d.style.bottom = `${Math.max(12, innerHeight - b.top + 8)}px`; d.style.maxHeight = `${Math.max(220, b.top - 20)}px`;
   return d;
 }

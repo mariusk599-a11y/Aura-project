@@ -170,12 +170,20 @@ function suiteFichier(t: string, echanges: Msg[]): DemandeFichier | null {
   return null;
 }
 const ENVOIE = /^(?:(?:oui|ok|okay|d'accord|vas-y|alors|bon|stp|svp)[ ,]+)*(?:envoi\w*|donne\w*|livre\w*|genere\w*|cree\w*|fais|remets?|telecharge\w*|je (?:le |la )?veux)(?:[- ](?:le|la|les|moi|me|m'|nous|ca|cela|maintenant|stp|svp|en|word|pdf|fichier|un|le fichier)\b)*[ .!]*$/;
+/** « Mets-le en Excel », « je veux ce tableau en Excel » : le tableau qu'Aura vient d'écrire, tel quel, sans le faire réécrire. */
+const DU_TABLEAU = /\b(?:ca|cela|ceci|it|this|that|them)\b|\bce(?:s|t|tte)? (?:tableaux?|plan|planning|liste|donnees|budget|calendrier|reponse)\b|\b(?:le|les|du|des) tableaux?\b(?! (?:de|des|du|d'|avec|pour|sur)\b)|\bthe tables?\b|\b(?:le|la|les)(?:[- ]moi)? (?:en|dans|sous|sur|au)\b|\b(?:me|nous) (?:le|la|les)\b/;
+function tableauEnExcel(t: string, echanges: Msg[]): DemandeFichier | null {
+  if (!/\b(?:excel|xlsx?|tableur)\b/.test(t) || t.split(" ").length > 16 || EXPLIQUE.test(t) || NOUVEAU.test(t) || CHANGE.test(t) || t.split(" ").length > 3 && !DU_TABLEAU.test(t)) return null;
+  const lignes = echanges.filter((m) => m.role === "assistant").slice(-3).filter((m) => !aUnFichier(m.content)).map((m) => (m.content.match(/(?:^[ \t]*\|.+\|[ \t]*(?:\n|$)){3,}/gm) ?? []).map((x) => x.trim())).filter((x) => x.length).at(-1);
+  return lignes ? { format: "xlsx", source: lignes.join("\n\n"), convertir: true } : null;
+}
 /** Ce que la personne veut comme fichier, et à partir de quoi. Null : ce n'est pas une demande de fichier. */
 export function demandeFichier(message: string, echanges: Msg[] = []): DemandeFichier | null {
   const t = plat(message); if (t.length > 1500) return null;
   if ((demandeModele(message) || demandePlusieurs(message)) && !A_MOI.test(t)) { const f = VISE.exec(t); return { format: f ? format(f[1]) : "docx", source: null, convertir: false, modele: demandeModele(message) }; }
   if (demandeRefaire(message, echanges)) { const f = VISE.exec(t), a = echanges.filter((m) => m.role === "assistant").slice(-6), remis = a.filter((m) => aUnFichier(m.content)).at(-1), bon = a.filter((m) => aUnFichier(m.content) && !estCreux(m.content)).at(-1); return { format: format(f?.[1] ?? BLOC.exec(remis?.content ?? "")?.[1] ?? ""), source: bon?.content ?? null, convertir: false, refaire: true }; }
   const suite = suiteFichier(t, echanges); if (suite) return suite;
+  const tableau = tableauEnExcel(t, echanges); if (tableau) return tableau;
   const vise = VISE.exec(t), court = t.split(" ").length <= 14, aura = echanges.filter((m) => m.role === "assistant"), derniere = aura.at(-1)?.content ?? "";
   const document = aura.slice(-6).filter((m) => estDocument(m.content)).at(-1)?.content ?? null;
   const change = CHANGE.test(t.replace(/\b(?:sans attendre|sans tarder)\b/g, ""));
