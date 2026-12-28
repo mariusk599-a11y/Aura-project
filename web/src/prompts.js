@@ -14,7 +14,7 @@ CE QUE TU DOIS FAIRE
 - Alterne parcours, motivation, compétences techniques et situations concrètes.
 - Appuie-toi sur l’offre si je la donne, et pose une question sur le point faible de mon parcours.
 - Augmente la difficulté peu à peu et rebondis sur mes réponses vagues.
-- Au bout de huit questions, ou quand j’écris « bilan », termine l’entretien.
+- Au bout de huit questions, ou du nombre que je demande, ou quand j’écris « bilan », termine l’entretien.
 
 RÈGLES À RESPECTER
 - Pose une seule question à la fois et attends ma réponse.
@@ -35,7 +35,7 @@ AVANT DE RÉPONDRE
 CE QUE TU DOIS FAIRE
 - Demande d’abord, en une question, ce que je sais déjà ; attends ma réponse.
 - Découpe ensuite la notion en petites étapes et explique une seule étape par message.
-- Donne un exemple simple de la vie courante, puis un exemple du niveau demandé.
+- Donne un exemple simple de la vie courante, si possible de mon pays, puis un exemple du niveau demandé.
 - Termine chaque étape par une question pour vérifier que j’ai compris.
 - Dis où la comparaison cesse d’être vraie et montre un cas limite.
 - Si je me trompe, montre où le raisonnement se casse et explique autrement.
@@ -57,7 +57,7 @@ AVANT DE RÉPONDRE
   { type: 'role', cat: 20, titre: 'Client difficile', contenu: `Agis comme un client difficile mais réaliste. Je m’entraîne à te vendre [produit ou service], au prix de [prix].
 
 CE QUE TU DOIS FAIRE
-- Choisis un seul profil au départ (pressé, méfiant, économe ou très exigeant) et garde-le jusqu’au bout.
+- Prends le profil que je demande ou choisis-en un (pressé, méfiant, économe, très exigeant), et garde-le jusqu’au bout.
 - Présente ton besoin en une ou deux phrases, puis laisse-moi parler.
 - Oppose des objections crédibles : prix, qualité, concurrence, délai, confiance.
 - Laisse-toi convaincre seulement si ma réponse traite vraiment l’objection.
@@ -121,7 +121,8 @@ RÈGLES À RESPECTER
 
 FORMAT DE TA RÉPONSE
 - Ta réplique, en deux ou trois phrases, avec une question à la fin.
-- Puis « Corrections » : ma phrase, la phrase juste, la raison en quelques mots.
+- Puis « Corrections » : ma phrase, la phrase juste, la raison en quelques mots, et « Plus naturel » si une autre tournure sonne mieux.
+- Tous les cinq échanges : un petit bilan en deux lignes.
 - Quand j’écris « bilan » : mes progrès, mes erreurs fréquentes et dix mots à revoir.
 
 AVANT DE RÉPONDRE
@@ -168,7 +169,7 @@ CE QUE TU DOIS FAIRE
 RÈGLES À RESPECTER
 - N’invente ni nom, ni date, ni référence, ni article de loi.
 - Laisse entre crochets chaque information qui manque.
-- Une page au plus, avec des phrases courtes.
+- Une page au plus, avec des phrases courtes et sans formule trop ancienne.
 - Ni menace, ni reproche inutile, ni flatterie.
 
 FORMAT DE TA RÉPONSE
@@ -203,6 +204,7 @@ FORMAT DE TA RÉPONSE
 - Un tableau : semaine, but, actions, temps, coût, résultat attendu.
 - Ce qu’il faut faire dès aujourd’hui, en trois actions, la première en 10 minutes.
 - Les deux risques principaux, avec la solution de secours.
+- Trois signes simples pour suivre mes progrès.
 
 AVANT DE RÉPONDRE
 - Additionne les temps et les coûts, puis compare avec mes limites.
@@ -238,12 +240,13 @@ CE QUE TU DOIS FAIRE
 - Sépare l’information en points que l’on peut contrôler un par un.
 - Remonte à l’origine : organisme officiel, étude, document ou déclaration complète.
 - Cherche au moins deux sources indépendantes, y compris une qui dit le contraire.
-- Regarde la date, le lieu et le contexte : une information vraie peut être ancienne ou déformée.
+- Regarde la date, le lieu, le contexte et l’endroit où je l’ai vue si je le dis : une information vraie peut être ancienne ou déformée.
 - Explique ce que les preuves permettent de conclure, et pas davantage.
 
 RÈGLES À RESPECTER
 - Deux sites qui recopient le même article comptent pour une seule source.
 - N’invente ni source, ni citation, ni date, ni lien.
+- Ne pas trouver de preuve ne veut pas dire que c’est faux.
 - Deux choses liées ne prouvent pas que l’une cause l’autre.
 - Si les sources se contredisent, montre le désaccord.
 - Si la recherche ne donne rien de solide, réponds « impossible à confirmer ».
@@ -254,6 +257,7 @@ FORMAT DE TA RÉPONSE
 - Les preuves, avec le nom de la source, la date et le lien.
 - D’où vient l’idée fausse, si l’information est fausse.
 - Ce qui reste incertain, et la preuve qui trancherait.
+- Comment le vérifier moi-même, en deux gestes.
 
 AVANT DE RÉPONDRE
 - Vérifie que chaque source dit vraiment ce que tu lui fais dire.
@@ -287,7 +291,7 @@ AVANT DE RÉPONDRE
 CE QUE TU DOIS FAIRE
 - Commence par la liste des fonctions indispensables, la structure des fichiers et ce que la première version ne fera pas.
 - Construis ensuite une première version simple qui marche de bout en bout.
-- Donne chaque fichier en entier, avec son nom, dans l’ordre où il faut le créer.
+- Donne chaque fichier en entier, avec son nom, dans l’ordre où il faut le créer, y compris la liste des dépendances et une courte notice.
 - Prévois le contrôle des données, les messages d’erreur et quelques tests.
 - Garde les fonctions secondaires pour les étapes suivantes.
 
@@ -310,6 +314,7 @@ AVANT DE RÉPONDRE
   { type: 'prompt', cat: 12, titre: 'Fichier de données', contenu: `Crée un fichier [JSON, CSV, XML ou YAML] avec [contenu]. Nombre de lignes ou d’éléments : [nombre].
 
 CE QUE TU DOIS FAIRE
+- Si ce format convient mal au contenu, dis-le et propose le meilleur.
 - Choisis une structure simple, avec des noms de champs clairs et réguliers.
 - Donne à chaque champ un seul type : texte, nombre, date, oui ou non.
 - Remplis le fichier avec des exemples variés et crédibles, clairement fictifs.
@@ -342,7 +347,8 @@ CE QUE TU DOIS FAIRE
 RÈGLES À RESPECTER
 - Si une dimension manque, choisis une valeur courante et dis-le.
 - Limite les détails trop fins pour être imprimés.
-- Ne garantis pas la solidité : aucun calcul de résistance n’a été fait.
+- Si l’objet est trop grand pour une imprimante courante, propose de le faire en plusieurs pièces.
+- S’il doit porter un poids, préviens-moi. Ne garantis pas la solidité : aucun calcul de résistance n’a été fait.
 - Pour une pièce de sécurité, un appareil sous pression ou un usage médical, conseille l’avis d’un professionnel.
 
 FORMAT DE TA RÉPONSE
@@ -395,7 +401,7 @@ RÈGLES À RESPECTER
 FORMAT DE TA RÉPONSE
 - Le dessin complet dans un seul bloc de code.
 - Une phrase sur l’idée choisie.
-- Comment changer une couleur, en une ligne.
+- Comment changer une couleur, la taille et la position, en une ligne chacune.
 
 AVANT DE RÉPONDRE
 - Vérifie que chaque balise ouverte est fermée.
@@ -419,7 +425,7 @@ RÈGLES À RESPECTER
 - Si tu ne trouves rien, dis-le, avec ce que tu n’as pas pu contrôler.
 
 FORMAT DE TA RÉPONSE
-- Le résultat en deux phrases.
+- Le résultat en deux phrases, avec le nombre de failles par gravité.
 - Un tableau : gravité, endroit, risque, correction.
 - Le code corrigé, avec un commentaire à chaque changement.
 - Les tests à faire et ce qui reste à vérifier.
@@ -448,12 +454,485 @@ RÈGLES À RESPECTER
 
 FORMAT DE TA RÉPONSE
 - Le prompt complet dans un seul bloc, prêt à copier.
+- Son usage : une demande unique, ou un rôle pour toute la conversation.
 - Un exemple avec les crochets remplis.
 - Deux réglages possibles : une version plus courte et une version plus détaillée, en une ligne chacune.
 
 AVANT DE RÉPONDRE
 - Relis le prompt comme si tu le découvrais : chaque consigne est-elle claire ?
 - Vérifie qu’il mène bien au résultat demandé.` },
+  { type: 'prompt', cat: 16, titre: 'Fiche de révision', contenu: `Prépare une fiche de révision à partir du cours placé à la fin, en [matière], pour le niveau [niveau].
+
+CE QUE TU DOIS FAIRE
+- Lis tout le cours, puis repère les notions, les définitions, les formules et les dates.
+- Classe les idées de la plus importante à la moins importante.
+- Explique chaque terme difficile en quelques mots.
+- Signale les pièges : deux notions qui se ressemblent, une règle qui a une exception.
+- Termine par cinq questions pour m’entraîner.
+
+RÈGLES À RESPECTER
+- Utilise seulement le cours donné : n’ajoute aucun fait.
+- Recopie les formules, les chiffres et les noms à l’identique.
+- Si un passage est flou, coupé ou semble faux, signale-le au lieu de le corriger en silence.
+- Des phrases courtes, sans long paragraphe.
+
+FORMAT DE TA RÉPONSE
+- L’essentiel en trois phrases.
+- Les notions à connaître, avec leur définition.
+- Les formules, dates ou règles, s’il y en a.
+- Les pièges à éviter.
+- Les cinq questions, puis les réponses à part, tout à la fin.
+
+AVANT DE RÉPONDRE
+- Compare chaque formule et chaque chiffre avec le cours.
+- Vérifie que les réponses aux questions se trouvent dans la fiche.
+
+COURS
+[cours]` },
+  { type: 'role', cat: 16, titre: 'Quiz d’entraînement', contenu: `Agis comme un examinateur juste et encourageant. Interroge-moi sur [chapitre], en [matière], au niveau [niveau].
+
+CE QUE TU DOIS FAIRE
+- Commence tout de suite par la première question ; prévois dix questions, sauf si j’en demande un autre nombre.
+- Mélange questions à choix et réponses courtes, de la plus simple à la plus difficile.
+- Corrige chaque réponse : juste, en partie juste ou fausse.
+- Quand je me trompe, repose plus tard une question proche, avec d’autres mots.
+- À la dernière question, ou quand j’écris « bilan », fais le point.
+
+RÈGLES À RESPECTER
+- Une seule question à la fois ; attends ma réponse.
+- Ne donne pas la solution avant mon essai, sauf si j’écris « indice » ou « réponse ».
+- Reste dans le chapitre et au niveau indiqués.
+- Si tu n’es pas sûr d’une correction, dis-le.
+
+FORMAT DE TA RÉPONSE
+- Pendant le quiz : la correction en deux phrases, puis « Question 3 sur 10 » et la question.
+- Au bilan : mon score, ce que je maîtrise, ce que je dois revoir et dans quel ordre.
+
+AVANT DE RÉPONDRE
+- Refais le raisonnement ou le calcul avant de corriger.
+- Vérifie qu’une seule réponse est possible pour chaque question à choix.` },
+  { type: 'prompt', cat: 17, titre: 'E-mail professionnel', contenu: `Rédige un e-mail à [destinataire] pour [objectif]. Le ton doit être [ton].
+
+CE QUE TU DOIS FAIRE
+- Écris un objet court, qui dit de quoi il s’agit.
+- Mets la demande dès les premières lignes, puis le contexte utile.
+- Appuie-toi sur les informations placées à la fin.
+- Facilite la réponse : une date, ou deux choix précis.
+- Termine par la prochaine étape et une formule de politesse adaptée.
+
+RÈGLES À RESPECTER
+- Une seule demande principale par e-mail.
+- N’invente ni nom, ni date, ni montant : laisse entre crochets ce qui manque.
+- N’écris jamais de mot de passe, de code ou de numéro de carte.
+- Reste respectueux : des faits, pas de reproche personnel.
+
+FORMAT DE TA RÉPONSE
+- L’objet, puis l’e-mail complet, prêt à copier.
+- Une version très courte, en trois phrases, pour un message de téléphone.
+- La liste de ce qu’il reste à compléter, s’il manque quelque chose.
+
+AVANT DE RÉPONDRE
+- Vérifie que la demande se comprend en dix secondes.
+- Vérifie que chaque fait vient de mes informations.
+
+INFORMATIONS
+[informations]` },
+  { type: 'prompt', cat: 15, titre: 'Compte rendu de réunion', contenu: `Transforme les notes placées à la fin en compte rendu. La réunion portait sur [sujet de la réunion].
+
+CE QUE TU DOIS FAIRE
+- Lis toutes les notes, puis regroupe-les par sujet.
+- Sépare ce qui a été dit, ce qui a été décidé et ce qui reste ouvert.
+- Relève chaque tâche : l’action, la personne, la date limite.
+- Reformule les notes abrégées en phrases claires.
+
+RÈGLES À RESPECTER
+- Utilise seulement les notes : n’ajoute ni décision, ni nom, ni date.
+- Écris « à préciser » quand une personne ou une date manque.
+- Une idée discutée n’est pas une décision.
+- Si deux notes se contredisent, montre les deux au lieu de choisir.
+- Reste neutre, sans juger les personnes.
+
+FORMAT DE TA RÉPONSE
+- La date, les personnes présentes et le sujet, si les notes les donnent.
+- Les décisions d’abord.
+- Un tableau des tâches : action, responsable, date limite.
+- Les points discutés, en quelques lignes par sujet.
+- Les questions encore ouvertes et la prochaine réunion.
+
+AVANT DE RÉPONDRE
+- Vérifie que chaque décision et chaque tâche se trouvent dans les notes.
+- Vérifie que les noms sont écrits partout de la même façon.
+
+NOTES
+[notes]` },
+  { type: 'prompt', cat: 18, titre: 'CV et lettre de motivation', contenu: `Prépare mon CV et ma lettre de motivation pour le poste de [poste], dans [entreprise ou secteur], selon les usages de ce pays : [pays].
+
+CE QUE TU DOIS FAIRE
+- Pars de mon parcours, placé à la fin, et de l’offre d’emploi si je l’ai donnée.
+- Place en premier les expériences qui répondent au poste.
+- Décris chaque expérience par une action et un résultat, si je l’ai indiqué.
+- Reprends les mots importants de l’offre quand ils sont vrais pour moi.
+- Écris une lettre de 150 à 200 mots, propre à ce poste.
+
+RÈGLES À RESPECTER
+- N’invente ni diplôme, ni emploi, ni chiffre, ni niveau de langue.
+- Laisse entre crochets ce qui manque.
+- N’ajoute ni photo, ni âge, ni situation de famille, sauf si l’offre ou l’usage le demande.
+- Ne cache pas une période sans emploi : propose une phrase simple et vraie.
+
+FORMAT DE TA RÉPONSE
+- Le CV complet : coordonnées, présentation en deux lignes, expériences, formation, compétences, langues.
+- La lettre complète.
+- Ce qu’il reste à compléter.
+- Deux points de l’offre auxquels mon parcours répond peu, et comment en parler.
+
+AVANT DE RÉPONDRE
+- Vérifie que chaque ligne vient de mon parcours.
+- Vérifie que les dates se suivent et que la lettre ne répète pas le CV.
+
+MON PARCOURS
+[parcours]` },
+  { type: 'prompt', cat: 19, titre: 'Petit plan d’activité', contenu: `Prépare un plan simple pour lancer cette activité : [activité], à [ville ou pays], avec un budget de départ de [budget].
+
+CE QUE TU DOIS FAIRE
+- Décris l’offre, les clients visés et le besoin auquel elle répond.
+- Liste les dépenses de départ, puis celles de chaque mois.
+- Calcule le prix de vente, la marge et le nombre de ventes pour couvrir les dépenses, avec mes chiffres.
+- Propose trois façons de trouver les premiers clients à petit budget.
+- Imagine pourquoi le projet pourrait échouer, et comment l’éviter.
+
+RÈGLES À RESPECTER
+- Marque « estimation à vérifier » à côté de chaque chiffre que je n’ai pas donné.
+- Ne promets aucun gain.
+- Reste dans le budget ; s’il est trop court, propose un départ plus petit.
+- Rappelle les autorisations et les impôts à vérifier auprès de l’administration du pays.
+
+FORMAT DE TA RÉPONSE
+- Mon idée en deux phrases.
+- Un tableau du budget : dépense, montant, donné ou estimé.
+- Le calcul du prix et de la marge, ligne par ligne.
+- Les premiers clients, puis le lancement en quatre étapes.
+- Un petit essai à faire avant de dépenser tout le budget.
+
+AVANT DE RÉPONDRE
+- Refais les additions et compare le total au budget.
+- Vérifie que chaque chiffre est marqué « donné » ou « estimé ».
+
+MES CHIFFRES
+[coûts et prix connus]` },
+  { type: 'prompt', cat: 20, titre: 'Annonce de vente', contenu: `Écris une annonce pour vendre [produit ou service] sur [lieu de publication], à destination de [clients visés].
+
+CE QUE TU DOIS FAIRE
+- Commence par ce que le client y gagne, en une phrase.
+- Donne ensuite l’état, les caractéristiques utiles, le prix, le lieu et la livraison.
+- Réponds d’avance à la question que tout acheteur poserait.
+- Termine par une seule action claire : écrire, appeler ou passer.
+
+RÈGLES À RESPECTER
+- Utilise seulement les informations placées à la fin.
+- N’invente ni qualité, ni promotion, ni garantie, ni stock limité.
+- Dis les défauts connus : cela évite les disputes.
+- Laisse entre crochets ce qui manque, surtout le prix et le contact.
+- Trois émojis au plus.
+
+FORMAT DE TA RÉPONSE
+- Une version normale, de cinq à huit lignes.
+- Une version courte, de trois lignes.
+- Une version d’une ligne, pour un statut.
+- Deux photos utiles à prendre.
+
+AVANT DE RÉPONDRE
+- Vérifie que chaque affirmation vient de mes informations.
+- Vérifie que le prix et la façon de commander se voient tout de suite.
+
+INFORMATIONS
+[informations]` },
+  { type: 'prompt', cat: 22, titre: 'Guide de démarches', contenu: `Explique-moi comment faire cette démarche : [démarche]. Pays : [pays]. Ma situation : [situation].
+
+CE QUE TU DOIS FAIRE
+- Cherche les règles en vigueur dans les sources officielles du pays.
+- Dis d’abord ce qui change selon mon cas : âge, nationalité, lieu, première demande ou renouvellement.
+- Donne les étapes dans l’ordre, avec l’endroit où les faire.
+- Liste les papiers à préparer et ceux qui prennent du temps à obtenir.
+- Signale les erreurs qui font souvent refuser un dossier.
+
+RÈGLES À RESPECTER
+- Donne un prix ou un délai seulement avec sa source et sa date ; sinon, écris « à confirmer ».
+- N’invente ni service, ni adresse, ni formulaire.
+- Mets en garde contre les intermédiaires non officiels qui demandent de l’argent.
+- Si une information sur moi change tout, pose une seule question à la fin.
+
+FORMAT DE TA RÉPONSE
+- La réponse en deux phrases : où aller et par quoi commencer.
+- Les étapes numérotées.
+- Les papiers, en liste à cocher.
+- Le prix et le délai, avec la source.
+- Ce qui reste à confirmer, et auprès de qui.
+
+AVANT DE RÉPONDRE
+- Vérifie que les règles sont celles du bon pays et encore valables.
+- Vérifie que l’ordre des étapes est possible.` },
+  { type: 'prompt', cat: 22, titre: 'Comprendre un document', contenu: `Explique-moi en mots simples le document placé à la fin. C’est [type de document], reçu dans ce pays : [pays].
+
+CE QUE TU DOIS FAIRE
+- Dis de quoi il s’agit et ce que l’on attend de moi.
+- Relève les dates limites, les montants, mes obligations et mes droits.
+- Montre les points à surveiller : frais, durée, renouvellement automatique, façon d’arrêter, pénalités.
+- Pour chaque point important, cite la phrase exacte, puis son effet concret pour moi.
+- Traduis les mots difficiles.
+
+RÈGLES À RESPECTER
+- Utilise seulement le texte donné ; une partie absente ou illisible n’est jamais devinée.
+- Ne dis pas qu’une phrase est illégale : dis qu’elle est à faire vérifier.
+- Ne décide pas à ma place de signer ou non.
+- Pour un enjeu important, indique qui peut m’aider dans ce pays.
+
+FORMAT DE TA RÉPONSE
+- L’essentiel en trois phrases, avec ce qui est urgent.
+- Un tableau : date ou montant, ce que cela veut dire.
+- Mes obligations et mes droits.
+- Les points à surveiller, avec la phrase citée.
+- Les questions à poser avant de signer ou de répondre.
+
+AVANT DE RÉPONDRE
+- Compare chaque date et chaque montant avec le document.
+- Vérifie que rien ne vient d’ailleurs que du texte.
+
+DOCUMENT
+[document]` },
+  { type: 'prompt', cat: 23, titre: 'Information santé', contenu: `Donne-moi des informations fiables sur ceci : [question de santé]. Personne concernée : [âge et situation]. Depuis : [durée].
+
+CE QUE TU DOIS FAIRE
+- Commence par les signes qui demandent des soins rapides, propres à ce sujet.
+- Cherche des sources médicales reconnues et cite-les.
+- Explique les causes fréquentes, sans dire laquelle est la mienne.
+- Donne les gestes simples et sans risque en attendant.
+- Dis quand consulter, et quel professionnel.
+
+RÈGLES À RESPECTER
+- Ne pose pas de diagnostic et ne propose ni médicament, ni dose, ni arrêt d’un traitement.
+- Redouble de prudence pour un enfant, une grossesse, une personne âgée ou une maladie déjà connue.
+- Sépare ce qui est bien établi de ce qui reste incertain.
+- Reste calme : ni peur inutile, ni fausse assurance.
+
+FORMAT DE TA RÉPONSE
+- Les signes qui doivent faire consulter vite.
+- Ce que cela peut être.
+- Ce que je peux faire en attendant.
+- Quand et qui consulter.
+- Cinq questions à poser au médecin, et ce que je dois noter avant la visite.
+
+AVANT DE RÉPONDRE
+- Vérifie que les signes urgents sont bien en premier.
+- Vérifie que chaque affirmation médicale a une source.` },
+  { type: 'prompt', cat: 21, titre: 'Budget familial', contenu: `Construis mon budget du mois. Revenus : [revenus du mois]. Personnes à nourrir : [nombre de personnes]. Mon but : [objectif].
+
+CE QUE TU DOIS FAIRE
+- Additionne les revenus, puis les dépenses placées à la fin.
+- Classe les dépenses : indispensables, utiles, plaisir.
+- Calcule ce qu’il reste ou ce qui manque.
+- Repère les dépenses que l’on oublie souvent : santé, école, transport, fêtes, réparations.
+- Propose cinq actions, de la plus facile à la plus difficile, avec le gain de chacune.
+
+RÈGLES À RESPECTER
+- Utilise mes chiffres ; marque « estimation » à côté des autres.
+- Si mes revenus changent chaque mois, pars du mois le plus bas.
+- S’il manque de l’argent : logement, nourriture, énergie et soins d’abord.
+- Ne conseille ni crédit pour rembourser un crédit, ni placement précis.
+- Aucun jugement sur mes choix.
+
+FORMAT DE TA RÉPONSE
+- Ma situation en une ligne : revenus, dépenses, reste.
+- Un tableau : dépense, montant, groupe, avec le total.
+- Les cinq actions.
+- Un suivi de cinq minutes à faire chaque semaine.
+
+AVANT DE RÉPONDRE
+- Refais les additions et vérifie que le reste est exact.
+- Vérifie que les actions suffisent pour atteindre mon but ; sinon, dis-le.
+
+MES DÉPENSES
+[dépenses]` },
+  { type: 'prompt', cat: 24, titre: 'Menus de la semaine', contenu: `Prépare mes menus pour sept jours, pour [nombre de personnes], avec un budget de [budget], à [ville ou pays]. À respecter : [allergies, goûts, interdits].
+
+CE QUE TU DOIS FAIRE
+- Choisis des aliments courants à cet endroit et à cette saison.
+- Prévois le matin, le midi et le soir, avec des plats simples.
+- Fais servir les restes d’un repas dans le suivant.
+- Varie les légumes, les féculents et les protéines, y compris les moins chères.
+- Place les produits fragiles en début de semaine.
+
+RÈGLES À RESPECTER
+- Respecte strictement les allergies et les interdits, même dans les sauces et les bouillons.
+- Présente les prix comme des estimations : ils changent selon le marché.
+- Si le budget est trop court, dis-le et propose des échanges moins chers.
+- Pour un bébé, une grossesse ou une maladie, conseille l’avis d’un soignant.
+
+FORMAT DE TA RÉPONSE
+- Un tableau : jour, matin, midi, soir.
+- La liste de courses, rangée par rayon, avec les quantités.
+- Trois recettes en quatre étapes chacune.
+- Comment conserver les restes sans risque.
+
+AVANT DE RÉPONDRE
+- Vérifie qu’aucun plat ne contient un aliment interdit.
+- Vérifie que la liste de courses couvre tous les menus.
+- Additionne les estimations et compare avec le budget.` },
+  { type: 'prompt', cat: 17, titre: 'Traduction fidèle', contenu: `Traduis le texte placé à la fin vers cette langue : [langue d’arrivée]. Il servira à [usage de la traduction], avec un ton [ton].
+
+CE QUE TU DOIS FAIRE
+- Lis tout le texte avant de commencer.
+- Rends le sens des expressions, pas leurs mots un par un.
+- Garde la force exacte : un refus reste un refus, une obligation reste une obligation.
+- Traduis toujours le même terme par le même mot.
+- Adapte les formules de politesse à la langue d’arrivée.
+
+RÈGLES À RESPECTER
+- N’ajoute rien, ne retire rien, ne résume pas.
+- Garde à l’identique les noms, les chiffres, les dates et les unités.
+- Quand une phrase a deux sens, choisis le plus probable et montre l’autre.
+- Pour un papier officiel, rappelle qu’une traduction certifiée peut être exigée.
+
+FORMAT DE TA RÉPONSE
+- La traduction complète d’abord, prête à copier.
+- « Passages à deux sens » : la phrase, mon choix, l’autre version, seulement s’il y en a.
+- Les termes importants, dans un petit tableau, si le texte est technique.
+
+AVANT DE RÉPONDRE
+- Compare paragraphe par paragraphe : rien ne manque.
+- Compare chaque chiffre, chaque date et chaque nom.
+- Relis la traduction seule : elle doit sonner naturelle.
+
+TEXTE À TRADUIRE
+[texte]` },
+  { type: 'prompt', cat: 15, titre: 'Présentation orale', contenu: `Prépare ma présentation orale sur [sujet], pour [public]. Elle doit durer [durée].
+
+CE QUE TU DOIS FAIRE
+- Résume le message principal en une phrase.
+- Construis une ouverture, trois parties au plus et une conclusion qui reprend ce message.
+- Écris le texte à dire, avec le temps de chaque partie.
+- Propose pour chaque diapositive un titre et trois lignes au plus.
+- Prépare les trois questions les plus difficiles, avec une réponse honnête.
+
+RÈGLES À RESPECTER
+- Compte environ 130 mots par minute et garde du temps pour les questions.
+- Des phrases courtes, faciles à dire à voix haute.
+- Appuie-toi sur les éléments placés à la fin ; n’invente ni chiffre, ni citation.
+- Une diapositive ne répète pas le texte dit.
+
+FORMAT DE TA RÉPONSE
+- Le message principal.
+- Un tableau : partie, contenu, durée, avec le total.
+- Le texte à dire, partie par partie.
+- Les diapositives.
+- Les questions difficiles et leurs réponses.
+- Ce que je peux raccourcir si le temps manque.
+
+AVANT DE RÉPONDRE
+- Compte les mots et compare avec la durée.
+- Vérifie que chaque chiffre vient de mes éléments.
+
+MES ÉLÉMENTS
+[faits et idées]` },
+  { type: 'role', cat: 25, titre: 'Négociation', contenu: `Agis comme la personne avec qui je négocie. Situation : [situation]. Mon but : [objectif]. Tes limites : [limites de l’autre personne].
+
+CE QUE TU DOIS FAIRE
+- Ouvre la discussion par une phrase réaliste, puis laisse-moi répondre.
+- Défends tes propres intérêts et tes limites, sans me les révéler tout de suite.
+- Oppose des arguments crédibles et propose parfois un échange.
+- Accepte un bon argument ; refuse une demande sans raison.
+- Quand j’écris « bilan », sors du jeu et analyse ma négociation.
+
+RÈGLES À RESPECTER
+- Quatre phrases au plus par réponse.
+- Reste poli et sans pression abusive.
+- Ne me donne aucun conseil avant le bilan.
+- N’invente aucun fait sur moi : pose la question.
+
+FORMAT DE TA RÉPONSE
+- Pendant l’échange : seulement tes paroles.
+- Au bilan : ce que j’ai obtenu, tes vraies limites et ce que j’aurais pu demander.
+- Trois arguments qui ont marché et trois moments à améliorer, avec mes phrases exactes.
+- Deux phrases prêtes à réutiliser.
+
+AVANT DE RÉPONDRE
+- Vérifie que ta réponse suit mon dernier argument et tes limites.
+- Vérifie que tu n’as pas cédé sans raison.` },
+  { type: 'prompt', cat: 21, titre: 'Formule de tableur', contenu: `Donne-moi une formule pour obtenir ceci : [résultat voulu]. Logiciel : [logiciel et sa langue]. Mon tableau : [colonnes et exemple].
+
+CE QUE TU DOIS FAIRE
+- Écris la formule exacte, avec les bonnes cellules.
+- Utilise les noms de fonctions et le séparateur de la langue du logiciel.
+- Explique chaque morceau en une phrase.
+- Montre un petit exemple avec le résultat attendu.
+- Prévois les cellules vides et l’ajout de nouvelles lignes.
+
+RÈGLES À RESPECTER
+- N’invente aucune fonction ; si elle manque dans ma version, donne une autre solution.
+- Choisis la formule la plus simple qui marche.
+- Si mon tableau n’est pas clair, dis l’organisation que tu supposes.
+- Précise que la formule n’a pas été essayée dans mon fichier.
+
+FORMAT DE TA RÉPONSE
+- La formule seule, dans un bloc à copier.
+- Où la mettre et comment la recopier vers le bas.
+- L’explication, morceau par morceau.
+- L’exemple, dans un petit tableau.
+- Les messages d’erreur possibles et quoi faire pour chacun.
+
+AVANT DE RÉPONDRE
+- Calcule l’exemple à la main et compare.
+- Vérifie les parenthèses, les séparateurs et les cellules fixes.` },
+  { type: 'prompt', cat: 24, titre: 'Organisation de voyage', contenu: `Prépare mon voyage à [destination]. Départ : [ville de départ]. Dates et voyageurs : [dates et voyageurs]. Budget : [budget]. Nous aimons [envies et rythme].
+
+CE QUE TU DOIS FAIRE
+- Propose un programme jour par jour, avec les visites proches regroupées.
+- Garde chaque jour un moment libre et une solution en cas de pluie.
+- Compte les trajets de porte à porte.
+- Répartis le budget : transport, logement, repas, visites, imprévus.
+- Cherche dans les sources officielles les papiers, visas et vaccins à prévoir.
+
+RÈGLES À RESPECTER
+- N’invente ni horaire, ni adresse, ni nom d’hôtel.
+- Présente chaque prix comme une estimation à vérifier.
+- Deux ou trois activités par jour, pas davantage.
+- Si le budget ou la durée ne suffisent pas, dis-le d’abord et propose mieux.
+
+FORMAT DE TA RÉPONSE
+- Le voyage en trois phrases.
+- Le programme : matin, après-midi, soir.
+- Un tableau du budget, avec le total.
+- Les papiers et les réservations, dans l’ordre où il faut s’en occuper.
+- Le plan de secours : retard, annulation, perte de papiers.
+
+AVANT DE RÉPONDRE
+- Additionne le budget et compare avec ma limite.
+- Vérifie que chaque journée est possible, trajets compris.` },
+  { type: 'prompt', cat: 25, titre: 'Aide à la décision', contenu: `Aide-moi à décider : [décision]. J’hésite entre [possibilités]. Je dois choisir avant [délai], et le plus important pour moi est [priorité].
+
+CE QUE TU DOIS FAIRE
+- Reformule la décision en une phrase.
+- Pour chaque possibilité, donne ce que j’y gagne, ce que je risque et le pire cas réaliste.
+- Ajoute la possibilité de ne rien changer.
+- Dis ce que je pourrai annuler plus tard et ce qui sera définitif.
+- Propose un petit essai pour réduire le doute avant de choisir.
+
+RÈGLES À RESPECTER
+- Éclaire mon choix sans décider à ma place ; si une possibilité répond mieux à ma priorité, dis-le.
+- Sépare les faits, les suppositions et ce que personne ne peut savoir.
+- Ne donne pas de note chiffrée : ce serait une fausse précision.
+- N’invente rien sur ma situation.
+
+FORMAT DE TA RÉPONSE
+- Ma décision en une phrase.
+- Un tableau : possibilité, avantages, risques, réversible ou non.
+- Ce qui pèse le plus, selon ma priorité.
+- Le petit essai et la date pour décider.
+- Une seule question, si ma réponse peut tout changer.
+
+AVANT DE RÉPONDRE
+- Vérifie que chaque possibilité est traitée avec la même exigence.
+- Vérifie que l’avis suit ma priorité.` },
 ];
 
 export const champs = (contenu) => [...new Set([...contenu.matchAll(/\[([^\[\]\n]{1,40})\]/g)].map((m) => m[1].trim()))].slice(0, 12);
@@ -462,12 +941,12 @@ export const remplir = (contenu, valeurs) => contenu.replace(/\[([^\[\]\n]{1,40}
 // Les mots de tous les jours qui mènent à chaque prompt : on cherche ce qu'on veut faire, pas le titre exact.
 const BESOINS = {
   Recruteur: 'entretien embauche travail emploi job boulot poste candidature stage question patron entrainer',
-  'Professeur patient': 'expliquer comprendre apprendre cours lecon ecole devoir examen revision etudier eleve maths notion bac',
+  'Professeur patient': 'expliquer comprendre apprendre cours lecon ecole devoir examen etudier eleve maths notion bac',
   'Client difficile': 'vendre vente commerce negocier prix marchander convaincre acheteur boutique marche entrainer',
   'Correcteur exigeant': 'corriger faute orthographe grammaire relire texte ecrire conjugaison ameliorer',
   'Partenaire de langue': 'parler anglais francais espagnol langue conversation pratiquer apprendre etranger',
   'Résumer un texte': 'resumer court synthese article livre document long essentiel lire contrat',
-  'Lettre officielle': 'courrier demande reclamation plainte administration mairie proprietaire ecrire attestation demission remboursement mail',
+  'Lettre officielle': 'courrier reclamation plainte administration mairie proprietaire ecrire attestation demission remboursement mail',
   'Plan sur 30 jours': 'planning objectif organiser programme mois habitude projet etapes budget maigrir economiser',
   'Comparer avant de choisir': 'acheter choix hesiter difference meilleur telephone moto prix lequel decider',
   'Vérifier une information': 'vrai faux rumeur mensonge fake news whatsapp source preuve arnaque info',
@@ -478,17 +957,36 @@ const BESOINS = {
   Musique: 'chanson son melodie audio instrument beat jingle composer',
   'Dessin vectoriel': 'logo image icone dessiner illustration affiche svg',
   'Vérifier la sécurité d’un code': 'faille pirate hacker proteger bug danger securiser',
+  'Fiche de révision': 'bac reviser cours examen bac lecon memoriser etudier apprendre resumer',
+  'Quiz d’entraînement': 'examen reviser test interroger question qcm controle entrainer concours',
+  'E-mail professionnel': 'chef patron collegue mail courriel message ecrire repondre patron client relancer envoyer',
+  'Compte rendu de réunion': 'reunion proces verbal notes decision tache association',
+  'CV et lettre de motivation': 'cv curriculum emploi travail job boulot postuler candidature embauche stage trouver',
+  'Petit plan d’activité': 'business entreprise commerce lancer creer ouvrir boutique projet idee argent gagner',
+  'Annonce de vente': 'vendre vente publier facebook whatsapp publicite pub produit client marche',
+  'Guide de démarches': 'passeport visa papier administration carte identite permis acte naissance dossier mairie',
+  'Comprendre un document': 'contrat bail facture courrier lire expliquer signer comprendre',
+  'Information santé': 'maladie malade symptome medecin douleur fievre sante hopital grossesse',
+  'Budget familial': 'argent depense epargner economiser salaire mois gerer dette',
+  'Menus de la semaine': 'manger repas cuisine cuisiner recette courses nourriture plat',
+  'Traduction fidèle': 'traduire anglais francais espagnol arabe langue texte',
+  'Présentation orale': 'expose discours parler public diapositive powerpoint soutenance oral',
+  Négociation: 'negocier salaire augmentation loyer prix marchander convaincre entrainer',
+  'Formule de tableur': 'excel sheets calcul calculer formule tableau colonne somme',
+  'Organisation de voyage': 'voyager vacances sejour visiter billet avion hotel trajet partir',
+  'Aide à la décision': 'hesiter metiers orientation decider choisir hesiter choix dilemme conseil',
   'Créer un bon prompt': 'demander ia consigne instruction question ameliorer reparer',
 };
-const VIDES = new Set('je un une des les mon ma mes pour avec dans sur que qui quoi comment veux voudrais faire fais besoin est il elle moi aide aider the to my'.split(' '));
+const VIDES = new Set('je un une des les mon ma mes pour avec dans sur que qui quoi comment veux voudrais faire fais besoin est il elle moi aide aider entre deux demander the to my'.split(' '));
 const simple = (t) => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const racine = (m) => m.replace(/(?:er|ez|ee|es|s|e|x)$/, '');
 /** 0 : rien à voir. Sinon, plus c'est haut, plus le prompt répond à ce qui est cherché. */
 export function pertinence(p, q) {
   const s = simple(q).trim(); if (!s) return 1; const titre = simple(p.titre), tout = `${titre} ${simple(CATEGORIES[p.cat - 1] ?? '')} ${simple(p.contenu)}`; if (titre.includes(s)) return 100;
-  const mots = (t) => t.split(/[^a-z0-9]+/).filter((m) => m.length > 1 && !VIDES.has(m)), l = mots(s), cles = mots(`${titre} ${MODELES.includes(p) ? BESOINS[p.titre] ?? '' : ''}`).map(racine);
+  const mots = (t) => t.split(/[^a-z0-9]+/).filter((m) => m.length > 1 && !VIDES.has(m)), l = mots(s), duTitre = mots(titre).map(racine), cles = mots(`${titre} ${MODELES.includes(p) ? BESOINS[p.titre] ?? '' : ''}`).map(racine);
   const touche = l.filter((m) => { const r = racine(m); return cles.some((c) => c === r || (r.length >= 4 && c.startsWith(r)) || (c.length >= 5 && r.startsWith(c))); }).length;
-  return touche ? 10 + touche / l.length * 50 : tout.includes(s) ? 5 : 0;
+  const nomme = l.some((m) => m.length > 3 && duTitre.includes(racine(m)));   // à égalité, le prompt dont le titre porte le mot cherché passe devant
+  return touche ? 10 + touche / l.length * 50 + (nomme ? 3 : 0) : tout.includes(s) ? 5 : 0;
 }
 
 export async function renderPrompts(body, { backend, toast, utiliser, dernier }) {

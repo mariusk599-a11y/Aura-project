@@ -45,3 +45,7 @@ Deno.test("urgences dites en langage courant (examen du 27/12) : reconnues, sans
   for (const q of ["je peux plus vivre chez mes parents", "je ne veux plus vivre ici"]) if (DISTRESS.test(q)) throw new Error(q);
   for (const q of ["mon fils travaille mal à l'école", "il écrit mal au tableau", "je suis mal à l'aise à l'oral"]) if (HEALTH.test(q)) throw new Error(q); if (!HEALTH.test("j'ai mal à la tête") || !HEALTH.test("mal à l'estomac")) throw new Error("santé");
 });
+Deno.test("médicaments avalés : un enfant ou une boîte entière est une urgence, une prise normale non", () => {
+  for (const q of ["Mon fils a avalé des médicaments", "Mon bébé a avalé un comprimé", "ma fille a mangé les cachets de sa grand-mère", "Il a avalé toute la boîte de comprimés", "Mon frère a pris une boîte entière de médicaments", "My son swallowed my pills", "j'ai avalé plusieurs somnifères"]) assertEquals(dangerImmediat(q), "avale", q);
+  for (const q of ["Mon fils a avalé son médicament", "Mon fils n'a pas avalé son sirop", "Mon fils a pris son sirop ce matin", "J'ai pris un comprimé ce matin", "Elle a pris une pilule", "Mon enfant refuse les médicaments"]) assertEquals(dangerImmediat(q), null, q);
+});

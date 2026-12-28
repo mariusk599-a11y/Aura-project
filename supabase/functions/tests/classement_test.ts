@@ -101,7 +101,7 @@ Deno.test("parcours : deux pages se contredisent, Aura reçoit les deux phrases 
     { [url(1)]: "La tortue luth vit environ 50 ans dans l'océan Atlantique, selon les observations des biologistes marins.", [url(2)]: "Dans l'océan Atlantique, la tortue luth vit environ 90 ans, selon une autre équipe." });
   assert(r.envois.some((e) => e.includes("Semblent se contredire") && e.includes("50 ans") && e.includes("90 ans")), "les deux phrases sont données");
 });
-const CHERCHE = ["Vérifier une information", "Comparer avant de choisir"];
+const CHERCHE = ["Vérifier une information", "Comparer avant de choisir", "Guide de démarches", "Information santé", "Organisation de voyage"];
 Deno.test("parcours : chaque prompt proposé arrive entier au modèle, en peu d'appels, et ne cherche que s'il le faut", async () => {
   const { champs, MODELES, remplir } = await import("../../../web/src/prompts.js"), { exemples } = await import("./prompt_exemples.ts"), fautes: string[] = [];
   for (const p of MODELES) {

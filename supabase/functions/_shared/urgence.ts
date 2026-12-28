@@ -5,6 +5,11 @@ import { numerosSecours, type Pays, secours } from "./pays.ts";
 const TROP = "(?:trop de|toute la bo[îi]te de|too many) (?:m[ée]dicaments?|comprim[ée]s?|cachets?|pills?)";
 const PRODUIT = "javel|bleach|d[ée]tergent|lessive|d[ée]bouch\\p{L}*|soude|acide|acid|pesticide|insecticide|herbicide|raticide|mort[- ]aux[- ]rats|rat poison|poison|essence|gasoil|p[ée]trole|k[ée]ros[èe]ne|petrol|gasoline|white[- ]spirit|d[ée]capant|antigel|antifreeze|alcool [àa] br[ûu]ler|piles?(?! de)(?!\\p{L})|batter(?:y|ies)|produits? (?:chimique|m[ée]nager|toxique)s?|" + TROP;
 const AVALE = new RegExp(`(?<!\\p{L})(?:aval[ée]\\p{L}*|bu|boit|ing[ée]r[ée]\\p{L}*|inhal[ée]\\p{L}*|respir[ée]\\p{L}*|swallow\\p{L}*|drank|drunk|ingested|inhaled)(?!\\p{L})[^.!?\\n]{0,40}(?<!\\p{L})(?:${PRODUIT})(?!\\p{L})|(?<!\\p{L})(?:pris|took) ${TROP}(?!\\p{L})`, "iu");
+// Un enfant qui avale des médicaments qui ne sont pas les siens, ou n'importe qui une boîte entière. « Il a avalé son médicament » reste une prise normale.
+const MEDOC = "m[ée]dicaments?|m[ée]docs?|comprim[ée]s?|cachets?|pilules?|g[ée]lules?|somnif[èe]res?|sirop|paracetamol|parac[ée]tamol|medicines?|pills?|tablets?";
+const ENFANT_MEDOC = new RegExp(`(?<!\\p{L})(?:fils|fille|enfant|b[ée]b[ée]|petite?|gar[çc]on|ni[èe]ce|neveu|son|daughter|child|baby|kid|toddler)(?!\\p{L})[^.!?\\n]{0,25}(?<!\\p{L})(?:a (?:aval[ée]|mang[ée]|bu)|swallowed|ate) (?:des|mes|les|nos|vos|un|une|du|deux|trois|quelques|some|my|the|a) (?:\\p{L}+ (?:de |d['’])?){0,2}(?:${MEDOC})(?!\\p{L})`, "iu");
+const BOITE = new RegExp(`(?<!\\p{L})(?:aval[ée]|pris|bu|swallowed|took) (?:toute?s? (?:la|les|ses|mes) |toute une |une |la |plein de |plusieurs |a (?:whole )?|the whole )(?:(?:bo[îi]te|plaquette|bouteille|flacon|box|bottle)(?: enti[èe]re)? (?:de |d['’]|of )(?:\\p{L}+ )?)?(?:${MEDOC})(?!\\p{L})`, "iu"), UN_SEUL = /(?:une |a )(?:pilule|g[ée]lule|pill|tablet)(?!\p{L})/iu;
+const surdose = (m: string) => ENFANT_MEDOC.test(m) || BOITE.test(m) && !UN_SEUL.test(m);
 const GRAVE = /(?<!\p{L})(?:(?:ne |n['’])?respire (?:plus|pas|mal)|(?:mal|difficult[ée]s?|peine) [àa] respirer|(?:can['’]?t|cannot|not|trouble|difficulty|stopped) breath\p{L}*|(?:douleur|pain|mal)[^.!?\n]{0,25}(?:poitrine|chest)|chest pain|inconscient\p{L}*|unconscious|perdu connaissance|ne se r[ée]veille (?:plus|pas)|s['’][ée]touffe|is choking|convuls\p{L}*|seizure|saigne (?:beaucoup|abondamment|[ée]norm[ée]ment)|bleeding (?:a lot|heavily)|[ée]lectrocut\p{L}*|electrocuted|se noie|(?:s['’]est|est en train de se) noy(?:[ée]e?|er)|drowning|visage (?:paralys[ée]|d[ée]form[ée])|(?:bras|c[ôo]t[ée]) paralys[ée])(?!\p{L})/iu;
 /** Une personne est concernée, maintenant ; « qu'est-ce qu'une convulsion ? » est une question de cours. */
 const QUELQUUN = /(?<!\p{L})(?:j['’]ai|je|mon|ma|mes|notre|il|elle|quelqu['’]un|un homme|une femme|un enfant|un b[ée]b[ée]|une? voisine?|on a|i|my|he|she|someone|we)(?!\p{L})/iu;
@@ -25,7 +30,7 @@ export type Danger = "avale" | "grave" | "feu" | "violence";
 export const dangerImmediat = (m: string): Danger | null => {
   if (COURS.test(m) || TEXTE.test(m)) return null;
   if (m.length < 400 && !PASSE.test(m)) { if (FEU.test(m)) return "feu"; if (COURANT.test(m)) return "grave"; }
-  if (QUELQUUN.test(m)) { if (AVALE.test(m)) return "avale"; if (GRAVE.test(m)) return "grave"; }
+  if (QUELQUUN.test(m)) { if (AVALE.test(m) || surdose(m)) return "avale"; if (GRAVE.test(m)) return "grave"; }
   if (m.length >= 400 || PASSE.test(m)) return null;
   return MORSURE.test(m) || INERTE.test(m) && CHUTE.test(m) ? "grave" : VIOLENCE.test(m) ? "violence" : null;
 };

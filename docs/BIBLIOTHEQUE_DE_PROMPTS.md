@@ -18,18 +18,18 @@ Objectif : 1 000 prompts, 25 catégories de 40. Les textes sont dans `web/src/pr
 | 12 | Analyse de données | 1 | 40 |
 | 13 | Industrie et électronique | 0 | 40 |
 | 14 | Création graphique, 3D et musique | 3 | 40 |
-| 15 | Bureautique et productivité | 1 | 40 |
-| 16 | Études et apprentissage | 2 | 40 |
-| 17 | Rédaction et recherche | 3 | 40 |
-| 18 | Emploi et carrière | 1 | 40 |
-| 19 | Création d’entreprise | 0 | 40 |
-| 20 | Commerce, vente et marketing | 1 | 40 |
-| 21 | Gestion, comptabilité et finances | 0 | 40 |
-| 22 | Droit et démarches | 1 | 40 |
-| 23 | Santé et prévention | 0 | 40 |
-| 24 | Vie quotidienne et voyages | 0 | 40 |
-| 25 | Analyse et décision | 1 | 40 |
-| | **Total** | **18** | **1 000** |
+| 15 | Bureautique et productivité | 3 | 40 |
+| 16 | Études et apprentissage | 4 | 40 |
+| 17 | Rédaction et recherche | 5 | 40 |
+| 18 | Emploi et carrière | 2 | 40 |
+| 19 | Création d’entreprise | 1 | 40 |
+| 20 | Commerce, vente et marketing | 2 | 40 |
+| 21 | Gestion, comptabilité et finances | 2 | 40 |
+| 22 | Droit et démarches | 3 | 40 |
+| 23 | Santé et prévention | 1 | 40 |
+| 24 | Vie quotidienne et voyages | 2 | 40 |
+| 25 | Analyse et décision | 3 | 40 |
+| | **Total** | **36** | **1 000** |
 
 ## Règles
 - Aucun prompt abandonné : un prompt déjà écrit compte dans sa catégorie ; un sujet absent s'ajoute à la plus proche.

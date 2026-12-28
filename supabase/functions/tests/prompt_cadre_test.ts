@@ -12,7 +12,7 @@ const plein = (titre: string) => { const p = MODELES.find((x: { titre: string })
 
 Deno.test("chaque prompt : bien remplis, séparés en demande et consignes, sans perdre un mot de la personne", () => {
   ok(CATEGORIES.length === 25 && MODELES.every((p: { cat: number }) => CATEGORIES[p.cat - 1]), "chaque prompt a sa catégorie");
-  ok(MODELES.length >= 18 && new Set(MODELES.map((p: { titre: string }) => p.titre.toLowerCase())).size === MODELES.length, "aucun prompt perdu, aucun titre en double");
+  ok(MODELES.length >= 36 && new Set(MODELES.map((p: { titre: string }) => p.titre.toLowerCase())).size === MODELES.length, "aucun prompt perdu, aucun titre en double");
   for (const p of MODELES) {
     const cs = champs(p.contenu) as string[]; ok(cs.length >= 1 && cs.length <= 5, `${p.titre} : champs ${cs}`);
     ok(p.contenu.length >= 600 && p.contenu.length <= 1700, `${p.titre} : ${p.contenu.length} caractères`);
@@ -50,7 +50,7 @@ Deno.test("texte collé, question ajoutée, danger caché : rien ne se perd ni n
 });
 
 Deno.test("les consignes disent s'il faut chercher ; un interdit n'est pas une demande", () => {
-  for (const p of MODELES) ok(rechercheVoulue(p.contenu) === ["Comparer avant de choisir", "Vérifier une information"].includes(p.titre), `${p.titre} : recherche`);
+  for (const p of MODELES) ok(rechercheVoulue(p.contenu) === ["Comparer avant de choisir", "Vérifier une information", "Guide de démarches", "Information santé", "Organisation de voyage"].includes(p.titre), `${p.titre} : recherche`);
   ok(sansInterdits("Écris un script\n- Ne mets aucun mot de passe\n- N'invente rien\n- Donne le code") === "Écris un script\n- Donne le code", "interdits");
 });
 
