@@ -33,3 +33,9 @@ Deno.test("certitude : la page officielle d'une démarche suffit", () => {
   const page = pagesDemarche("Comment renouveler mon passeport ?", "Africa/Abidjan")[0], d = degres("Payez les frais (40 000 FCFA) [2]. Le passeport est disponible 72 h après validation. Comptez 10 jours.", [s("officiel", page.repere)], { change: true, dit: "Comment renouveler mon passeport ?" });
   assertEquals(d, { sur: ["40 000 FCFA", "72 h"], aVerifier: ["10 jours"], inconnu: [] });
 });
+Deno.test("certitude : un chiffre écrit sur le site de l'organisme n'est pas « à vérifier » ; sinon la raison est dite (28/12/2026)", () => {
+  const t = "Atinkou est liée à l'État par une concession de 20 ans [1].", x = "Liés à l'État ivoirien par une convention de concession de 20 ans.", o = { change: false, dit: "Qui est atinkou ?" };
+  assertEquals(direCertitude(degres(t, [{ ...s("normal" as never, x), sien: true }], o), false), "");
+  assertEquals(degres(t, [s("normal" as never, x)], o).aVerifier, ["20 ans (une seule source)"]); assertEquals(degres(t, [s("normal" as never, "Autre page.")], o).aVerifier, ["20 ans (absent de mes sources)"]);
+  assertEquals(degres(t, [{ ...s("normal" as never, x), sien: true }], { ...o, change: true }).aVerifier, ["20 ans"]);
+});

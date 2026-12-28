@@ -4,7 +4,7 @@
  */
 import type { Juge } from "./jugement.ts";
 
-export type Lue = Pick<Juge, "niveau" | "copieDe" | "ans"> & { interesse?: unknown; texte: string };
+export type Lue = Pick<Juge, "niveau" | "copieDe" | "ans"> & { interesse?: unknown; /** Site de l'organisme dont parle la question. */ sien?: boolean; texte: string };
 export type Degre = { sur: string[]; aVerifier: string[]; inconnu: string[] };
 const plat = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/[\u00a0\u202f]/g, " ");
 /** « 40 000 FCFA », « 40.000 F CFA » et « 40000 francs » s'écrivent pareil ici. */
@@ -23,9 +23,12 @@ export function degres(texte: string, sources: Lue[], o: { change: boolean; dit:
   for (const m of net.matchAll(FAIT)) {
     const ecrit = m[0].trim(), cle = uni(ecrit).trim(); if (vus.has(cle)) continue; vus.add(cle);
     const cherche = new RegExp(`(?<![\\d.,])${cle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d]|[a-z])`); if (cherche.test(dit)) continue;   // ses propres chiffres
-    const cles = mots(`${phrase(m.index)} ${o.dit}`), portent = lues.filter((s) => parle(s.t, cherche, cles) && s.niveau !== "faible"), recent = (s: Lue) => !o.change || (s.ans === null ? s.niveau === "officiel" : s.ans <= 2);
+    const cles = mots(`${phrase(m.index)} ${o.dit}`), tous = lues.filter((s) => parle(s.t, cherche, cles)), portent = tous.filter((s) => s.niveau !== "faible"), recent = (s: Lue) => !o.change || (s.ans === null ? s.niveau === "officiel" : s.ans <= 2);
     const officiel = portent.some((s) => s.niveau === "officiel" && recent(s)), independantes = portent.filter((s) => !s.copieDe && !s.interesse && recent(s)).length;
-    (officiel || independantes >= 2 ? d.sur : d.aVerifier).push(ecrit);
+    if (officiel || independantes >= 2) { d.sur.push(ecrit); continue; }
+    // Constaté le 28/12/2026 : « À vérifier : 20 ans » sous une durée écrite sur le site de l'entreprise elle-même. Elle est citée : pas d'étiquette, sauf si ce chiffre change.
+    if (!o.change && tous.some((s) => s.sien)) continue;
+    d.aVerifier.push(o.change ? ecrit : `${ecrit} (${portent.length ? "une seule source" : tous.length ? "source peu sûre" : "absent de mes sources"})`);
   }
   for (const m of net.matchAll(AVEU)) { const q = m[1]?.replace(/\[\d+\]|[*_`]/g, "").trim(); if (q && d.inconnu.length < 2) d.inconnu.push(q.length > 60 ? `${q.slice(0, 60).replace(/\s+\S*$/, "")}…` : q); }
   return d;

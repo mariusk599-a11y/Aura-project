@@ -52,6 +52,8 @@ export interface Store {
   reserverCorrection?(user: string, id: string, deja: number): Promise<boolean>;
   touchConversation(id: string): Promise<void>;
   insertSources(messageId: string, rows: SourceRow[]): Promise<void>;
+  /** Sources citées par la dernière réponse d'une conversation de cette personne. */
+  sourcesDerniere?(conversationId: string, user: string): Promise<{ url: string; title: string; publisher: string | null; snippet: string | null }[]>;
   matchLocal(query: string, embedding: string | null, count: number, category: string | null): Promise<LocalChunk[]>;
   matchFiles(user: string, query: string, embedding: string | null, count: number, projectId: string | null): Promise<FileChunk[]>;
   cacheGet(key: string, maxAgeSeconds: number): Promise<WebResult[] | null>;
@@ -250,6 +252,11 @@ export class SupabaseStore implements Store {
   }
   async updateMessage(id: string, patch: Record<string, unknown>) { must(await this.db.from("messages").update(patch).eq("id", id)); }
   async touchConversation(id: string) { must(await this.db.from("conversations").update({ updated_at: new Date().toISOString() }).eq("id", id)); }
+  async sourcesDerniere(conversationId: string, user: string) {
+    const m = must(await this.db.from("messages").select("id").eq("conversation_id", conversationId).eq("user_id", user).eq("role", "assistant").eq("status", "complete").order("created_at", { ascending: false }).limit(1)) as { id: string }[] | null;
+    if (!m?.length) return [];
+    return (must(await this.db.from("message_sources").select("url,title,publisher,snippet").eq("message_id", m[0].id).eq("cited", true).not("url", "is", null).order("position").limit(6)) ?? []) as { url: string; title: string; publisher: string | null; snippet: string | null }[];
+  }
   async insertSources(messageId: string, rows: SourceRow[]) {
     if (rows.length) must(await this.db.from("message_sources").insert(rows.map((r) => ({ message_id: messageId, ...r }))));
   }
