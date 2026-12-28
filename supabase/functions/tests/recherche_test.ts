@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { TITULAIRE } from "../_shared/prudence.ts";
 import { wikipediaLookup } from "../_shared/savoir.ts";
-import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme, sujetSeul, aVerifier, aveuIgnorance, parleDeRecherche, rechercheDuFil, relanceRecherche, sujetAVerifier, surLeSujet } from "../_shared/recherche.ts";
+import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme, sujetSeul, affirmation, aVerifier, aveuIgnorance, parleDeRecherche, rechercheDuFil, relanceRecherche, sujetAVerifier, surLeSujet } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
 
 const CONVERSATION = ["peux tu relevé un defis ?", "Peux-tu relever un défi ?", "J'ai un défi pour toi", "On joue ?", "tu aimes la musique ?", "Tu m'entends ?", "Est-ce que tu es là ?", "Peux-tu m'aider ?", "Tu connais une blague ?", "raconte une blague", "Raconte-moi une blague", "je suis fatigué ce soir", "tu peux garder un secret ?", "on parle de mon projet", "je cherche une idée de cadeau", "tu as une bonne mémoire", "je suis en colère contre mon patron", "tu préfères quel plat ?", "Je m'appelle Marius", "Moi c'est Marius Kone", "Aura, tu fais quoi ce soir ?", "tu penses quoi de l'amour ?", "Donne-moi ton avis", "je m'ennuie", "Ça te dit de discuter ?", "Pouvez-vous m'aider ?", "Tu dors parfois ?", "J'ai une question", "mon fils ne m'écoute plus", "tu peux être plus gentille ?"];
@@ -67,4 +67,9 @@ Deno.test("parler de la recherche n'est pas une question à chercher", () => {
   assert(relanceRecherche("tu dois faire des recherches sur internet") && !relanceRecherche("Comment activer ton moteur de recherche ?"));
   for (const m of ["Peux-tu faire des recherches sur le cacao ?", "Tu peux chercher les prix du riz ?", "Quel est le meilleur moteur de recherche ?", "Crée-moi un moteur de recherche pour ton site", "Tu peux faire une recherche sur internet sur le cacao ?"]) assert(!parleDeRecherche(m), m);
   assert(chercherDabord("Cherche sur internet : atinkou")); assertEquals(sujetSeul("Cherche sur internet : atinkou"), "atinkou"); assertEquals(sujetSeul("fais des recherches sur internet sur le prix du cacao"), "le prix du cacao");
+});
+
+Deno.test("une information à contrôler est cherchée, avec ses propres mots", () => {
+  for (const [m, x] of [["Vérifie si cette information est vraie : le café est mauvais pour le cœur", "le café est mauvais pour le cœur"], ["Peux-tu vérifier cette info : « la tour Eiffel mesure 330 mètres »", "la tour Eiffel mesure 330 mètres"], ["Est-ce vrai que les requins ne dorment jamais ?", "les requins ne dorment jamais"], ["c'est vrai qu'on utilise 10 % du cerveau ?", "on utilise 10 % du cerveau"], ["Is it true that bats are blind?", "bats are blind"]]) { assertEquals(affirmation(m), x, m); assertEquals(aVerifier(m, false), "fait", m); assertEquals(sujetAVerifier(m, "fait", [m]), x, m); }
+  for (const m of ["Vérifie mon texte : les enfants jouent dehors", "C'est vrai que je suis fatigué ce soir", "Vérifie cette information : mon numéro de compte est le bon", "Vérifie si cette information est vraie : [information]"]) assertEquals(aVerifier(m, false), null, m);
 });

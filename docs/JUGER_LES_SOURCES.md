@@ -60,3 +60,7 @@ La même pour tous les sujets, à l'écrit, sans appel de modèle :
 5. **Répondre** avec les sources, ou dire ce qui manque.
 
 Limites : la lecture d'un PDF reste exclue ; la comparaison du sens repère les oppositions nettes, pas les nuances ; les synonymes courants (français et anglais) sont reconnus, les autres non ; un site qui refuse la lecture automatique n'est pas contourné.
+
+## L'expérience de recherche (`experience.ts`, migration 081)
+
+Chaque recherche laisse une trace par site : page lue, page refusée, page citée. À la recherche suivante, un site qui refuse toujours la lecture n'est plus ouvert et, à classement égal, celui dont les pages servent le plus passe devant. L'expérience ne change jamais le classement A à E et s'efface après 60 jours. Limites : à l'écrit seulement ; être souvent cité ne prouve pas qu'un site dit vrai.

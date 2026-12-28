@@ -22,7 +22,7 @@ export function remplacer(texte: string, b: Bloc, code: string): string {
   return [...l.slice(0, b.debut), ...code.split("\n"), ...(b.fin >= l.length ? ["```"] : l.slice(b.fin))].join("\n");
 }
 
-const DEMANDE = /(?<!\p{L})([ée]cris|[ée]crire|cr[ée]e[rz]?|fais|faire|code[rz]|programme[rz]?|d[ée]veloppe[rz]?|g[ée]n[èée]re[rz]?|corrige[rz]?|donne|write|create|build|make|fix)(?!\p{L})/iu;
+const DEMANDE = /(?<!\p{L})([ée]cris|[ée]crire|cr[ée]e[rz]?|fais|faire|construi(?:s|re|sez)|code[rz]|programme[rz]?|d[ée]veloppe[rz]?|g[ée]n[èée]re[rz]?|corrige[rz]?|donne|write|create|build|make|fix)(?!\p{L})/iu;
 const OBJET = /\b(python|javascript|html|css|script|fonction|function|algorithme|programme|page web|site web|calculatrice|code (python|javascript|js|html|source)|du code|un code|le code|mon code|ce code|bug)\b/i;
 const AUTRE_CODE = /\bcodes? (du travail|de la route|de la famille|de proc[ée]dure|postal|civil|p[ée]nal|foncier|minier|p[ée]trolier|secret|pin|promo|ussd|barres?|g[ée]n[ée]ral)/gi;
 // Noms sans ambiguïté, et noms qui sont aussi des mots courants (reconnus seulement après « en », « in » ou « langage »).

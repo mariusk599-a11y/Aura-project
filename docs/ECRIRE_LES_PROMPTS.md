@@ -21,5 +21,7 @@ AVANT DE RÉPONDRE
 
 - Entre 600 et 1 500 caractères, français simple et professionnel, ton neutre.
 - De 1 à 5 champs entre crochets, 40 caractères au plus chacun ; pas de crochets pour autre chose.
-- Un rôle commence par « Agis comme » et reste valable toute la conversation ; un prompt est une demande unique.
+- Un rôle commence par « Agis comme » et reste valable toute la conversation ; un prompt est une demande unique et commence par l'action (« Rédige », « Compare »), jamais par « Tu es ».
+- Un long contenu collé ([texte], [code], [faits]) va à la fin, sous un titre en majuscules.
+- Ce qu'Aura fabrique (musique, objet, dessin, fichier) se demande en premier, sans remplacer le résultat par une description.
 - Un titre court, qui dit exactement à quoi sert le prompt.

@@ -116,6 +116,16 @@ const ORIGINE_INFO = /(?<!\p{L})(?:(?:o[ùu]|d['’]o[ùu]|dans quel\p{L}*|quell
 const SUITE_LISTE = /^\s*(?:(?:oui|ok|alors|donc|et|bon|vas[- ]y|stp|aura)[\s,!]+)*(?:(?:cite[rsz]?|nomme[rsz]?|[ée]num[èe]re[rsz]?|liste[rsz]?|donne[rsz]?|dis)[- ](?:moi[- ])?(?:les|la liste|(?:tous |toutes )?(?:leurs?|les) noms?)(?: (?:tous|toutes|moi|nous))?|(?:lesquel(?:le)?s|quels? sont (?:elles|ils|leurs noms?)|(?:qui|quelles) sont[- ](?:elles|ils)))(?: (?:stp|svp|s['’]il te pla[iî]t))?[\s?!.]*$|^\s*(?:c['’]?est|ce sont|il y a que) (?:toute?s?|tous) (?:les )?[^.?!\n]{0,40}(?:que tu (?:connais|sais|as))?\s*\?\s*$/iu;
 const lieuOuNom = (m: string) => nomsPropres(m).length > 0 || /(?<!\p{L})(?:c[ôo]te d['’ ]?ivoire|s[ée]n[ée]gal|mali|burkina|b[ée]nin|togo|cameroun|france|afrique|monde|pays|ville)(?!\p{L})/iu.test(m);
 export type Verification = "fait" | "doute" | "origine" | null;
+const INFO = "(?:cette|une|l['’]|this) ?(?:information|info|affirmation|nouvelle|rumeur|d[ée]claration|citation|statement|claim)";
+const CONTROLE = [
+  new RegExp(`(?<!\\p{L})(?:v[ée]rifi(?:e[rz]?|es)|contr[ôo]le[rz]?|confirme[rz]?|check|verify|fact-?check)(?!\\p{L})[^:\\n]{0,40}?${INFO}[^:\\n]{0,60}:\\s*([\\s\\S]{12,400})`, "iu"),
+  /(?<!\p{L})(?:est[- ]ce (?:que c['’]est )?vrai|c['’]est vrai|est[- ]il vrai|vrai ou faux ?:|is it true|fact-?check ?:)(?: que? | qu['’]| that | )\s*([^?\n]{12,300})/iu,
+];
+/** « Vérifie si cette information est vraie : X », « c'est vrai que X ? » : X, à contrôler sur internet. Rien si X parle de la vie de la personne. */
+export function affirmation(message: string): string | null {
+  for (const re of CONTROLE) { const x = re.exec(message)?.[1].trim().replace(/^[«"“\s]+|[»"”?\s]+$/g, ""); if (x && x.length >= 12 && x[0] !== "[" && !/(?<!\p{L})(?:je|j['’]|tu|t['’]|mon|ma|mes|ton|ta|tes|my|your|you|i)(?![\p{L}-])/iu.test(x)) return x; }
+  return null;
+}
 export function aVerifier(message: string, dejaParle: boolean, avant: string[] = []): Verification {
   const m = message.trim(); if (m.length > 600 || /```/.test(m)) return null;
   if (dejaParle && ORIGINE_INFO.test(m)) return "origine";
@@ -123,6 +133,7 @@ export function aVerifier(message: string, dejaParle: boolean, avant: string[] =
   if (dejaParle && relanceRecherche(m)) return "doute";
   // Constaté le 28/12/2026 : « Cite les » a reçu quatorze centrales écrites de mémoire, sans aucune recherche.
   if (dejaParle && SUITE_LISTE.test(m)) { const q = avant.filter((x) => x !== message && pourSujet(x)).at(-1); return q && lieuOuNom(q) && !PAS_UN_FAIT.test(q) ? "fait" : null; }
+  if (affirmation(m)) return "fait";
   return lieuOuNom(m) && (LISTE.test(m) || EXISTENCE.test(m) || MESURE.test(m)) && !ECHANGE.test(m) ? "fait" : null;
 }
 // ─── Chercher dès la première question ───
@@ -149,6 +160,7 @@ export const sujetDuFil = (message: string, questions: string[]): string => {
 
 /** Le doute porte sur ce qui vient d'être dit : la recherche reprend le sujet de la question d'avant. */
 export const sujetAVerifier = (message: string, v: Verification, questions: string[]): string => {
+  if (v === "fait" && affirmation(message)) return affirmation(message)!;
   if (v === "fait" && SUITE_LISTE.test(message)) return `liste ${termes(questions.filter((q) => q !== message && pourSujet(q)).at(-1) ?? message).join(" ")}`;
   if (v === "doute" && relanceRecherche(message)) return rechercheDuFil(message, questions) ?? message;
   if (v !== "doute" && v !== "origine") return message;

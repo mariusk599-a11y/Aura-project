@@ -1,3 +1,4 @@
+import type { Vecu } from "./experience.ts";
 import type { Preuve } from "./preuves.ts";
 import { GARDES, type Ligne, PAR_FOIS, type ResumeFil } from "./compacter.ts";
 import type { Comportement } from "./comportement.ts";
@@ -119,6 +120,7 @@ export interface Store {
   aCompacter?(conversation: string, depuis: string | null): Promise<Ligne[]>;
   garderResume?(conversation: string, r: { texte: string; jusqu_a: string; messages: number }): Promise<void>;
   /** Pages trouvées, écartées, retenues et citées pour une réponse. */ preuves?(message: string, l: Preuve[]): Promise<void>;
+  /** Ce que les recherches passées ont appris sur ces sites. */ experienceSites?(hotes: string[]): Promise<Vecu[]>;
   /** Trace technique d'une demande, sans aucun texte. Rend son numéro. */ tracer?(conversation: string, message: string, detail: unknown): Promise<string>;
   webQuota?(userId?: string): Promise<boolean>;
   /** Résultats web déjà trouvés pour la même demande, s'ils sont assez récents (sinon null). */
@@ -397,6 +399,7 @@ export class SupabaseStore implements Store {
   async tracer(conversation: string, message: string, detail: unknown) {
     return must(await this.db.rpc("aura_tracer", { p_conversation: conversation, p_message: message, p_detail: detail })) as string;
   }
+  async experienceSites(hotes: string[]) { return (must(await this.db.rpc("aura_experience_sites", { p_hotes: hotes.slice(0, 20) })) ?? []) as Vecu[]; }
   async preuves(message: string, l: Preuve[]) { if (l.length) must(await this.db.from("preuves").insert(l.map((x) => ({ message_id: message, ...x })))); }
   async tracerReecriture(r: Record<string, unknown>) {
     const ecrire = async () => must(await this.db.from("reecritures").upsert(r, { onConflict: "rewrite_id", ignoreDuplicates: true }));

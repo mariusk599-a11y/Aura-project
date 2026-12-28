@@ -410,6 +410,16 @@ ok('mémoire et rappels : visibles et modifiables par leur seul propriétaire');
   for (const t of ['exploitation_parametres', 'exploitation_releves']) { assert.equal((await as('authenticated', B, () => db.query(`select * from public.${t}`))).rows.length, 0); await refuse(B, `delete from public.${t}`); await assert.rejects(as('anon', null, () => db.query(`select * from public.${t}`))); }
   ok('suivi d’exploitation : privé, relevé jamais remplacé en silence, valeurs impossibles refusées');
 }
+// Expérience de recherche : des nombres par site, réservés au serveur.
+{
+  await db.exec(read('../supabase/migrations/077_preuves.sql').split('select cron.schedule')[0]);
+  await db.exec(read('../supabase/migrations/081_experience_sites.sql')); await db.exec(read('../supabase/migrations/081_experience_sites.sql'));
+  const m = (await db.query('select id from public.messages limit 1')).rows[0].id, P = (url, raison, etat, lue, jours = 0) => db.query(`insert into public.preuves (message_id, url, titre, origine, rang, raison, etat, lue, cree_le) values ($1,$2,'t','web','C',$3,$4,$5, now() - $6 * interval '1 day')`, [m, url, raison, etat, lue, jours]);
+  await P('https://www.un-exemple.org/a', '', 'utilisee', true); await P('https://UN-exemple.org/b?x=1', '', 'retenue', true); await P('https://un-exemple.org/c', 'média reconnu, page non lisible', 'retenue', false); await P('https://un-exemple.org/vieux', '', 'utilisee', true, 70); await P('https://autre.org/', '', 'retenue', true);
+  assert.deepEqual((await db.query(`select * from public.aura_experience_sites(array['un-exemple.org'])`)).rows, [{ hote: 'un-exemple.org', lues: 2, refus: 1, citees: 1 }]);
+  for (const q of ['authenticated', 'anon']) await assert.rejects(as(q, q === 'anon' ? null : A, () => db.query(`select * from public.aura_experience_sites(array['autre.org'])`)));
+  ok('expérience de recherche : lues, refusées et citées par site, 60 jours, réservée au serveur');
+}
 await as('authenticated', A, () => db.query('select public.aura_delete_my_data()')); assert.equal((await db.query('select count(*)::int n from public.projet_elements')).rows[0].n, 0); for (const t of ['exploitation_parametres', 'exploitation_releves']) assert.equal((await db.query(`select count(*)::int n from public.${t}`)).rows[0].n, 0);
 for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 'memories', 'reminders']) {
   assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);
