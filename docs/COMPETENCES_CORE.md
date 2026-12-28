@@ -214,3 +214,113 @@ Emploi, organisation, réunions, projets, équipe, prise de parole : `competence
 - 483 Présenter un invité ou parler à deux
 - 484 Parler en public après une erreur
 - 485 Texte à lire à voix haute
+
+## Commerce et argent (501 à 605)
+
+Vendre, communiquer, répondre aux clients, lancer et tenir une activité, gérer son argent : `competences_commerce.ts`, essais dans `tests/competences_commerce_test.ts`. Prix, taux, taxes et règles d'un pays se cherchent ; chaque calcul montre ses chiffres ; aucun placement n'est recommandé, aucun faux avis ni faux document n'est écrit.
+
+- 501 Client difficile
+- 502 Répondre à « c’est trop cher »
+- 503 Premier échange avec un client
+- 504 Relancer un client sans insister
+- 505 Acompte et paiement en plusieurs fois
+- 506 Expliquer une offre ou un devis
+- 507 Devis ou facture
+- 508 Proposer un service en plus
+- 509 Comprendre une vente perdue
+- 510 Conclure un échange commercial
+- 511 Client qui compare plusieurs offres
+- 512 Renouveler un contrat client
+- 513 Offre d’essai
+- 514 Partenariat et créateurs
+- 515 Contacter de nouveaux clients
+- 516 Suivi des ventes en cours
+- 517 Contrôle avant une commande
+- 518 Annonce de vente
+- 519 Fiche produit
+- 520 Questions fréquentes des clients
+- 521 Notice et entretien pour le client
+- 522 Plan de campagne
+- 523 Client idéal et message clé
+- 524 Page de vente claire
+- 525 Slogan
+- 526 Nom et identité de marque
+- 527 Regarder la concurrence
+- 528 E-mails de lancement et lettre d’information
+- 529 Promesses publicitaires honnêtes
+- 530 Communiqué de presse
+- 531 Parrainage
+- 532 Publicité audio
+- 533 Fidéliser ses clients
+- 534 Animation en magasin
+- 535 Trouver des clients sans publicité
+- 536 Marque propre ou revente
+- 537 Contenu pour réseaux sociaux
+- 538 Vidéo courte
+- 539 Carrousel
+- 540 Publication qui n’a pas marché
+- 541 Podcast, direct ou vidéo longue
+- 542 Raconter une réalisation ou un parcours
+- 543 Répondre à un commentaire critique
+- 544 Règles d’une communauté en ligne
+- 545 Dépendre moins des plateformes
+- 546 Client en colère
+- 547 Réponse à un avis client
+- 548 Demander un avis
+- 549 Remboursement, annulation et article défectueux
+- 550 Prévenir d’une panne de service
+- 551 Réponses types et contrôle qualité
+- 552 Demander des justificatifs
+- 553 Suivi des demandes clients
+- 554 Client qui demande un avis juridique
+- 555 Rappel de produit
+- 556 Erreur de prix ou double facturation
+- 557 Article en rupture
+- 558 Problème avec un fournisseur
+- 559 Tester une idée d’activité
+- 560 Petit plan d’activité
+- 561 Prix, marge et seuil de vente
+- 562 Choisir un statut et déclarer son activité
+- 563 Accord entre associés
+- 564 Parcours d’un client
+- 565 Demande de subvention
+- 566 Boutique physique ou en ligne
+- 567 Ouverture et premiers mois
+- 568 Engagements de qualité
+- 569 Prévoir l’argent des prochains mois
+- 570 Vérifier un devis reçu
+- 571 Budget d’un projet ou d’un événement
+- 572 Réduire les dépenses fixes
+- 573 Point financier du mois
+- 574 Demande de prêt ou d’investissement
+- 575 Rentabilité d’une publicité
+- 576 Louer ou acheter du matériel
+- 577 Notes de frais
+- 578 Facture impayée
+- 579 Coût réel d’un employé
+- 580 Crédit chez un fournisseur
+- 581 Dépendre d’un seul client
+- 582 Achats en devises
+- 583 Stock et réception de marchandise
+- 584 Jour de marché ou stand
+- 585 Invendus
+- 586 Tournée de livraison
+- 587 Vitrine et affichage des prix
+- 588 Saisons d’un commerce
+- 589 Hygiène et sécurité d’un atelier
+- 590 Remise d’un chantier au client
+- 591 Budget familial
+- 592 Revenus irréguliers ou en baisse
+- 593 Épargne
+- 594 Dettes et retards de paiement
+- 595 Achat important
+- 596 Comprendre un crédit
+- 597 Parler d’argent à deux
+- 598 Relevé bancaire et frais
+- 599 Placement douteux
+- 600 Faire le point sur ses biens
+- 601 Dépenser moins au quotidien
+- 602 Apprendre l’argent aux enfants
+- 603 Assurances du foyer
+- 604 Coût d’un véhicule
+- 605 Dossier d’impôts
