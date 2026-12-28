@@ -14,6 +14,7 @@ import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
 import { etape, perimer, preparerAccueils } from './accueils.js';
 import { zoneInstaller } from './installer.js';
+import { renderExploitation } from './exploitation.js';
 import { oublierRapports, renderRapports } from './rapports.js';
 import { renderProjet, renderProjets, renderRecherche } from './espace.js';
 import { enCadre, exemple, suivreConsole } from './cadre.js';
@@ -1138,7 +1139,8 @@ async function openPanel(name, fichiers = null, options = {}) {
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
     if (name === 'argent') return renderArgent(openSheet('Gagner de l’argent', '', { wide: true }), { toast, partager, copier: copy, demander: (t) => { closeSheet(); $('#input').value = t; autosize(); send(); }, facture: () => openPanel('facture'), demarches: () => openPanel('demarches') });
-    if (name === 'rapports') return renderRapports(openSheet('Rédiger un document', '', { wide: true }), { toast, partager, backend: S.backend, projet: options.projet ?? S.projects.find((p) => p.id === S.projectId) ?? null, ecrire: () => { closeSheet(); $('#input').value = 'Rédige '; autosize(); $('#input').focus(); }, demander: (t) => { if (t.length > 8000) return toast('Ce document est trop long pour être envoyé en une fois.', true); closeSheet(); newConversation(); $('#input').value = t; autosize(); send(); } });
+    if (name === 'exploitation') { if (S.backend.kind !== 'remote') return toast('Le suivi d’exploitation nécessite la connexion au serveur Aura.', true); return await renderExploitation(openSheet('Suivi d’exploitation', '<p class="muted">Chargement…</p>', { wide: true }), { backend: S.backend, toast, projet: options.projet, titre: (t) => { $('#sheetTitle').textContent = t; }, rapport: (projet, valeurs) => openPanel('rapports', null, { projet, depart: { modele: 'releve', valeurs } }) }); }
+    if (name === 'rapports') return renderRapports(openSheet('Rédiger un document', '', { wide: true }), { toast, partager, backend: S.backend, depart: options.depart, projet: options.projet ?? S.projects.find((p) => p.id === S.projectId) ?? null, ecrire: () => { closeSheet(); $('#input').value = 'Rédige '; autosize(); $('#input').focus(); }, demander: (t) => { if (t.length > 8000) return toast('Ce document est trop long pour être envoyé en une fois.', true); closeSheet(); newConversation(); $('#input').value = t; autosize(); send(); } });
     if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'taches') {
@@ -1175,6 +1177,7 @@ async function allerEspace(k, projet) {
   if (sorte === 'projet') { const p = S.projects.find((x) => x.id === id) ?? (await S.backend.projects().catch(() => [])).find((x) => x.id === id); return p ? openPanel('projet', null, { projet: p, onglet: suite }) : toast('Projet introuvable.', true); }
   if (sorte === 'nouvelle') { closeSheet(); return selectProject(projet.id); }
   if (sorte === 'rediger') return openPanel('rapports', null, { projet });
+  if (sorte === 'exploitation') return openPanel('exploitation', null, { projet });
   if (sorte === 'fichiers') { S.projectId = projet.id; refreshDrawer(); return openPanel('files'); }
   if (sorte === 'modifier') return renderProjectForm(openSheet('Modifier le projet', ''), projet);
 }

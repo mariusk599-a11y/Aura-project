@@ -15,7 +15,7 @@ const outil = (k) => {
   if (sorte === 'panel' && !b) return null;
   return { k, nom: b ? $('span', b).textContent : CAPS[id], svg: b ? $('svg', b).outerHTML : trait(DESSINS[id]) };
 };
-const OUTILS = ['cap:ecrit', 'panel:document', 'cap:image', 'panel:workshop', 'panel:apprendre', 'panel:demarches', 'panel:emploi', 'panel:taches', 'cap:film', 'panel:argent', 'panel:facture', 'panel:files', 'panel:reminders', 'cap:parler'];
+const OUTILS = ['cap:ecrit', 'panel:document', 'cap:image', 'panel:workshop', 'panel:apprendre', 'panel:demarches', 'panel:emploi', 'panel:taches', 'cap:film', 'panel:argent', 'panel:facture', 'panel:exploitation', 'panel:files', 'panel:reminders', 'cap:parler'];
 const boutons = (ks, classe = 'fa-outil') => ks.map(outil).filter(Boolean).map((o) => `<button type="button" class="${classe}" data-o="${o.k}">${o.svg}<span>${esc(o.nom)}</span></button>`).join('');
 const depuisMenu = (liste, cle, n) => [...document.querySelectorAll(`#${liste} [data-${cle}]`)].filter((b) => b.dataset[cle]).slice(0, n).map((b) => `<li><button type="button" class="fa-ligne" data-o="${cle}:${esc(b.dataset[cle])}">${esc(b.textContent)}</button></li>`).join('');
 const recents = (n) => depuisMenu('convList', 'conv', n), projets = (n) => depuisMenu('projectList', 'project', n);

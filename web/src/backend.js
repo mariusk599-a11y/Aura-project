@@ -199,6 +199,22 @@ export class RemoteBackend {
   async addElement({ projectId, genre, texte, echeance = null }) { this.must(await this.db.from('projet_elements').insert({ user_id: this.user.id, project_id: projectId, genre, texte, echeance })); }
   async setElement(id, patch) { this.must(await this.db.from('projet_elements').update(patch).eq('id', id)); }
   async deleteElement(id) { this.must(await this.db.from('projet_elements').delete().eq('id', id)); }
+  // Suivi d'exploitation : paramètres (avec leurs deux derniers relevés) et relevés.
+  async parametres(projectId = null) {
+    let q = this.db.from('exploitation_parametres').select('id,project_id,nom,repere,unite,mini,maxi,releves:exploitation_releves(valeur,mesure_le)').order('created_at').order('mesure_le', { referencedTable: 'releves', ascending: false }).limit(2, { referencedTable: 'releves' }).limit(300); if (projectId) q = q.eq('project_id', projectId);
+    return this.must(await q);
+  }
+  async addParametre(p) { this.must(await this.db.from('exploitation_parametres').insert({ user_id: this.user.id, ...p })); }
+  async setParametre(id, patch) { this.must(await this.db.from('exploitation_parametres').update(patch).eq('id', id)); }
+  async deleteParametre(id) { this.must(await this.db.from('exploitation_parametres').delete().eq('id', id)); }
+  async releves({ parametreId = null, projectId = null, de = null, a = null }) {
+    let q = this.db.from('exploitation_releves').select(`id,parametre_id,valeur,mesure_le,note${projectId ? ',exploitation_parametres!inner(project_id)' : ''}`).order('mesure_le', { ascending: false }).limit(projectId ? 1000 : 500);
+    if (parametreId) q = q.eq('parametre_id', parametreId); if (projectId) q = q.eq('exploitation_parametres.project_id', projectId); if (de) q = q.gte('mesure_le', de); if (a) q = q.lte('mesure_le', a);
+    return this.must(await q);
+  }
+  /** Nombre de relevés vraiment enregistrés : un relevé déjà présent à la même minute n'est pas remplacé. */
+  async addReleves(l) { return this.must(await this.db.from('exploitation_releves').upsert(l.map((r) => ({ user_id: this.user.id, ...r })), { onConflict: 'parametre_id,mesure_le', ignoreDuplicates: true }).select('id')).length; }
+  async deleteReleve(id) { this.must(await this.db.from('exploitation_releves').delete().eq('id', id)); }
   /** Discussions où Aura a cherché sur internet, les plus récentes d'abord. */
   async recherches() {
     const l = this.must(await this.db.from('messages').select('conversation_id,created_at,conversations(title)').eq('user_id', this.user.id).eq('used_web', true).order('created_at', { ascending: false }).limit(30)), vues = new Map();

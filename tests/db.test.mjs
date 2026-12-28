@@ -400,7 +400,17 @@ ok('mémoire et rappels : visibles et modifiables par leur seul propriétaire');
   await as('authenticated', A, () => db.query(`update public.projet_elements set fait = true where genre = 'tache'`)); assert.equal((await db.query('select count(*)::int n from public.projet_elements where fait')).rows[0].n, 1);
   ok('tâches et décisions de projet : lues et modifiées par leur seul propriétaire, jamais dans le projet d’un autre');
 }
-await as('authenticated', A, () => db.query('select public.aura_delete_my_data()')); assert.equal((await db.query('select count(*)::int n from public.projet_elements')).rows[0].n, 0);
+// Suivi d'exploitation : sites, paramètres et relevés.
+{
+  for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/080_exploitation.sql'));
+  const moi = (sql, v) => as('authenticated', A, () => db.query(sql, v)), refuse = async (qui, sql, v) => assert.ok(await as('authenticated', qui, () => db.query(sql, v)).then((r) => r.affectedRows === 0, () => true), sql);
+  const [pr] = (await moi(`insert into public.projects (user_id, name) values ($1, 'Station') returning id`, [A])).rows, P = 'insert into public.exploitation_parametres (user_id, project_id, nom, mini, maxi) values ($1, $2, $3, $4, $5) returning id', R = `insert into public.exploitation_releves (user_id, parametre_id, valeur, mesure_le) values ($1, $2, $3, '2026-12-28T08:00Z') on conflict (parametre_id, mesure_le) do nothing returning id`;
+  const [pa] = (await moi(P, [A, pr.id, 'Pression', 4, 8])).rows; await refuse(A, P, [A, pr.id, 'Inversé', 8, 4]); await refuse(B, P, [B, pr.id, 'intrus', null, null]);
+  assert.equal((await moi(R, [A, pa.id, 6.2])).rows.length, 1); assert.equal((await moi(R, [A, pa.id, 7])).rows.length, 0); await refuse(B, R.replace('08:00', '09:00'), [B, pa.id, 1]); await refuse(A, R.replace('08:00', '10:00'), [A, pa.id, 'Infinity']); await refuse(A, 'update public.exploitation_releves set valeur = 1'); await refuse(A, 'update public.exploitation_parametres set project_id = $1', [pr.id]);
+  for (const t of ['exploitation_parametres', 'exploitation_releves']) { assert.equal((await as('authenticated', B, () => db.query(`select * from public.${t}`))).rows.length, 0); await refuse(B, `delete from public.${t}`); await assert.rejects(as('anon', null, () => db.query(`select * from public.${t}`))); }
+  ok('suivi d’exploitation : privé, relevé jamais remplacé en silence, valeurs impossibles refusées');
+}
+await as('authenticated', A, () => db.query('select public.aura_delete_my_data()')); assert.equal((await db.query('select count(*)::int n from public.projet_elements')).rows[0].n, 0); for (const t of ['exploitation_parametres', 'exploitation_releves']) assert.equal((await db.query(`select count(*)::int n from public.${t}`)).rows[0].n, 0);
 for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 'memories', 'reminders']) {
   assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);
 }

@@ -39,7 +39,7 @@ const CLE = 'aura-rapports'; let brouillons = {};
 const garde = () => { try { return JSON.parse(localStorage.getItem(CLE)) ?? {}; } catch { return {}; } };
 export const oublierRapports = () => { brouillons = {}; try { localStorage.removeItem(CLE); } catch { /* stockage fermé */ } };
 
-export function renderRapports(body, { toast, partager, demander, ecrire, backend, projet = null }) {
+export function renderRapports(body, { toast, partager, demander, ecrire, backend, projet = null, depart = null }) {
   let m = null, v = {}, md = '', auteur = { ...garde() };
   const champ = ([k, nom, genre, requis, ex]) => {
     const marque = requis ? '' : ' (facultatif)', id = `ra_${k}`;
@@ -71,12 +71,14 @@ export function renderRapports(body, { toast, partager, demander, ecrire, backen
       toast(faites ? `Document enregistré, ${faites} étape${faites > 1 ? 's ajoutées' : ' ajoutée'}.` : 'Document enregistré dans le projet.');
     } catch (e) { if (b.textContent !== 'Enregistré') { b.disabled = false; return toast(e.message, true); } toast(`Document enregistré, mais ${taches.length - faites} étape(s) sur ${taches.length} n’ont pas pu être ajoutées.`, true); }
   };
+  /** Des valeurs déjà connues (relevés d'un site) remplacent les anciennes ; le reste du brouillon est gardé. */
+  const ouvrir = (k, valeurs = {}) => { m = MODELES.find((x) => x.id === k); v = Object.assign(brouillons[k] ?? { ...m.base, ...Object.fromEntries(m.champs.filter((c) => Array.isArray(c[2])).map((c) => [c[0], [{}]])) }, valeurs); formulaire(); body.scrollTop = 0; body.querySelector('[data-v]').focus({ preventScroll: true }); };
   body.oninput = (e) => { const d = e.target.dataset; if (d.v) v[d.v] = e.target.value; else if (d.t) v[d.t][Number(d.i)][d.c] = e.target.value; else if (d.a) auteur[d.a] = e.target.value; else return; brouillons[m.id] = v; };
   body.onclick = (e) => {
     const b = e.target.closest('[data-r]'); if (!b) return; const a = b.dataset.r, k = b.dataset.k;
     if (a === 'autre') return ecrire();
     if (a === 'choix') return choix();
-    if (a === 'modele') { m = MODELES.find((x) => x.id === k); v = brouillons[k] ?? { ...m.base, ...Object.fromEntries(m.champs.filter((c) => Array.isArray(c[2])).map((c) => [c[0], [{}]])) }; formulaire(); body.scrollTop = 0; return body.querySelector('[data-v]').focus(); }
+    if (a === 'modele') return ouvrir(k);
     if (a === 'ligne') { if (v[k].length >= 40) return toast('40 lignes au maximum.', true); v[k].push({}); formulaire(); return body.querySelector(`[data-t="${k}"][data-i="${v[k].length - 1}"]`).focus(); }
     if (a === 'oter') { v[k].splice(Number(b.dataset.i), 1); return formulaire(); }
     if (a === 'modifier') { formulaire(); body.scrollTop = 0; return; }
@@ -91,5 +93,5 @@ export function renderRapports(body, { toast, partager, demander, ecrire, backen
     if (a === 'aura') return demander(demandeAura(md));
     if (a === 'garder') return garder(b);
   };
-  choix();
+  if (depart) ouvrir(depart.modele, depart.valeurs); else choix();
 }

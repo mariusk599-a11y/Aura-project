@@ -36,3 +36,11 @@ Modèle « AURA Workspace » (`workspace`, couleurs `petrole`) et pages communes
 - **Projets** : objectif, étapes, décisions, documents. Étapes (genre `tache`) et décisions dans `projet_elements` (migration 079, à appliquer **avant** la mise en ligne). L'avancement est la part des étapes faites. `consigneProjet` transmet à Aura au plus dix étapes restantes et dix décisions, comme des données et jamais comme des ordres.
 - **Test** : `node tests/espace.test.cjs`.
 - **Rédiger un document** : `web/src/rapports.js`. Sept modèles (activité, intervention, réunion, incident, quart, note, courrier) faits sur l'appareil, sans IA. Un champ vide est absent du document et signalé. Les actions d'un compte rendu peuvent devenir des étapes du projet. Test : `node tests/rapports.test.cjs`.
+
+### Suivi d'exploitation (`web/src/exploitation.js`, migration 080)
+Un site est un projet. La personne écrit ses paramètres et leurs limites ; Aura n'en propose aucune. Relevés à la main ou importés (CSV, Excel), courbe, Excel, rapport de quart prérempli.
+Lecture et comparaison de chiffres seulement : aucune connexion aux automates, aucune commande d'équipement, aucune alarme en continu. Aucun modèle d'IA n'est appelé.
+Un relevé ne se modifie pas : il se supprime et se refait. Deux relevés du même paramètre à la même heure : le premier est gardé et la personne est prévenue.
+
+### Installer Aura (`web/manifest.webmanifest`, `web/src/installer.js`)
+Le navigateur propose lui-même l'installation. Le bouton des Réglages n'apparaît que si elle est possible. Icônes : `web/assets/icones/`.
