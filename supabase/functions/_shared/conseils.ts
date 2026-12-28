@@ -159,7 +159,7 @@ export function choisirConseils(d: Demande): Conseil[] {
   const mots = d.message.trim().split(/\s+/).length, precedent = d.avant?.at(-1) ?? "";
   // Une suite courte (« et maintenant ? ») garde le sujet du message d'avant.
   const texte = plat(`${d.message.slice(0, 1500)} ${mots <= 8 ? precedent.slice(0, 600) : ""} ${d.role ?? ""}`);
-  const parTitre = nommee(texte), vus = [...CONSEILS, ...COMPETENCES].map((c) => ({ c, m: parTitre(c) ? { index: 0 } : c.sauf?.test(texte) ? null : c.si.exec(texte) })).filter((x) => x.m).map((x) => ({ c: x.c, rang: x.c.danger ? -1 : x.m!.index }));
+  const parTitre = nommee(texte), vus = [...CONSEILS, ...COMPETENCES].map((c) => ({ c, m: parTitre(c) || d.role && (c as { titre?: string }).titre === d.role ? { index: 0 } : c.sauf?.test(texte) ? null : c.si.exec(texte) })).filter((x) => x.m).map((x) => ({ c: x.c, rang: x.c.danger ? -1 : x.m!.index }));
   if (d.oral || d.forme) return vus.filter((x) => x.c.danger).slice(0, 1).map((x) => x.c);
   let place = PLACE; const out: Conseil[] = [];
   for (const x of vus.sort((a, b) => a.rang - b.rang)) { if (x.c.dire.length > place) continue; place -= x.c.dire.length; out.push(x.c); }

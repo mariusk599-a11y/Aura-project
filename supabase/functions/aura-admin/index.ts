@@ -834,6 +834,15 @@ Deno.serve(async (req) => {
         return json({ ok: true }, 200, cors);
       case "reparations_lire":
         return json(must(await db.from("aura_reparations").select("id,titre,detail,faite,cree_le").order("faite").order("cree_le", { ascending: false }).limit(100)), 200, cors);
+      case "sujets_lire":
+        return json(must(await db.from("aura_sujets").select("sujet,demandes,dernier").eq("etat", "nouveau").order("demandes", { ascending: false }).order("dernier", { ascending: false }).limit(50)), 200, cors);
+      case "sujet_choix": {
+        // Garder un sujet l'ajoute à la liste « À réparer dans le programme » : la compétence sera écrite et essayée par une personne, jamais par Aura seule.
+        const r = z.object({ sujet: z.string().trim().min(3).max(80), garder: z.boolean() }).parse(body);
+        const l = must(await db.from("aura_sujets").update({ etat: r.garder ? "garde" : "ecarte" }).eq("sujet", r.sujet).eq("etat", "nouveau").select("sujet,demandes")) as { sujet: string; demandes: number }[];
+        if (l[0] && r.garder) must(await db.from("aura_reparations").insert({ titre: `Compétence à écrire : ${l[0].sujet}`, detail: `Demandé ${l[0].demandes} fois sans compétence adaptée. À écrire, essayer, puis publier.`, cree_par: user.id }));
+        await log(user.id, "sujet_choix", r); return json({ ok: true }, 200, cors);
+      }
       case "reparation_noter": {
         const r = Reparation.parse(body), note = { titre: sansPerso(r.titre), detail: sansPerso(r.detail) };
         // Une réponse n'a qu'une note ouverte : la noter de nouveau la remplace.

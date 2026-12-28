@@ -10,7 +10,7 @@ const s = (n) => (n > 1 ? 's' : '');
 const sansPerso = (t) => String(t ?? '').replace(/\S+@\S+/g, '').replace(/\+?\d[\d .-]{7,}\d/g, '').replace(/\s+/g, ' ').trim().slice(0, 300);
 
 export async function suivi(el, { api, table, dt, toast, aider }) {
-  const f = { jours: 30, etat: 'a_revoir' }; let d = null, manque = [], q = { days: [] }, travaux = [];
+  const f = { jours: 30, etat: 'a_revoir' }; let d = null, manque = [], sujets = [], q = { days: [] }, travaux = [];
   const $ = (x) => el.querySelector(x);
   el.innerHTML = `<section class="card"><h1>À améliorer</h1><p class="muted small">Retrouvez une réponse dans sa conversation, écrivez la correction une fois : Aura la suivra dans les autres conversations quand une question semblable revient.</p>
       <div class="row-gap"><label class="small">Période <select id="suJours" class="select"><option value="7">7 jours</option><option value="30" selected>30 jours</option><option value="90">90 jours</option></select></label></div>
@@ -21,6 +21,7 @@ export async function suivi(el, { api, table, dt, toast, aider }) {
       <form id="suEssai" class="row-gap"><input name="q" class="input" maxlength="500" required minlength="3" aria-label="Question à essayer" placeholder="Essayer une question…"><button class="btn small">Essayer</button></form><p id="suEssaiR" class="small" role="status"></p><div id="suCorrections"></div></section>
     <section class="card"><h2>À réparer dans le programme</h2><p class="muted small">Les défauts qu’une consigne ne peut pas corriger. Copiez la liste pour la donner à la personne qui modifie Aura.</p><div class="row-gap"><button type="button" class="btn small" data-su="copier">Copier la liste</button></div><div id="suTravaux"></div></section>
     <section class="card"><h2>Questions sans réponse</h2><p class="muted small">Depuis le 28 décembre 2026, sans nom d’utilisateur : seulement les questions où la personne n’a reçu aucune réponse. Les plus demandées en premier.</p><div id="suManque"></div></section>
+    <section class="card"><h2>Compétences à ajouter</h2><p class="muted small">Quand Aura n’a pas de compétence pour un travail demandé, elle note le sujet en quelques mots, sans le message ni la personne. « Garder » le met dans la liste « À réparer dans le programme ». Aura n’ajoute rien seule.</p><div id="suSujets"></div></section>
     <section class="card"><h2>Les chiffres, jour par jour</h2><p class="muted small">Avec source : une source est citée. Par l’IA : réponse rédigée par un modèle. Sans information : Aura a dit qu’elle ne savait pas.</p><div id="suJour"></div></section>`;
 
   const formulaire = (c, message = '') => `<form class="su-form" data-message="${esc(message)}" data-id="${esc(c.id ?? '')}">
@@ -54,9 +55,10 @@ export async function suivi(el, { api, table, dt, toast, aider }) {
     $('#suTravaux').innerHTML = travaux.map((t) => `<article class="su-rep" data-t="${esc(t.id)}"><p><b>${esc(t.titre)}</b></p><p class="small">${esc(t.detail)}</p><div class="row-gap"><span class="muted small">${t.faite ? 'Réparé · ' : ''}${dt(t.cree_le)}</span><button type="button" class="btn small" data-su="faite">${t.faite ? 'Remettre à réparer' : 'C’est réparé'}</button></div></article>`).join('') || '<p class="muted">Rien à réparer pour le moment.</p>';
     el.querySelector('[data-su="copier"]').hidden = !travaux.some((t) => !t.faite);
     $('#suManque').innerHTML = manque.slice(0, 30).map((m, i) => `<article class="su-rep" data-q="${i}"><p>${esc(m.question)}</p><div class="row-gap"><span class="muted small">${m.count} fois · ${dt(m.last)}</span><button type="button" class="btn small" data-su="repondre">Écrire la réponse</button></div><div class="su-zone"></div></article>`).join('') || '<p class="muted">Aucune pour le moment.</p>';
+    $('#suSujets').innerHTML = sujets.map((x) => `<article class="su-rep" data-s="${esc(x.sujet)}"><p><b>${esc(x.sujet)}</b></p><div class="row-gap"><span class="muted small">${x.demandes} fois · ${dt(x.dernier).split(' ')[0]}</span><button type="button" class="btn small primary" data-su="garder">Garder</button><button type="button" class="btn small" data-su="ecarter">Écarter</button></div></article>`).join('') || '<p class="muted">Aucun sujet pour le moment.</p>';
     $('#suJour').innerHTML = table(['Jour', 'Réponses', 'Avec source', 'Par l’IA', 'Sans information', 'Interrompues', 'Durée habituelle', 'Les plus lentes', 'Avis +', 'Avis −'], q.days.map((j) => `<tr><td>${esc(j.jour)}</td><td>${j.reponses}</td><td>${j.sourcees}</td><td>${j.generees_modele}</td><td>${j.abstentions}</td><td>${j.echecs}</td><td>${secondes(j.latence_mediane_ms)}</td><td>${secondes(j.latence_p95_ms)}</td><td>${j.avis_utiles}</td><td>${j.avis_negatifs}</td></tr>`));
   };
-  const charger = async () => { [d, manque, q, travaux] = await Promise.all([api('suivi', { jours: f.jours }), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [] })), api('reparations_lire').then((l) => (Array.isArray(l) ? l : [])).catch(() => [])]); peindre(); };
+  const charger = async () => { [d, manque, q, travaux, sujets] = await Promise.all([api('suivi', { jours: f.jours }), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [] })), api('reparations_lire').then((l) => (Array.isArray(l) ? l : [])).catch(() => []), api('sujets_lire').then((l) => (Array.isArray(l) ? l : [])).catch(() => [])]); peindre(); };
 
   // Ce qu'Aura a trouvé, gardé, cité ou écarté : pour savoir à quelle étape la réponse a échoué.
   const ETATS = [['utilisee', 'Citées dans la réponse'], ['retenue', 'Données à Aura, non citées'], ['ecartee', 'Écartées']], RANGS = { A: 'officiel', B: 'référence', C: 'à recouper', D: 'indice', E: 'à écarter' };
@@ -82,6 +84,7 @@ export async function suivi(el, { api, table, dt, toast, aider }) {
         case 'aide': aider(); break;
         case 'faite': { const t = travaux.find((x) => x.id === art.dataset.t); await api('reparation_faite', { id: t.id, faite: !t.faite }); await charger(); break; }
         case 'copier': await navigator.clipboard.writeText(travaux.filter((t) => !t.faite).map((t, i) => `${i + 1}. ${t.titre}\n${t.detail}`).join('\n\n')); toast('Liste copiée.'); break;
+        case 'garder': case 'ecarter': await api('sujet_choix', { sujet: art.dataset.s, garder: b.dataset.su === 'garder' }); toast(b.dataset.su === 'garder' ? 'Sujet ajouté à la liste des travaux.' : 'Sujet écarté.'); await charger(); break;
         case 'filtre': f.etat = b.dataset.v; el.querySelectorAll('[data-su="filtre"]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); peindreListe(); break;
         case 'voir': await voir(art, b); break;
         case 'corriger': ouvrir(z, { question: sansPerso(r.question) }, r.id); break;

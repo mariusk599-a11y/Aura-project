@@ -546,3 +546,11 @@ Programmer, comprendre des données, créer et livrer des fichiers. Un code non 
 - 805 Photographier un produit
 - 806 Présenter un projet créatif
 - 807 Livrer et contrôler des fichiers
+
+## Entraînement : le rôle commence seul
+
+`_shared/entrainement.ts`. Demande claire (« Entraîne-moi à un entretien ») : le rôle prend le titre de la compétence et tient toute la conversation. Demande floue (« J'ai un entretien demain ») : quelques conseils, puis « Voulez-vous des conseils ou un entraînement ? », sans rôle. Le mot « bilan » termine. Pendant l'exercice, les réponses de la personne ne partent pas en recherche ; un danger passe avant le jeu.
+
+## Compétences à ajouter
+
+`_shared/sujets.ts`, table `aura_sujets`. Quand aucune compétence ne correspond à un travail demandé, Aura note un verbe et trois mots au plus, tous pris dans le vocabulaire des compétences : ni message, ni compte, ni conversation, ni heure. Santé, intimité, violence, croyances et justice ne sont jamais notées. Effacé après 90 jours. Dans la console, « À améliorer », l'administrateur garde ou écarte ; gardé, le sujet rejoint les travaux à faire. Aura n'ajoute rien seule. Limite : un mot absent du vocabulaire n'est pas noté.

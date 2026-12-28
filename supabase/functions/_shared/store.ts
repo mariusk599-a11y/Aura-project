@@ -73,6 +73,7 @@ export interface Store {
   llmServer?(): Promise<{ url: string; token: string } | null>;
   /** Note une question restée sans source fiable (sans identifiant d'utilisateur). */
   unanswered?(question: string): Promise<void>;
+  /** Un sujet en quelques mots courants, sans compte ni conversation. */ noterSujet?(sujet: string): Promise<void>;
   learn?(articles: { lang: string; title: string }[]): Promise<void>;
   /** Quota de générations par le modèle : par utilisateur et global, à la minute (absent dans les tests). */
   modelQuota?(userId: string): Promise<boolean>;
@@ -295,6 +296,7 @@ export class SupabaseStore implements Store {
   async unanswered(question: string) {
     must(await this.db.from("unanswered_queries").insert({ query_text: question.replace(/\s+/g, " ").trim().slice(0, 500) }));
   }
+  async noterSujet(sujet: string) { must(await this.db.rpc("aura_noter_sujet", { p_sujet: sujet })); }
   private roleCache = new Map<string, { role: string; at: number }>();
   /** Rôle du compte (user, editor, admin), mis en cache une minute. */
   async role(userId: string) {

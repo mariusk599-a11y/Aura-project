@@ -420,6 +420,18 @@ ok('mémoire et rappels : visibles et modifiables par leur seul propriétaire');
   for (const q of ['authenticated', 'anon']) await assert.rejects(as(q, q === 'anon' ? null : A, () => db.query(`select * from public.aura_experience_sites(array['autre.org'])`)));
   ok('expérience de recherche : lues, refusées et citées par site, 60 jours, réservée au serveur');
 }
+// Sujets à ajouter : comptés sans personne ni message, réservés au serveur.
+{
+  for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/083_sujets_a_ajouter.sql'));
+  const noter = (x) => as('service_role', null, () => db.query('select public.aura_noter_sujet($1)', [x]));
+  await noter('créer : cabane, bois'); await noter('créer : cabane, bois'); await noter('réparer : panier'); await assert.rejects(noter('x'.repeat(81)));
+  assert.deepEqual((await db.query('select sujet, demandes, etat from public.aura_sujets order by demandes desc')).rows, [{ sujet: 'créer : cabane, bois', demandes: 2, etat: 'nouveau' }, { sujet: 'réparer : panier', demandes: 1, etat: 'nouveau' }]);
+  assert.deepEqual((await db.query(`select column_name c from information_schema.columns where table_name = 'aura_sujets' order by 1`)).rows.map((x) => x.c), ['demandes', 'dernier', 'etat', 'premier', 'sujet']);
+  await db.query(`update public.aura_sujets set etat = 'garde', dernier = current_date - 200 where demandes = 2`); await db.query(`update public.aura_sujets set dernier = current_date - 91 where demandes = 1`); await noter('planifier : verger');
+  assert.deepEqual((await db.query('select sujet from public.aura_sujets order by 1')).rows.map((x) => x.sujet), ['créer : cabane, bois', 'planifier : verger']);
+  for (const [q, u] of [['authenticated', A], ['anon', null]]) { await assert.rejects(as(q, u, () => db.query('select * from public.aura_sujets'))); await assert.rejects(as(q, u, () => db.query(`select public.aura_noter_sujet('intrus')`))); }
+  ok('sujets à ajouter : comptés sans personne ni message, anciens effacés, réservés au serveur');
+}
 await as('authenticated', A, () => db.query('select public.aura_delete_my_data()')); assert.equal((await db.query('select count(*)::int n from public.projet_elements')).rows[0].n, 0); for (const t of ['exploitation_parametres', 'exploitation_releves']) assert.equal((await db.query(`select count(*)::int n from public.${t}`)).rows[0].n, 0);
 for (const t of ['conversations', 'messages', 'projects', 'documents', 'files', 'memories', 'reminders']) {
   assert.equal((await db.query(`select count(*)::int n from public.${t} where user_id = $1`, [A])).rows[0].n, 0, t);

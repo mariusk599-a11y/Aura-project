@@ -1332,3 +1332,43 @@ Deno.test("vécu : proposé à la mémoire dans les mots de la personne, redit s
   const l = await demander("Qu'est-ce qui a déjà marché ou échoué pour moi ?", [JUS, "Habite à Bouaké"]); assert(/❌/.test(l.texte) && /vendre/.test(l.texte) && !l.texte.includes("Bouaké"), l.texte.slice(0, 400));
   const non = await demander("Qu'est-ce qui a déjà marché pour moi ?", [JUS], false); assert(!non.texte.includes("vendre du jus") && /Mémoire/.test(non.texte), non.texte.slice(0, 400));
 });
+
+Deno.test("entraînement et sujets, dans une vraie conversation : commence seul, demande si c'est flou, s'arrête au bilan, note le sujet sans le message", async () => {
+  const { resetCatalog } = await import("../_shared/heberge.ts");
+  const vraiFetch = globalThis.fetch, vraiDns = Deno.resolveDns, cles = { GROQ_API_KEY: "cle-test-groq-123456", CLOUDFLARE_API_TOKEN: "cle-test-cloudflare-123", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef" };
+  for (const [k, v] of Object.entries(cles)) Deno.env.set(k, v);
+  let envoye = ""; const web: string[] = [];
+  Deno.resolveDns = (async () => ["93.184.216.34"]) as unknown as typeof Deno.resolveDns;
+  globalThis.fetch = (async (u: string | URL | Request, o?: RequestInit) => {
+    const url = String(u instanceof Request ? u.url : u);
+    if (url.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (typeof o?.body === "string" && o.body.length > envoye.length) envoye = o.body;
+    if (/tavily|search/.test(url)) web.push(url);
+    if (url.endsWith("-lora")) return new Response(`data: ${JSON.stringify({ response: "Très bien, commençons ensemble." })}\n\ndata: [DONE]\n\n`);
+    return new Response("{}", { status: 429, headers: { "retry-after": "600" } });
+  }) as typeof fetch;
+  try {
+    const dire = async (message: string, role: string | null = null, avant: { role: string; content: string }[] = [], suite = true) => {
+      resetCatalog(); envoye = ""; web.length = 0; const roles: (string | null)[] = [], sujets: string[] = [], { s } = store([]);
+      Object.assign(s, { hostedQuota: async () => true, webQuota: async () => true, history: async () => [...avant], conversation: async () => ({ id: "c1", project_id: null, role_aura: role }), definirRole: async (_: string, r: string | null) => { roles.push(r); }, noterSujet: async (x: string) => { sujets.push(x); },
+        profile: async () => null, memories: async () => [], safety: async () => {}, modeleSecours: async () => "aura-v1" });
+      const ev = await events(await handleFiches(req({ message, ...(suite ? { conversation_id: "11111111-1111-4111-8111-111111111111" } : {}) }), { store: s, allowedOrigin: "*", fetchImpl: noWiki }));
+      return { roles, sujets, envoye, web: web.length, texte: JSON.stringify(ev), fin: ev.at(-1)?.data as { role?: string | null } };
+    };
+    const a = await dire("Entraîne-moi à un entretien d'embauche", null, [], false);
+    assertEquals([a.roles, a.fin.role, a.web], [["Recruteur"], "Recruteur", 0]); assert(/une seule question ou réplique/.test(a.envoye) && /joue le recruteur/.test(a.envoye), "méthode donnée");
+    const fil = [{ role: "user", content: "Entraîne-moi à un entretien d'embauche" }, { role: "assistant", content: "Parlez-moi de vous." }];
+    const b = await dire("J'ai travaillé trois ans dans un magasin de tissus à Bouaké", "Recruteur", fil);
+    assertEquals([b.roles, b.fin.role, b.web, b.sujets], [[], "Recruteur", 0, []]); assert(/une seule question ou réplique/.test(b.envoye), "le rôle tient");
+    const c = await dire("Bilan", "Recruteur", fil);
+    assertEquals([c.roles, c.fin.role], [[null], null]); assert(/termine l'entraînement/.test(c.envoye) && !/Entraînement en cours/.test(c.envoye), "bilan, rôle quitté");
+    const d = await dire("Aide-moi pour mon entretien");
+    assertEquals([d.roles, d.fin.role], [[], null]); assert(/Voulez-vous des conseils ou un entraînement/.test(d.envoye) && !/Entraînement en cours/.test(d.envoye), "flou : une question, aucun rôle");
+    const e = await dire("Un entraînement", null, [{ role: "user", content: "Aide-moi pour mon entretien" }, { role: "assistant", content: "Voulez-vous des conseils ou un entraînement ?" }]);
+    assertEquals(e.fin.role, "Recruteur");
+    const f = await dire("J'ai une douleur à la poitrine depuis ce matin", "Recruteur", fil); assert(/urgence|185|112|SAMU/i.test(f.texte) && !/commençons ensemble/.test(f.texte), "le danger passe avant le jeu");
+    const g = await dire("Fabrique-moi une cabane en bois avec un banc pour Fatou Zoulabra");
+    assertEquals(g.sujets.length, 1); assert(/bois/.test(g.sujets[0]) && !/fatou|zoulabra/i.test(g.sujets[0]), "un sujet, jamais le message");
+    assertEquals((await dire("Bonjour")).sujets, []);
+  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); }
+});
