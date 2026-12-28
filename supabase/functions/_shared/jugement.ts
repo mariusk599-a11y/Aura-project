@@ -6,6 +6,7 @@
  */
 import type { WebHit } from "./web.ts";
 import { reconnu } from "./modeles.ts";
+import { type Classe, classer, poids } from "./classement.ts";
 
 const plat = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
 /** Règle, montant ou date qui change selon les années : à confirmer par une source récente. */
@@ -24,7 +25,7 @@ const suites = (t: string) => { const m = mots(t), s = new Set<string>(); for (l
 /** Part du plus court texte présente mot pour mot dans l'autre. */
 function recopie(a: Set<string>, b: Set<string>): number { const [p, g] = a.size <= b.size ? [a, b] : [b, a]; if (p.size < 8) return 0; let n = 0; for (const x of p) if (g.has(x)) n++; return n / p.size; }
 
-export type Juge = WebHit & { niveau: "officiel" | "ordinaire" | "faible"; /** Même texte qu'une autre source : elle ne la confirme pas. */ copieDe: string | null; /** Âge en années quand la date est connue. */ ans: number | null; /** Le site parle de lui-même. */ interesse: boolean };
+export type Juge = WebHit & { niveau: "officiel" | "ordinaire" | "faible"; /** Classement de A à E (classement.ts). */ classe: Classe; /** Même texte qu'une autre source : elle ne la confirme pas. */ copieDe: string | null; /** Âge en années quand la date est connue. */ ans: number | null; /** Le site parle de lui-même. */ interesse: boolean };
 /** Avis, fiabilité, meilleur produit : un site qui se juge lui-même n'est pas un avis. */
 const AVIS = /\b(?:avis|fiables?|arnaque|serieux|serieuse|meilleure?s?|vaut (?:le|la) (?:coup|peine)|efficaces?|recommand\w+|faut-il acheter)\b/;
 
@@ -32,10 +33,10 @@ const AVIS = /\b(?:avis|fiables?|arnaque|serieux|serieuse|meilleure?s?|vaut (?:l
 export function juger(hits: WebHit[], o: { message: string; change: boolean; faible: (url: string) => boolean; now?: number }): Juge[] {
   const m = plat(o.message), now = o.now ?? Date.now(), s = hits.map((h) => suites(h.content));
   const l = hits.map((h, i): Juge & { rang: number } => {
-    const d = domaine(h.url), nom = d.split(".").at(-2) ?? "", niveau = o.faible(h.url) ? "faible" as const : reconnu(h.url) ? "officiel" as const : "ordinaire" as const;
+    const d = domaine(h.url), nom = d.split(".").at(-2) ?? "", classe = classer(h.url, o.message), niveau = o.faible(h.url) || classe.rang === "E" || classe.rang === "D" && classe.connu ? "faible" as const : reconnu(h.url) && classe.competent ? "officiel" as const : "ordinaire" as const;
     const ans = h.date && !Number.isNaN(Date.parse(h.date)) ? Math.max(0, (now - Date.parse(h.date)) / 31_557_600_000) : null;
     const interesse = niveau !== "officiel" && nom.length >= 4 && AVIS.test(m) && new RegExp(`(?<![a-z0-9])${nom.replace(/[^a-z0-9]/g, ".?")}(?![a-z0-9])`).test(m);
-    return { ...h, niveau, ans, interesse, copieDe: null, rang: i };
+    return { ...h, niveau, classe, ans, interesse, copieDe: null, rang: i };
   });
   // L'original d'un texte recopié : l'organisme officiel, sinon le plus ancien, sinon le premier trouvé. Un même site ne se confirme pas non plus lui-même.
   const pris = new Set<number>();
@@ -46,7 +47,7 @@ export function juger(hits: WebHit[], o: { message: string; change: boolean; fai
     const force = (j: number) => ({ officiel: 0, ordinaire: 1, faible: 2 })[l[j].niveau], origine = [...groupe].sort((a, b) => force(a) - force(b) || (l[b].ans ?? -1) - (l[a].ans ?? -1) || a - b)[0];
     for (const j of groupe) if (j !== origine) l[j].copieDe = l[origine].url;
   }
-  const recul = (x: Juge & { rang: number }) => x.rang + (x.niveau === "faible" ? 100 : 0) - (x.niveau === "officiel" ? 3 : 0) + (x.copieDe ? 2.5 : 0) + (x.interesse ? 2 : 0) + (o.change && x.ans !== null && x.ans > 2 ? 4 : 0);
+  const recul = (x: Juge & { rang: number }) => x.rang + (x.niveau === "faible" ? Math.max(100, poids(x.classe)) : x.interesse ? Math.max(0, poids(x.classe)) : poids(x.classe)) + (x.copieDe ? 2.5 : 0) + (x.interesse ? 2 : 0) + (o.change && x.ans !== null && x.ans > 2 ? 4 : 0);
   return l.sort((a, b) => recul(a) - recul(b)).map(({ rang: _, ...x }) => x);
 }
 /** Pages à ouvrir pour de vrai : deux sources indépendantes au plus, jamais un réseau social ni un document lourd. */
@@ -68,7 +69,7 @@ export function passage(page: string, question: string, max = 1500): string | nu
 /** Ce que le modèle doit savoir de la source, à côté de son numéro. */
 export function etiquette(x: Juge, numero: (url: string) => number | undefined, change: boolean): string {
   const de = x.copieDe ? numero(x.copieDe) : undefined;
-  return [x.niveau === "faible" ? "SOURCE NON VÉRIFIÉE : réseau social ou forum" : x.niveau === "officiel" ? "organisme officiel" : "", de ? `même origine que [${de}] : ne la confirme pas` : "", x.interesse ? "parle d'elle-même : avis intéressé" : "", change && x.ans !== null && x.ans > 2 ? `ancienne : ${Math.floor(x.ans)} ans` : ""].filter(Boolean).map((t) => ` (${t})`).join("");
+  return [x.niveau === "faible" ? "SOURCE NON VÉRIFIÉE : réseau social ou forum" : x.niveau === "officiel" ? "organisme officiel" : x.classe.connu ? x.classe.raison : "", de ? `même origine que [${de}] : ne la confirme pas` : "", x.interesse ? "parle d'elle-même : avis intéressé" : "", change && x.ans !== null && x.ans > 2 ? `ancienne : ${Math.floor(x.ans)} ans` : ""].filter(Boolean).map((t) => ` (${t})`).join("");
 }
 /** Une règle (loi, âge, tarif, droit) ne se tranche pas avec des sites privés : sans organisme officiel, une recherche ciblée est faite, puis le manque est dit. */
 export const sansOfficiel = (l: { url: string }[]): boolean => !l.some((x) => reconnu(x.url));

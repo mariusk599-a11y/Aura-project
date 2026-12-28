@@ -1,6 +1,7 @@
 // AURA — serveur de la console d'administration.
 // Chaque requête est vérifiée : session valide ET rôle « admin » (ou « editor » pour la base de connaissances seulement).
 // Toutes les modifications sont inscrites au journal admin_log.
+import { ouChercher, type Preuve } from "../_shared/preuves.ts";
 import { budgetJour, budgetMois, configure, envReel, PROVIDERS } from "../_shared/fournisseurs.ts";
 import { lirePrix } from "../_shared/mesures.ts";
 import { bilan, estQuota, plafondMois, type Regles } from "../_shared/quotas.ts";
@@ -719,7 +720,9 @@ Deno.serve(async (req) => {
         const id = z.string().uuid().parse(body.message_id), d = must(await db.rpc("aura_suivi_detail", { p_admin: user.id, p_message: id })) as { a_moi: boolean } | null;
         if (!d) return json({ error: "Cet échange n'est pas consultable." }, 404, cors);
         if (!d.a_moi) await log(user.id, "suivi_echange", { message_id: id });
-        return json(d, 200, cors);
+        // Les pages trouvées pour cette réponse. Une panne de ce suivi ne cache pas l'échange.
+        const p = await db.from("preuves").select("url,titre,origine,rang,raison,etat,motif,lue").eq("message_id", id).order("id"); if (p.error) console.log("aura-preuves-lecture", String(p.error.message).slice(0, 120));
+        const preuves = (p.data ?? []) as Preuve[]; return json({ ...d, preuves, piste: preuves.length ? ouChercher(preuves).dit : null }, 200, cors);
       }
       // Réserve d'apprentissage : textes officiels relevés chaque jour pour entraîner le modèle Aura.
       case "reserve_lire": {

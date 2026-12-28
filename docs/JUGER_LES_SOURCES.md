@@ -15,5 +15,24 @@ Fichier : `_shared/jugement.ts`. Aucun modèle n'est appelé. Les contrôles dé
 **Journal.** `aura-sources` et `aura-citations` : des nombres seulement, jamais le texte.
 **Tests.** `tests/jugement_test.ts` et « sources » dans `tests/applications_test.ts`, avec un moteur de recherche et un modèle simulés.
 
+## Classement de A à E
+Fichier : `_shared/classement.ts`. Des règles fixes, sans modèle.
+
+| | Exemples | Ce qu'Aura en fait |
+|---|---|---|
+| A | Organisme officiel, dans son domaine et son pays | Passe devant |
+| B | Université, revue, ouvrage de référence, site de l'organisme dont on parle | Très utile, selon le sujet |
+| C | Média reconnu, encyclopédie, organisme hors de son domaine ou d'un autre pays | À recouper |
+| D | Site non évalué, blog, forum, réseau social | Un indice ; réseaux sociaux et forums sont dits non vérifiés |
+| E | Promesse d'argent, parodie, adresse sans nom | Jamais donné au modèle, même seul |
+
+Un site inconnu est « non évalué » : cela ne veut pas dire mauvais. Les listes se complètent dans le fichier. Un site trompeur dont le nom ne trahit rien reste en D.
+
+**Nom mal écrit.** Si presque rien ne porte le nom demandé, une seconde recherche est faite dans le pays de la personne. Une orthographe voisine (une lettre de différence), lue dans deux résultats au moins, est proposée à la personne. Pas à l'oral.
+
+## Suivi des preuves
+Fichiers : `_shared/preuves.ts`, migration `077_preuves.sql`, console « À améliorer » → « Voir la conversation ». Chaque page est citée, donnée à Aura sans être citée, ou écartée avec un motif. La console indique à quelle étape chercher la cause ; elle ne dit pas si la réponse est juste.
+Aucun mot de la conversation n'est enregistré. Effacé avec le message, sinon après 90 jours. Lecture réservée au serveur.
+
 ## Comprendre avant de consulter
 La logique d'une situation (« pourquoi l'âge dépend de l'année de naissance ? ») s'explique par le raisonnement d'Aura, sans recherche ni renvoi à un site officiel (`seComprend`). Un chiffre exact qui change avec la loi ou l'année, une valeur du moment, ou une demande de sources de la personne se vérifie toujours. La réserve « site officiel » n'apparaît que si la réponse donne des chiffres.

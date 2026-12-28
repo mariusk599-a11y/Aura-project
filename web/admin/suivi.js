@@ -58,11 +58,19 @@ export async function suivi(el, { api, table, dt, toast, aider }) {
   };
   const charger = async () => { [d, manque, q, travaux] = await Promise.all([api('suivi', { jours: f.jours }), api('unanswered_list').catch(() => []), api('quality_report').catch(() => ({ days: [] })), api('reparations_lire').then((l) => (Array.isArray(l) ? l : [])).catch(() => [])]); peindre(); };
 
+  // Ce qu'Aura a trouvé, gardé, cité ou écarté : pour savoir à quelle étape la réponse a échoué.
+  const ETATS = [['utilisee', 'Citées dans la réponse'], ['retenue', 'Données à Aura, non citées'], ['ecartee', 'Écartées']], RANGS = { A: 'officiel', B: 'référence', C: 'à recouper', D: 'indice', E: 'à écarter' };
+  const lien = (o) => (/^https?:\/\//.test(o.url ?? '') ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.titre)}</a>` : esc(o.titre));
+  const suiviPreuves = (x) => {
+    const l = Array.isArray(x.preuves) ? x.preuves : []; if (!l.length) return '<p class="small muted">Aucune page notée pour cette réponse : elle date d’avant ce suivi, ou Aura a répondu de mémoire.</p>';
+    return `<div class="su-preuves">${x.piste ? `<p><b>Où chercher :</b> ${esc(x.piste)}</p>` : ''}${ETATS.map(([e, nom]) => { const s = l.filter((o) => o.etat === e); return s.length ? `<h4>${nom} (${s.length})</h4><ul>${s.map((o) => `<li>${RANGS[o.rang] ? `<span class="su-rang" title="${RANGS[o.rang]}">${esc(o.rang)}</span>` : ''}<span>${lien(o)}<span class="muted small"> · ${esc(o.motif || o.raison)}${o.lue && o.origine === 'web' ? ' · page ouverte' : ''}</span></span></li>`).join('')}</ul>` : ''; }).join('')}
+      <p class="muted small">A officiel · B référence · C à recouper · D indice · E à écarter</p></div>`;
+  };
   const voir = async (art, b) => {
     const z = art.querySelector('.su-zone'); if (z.dataset.vue) { z.innerHTML = ''; delete z.dataset.vue; b.setAttribute('aria-expanded', 'false'); return; }
     const x = await api('suivi_detail', { message_id: art.dataset.m }); z.dataset.vue = '1'; b.setAttribute('aria-expanded', 'true');
     z.innerHTML = `<div class="su-fil" tabindex="0" role="region" aria-label="Extrait de la conversation">${x.messages.map((m) => `<div class="su-msg ${m.role === 'user' ? 'moi' : ''} ${m.cible ? 'cible' : ''}"><span class="muted small">${m.role === 'user' ? 'Question' : m.cible ? 'La réponse à revoir' : 'Aura'} · ${dt(m.le)}</span><p>${esc(m.texte)}</p></div>`).join('')}</div>
-      <p class="small muted">Réponse ${x.position} sur ${x.total} · ${secondes(x.latence_ms)} · ${esc(nomModele(x.modele).nom)}${x.competence ? ` · compétence ${esc(x.competence)}` : ''}</p>${x.sources.length ? `<p class="small"><b>Sources citées :</b> ${x.sources.map((o) => (/^https:\/\//.test(o.url ?? '') ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.titre)}</a>` : esc(o.titre))).join(' · ')}</p>` : '<p class="small muted">Aucune source citée.</p>'}`;
+      <p class="small muted">Réponse ${x.position} sur ${x.total} · ${secondes(x.latence_ms)} · ${esc(nomModele(x.modele).nom)}${x.competence ? ` · compétence ${esc(x.competence)}` : ''}</p>${x.sources.length ? `<p class="small"><b>Sources citées :</b> ${x.sources.map((o) => (/^https:\/\//.test(o.url ?? '') ? `<a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.titre)}</a>` : esc(o.titre))).join(' · ')}</p>` : '<p class="small muted">Aucune source citée.</p>'}${suiviPreuves(x)}`;
     const c = z.querySelector('.cible'), fil = z.querySelector('.su-fil'); if (c) fil.scrollTop = c.offsetTop - fil.offsetTop - 8;
   };
   const ouvrir = (z, c, message) => { z.innerHTML = formulaire(c, message); delete z.dataset.vue; z.querySelector(c.question ? '[name="consigne"]' : '[name="question"]').focus(); };

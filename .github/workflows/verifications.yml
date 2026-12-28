@@ -62,7 +62,7 @@ jobs:
       - name: Code testé (exécution isolée Python, JavaScript, HTML)
         run: node tests/code-teste.test.cjs
       - name: Registre des compétences (base provisoire)
-        run: sudo bash tests/registre.test.sh && sudo bash tests/audit.test.sh && sudo bash tests/effacement.test.sh
+        run: sudo bash tests/registre.test.sh && sudo bash tests/audit.test.sh && sudo bash tests/effacement.test.sh && sudo bash tests/preuves.test.sh
       - name: Dictée et micro
         run: node tests/dictee.test.cjs
       - name: Console (validation des fiches et sauvegarde)

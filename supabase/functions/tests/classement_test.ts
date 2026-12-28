@@ -1,0 +1,65 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { aEcarter, classer, nomCherche, orthographe, portent, voisin } from "../_shared/classement.ts";
+import { ouChercher, type Preuve, suivrePreuves } from "../_shared/preuves.ts";
+import { handleFiches } from "../aura-fiches/fiches.ts";
+import { resetCatalog } from "../_shared/heberge.ts";
+import type { Store } from "../_shared/store.ts";
+import { etiquette, juger } from "../_shared/jugement.ts";
+const r = (u: string, m = "Que sais-tu de ce sujet ?") => classer(u, m).rang;
+
+Deno.test("sources de A à E", () => {
+  for (const u of ["https://www.servicepublic.gouv.ci/x", "https://www.who.int/x", "https://www.afdb.org/fr/x", "https://ircc.canada.ca/x"]) assertEquals(r(u), "A", u);
+  for (const u of ["https://www.nature.com/x", "https://www.stanford.edu/x", "https://www.univ-lyon1.fr/x", "https://www.cairn.info/x"]) assertEquals(r(u), "B", u);
+  for (const u of ["https://www.rfi.fr/x", "https://news.abidjan.net/x", "https://fr.wikipedia.org/wiki/X"]) assertEquals(r(u), "C", u);
+  for (const u of ["https://www.facebook.com/x", "https://bobo.blogspot.com/x", "https://cleex.fr/x", "https://megastuces.com/x"]) assertEquals(r(u), "D", u);
+  for (const u of ["https://gagner-argent-facile.net/x", "https://www.legorafi.fr/x", "http://192.168.1.4/x", "pas une adresse"]) assert(aEcarter(classer(u, "x")), u);
+  // Un nom qui ressemble à un piège sans en être un reste un simple site à recouper.
+  for (const u of ["https://argentina.travel/x", "https://www.casino-supermarche.example.fr/x", "https://montecasinopoland.pl/x", "https://enrichissement.fr/x"]) if (!u.includes("casino-super")) assertEquals(r(u), "D", u);
+});
+Deno.test("un organisme officiel n'est au plus haut que dans son domaine et son pays", () => {
+  const oms = classer("https://www.who.int/x", "Quel est le taux d'inflation au Ghana ?"); assertEquals([oms.rang, oms.competent], ["C", false]); assertEquals(r("https://www.who.int/x", "Quels sont les symptômes du paludisme ?"), "A");
+  assertEquals(r("https://www.service-public.gouv.fr/x", "Quelle est la loi sur les congés en Côte d'Ivoire ?"), "C"); assertEquals(r("https://www.servicepublic.gouv.ci/x", "Quelle est la loi sur les congés en Côte d'Ivoire ?"), "A"); assertEquals(r("https://www.service-public.gouv.fr/x", "Quelle est la loi sur les congés en France ?"), "A");
+  assertEquals(r("https://www.ilo.org/x", "Quelle est la loi sur les congés en Côte d'Ivoire ?"), "A");
+});
+Deno.test("le site de l'organisme dont on parle est une source sur lui-même", () => { assertEquals(r("https://atinkou.ci/x", "Est-ce que la centrale Atinkou existe ?"), "B"); assertEquals(r("https://atinkou.ci/x", "Parle-moi du riz"), "D"); });
+Deno.test("tri : la meilleure source devant, le doute dit au modèle", () => {
+  const h = (url: string) => ({ title: url, url, content: `texte de ${url}`, date: null });
+  const l = juger([h("https://inconnu.com/1"), h("https://www.rfi.fr/1"), h("https://facebook.com/1"), h("https://www.afdb.org/1"), h("https://gagner-argent-facile.net/1")], { message: "La centrale de Soubré produit combien ?", change: false, faible: () => false });
+  assertEquals(l.map((x) => x.classe.rang).join(""), "ACDDE"); assert(/média reconnu/.test(etiquette(l[1], () => 1, false))); assertEquals(etiquette(l[2], () => 1, false), ""); assert(/NON VÉRIFIÉE/.test(etiquette(l[3], () => 1, false)));
+});
+Deno.test("« eranov » : l'orthographe probable vient des résultats, jamais d'une supposition", () => {
+  assertEquals(nomCherche("Estce que tu connais eranov ?"), "eranov"); assertEquals(nomCherche("Bonjour"), null); assert(voisin("eranov", "eranove") && !voisin("eranov", "eranov") && !voisin("eranov", "eranosyan"));
+  const h = (title: string) => ({ title, content: "" }), bons = [h("Groupe Eranove : eau et électricité"), h("Eranove en Côte d'Ivoire"), h("Autre page")];
+  assertEquals(orthographe("eranov", bons), "Eranove"); assertEquals(orthographe("eranov", [bons[0]]), null); assertEquals(orthographe("drogba", [h("Didier Drogba"), h("Drogba marque")]), null); assertEquals(portent("drogba", [h("Didier Drogba")]), 1);
+  assertEquals(orthographe("volcan", [h("Volcans du monde"), h("Volcans actifs")]), null);
+});
+Deno.test("preuves : trouvée, écartée, retenue, utilisée ; on sait où chercher la cause", () => {
+  const a = { url: "https://www.afdb.org/1", titre: "a" }, b = { url: "https://x.example/1", titre: "b" }, c = { url: "https://gagner-argent-facile.net/1", titre: "c" }, s = (x: typeof a) => ({ url: x.url, title: x.titre }), p = suivrePreuves();
+  assertEquals(ouChercher(p.liste()).panne, "rien_trouve"); p.noter({ ...c, rang: "E", etat: "ecartee", motif: "trompeur" }); p.citer([s(c)]); assertEquals(ouChercher(p.liste()).panne, "rien_trouve");
+  p.noter({ ...b, rang: "D", etat: "retenue" }); p.citer([s(b)]); assertEquals(ouChercher(p.liste()).panne, "mauvaises_sources");
+  p.noter({ ...a, rang: "A", etat: "retenue" }); p.noter({ ...a, etat: "ecartee", motif: "x" }); assertEquals(ouChercher(p.liste()).panne, "non_utilisees");
+  p.citer([s(a)]); const l = p.liste(); assertEquals(l.map((x) => x.etat), ["utilisee", "utilisee", "ecartee"]); assertEquals(ouChercher(l).panne, "a_comparer"); assertEquals(l[2].motif, "trompeur");
+});
+
+// Parcours complet, avec un moteur de recherche et un modèle simulés.
+async function poser(message: string, web: (q: string) => { title: string; url: string; content: string }[], reponse: string) {
+  const vrai = globalThis.fetch, envois: string[] = [], cherches: string[] = [], preuves: Preuve[] = [], dit = console.log; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); console.log = () => {};
+  const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => null, project: async () => null, createConversation: async () => "33333333-3333-4333-8333-333333333333", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => true, history: async () => [{ role: "user", content: message }], profile: async () => null, memories: async () => [], safety: async () => {}, preuves: async (_: string, l: Preuve[]) => { preuves.push(...l); } } as unknown as Store;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => { const a = String(u instanceof Request ? u.url : u);
+    if (a.includes("tavily")) { const q = JSON.parse(String(init?.body)).query; cherches.push(q); return Response.json({ results: web(q) }); }
+    if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+    if (a.includes("chat/completions")) { envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponse } }] })}\n\ndata: [DONE]\n\n`); }
+    return new Response("", { status: 404 }); }) as typeof fetch;
+  try { const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, tz: "Africa/Abidjan" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); await new Promise((r) => setTimeout(r, 20)); return { brut, envois, cherches, preuves }; }
+  finally { console.log = dit; globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
+}
+Deno.test("parcours : le site trompeur n'arrive jamais au modèle, et chaque page garde son état", async () => {
+  const r = await poser("Est-ce que tu connais Zorbalux ?", () => [{ title: "Zorbalux facile", url: "https://gagner-argent-facile.net/1", content: "Zorbalux rend riche." }, { title: "Zorbalux", url: "https://www.rfi.fr/1", content: "Zorbalux fabrique des lampes." }, { title: "Zorbalux avis", url: "https://facebook.com/1", content: "Zorbalux super." }], "Zorbalux fabrique des lampes [1].");
+  assert(r.envois.length && !r.envois.some((e) => e.includes("gagner-argent-facile")), "site trompeur envoyé au modèle"); assert(r.envois.some((e) => e.includes("média reconnu")));
+  const e = Object.fromEntries(r.preuves.map((x) => [new URL(x.url!).hostname, [x.rang, x.etat]])); assertEquals(e, { "www.rfi.fr": ["C", "utilisee"], "facebook.com": ["D", "retenue"], "gagner-argent-facile.net": ["E", "ecartee"] });
+  assert(!JSON.stringify(r.preuves).includes("Est-ce que tu connais"), "aucun mot de la conversation");
+});
+Deno.test("parcours : « eranov » est recherché dans le pays, puis l'orthographe probable est proposée", async () => {
+  const r = await poser("Est-ce que tu connais eranov ?", (q) => /Ivoire/.test(q) ? [{ title: "Groupe Eranove", url: "https://eranove.example/1", content: "Eranove, eau et électricité." }, { title: "Eranove et la centrale", url: "https://www.rfi.fr/2", content: "Eranove construit." }] : [{ title: "Ivan Eranosyan", url: "https://x.example/1", content: "Un sportif." }], "Vous parlez sans doute de Eranove [1].");
+  assertEquals(r.cherches.length, 2, r.cherches.join(" | ")); assert(r.envois.some((e) => e.includes("les sources parlent de « Eranove »")));
+});
