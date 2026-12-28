@@ -16,6 +16,8 @@ const PRESENTATION = /\b(je m['’]appelle|mon (pr[ée]nom|nom)|moi,? c['’]est
 export const nomsPropres = (m: string): string[] => [...m.matchAll(/(?<=[\p{L}\d,;:'’-]\s?)(\p{Lu}[\p{L}\d'’-]{2,})|\b(\p{Lu}{2,8})\b/gu)].map((x) => x[1] ?? x[2]).filter((w) => !/^aura$/i.test(w));
 const mots = (m: string) => m.trim().split(/\s+/).filter(Boolean).length;
 
+/** « Écris une nouvelle de 500 mots » : un récit à inventer, pas une actualité. Une histoire vraie ou l'histoire d'un pays reste à chercher. */
+const RECIT = /^\s*(?:(?:salut|bonjour|aura|stp|svp)[\s,!.]+)*(?:(?:peux|pourrais)[- ]tu |(?:pouvez|pourriez)[- ]vous |j['’]aimerais que tu |tu peux )?(?:m['’]|nous )?(?:[ée]cri\p{L}+|r[ée]dige\p{L}*|invente\p{L}*|imagine\p{L}*|compose\p{L}*)(?:[- ](?:moi|nous))? (?:une? )(?:(?:petite?|courte?|belle|longue) )?(?:nouvelle|histoire|conte|r[ée]cit|fable)(?!\p{L})(?! (?:vraie?|v[ée]ridique|de la|du|des|d['’]))/iu;
 /**
  * `forte` : actualité, démarche, œuvre, fait précis, lien ou document (décidé par l'appelant) ; la recherche a toujours lieu.
  * `avant` : ce qu'Aura et la personne viennent de dire, pour comprendre une réponse d'un ou deux mots (« marius »).
@@ -23,6 +25,7 @@ const mots = (m: string) => m.trim().split(/\s+/).filter(Boolean).length;
 export function fautChercher(message: string, o: { forte?: boolean; avant?: { aura: string; personne: string } } = {}): boolean {
   if (parleDeRecherche(message)) return false;
   if (PRESENTATION.test(message) || POLITESSE_ANGLAISE.test(message)) return false;
+  if (RECIT.test(message)) return false;
   if (o.forte) return true;
   // Réponse courte à une question d'Aura : la recherche ne reprend que si le sujet en cours en demandait une.
   if (o.avant && mots(message) <= 2 && !/\?/.test(message) && /\?\s*$/.test(o.avant.aura)) return Boolean(o.avant.personne) && fautChercher(o.avant.personne);

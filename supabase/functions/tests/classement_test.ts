@@ -132,3 +132,9 @@ Deno.test("parcours santé : un organisme reconnu est cherché, un danger imméd
   const c = await poser("Mon bébé de deux mois a de la fièvre", web, "Voici quelques explications."); assertEquals(c.cherches, []); assert(/secours/.test(c.brut), "secours absents");
   const d = await poser("Je culpabilise quand je ne fais rien", web, "Se reposer est utile."); assertEquals(d.cherches, []);
 });
+
+Deno.test("« écris une nouvelle » : un récit à inventer, jamais une recherche d'actualité", async () => {
+  const { fautChercher } = await import("../_shared/recherche.ts");
+  for (const m of ["Écris une nouvelle originale de 500 mots", "Aura, peux-tu écrire une petite histoire sur la mer ?", "Invente-moi un conte"]) assert(!fautChercher(m, { forte: true }), m);
+  for (const m of ["Donne-moi une nouvelle importante du jour", "Écris l'histoire de la Côte d'Ivoire", "Rédige une histoire de la monnaie", "Quelles sont les nouvelles du Sénégal ?"]) assert(fautChercher(m, { forte: true }), m);
+});
