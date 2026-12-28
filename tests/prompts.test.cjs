@@ -29,7 +29,8 @@ srv.listen(4197, async () => {
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/prompts-apercu.png` });
     await c.locator('[data-voir]').click(); check(await c.locator('.prompt-entier').isHidden() && Math.abs((await c.boundingBox()).height - haut) < 1, 'l’aperçu se replie');
     await p.selectOption('#prCat', { label: 'Études et apprentissage (2)' }); check((await p.locator('[data-copie]').count()) === 2, 'une catégorie ne montre que ses prompts'); await p.selectOption('#prCat', '');
-    await p.fill('#prQ', 'entretien d’embauche réaliste'); check((await p.locator('[data-copie]').count()) === 1, 'la recherche filtre les modèles');
+    for (const [q, t] of [['trouver un travail', 'Recruteur'], ['j’ai une rumeur à vérifier', 'Vérifier une information'], ['ECRIRE a mon proprietaire', 'Lettre officielle'], ['acheter un téléphone', 'Comparer avant de choisir']]) { await p.fill('#prQ', q); check((await p.locator('.prompt-item .t').first().innerText()) === t, `recherche par besoin : « ${q} » mène à ${t}`); }
+    await p.fill('#prQ', 'xyzzy'); check((await p.locator('[data-copie]').count()) === 0, 'rien à voir : aucun faux résultat'); await p.fill('#prQ', 'entretien d’embauche réaliste'); check((await p.locator('[data-copie]').count()) === 1, 'la recherche filtre les modèles');
     if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/prompts.png` });
     await p.click('[data-use]'); await p.locator('#prZone textarea').first().fill('vendeur'); await p.click('#prZone .primary');
     check(/poste de vendeur/.test(await p.inputValue('#input')) && await p.isHidden('#sheet'), 'le champ rempli arrive dans la zone de saisie');

@@ -19,6 +19,7 @@ await t('centimes justes, les totaux se recoupent toujours', () => {
 await t('montants affichés', () => { assert.equal(argent(1250000, 'FCFA'), '1 250 000 FCFA'); assert.equal(argent(1234.5, '€'), '1 234,50 €'); assert.equal(argent(0, 'FCFA'), '0 FCFA'); });
 const f = { type: 'devis', numero: 'DEV-2026-0001', date: '24/12/2026', validite: 30, devise: 'FCFA', vendeur: { nom: 'Koné | <b>BTP</b>', tel: '07 00 00 00 00' }, client: { nom: '# Awa\n| x |' }, lignes: [{ d: 'Porte *bois* | fer', q: 2, p: 45000 }], remise: 0, taxe: 0, acompte: 0, note: '' };
 await t('un texte piégé ne casse ni le tableau ni la page', () => { const md = rediger(f); assert.match(md, /\| Porte bois fer \| 2 \| 45 000 \| 90 000 \|/); assert.ok(!/[<>]/.test(md)); assert.match(md, /Client :\*\* Awa x/); });
+await t('« Non compris » : écrit seulement s’il est rempli, sans casser la page', () => { assert.ok(!/Non compris/.test(rediger(f))); assert.match(rediger({ ...f, exclu: 'transport | <b>peinture</b>' }), /\*\*Non compris :\*\* transport b peinture/); });
 await t('PDF et Word fabriqués', async () => { const md = rediger(f); assert.equal(Buffer.from(versPdf(md)).toString('latin1', 0, 5), '%PDF-'); assert.equal(Buffer.from(await versDocx(md).arrayBuffer()).toString('latin1', 0, 2), 'PK'); });
 await t('texte à partager : lisible, sans code de mise en forme', () => { const s = texteSimple('# Titre\n\nLe **total** est juste [1].\n\n| A | B |\n|---|---|\n| 1 | 2 |'); assert.equal(s, '*Titre*\n\nLe *total* est juste.\n\n- A · B\n- 1 · 2'); });
 console.log(`${n} réussis, 0 en échec.`);

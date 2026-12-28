@@ -4,9 +4,12 @@ import { esc } from './markdown.js';
 
 const IDEES = ['Renouveler mon passeport', 'Créer mon entreprise', 'Demander une bourse d’études', 'Faire une demande de visa', 'Obtenir un extrait de casier judiciaire', 'Ouvrir un compte bancaire'];
 
+// Contrôle avant l'envoi : ces cases ne comptent pas dans l'avancement du plan.
+const CONTROLES = [['v-nom', 'Même nom et mêmes prénoms sur toutes les pièces'], ['v-naissance', 'Même date de naissance partout'], ['v-adresse', 'Même adresse partout'], ['v-validite', 'Aucune pièce expirée, copies lisibles']];
+
 export function renderDemarches(body, { backend, toast, onLetter }) {
   const st = { list: [], open: null };
-  const progress = (p) => { const total = (p.plan.documents?.length ?? 0) + (p.plan.etapes?.length ?? 0); return total ? Math.round(((p.checked ?? []).length / total) * 100) : 0; };
+  const progress = (p) => { const total = (p.plan.documents?.length ?? 0) + (p.plan.etapes?.length ?? 0); return total ? Math.round(((p.checked ?? []).filter((x) => !String(x).startsWith('v-')).length / total) * 100) : 0; };
 
   const home = async () => {
     st.open = null;
@@ -41,10 +44,13 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
       ${plan.resume ? `<p>${esc(plan.resume)}</p>` : ''}
       ${plan.documents.length ? `<h3>📁 Documents à réunir</h3><div class="dm-group">${plan.documents.map((d) => box(d.id, `<strong>${esc(d.nom)}</strong>${d.detail ? `<br><span class="small muted">${esc(d.detail)}</span>` : ''}`)).join('')}</div>` : ''}
       <h3>🪜 Étapes</h3><div class="dm-group">${plan.etapes.map((e, i) => box(e.id, `<strong>${i + 1}. ${esc(e.titre)}</strong>${e.detail ? `<br>${esc(e.detail)}` : ''}<br><span class="small muted">${[e.ou && `📍 ${e.ou}`, e.delai && `⏱ ${e.delai}`, e.cout && `💰 ${e.cout}`].filter(Boolean).map(esc).join(' · ')}</span>`)).join('')}</div>
+      ${plan.documents.length ? `<h3>Avant l’envoi</h3><div class="dm-group">${CONTROLES.map(([id, t]) => box(id, t)).join('')}</div>` : ''}
       ${plan.attention.length ? `<div class="dm-attention"><strong>⚠️ Attention</strong><ul>${plan.attention.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></div>` : ''}
       <div class="dm-actions"${p.id ? '' : ' hidden'}>
         <label class="small">Date limite <input type="date" class="input small" id="dmDate" value="${p.deadline ?? ''}"></label>
         <button type="button" class="btn small" data-a="rappel">⏰ Me le rappeler</button>
+        <label class="small">Le papier obtenu expire le <input type="date" class="input small" id="dmExpire"></label>
+        <button type="button" class="btn small" data-a="expire">Me prévenir avant l’expiration</button>
         <button type="button" class="btn small primary" data-a="courrier">✍️ Rédiger un courrier</button>
         <button type="button" class="link-btn small" data-a="supprimer">Supprimer</button>
       </div>
@@ -75,6 +81,12 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
         await backend.addReminder(`Démarche : ${p.titre} (avant le ${new Date(d).toLocaleDateString()})`, due.toISOString());
         return toast('Rappel ajouté 3 jours avant la date limite.');
       }
+      if (t.dataset.a === 'expire') {
+        const d = body.querySelector('#dmExpire').value, fin = new Date(`${d}T09:00:00`); if (!d || fin <= new Date()) return toast('Choisissez d’abord une date d’expiration à venir.', true);
+        const due = new Date(fin); due.setMonth(due.getMonth() - 3); if (due < new Date()) due.setTime(Date.now() + 3600e3);
+        await backend.addReminder(`Expire le ${fin.toLocaleDateString()} : ${p.titre}`, due.toISOString());
+        return toast(`Rappel ajouté pour le ${due.toLocaleDateString()}.`);
+      }
       if (t.dataset.a === 'courrier') {
         return onLetter(`Rédige le courrier type dont j'ai besoin pour cette démarche : « ${p.plan.titre} »${p.plan.pays ? ` (${p.plan.pays})` : ''}. Laisse des [crochets] pour mes informations personnelles. Si aucun courrier n'est nécessaire, dis-le simplement et propose plutôt une liste de questions à poser au guichet.`);
       }
@@ -86,7 +98,7 @@ export function renderDemarches(body, { backend, toast, onLetter }) {
       if (e.target.dataset.check) {
         const set = new Set(p.checked ?? []); if (e.target.checked) set.add(e.target.dataset.check); else set.delete(e.target.dataset.check);
         p.checked = [...set]; if (p.id) await backend.updateProcedure(p.id, { checked: p.checked });
-        const pc = progress(p); dossier(p); if (pc === 100) toast('🎉 Démarche terminée, bravo !');
+        const pc = progress(p); dossier(p); if (pc === 100 && !e.target.dataset.check.startsWith('v-')) toast('🎉 Démarche terminée, bravo !');
       }
       if (e.target.id === 'dmDate') { p.deadline = e.target.value || null; await backend.updateProcedure(p.id, { deadline: p.deadline }); }
     } catch (err) { toast(err.message, true); }

@@ -15,7 +15,7 @@ Deno.test("chaque prompt : bien remplis, séparés en demande et consignes, sans
   ok(MODELES.length >= 18 && new Set(MODELES.map((p: { titre: string }) => p.titre.toLowerCase())).size === MODELES.length, "aucun prompt perdu, aucun titre en double");
   for (const p of MODELES) {
     const cs = champs(p.contenu) as string[]; ok(cs.length >= 1 && cs.length <= 5, `${p.titre} : champs ${cs}`);
-    ok(p.contenu.length >= 600 && p.contenu.length <= 1500, `${p.titre} : ${p.contenu.length} caractères`);
+    ok(p.contenu.length >= 600 && p.contenu.length <= 1700, `${p.titre} : ${p.contenu.length} caractères`);
     const t = plein(p.titre), c = lireCadre(t); ok(c && c.entier === t, `${p.titre} : non reconnu`);
     ok(cs.every((x) => c!.demande.includes(exemple(x))), `${p.titre} : une valeur est perdue\n${c!.demande}`);
     ok(!/CE QUE TU DOIS FAIRE|AVANT DE RÉPONDRE/.test(c!.demande) && c!.demande.length < 420, `${p.titre} : demande trop longue\n${c!.demande}`);

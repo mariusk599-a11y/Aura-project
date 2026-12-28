@@ -9,9 +9,9 @@ srv.listen(4235, async () => {
   const b = await chromium.launch();
   try {
     for (const garde of [true, false]) {
-      const p = await b.newPage({ viewport: { width: 390, height: 844 } }), errors = []; let ecrits = 0; p.on('pageerror', (e) => errors.push(e.message));
+      const p = await b.newPage({ viewport: { width: 390, height: 844 } }), errors = [], rappels = []; let ecrits = 0; p.on('pageerror', (e) => errors.push(e.message));
       await p.route('**/auth/v1/**', (r) => r.fulfill({ json: { access_token: 'a.b.c', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user } }));
-      await p.route('**/rest/v1/**', (r) => { if (r.request().url().includes('procedures') && r.request().method() === 'PATCH') ecrits++; return r.fulfill({ json: [] }); });
+      await p.route('**/rest/v1/**', (r) => { if (r.request().url().includes('procedures') && r.request().method() === 'PATCH') ecrits++; if (r.request().url().includes('reminders') && r.request().method() === 'POST') rappels.push(r.request().postDataJSON()); return r.fulfill({ json: [] }); });
       await p.route('**/functions/v1/**', (r) => r.fulfill({ json: r.request().url().includes('aura-demarches') ? { id: garde ? 'x1' : null, titre: plan.titre, plan, checked: [], deadline: null, mission: garde ? { etat: 'fait', texte: "**C'est fait :** plan enregistré." } : { etat: 'partie', texte: "**Fait en partie.** Reste : l'enregistrement <img src=x>." } } : {} }));
       await p.goto('http://localhost:4235/'); await p.waitForTimeout(1500);
       await p.click('#tabbar [data-tab="tools"]'); await p.waitForTimeout(300); await p.click('#drawer [data-panel="demarches"]'); await p.waitForTimeout(300);
@@ -22,6 +22,8 @@ srv.listen(4235, async () => {
       check(await p.isVisible('.dm-actions') === garde, `${n} : rappel et suppression ${garde ? 'présents' : 'absents'}`);
       await p.check('[data-check="e1"]'); await p.waitForTimeout(300);
       check(await p.isChecked('[data-check="e1"]') && ecrits === (garde ? 1 : 0), `${n} : case cochée${garde ? ' et gardée' : ', rien envoyé à la base'}`);
+      const avance = await p.innerText('.dm-bar + p'); await p.check('[data-check="v-nom"]'); await p.waitForTimeout(200); check(await p.isChecked('[data-check="v-nom"]') && (await p.innerText('.dm-bar + p')) === avance, `${n} : le contrôle avant l’envoi ne change pas l’avancement`);
+      if (garde) { const k = rappels.length; await p.click('[data-a="expire"]'); check(rappels.length === k, 'sans date : aucun rappel'); const an = new Date().getFullYear() + 2; await p.fill('#dmExpire', `${an}-06-15`); await p.click('[data-a="expire"]'); await p.waitForTimeout(300); check(rappels.length === k + 1 && JSON.stringify(rappels.at(-1)).includes(`${an}-03-15`), `rappel trois mois avant l’expiration ${JSON.stringify(rappels.at(-1))}`); if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}/demarche.png`, fullPage: true }); }
       check(errors.length === 0, `${n} : aucune erreur` + (errors[0] ? ` (${errors[0]})` : '')); await p.close();
     }
   } catch (e) { fails++; console.log('  ✗ ' + e.message.slice(0, 400)); }

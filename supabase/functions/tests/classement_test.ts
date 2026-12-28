@@ -121,3 +121,7 @@ Deno.test("parcours : une demande structurée sur un fait actuel est cherchée, 
   const mien = await poser("Réécris mon profil : mon poste actuel est comptable chez Kalando." + regles, [], "Réponse.");
   assertEquals(mien.cherches, []);
 });
+Deno.test("parcours : le savoir-faire utile arrive au modèle, rien d'inutile sur une question simple", async () => {
+  const a = await poser("Traduis en anglais : je refuse votre offre.", () => [], "I refuse your offer."); assert(a.envois.some((e) => e.includes("un refus reste un refus")), "conseil absent");
+  const b = await poser("Qui a inventé l'avion ?", () => [], "Les frères Wright."); assert(!b.envois.some((e) => e.includes("Repères pour cette demande")), "conseil inutile");
+});

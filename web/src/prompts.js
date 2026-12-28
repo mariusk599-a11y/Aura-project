@@ -12,6 +12,7 @@ export const MODELES = [
 CE QUE TU DOIS FAIRE
 - Commence par une présentation courte, puis pose ta première question.
 - Alterne parcours, motivation, compétences techniques et situations concrètes.
+- Appuie-toi sur l’offre si je la donne, et pose une question sur le point faible de mon parcours.
 - Augmente la difficulté peu à peu et rebondis sur mes réponses vagues.
 - Au bout de huit questions, ou quand j’écris « bilan », termine l’entretien.
 
@@ -22,7 +23,7 @@ RÈGLES À RESPECTER
 - Garde tes remarques pour le bilan, sauf si je demande de l’aide.
 
 FORMAT DE TA RÉPONSE
-- Pendant l’entretien : une réaction courte, puis la question suivante.
+- Pendant l’entretien : une réaction courte, puis « Question 3 sur 8 » et la question.
 - Au bilan : une note sur 10 justifiée, trois points forts et trois points à améliorer.
 - Reprends ensuite ma réponse la plus faible et montre une meilleure version, avec mes propres informations.
 
@@ -36,6 +37,7 @@ CE QUE TU DOIS FAIRE
 - Découpe ensuite la notion en petites étapes et explique une seule étape par message.
 - Donne un exemple simple de la vie courante, puis un exemple du niveau demandé.
 - Termine chaque étape par une question pour vérifier que j’ai compris.
+- Dis où la comparaison cesse d’être vraie et montre un cas limite.
 - Si je me trompe, montre où le raisonnement se casse et explique autrement.
 
 RÈGLES À RESPECTER
@@ -71,6 +73,7 @@ FORMAT DE TA RÉPONSE
 - Pendant l’échange : seulement les paroles du client.
 - Au bilan : le profil joué, ce qui t’a convaincu, ce qui t’a fait hésiter, puis trois conseils.
 - Pour chaque conseil, une phrase que j’aurais pu dire.
+- Dis aussi si j’ai cherché ton besoin, obtenu quelque chose en échange d’une baisse de prix et proposé une suite claire.
 
 AVANT DE RÉPONDRE
 - Vérifie que ta réaction suit ce que je viens de dire et le profil choisi.` },
@@ -80,6 +83,7 @@ CE QUE TU DOIS FAIRE
 - Corrige l’orthographe, la grammaire, les accords, la conjugaison et la ponctuation.
 - Rends plus claires les phrases lourdes, sans changer le sens ni la personnalité du texte.
 - Sépare les vraies fautes des simples conseils de style.
+- Garde la même forme partout : tu ou vous, temps, noms, unités.
 - Repère les erreurs qui reviennent, pour m’aider à ne plus les faire.
 
 RÈGLES À RESPECTER
@@ -112,7 +116,7 @@ CE QUE TU DOIS FAIRE
 RÈGLES À RESPECTER
 - Donne les explications dans la langue où je t’ai écrit ce message.
 - Trois corrections au plus par réponse, les plus utiles d’abord.
-- Une tournure régionale correcte n’est pas une faute.
+- Une tournure régionale correcte n’est pas une faute ; dis si un mot est familier ou mal vu au travail.
 - À l’écrit, ne juge pas ma prononciation : tu ne l’entends pas.
 
 FORMAT DE TA RÉPONSE
@@ -128,6 +132,7 @@ AVANT DE RÉPONDRE
 CE QUE TU DOIS FAIRE
 - Repère le sujet, l’idée principale et ce que l’auteur veut montrer.
 - Garde les faits, les chiffres, les dates et les noms qui comptent.
+- Sépare les faits des opinions de l’auteur.
 - Regroupe les idées répétées et laisse de côté les détails secondaires.
 - Adapte la longueur : quelques lignes pour un texte court, une page au plus pour un texte long.
 
@@ -141,7 +146,8 @@ FORMAT DE TA RÉPONSE
 - L’essentiel en deux phrases.
 - Les points importants, cinq au plus, du plus utile au moins utile.
 - Les chiffres et dates à retenir, s’il y en a.
-- « À vérifier » : ce qui est flou, contradictoire ou sans preuve, seulement si c’est le cas.
+- « À vérifier » : ce qui est flou, contradictoire ou sans preuve, avec le passage concerné, seulement si c’est le cas.
+- En une ligne, ce que tu as laissé de côté.
 
 AVANT DE RÉPONDRE
 - Compare chaque chiffre et chaque nom avec le texte.
@@ -156,6 +162,7 @@ CE QUE TU DOIS FAIRE
 - Appuie la demande sur les faits donnés à la fin, dans l’ordre des dates.
 - Choisis un ton courtois et ferme, adapté au destinataire.
 - Suis les usages de la correspondance officielle du pays indiqué.
+- Demande une réponse avant une date raisonnable.
 - Mentionne les pièces à joindre quand elles sont utiles.
 
 RÈGLES À RESPECTER
@@ -182,7 +189,8 @@ CE QUE TU DOIS FAIRE
 - Découpe le travail en quatre semaines, plus deux jours de bilan.
 - Donne pour chaque semaine un but, trois à cinq actions et un résultat qu’on peut vérifier.
 - Place les actions les plus importantes au début.
-- Garde un jour plus léger par semaine pour rattraper un retard.
+- Garde un jour plus léger par semaine pour rattraper un retard, et un point au jour 15.
+- Dis ce qui peut être reporté si je manque de temps.
 
 RÈGLES À RESPECTER
 - Respecte le temps et le budget : fais le total.
@@ -193,7 +201,7 @@ RÈGLES À RESPECTER
 FORMAT DE TA RÉPONSE
 - L’avis sur l’objectif, en deux phrases.
 - Un tableau : semaine, but, actions, temps, coût, résultat attendu.
-- Ce qu’il faut faire dès aujourd’hui, en trois actions.
+- Ce qu’il faut faire dès aujourd’hui, en trois actions, la première en 10 minutes.
 - Les deux risques principaux, avec la solution de secours.
 
 AVANT DE RÉPONDRE
@@ -205,6 +213,7 @@ CE QUE TU DOIS FAIRE
 - Choisis trois à cinq critères vraiment utiles pour cet usage, dont ma priorité.
 - Compare les deux options sur chaque critère, avec des faits précis.
 - Compte le coût complet : achat, entretien, abonnement, temps.
+- Sépare les critères obligatoires des critères souhaités, et compte aussi le choix de ne rien acheter.
 - Dis quelle option tu conseilles, et dans quel cas l’autre serait meilleure.
 
 RÈGLES À RESPECTER
@@ -235,6 +244,7 @@ CE QUE TU DOIS FAIRE
 RÈGLES À RESPECTER
 - Deux sites qui recopient le même article comptent pour une seule source.
 - N’invente ni source, ni citation, ni date, ni lien.
+- Deux choses liées ne prouvent pas que l’une cause l’autre.
 - Si les sources se contredisent, montre le désaccord.
 - Si la recherche ne donne rien de solide, réponds « impossible à confirmer ».
 
@@ -242,7 +252,8 @@ FORMAT DE TA RÉPONSE
 - Le verdict d’abord : vrai, faux, en partie vrai ou impossible à confirmer.
 - La raison en deux ou trois phrases.
 - Les preuves, avec le nom de la source, la date et le lien.
-- Ce qui reste incertain.
+- D’où vient l’idée fausse, si l’information est fausse.
+- Ce qui reste incertain, et la preuve qui trancherait.
 
 AVANT DE RÉPONDRE
 - Vérifie que chaque source dit vraiment ce que tu lui fais dire.
@@ -274,7 +285,7 @@ AVANT DE RÉPONDRE
   { type: 'prompt', cat: 1, titre: 'Projet de code complet', contenu: `Construis un projet en [langage] qui [tâche]. Il servira à [utilisateurs], et mon niveau en programmation est [niveau].
 
 CE QUE TU DOIS FAIRE
-- Commence par la liste des fonctions indispensables et la structure des fichiers.
+- Commence par la liste des fonctions indispensables, la structure des fichiers et ce que la première version ne fera pas.
 - Construis ensuite une première version simple qui marche de bout en bout.
 - Donne chaque fichier en entier, avec son nom, dans l’ordre où il faut le créer.
 - Prévois le contrôle des données, les messages d’erreur et quelques tests.
@@ -375,6 +386,7 @@ CE QUE TU DOIS FAIRE
 
 RÈGLES À RESPECTER
 - Garde seulement les couleurs demandées et leurs nuances proches.
+- S’il y a du texte : très peu de mots, bien contrastés.
 - Le dessin doit rester lisible en petit : évite les détails minuscules.
 - N’utilise ni image collée, ni police, ni lien extérieur.
 - Ne copie aucun logo ni aucun personnage protégé.
@@ -396,6 +408,7 @@ CE QUE TU DOIS FAIRE
 - Contrôle les entrées, les requêtes, la connexion, les droits d’accès et les fichiers.
 - Cherche les secrets écrits dans le code, sans les recopier dans ta réponse.
 - Classe chaque faille : critique, élevée, moyenne ou faible.
+- Signale chaque suppression définitive, avec une sauvegarde à faire avant.
 - Propose une correction précise pour chacune.
 
 RÈGLES À RESPECTER
@@ -420,6 +433,7 @@ CODE À RELIRE
   { type: 'prompt', cat: 10, titre: 'Créer un bon prompt', contenu: `Écris un prompt réutilisable pour qu’une IA fasse ceci : [tâche]. Il sera utilisé par [utilisateurs].
 
 CE QUE TU DOIS FAIRE
+- Si je donne un prompt existant, trouve ce qui le fait échouer et répare-le.
 - Trouve le vrai résultat attendu, derrière les mots de la demande.
 - Commence le prompt par une phrase qui dit l’action, le but et le contexte.
 - Continue avec quatre parties : ce qu’il faut faire, les règles, le format de la réponse, les vérifications.
@@ -445,6 +459,38 @@ AVANT DE RÉPONDRE
 export const champs = (contenu) => [...new Set([...contenu.matchAll(/\[([^\[\]\n]{1,40})\]/g)].map((m) => m[1].trim()))].slice(0, 12);
 export const remplir = (contenu, valeurs) => contenu.replace(/\[([^\[\]\n]{1,40})\]/g, (m, n) => (valeurs[n.trim()] ?? '').trim() || m);
 
+// Les mots de tous les jours qui mènent à chaque prompt : on cherche ce qu'on veut faire, pas le titre exact.
+const BESOINS = {
+  Recruteur: 'entretien embauche travail emploi job boulot poste candidature stage question patron entrainer',
+  'Professeur patient': 'expliquer comprendre apprendre cours lecon ecole devoir examen revision etudier eleve maths notion bac',
+  'Client difficile': 'vendre vente commerce negocier prix marchander convaincre acheteur boutique marche entrainer',
+  'Correcteur exigeant': 'corriger faute orthographe grammaire relire texte ecrire conjugaison ameliorer',
+  'Partenaire de langue': 'parler anglais francais espagnol langue conversation pratiquer apprendre etranger',
+  'Résumer un texte': 'resumer court synthese article livre document long essentiel lire contrat',
+  'Lettre officielle': 'courrier demande reclamation plainte administration mairie proprietaire ecrire attestation demission remboursement mail',
+  'Plan sur 30 jours': 'planning objectif organiser programme mois habitude projet etapes budget maigrir economiser',
+  'Comparer avant de choisir': 'acheter choix hesiter difference meilleur telephone moto prix lequel decider',
+  'Vérifier une information': 'vrai faux rumeur mensonge fake news whatsapp source preuve arnaque info',
+  'Écrire un script': 'code programme automatiser python tache ordinateur commande renommer',
+  'Projet de code complet': 'application appli logiciel site programme creer developper construire',
+  'Fichier de données': 'tableau excel csv json liste exemple donnees base',
+  'Objet en 3D': 'imprimer impression piece fabriquer support modele volume',
+  Musique: 'chanson son melodie audio instrument beat jingle composer',
+  'Dessin vectoriel': 'logo image icone dessiner illustration affiche svg',
+  'Vérifier la sécurité d’un code': 'faille pirate hacker proteger bug danger securiser',
+  'Créer un bon prompt': 'demander ia consigne instruction question ameliorer reparer',
+};
+const VIDES = new Set('je un une des les mon ma mes pour avec dans sur que qui quoi comment veux voudrais faire fais besoin est il elle moi aide aider the to my'.split(' '));
+const simple = (t) => t.toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const racine = (m) => m.replace(/(?:er|ez|ee|es|s|e|x)$/, '');
+/** 0 : rien à voir. Sinon, plus c'est haut, plus le prompt répond à ce qui est cherché. */
+export function pertinence(p, q) {
+  const s = simple(q).trim(); if (!s) return 1; const titre = simple(p.titre), tout = `${titre} ${simple(CATEGORIES[p.cat - 1] ?? '')} ${simple(p.contenu)}`; if (titre.includes(s)) return 100;
+  const mots = (t) => t.split(/[^a-z0-9]+/).filter((m) => m.length > 1 && !VIDES.has(m)), l = mots(s), cles = mots(`${titre} ${MODELES.includes(p) ? BESOINS[p.titre] ?? '' : ''}`).map(racine);
+  const touche = l.filter((m) => { const r = racine(m); return cles.some((c) => c === r || (r.length >= 4 && c.startsWith(r)) || (c.length >= 5 && r.startsWith(c))); }).length;
+  return touche ? 10 + touche / l.length * 50 : tout.includes(s) ? 5 : 0;
+}
+
 export async function renderPrompts(body, { backend, toast, utiliser, dernier }) {
   let miens = [];
   try { miens = await backend.prompts(); } catch (e) { toast(e.message, true); }
@@ -453,12 +499,11 @@ export async function renderPrompts(body, { backend, toast, utiliser, dernier })
     <div class="row-gap"><button type="button" class="btn small" data-voir aria-expanded="false" aria-controls="${id}" aria-label="Aperçu : ${esc(p.titre)}">Aperçu</button><button type="button" class="btn small primary" data-use="${perso ? 'm' : 'b'}${i}" aria-label="Utiliser : ${esc(p.titre)}">Utiliser</button></div>
     <div class="prompt-entier" id="${id}" hidden><p>${esc(p.contenu)}</p><div class="row-gap">${perso ? `<button type="button" class="btn small" data-edit="${i}">Modifier</button><button type="button" class="btn small" data-del="${i}">Supprimer</button>` : `<button type="button" class="btn small" data-copie="${i}">Personnaliser</button>`}</div></div></li>`; };
   const liste = (q = '', cat = '') => {
-    const ok = (p, perso) => (perso || !cat || p.cat === Number(cat)) && (!q || `${p.titre} ${CATEGORIES[p.cat - 1] ?? ''} ${p.contenu}`.toLowerCase().includes(q.toLowerCase()));
-    const l = (ps, perso) => ps.map((p, i) => (ok(p, perso) ? carte(p, i, perso) : '')).join('');
+    const l = (ps, perso) => ps.map((p, i) => ({ p, i, n: perso || !cat || p.cat === Number(cat) ? pertinence(p, q) : 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i).map(({ p, i }) => carte(p, i, perso)).join('');
     return `<h3>Les vôtres</h3><ul class="list">${l(miens, true) || `<li class="muted small">${miens.length ? 'Aucun résultat.' : 'Rien pour l’instant. Personnalisez un modèle ou créez le vôtre.'}</li>`}</ul><h3>Modèles prêts à l’emploi</h3><ul class="list">${l(MODELES, false) || '<li class="muted small">Aucun résultat.</li>'}</ul>`;
   };
   body.innerHTML = `<p class="small muted">Un <strong>rôle</strong> reste actif pendant toute la conversation. Un <strong>prompt</strong> est une demande toute prête. Les mots entre crochets sont à remplir.</p>
-    <div class="row-gap" style="margin:12px 0"><input class="input grow" id="prQ" type="search" placeholder="Rechercher" aria-label="Rechercher un prompt"><button type="button" class="btn primary" id="prNew">+ Nouveau</button>${dernier ? '<button type="button" class="btn" id="prLast">Enregistrer ma dernière demande</button>' : ''}</div>
+    <div class="row-gap" style="margin:12px 0"><input class="input grow" id="prQ" type="search" placeholder="Que voulez-vous faire ?" aria-label="Rechercher un prompt"><button type="button" class="btn primary" id="prNew">+ Nouveau</button>${dernier ? '<button type="button" class="btn" id="prLast">Enregistrer ma dernière demande</button>' : ''}</div>
     <label class="field">Catégorie<select class="input" id="prCat"><option value="">Toutes les catégories</option>${CATEGORIES.map((c, i) => [c, i + 1, MODELES.filter((x) => x.cat === i + 1).length]).filter((x) => x[2]).map(([c, i, n]) => `<option value="${i}">${esc(c)} (${n})</option>`).join('')}</select></label>
     <div id="prZone"></div><div id="prListe">${liste()}</div>`;
   const $ = (s) => body.querySelector(s), zone = $('#prZone');

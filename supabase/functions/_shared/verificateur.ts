@@ -5,6 +5,7 @@
  */
 import { evaluate } from "./calcul.ts";
 import { anomalies, lireTables } from "./donnees.ts";
+import { dureeParole, motsVoulus } from "./conseils.ts";
 // @ts-ignore module partagé avec le navigateur
 import { unfaithfulParts } from "../../../web/src/local-ai.js";
 
@@ -217,6 +218,8 @@ export function ecartsDemande(message: string, texte: string): string[] {
   const out: string[] = [], m = VOULU.exec(message);
   if (m && !/(?:au plus|maximum|au max|jusqu'à)/i.test(message)) { const v = Number(m[1]) || LETTRES[m[1].toLowerCase()], c = compter(texte); if (v >= 2 && v <= 30 && c >= 1 && c < v) out.push(`la personne demande ${v} éléments, la réponse en donne ${c} : ajoute seulement les ${v - c} qui manquent, dans la même forme`); }
   if (/(?<!\p{L})(?:en|sous forme (?:de|d['’]un)|dans un|avec un) tableau(?!\p{L})/iu.test(message) && !/^\s*\|?\s*:?-{3,}:?\s*\|/m.test(texte)) out.push("la personne demande un tableau et il n'y en a pas : écris-le, à partir de la réponse");
+  const min = dureeParole(message);
+  if (min && !/(?:plan|idées?|conseils?|corrig|résum)/i.test(message)) { const [bas, haut] = motsVoulus(min), n = (texte.replace(/```[\s\S]*?```/g, "").match(/[\p{L}\d]+(?:['’-][\p{L}\d]+)*/gu) ?? []).length; if (n >= 40 && n < bas * 0.7) out.push(`le texte à dire compte environ ${n} mots, il en faut entre ${bas} et ${haut} pour la durée demandée : ajoute le passage qui manque, dans le même ton`); }
   return out;
 }
 
@@ -309,11 +312,11 @@ export function constater(texte: string, c: Contexte): Issue[] {
     }
     if (!sep || b.lignes.length < 4) continue;
     for (const t of lireTables(brut)) for (const a of anomalies(t)) {
-      const juste = /donne ([\d ,]+)$/.exec(a.raison)?.[1].trim(), col = t.colonnes.indexOf(a.colonne); if (!juste || !a.ligne || col < 0 || !/^(?:Calcul|Total) faux$/.test(a.type)) continue;
+      const temps = /durées donne (.+)$/.exec(a.raison)?.[1], juste = temps ?? /donne ([\d ,]+)$/.exec(a.raison)?.[1].trim(), col = t.colonnes.indexOf(a.colonne); if (!juste || !a.ligne || col < 0 || !/^(?:Calcul|Total) faux$/.test(a.type)) continue;
       const lignes = brut.split("\n"), l = lignes[a.ligne], debut = b.debut + lignes.slice(0, a.ligne).join("\n").length + 1, cases = l?.split("|") ?? [], dec = /^\s*\|/.test(l ?? "") ? 1 : 0; if (!cases[col + dec]) continue;
-      const v = new RegExp(N).exec(cases[col + dec]); if (!v) continue;
+      const v = (temps ? /\d[\d\p{L} \u00a0\u202f]*[\p{L}\d]/u : new RegExp(N)).exec(cases[col + dec]); if (!v) continue;
       const at = debut + cases.slice(0, col + dec).join("|").length + (col + dec ? 1 : 0) + v.index;
-      dire({ type: "table_error", severity: "high", original_value: v[0], verified_value: commeAvant(juste, v[0]), evidence: { kind: "calculator", detail: a.raison }, at: [at, at + v[0].length], sure: true });
+      dire({ type: "table_error", severity: "high", original_value: v[0], verified_value: temps ?? commeAvant(juste, v[0]), evidence: { kind: "calculator", detail: a.raison }, at: [at, at + v[0].length], sure: true });
     }
   }
   // Unité : le même nombre porte partout une autre unité dans la demande ou les sources.

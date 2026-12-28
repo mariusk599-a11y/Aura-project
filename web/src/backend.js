@@ -195,8 +195,8 @@ export class RemoteBackend {
   }
   async deleteProject(id) { this.must(await this.db.from('projects').delete().eq('id', id)); }
   // Tâches et décisions des projets.
-  async elements() { return this.must(await this.db.from('projet_elements').select('id,project_id,genre,texte,echeance,fait,created_at').order('created_at', { ascending: false }).limit(500)); }
-  async addElement({ projectId, genre, texte, echeance = null }) { this.must(await this.db.from('projet_elements').insert({ user_id: this.user.id, project_id: projectId, genre, texte, echeance })); }
+  async elements() { return this.must(await this.db.from('projet_elements').select('id,project_id,genre,texte,echeance,fait,raison,condition,blocage,aide,created_at').order('created_at', { ascending: false }).limit(500)); }
+  async addElement({ projectId, genre, texte, echeance = null, raison = null, condition = null }) { this.must(await this.db.from('projet_elements').insert({ user_id: this.user.id, project_id: projectId, genre, texte, echeance, raison, condition })); }
   async setElement(id, patch) { this.must(await this.db.from('projet_elements').update(patch).eq('id', id)); }
   async deleteElement(id) { this.must(await this.db.from('projet_elements').delete().eq('id', id)); }
   // Suivi d'exploitation : paramètres (avec leurs deux derniers relevés) et relevés.
@@ -428,7 +428,7 @@ export class LocalBackend {
     this.save();
   }
   async elements() { return [...(this.s.elements ?? [])].reverse(); }
-  async addElement({ projectId, genre, texte, echeance = null }) { (this.s.elements ??= []).push({ id: uuid(), project_id: projectId, genre, texte, echeance, fait: false, created_at: nowIso() }); this.save(); }
+  async addElement({ projectId, genre, texte, echeance = null, raison = null, condition = null }) { (this.s.elements ??= []).push({ id: uuid(), project_id: projectId, genre, texte, echeance, raison, condition, blocage: null, aide: null, fait: false, created_at: nowIso() }); this.save(); }
   async setElement(id, patch) { Object.assign((this.s.elements ?? []).find((e) => e.id === id) ?? {}, patch); this.save(); }
   async deleteElement(id) { this.s.elements = (this.s.elements ?? []).filter((e) => e.id !== id); this.save(); }
   async recherches() { return []; }

@@ -19,6 +19,12 @@ export function nombre(s: string): number | null {
   if (/^-?\d{1,3}(?:\.\d{3}){2,}$|^-?\d{1,3}(?:,\d{3}){2,}$/.test(t)) t = t.replace(/[.,]/g, ""); else if (/,\d+$/.test(t)) t = t.replace(/\./g, "").replace(",", "."); else t = t.replace(/,/g, "");
   const n = Number(t); return Number.isFinite(n) ? paren ? -n : n : null;
 }
+/** « 45 min », « 1 h 30 », « 30 s » en secondes ; null sinon. */
+export function duree(s: string): number | null {
+  const m = /^(?:(\d{1,3}) ?h(?:eures?)?)?(?: ?(\d{1,4})(?: ?(?:min(?:utes?)?|mn)|(?<=h(?:eures?)? ?\d{1,2})(?!\d)(?! ?s)))?(?: ?(\d{1,4}) ?s(?:ec(?:ondes?)?)?)?$/i.exec(s.replace(/[*_]/g, "").replace(/[\u00a0\u202f]/g, " ").trim()); if (!m || !/[a-z]/i.test(s) || !(m[1] || m[2] || m[3])) return null;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+}
+export const direDuree = (n: number): string => { const h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), x = Math.round(n % 60); return h && m && !x ? `${h} h ${String(m).padStart(2, "0")}` : [[h, "h"], [m, "min"], [x, "s"]].filter(([v]) => v).map(([v, u]) => `${v} ${u}`).join(" ") || "0 min"; };
 /** Jour (nombre), `NaN` si la date n'existe pas (31/02), `null` si ce n'est pas une date. */
 export function date(s: string): number | null {
   const a = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ].*)?$/.exec(s.trim()), b = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?: .*)?$/.exec(s.trim()); if (!a && !b) return null;
@@ -74,5 +80,8 @@ export function anomalies(t: Table, aujourdhui = Date.now() / 86_400_000): Anoma
   }
   // Ligne « Total » : comparée à la somme des lignes au-dessus.
   t.lignes.forEach((r, k) => { if (!/^total(?:\s+general)?\b/.test(nu(r.find(Boolean) ?? ""))) return; for (const i of num) { const w = nombre(r[i]); if (w === null) continue; const s = data.filter((x) => x.n < k + 2).reduce((q, x) => q + (nombre(x.r[i]) ?? 0), 0); if (Math.abs(s - w) > Math.max(1, Math.abs(s) * 0.001) && !/prix|unitaire|taux|%/.test(nu(t.colonnes[i]))) out.push({ type: "Total faux", ligne: k + 2, colonne: t.colonnes[i], valeur: r[i], raison: `la somme des lignes donne ${dit(s)}`, gravite: 3 }); } });
+  // Durées : le total d'un programme ou d'un scénario est recalculé, jamais une colonne d'heures d'horloge.
+  t.colonnes.forEach((c, i) => { if (/(?:^|[^a-z])(?:heures?|horaires?|debut|fin|a partir|cumul\w*)(?:$|[^a-z])/.test(nu(c))) return; const v = data.map((x) => ({ n: x.n, d: duree(x.r[i] ?? "") })), bons = v.filter((x) => x.d !== null); if (bons.length < 2 || bons.length < data.length) return;
+    t.lignes.forEach((r, k) => { if (!/^total(?:\s+general)?\b/.test(nu(r.find(Boolean) ?? ""))) return; const w = duree(r[i] ?? ""), s = bons.filter((x) => x.n < k + 2).reduce((q, x) => q + x.d!, 0); if (w !== null && Math.abs(s - w) >= 1) out.push({ type: "Total faux", ligne: k + 2, colonne: t.colonnes[i], valeur: r[i], raison: `la somme des durées donne ${direDuree(s)}`, gravite: 3 }); }); });
   return out.sort((a, b) => b.gravite - a.gravite || (a.ligne ?? 0) - (b.ligne ?? 0));
 }

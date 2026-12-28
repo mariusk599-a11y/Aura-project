@@ -35,7 +35,7 @@ export function rediger(f) {
     `| Désignation | Qté | Prix unitaire (${f.devise}) | Total (${f.devise}) |\n|---|---|---|---|\n${c.lignes.map((l) => `| ${net(l.d)} | ${pct(l.q)} | ${n(l.p)} | ${n(l.total)} |`).join('\n')}`,
     [f.remise || f.taxe ? `Sous-total : ${m(c.sous)}` : '', f.remise ? `Remise ${pct(f.remise)} % : -${m(c.montantRemise)}` : '', f.taxe ? `Total hors taxe : ${m(c.ht)}\nTaxe ${pct(f.taxe)} % : ${m(c.montantTaxe)}` : '',
       `**Total à payer : ${m(c.total)}**`, f.acompte ? `Acompte ${pct(f.acompte)} % : ${m(c.montantAcompte)}\nReste à payer : ${m(c.reste)}` : ''].filter(Boolean).join('\n'),
-    f.note ? net(f.note) : '', fac ? '' : 'Bon pour accord (date et signature du client) :',
+    f.exclu ? `**Non compris :** ${net(f.exclu)}` : '', f.note ? net(f.note) : '', fac ? '' : 'Bon pour accord (date et signature du client) :',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -46,7 +46,7 @@ export const oublierFacture = () => { try { localStorage.removeItem(CLE); } catc
 export function renderFacture(body, { toast, partager }) {
   const g = garde(), an = new Date().getFullYear();
   const propose = (type) => `${type === 'facture' ? 'FAC' : 'DEV'}-${an}-${String((garde().suivant?.[type] ?? 1)).padStart(4, '0')}`;
-  const f = { type: 'devis', numero: propose('devis'), date: new Date().toLocaleDateString('fr-FR'), validite: 30, devise: DEVISES.some(([c]) => c === g.devise) ? g.devise : 'FCFA', vendeur: { ...g.vendeur }, client: {}, lignes: [{ d: '', q: '1', p: '' }], remise: '0', taxe: String(g.taxe ?? '0'), acompte: '0', note: '' };
+  const f = { type: 'devis', numero: propose('devis'), date: new Date().toLocaleDateString('fr-FR'), validite: 30, devise: DEVISES.some(([c]) => c === g.devise) ? g.devise : 'FCFA', vendeur: { ...g.vendeur }, client: {}, lignes: [{ d: '', q: '1', p: '' }], remise: '0', taxe: String(g.taxe ?? '0'), acompte: '0', exclu: '', note: '' };
   const champ = (id, label, val, plus = '') => `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="input" maxlength="160" value="${esc(val ?? '')}" ${plus}></div>`;
 
   const ligne = (l, i) => `<fieldset class="fa-ligne"><legend>Ligne ${i + 1}</legend>
@@ -62,7 +62,7 @@ export function renderFacture(body, { toast, partager }) {
       <h3>Votre client</h3>${champ('faC_nom', 'Nom du client', f.client.nom, 'autocomplete="off"')}${champ('faC_tel', 'Téléphone (facultatif)', f.client.tel, 'inputmode="tel" autocomplete="off"')}
       <h3>Articles ou travaux</h3>${f.lignes.map(ligne).join('')}<button type="button" class="btn" data-f="ajouter">+ Ajouter une ligne</button>
       <h3>Options</h3><div class="fa-deux">${champ('faRemise', 'Remise (%)', f.remise, 'inputmode="decimal"')}${champ('faAcompte', 'Acompte (%)', f.acompte, 'inputmode="decimal"')}</div>
-      ${champ('faTaxe', 'Taxe ou TVA (%) : laissez 0 si vous n’y êtes pas soumis', f.taxe, 'inputmode="decimal"')}${champ('faNote', 'Mention à ajouter (facultatif)', f.note, 'placeholder="Ex. : paiement par Mobile Money"')}
+      ${champ('faTaxe', 'Taxe ou TVA (%) : laissez 0 si vous n’y êtes pas soumis', f.taxe, 'inputmode="decimal"')}${champ('faExclu', 'Non compris (facultatif)', f.exclu, 'placeholder="Ex. : transport, peinture, retouches"')}${champ('faNote', 'Mention à ajouter (facultatif)', f.note, 'placeholder="Ex. : paiement par Mobile Money"')}
       <p class="fa-total" id="faTotal" aria-live="polite"></p><p class="small" id="faErreur" role="alert" style="color:var(--danger)"></p>
       <button type="button" class="btn primary big" data-f="creer">Créer le document</button>`;
     total();
@@ -70,7 +70,7 @@ export function renderFacture(body, { toast, partager }) {
   const lireForm = () => {
     const v = (id) => body.querySelector(`#${id}`)?.value.trim() ?? '';
     f.numero = v('faNumero'); f.devise = v('faDevise'); for (const [k] of VENDEUR) f.vendeur[k] = v(`faV_${k}`);
-    f.client = { nom: v('faC_nom'), tel: v('faC_tel') }; f.remise = v('faRemise'); f.acompte = v('faAcompte'); f.taxe = v('faTaxe'); f.note = v('faNote');
+    f.client = { nom: v('faC_nom'), tel: v('faC_tel') }; f.remise = v('faRemise'); f.acompte = v('faAcompte'); f.taxe = v('faTaxe'); f.exclu = v('faExclu'); f.note = v('faNote');
   };
   const valider = () => {
     const non = (m) => { throw new Error(m); }, taux = (x, n) => { const r = nombre(x || '0'); return r >= 0 && r <= 100 ? r : non(`${n} : écrivez un nombre entre 0 et 100.`); };

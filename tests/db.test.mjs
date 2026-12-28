@@ -391,7 +391,7 @@ assert.equal((await db.query('select content c from public.memories where user_i
 ok('mémoire et rappels : visibles et modifiables par leur seul propriétaire');
 // Tâches et décisions des projets.
 {
-  await db.exec(read('../supabase/migrations/079_projet_elements.sql')); await db.exec(read('../supabase/migrations/079_projet_elements.sql'));
+  await db.exec(read('../supabase/migrations/079_projet_elements.sql')); await db.exec(read('../supabase/migrations/079_projet_elements.sql')); for (let i = 0; i < 2; i++) await db.exec(read('../supabase/migrations/082_projet_precisions.sql'));
   const refuse = async (qui, sql, v) => assert.ok(await as('authenticated', qui, () => db.query(sql, v)).then((r) => r.affectedRows === 0, () => true), sql), nb = async () => (await db.query('select count(*)::int n from public.projet_elements')).rows[0].n, ajout = 'insert into public.projet_elements (user_id, project_id, genre, texte) values ($1, $2, $3, $4)';
   const [pr] = (await as('authenticated', A, () => db.query(`insert into public.projects (user_id, name) values ($1, 'Atelier') returning id`, [A]))).rows;
   await as('authenticated', A, () => db.query(ajout, [A, pr.id, 'tache', 'Prévoir le budget'])); await as('authenticated', A, () => db.query(ajout, [A, pr.id, 'decision', 'Louer plutôt qu’acheter']));

@@ -77,6 +77,7 @@ import { AuraMuette, hostedAvailable, hostedChat as appelerModele, memeModele, Q
 import { embed, embeddingsAvailable, toPgVector } from "../_shared/vecteurs.ts";
 import { empreinteWeb, needsWeb, type WebHit, webSearchAvailable } from "../_shared/web.ts";
 import { niveauExpert, reperes } from "../_shared/competences.ts";
+import { consigneConseils } from "../_shared/conseils.ts";
 import { CONSIGNE_RETENUE } from "../_shared/competences_validees.ts";
 import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentation, EST_PRESENTATION, memePage, modeleCherche, PAGES, PUBLIEUR_MODELE, reconnu } from "../_shared/modeles.ts";
 import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
@@ -1585,6 +1586,9 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const echecs = body.voice ? "" : consigneEchecs(agir.reprises); if (echecs) noteLien += `\n\n${echecs}`;
     if (laSuite) noteLien += `\n\n${CONSIGNE_SUITE[laSuite]}`;
     if (!body.voice && !fichier && !creation && !codeDemande && demandePlanB(body.message)) noteLien += `\n\n${CONSIGNE_PLAN_B}`;
+    // Savoir-faire utiles à cette demande précise : aucun outil, aucune recherche, et jamais devant une détresse ou une urgence.
+    const conseils = ["detresse", "refus", "accueil"].includes(used) ? "" : consigneConseils({ message: body.message, avant: echanges.filter((m) => m.role === "user").map((m) => m.content).slice(-4), role: roleAura, oral: Boolean(body.voice), forme });
+    if (conseils) { noteLien += `\n\n${conseils}`; console.log("aura-conseils", conseils.length); }
     const prenom = prenomValable(profile?.display_name);
     const objectifSuivi = body.conversation_id && !examen && !deps.tache && gardeMemoire && store.objectif ? await within(store.objectif(user.id, "actif", conversationId!).catch(() => null), 800, null) : null;
     const teteVecu = !aRetenir && !fichier && !codeDemande && !creation && !modeleSeul && !forme && !presentation ? direSouvenir(vecuUtile(body.message, memories, 1, true).map((x) => sanitizeSourceText(x).slice(0, 300))) : "";
