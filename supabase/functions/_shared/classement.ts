@@ -99,4 +99,6 @@ export function orthographe(nom: string, hits: { title: string; content: string 
   for (const h of hits) for (const [k, m] of new Map([...`${h.title} ${h.content}`.matchAll(/\p{Lu}[\p{L}\d]{4,}/gu)].map((x) => [lettres(x[0]), x[0]]))) if (voisin(a, k) && k !== `${a}s` && a !== `${k}s`) vus.set(k, { n: (vus.get(k)?.n ?? 0) + 1, ecrit: vus.get(k)?.ecrit ?? m });
   const m = [...vus.values()].sort((x, y) => y.n - x.n)[0]; return m && m.n >= 2 ? m.ecrit : null;
 }
+/** Aucune page ne porte ce nom : le dire, sans le nier ni le deviner. */
+export const consigneIntrouvable = (nom: string): string => `[Nom introuvable : ta recherche sur « ${nom} » n'a rien donné. Si tu connais ce nom avec certitude, réponds en disant que tu n'as pas pu le vérifier. Sinon, dis simplement que ta recherche n'a rien donné, sans affirmer que cela n'existe pas, sans supposer ce que c'est et sans citer autre chose à la place ; demande une seule précision (domaine, ville ou orthographe).]`;
 export const consigneOrthographe = (nom: string, juste: string): string => `[Nom mal écrit : la personne a écrit « ${nom} », et les sources parlent de « ${juste} ». Commence par « Vous parlez sans doute de ${juste} », réponds sur ${juste} d'après les sources, puis demande en une courte phrase si c'est bien cela.]`;

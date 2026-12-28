@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { TITULAIRE } from "../_shared/prudence.ts";
 import { wikipediaLookup } from "../_shared/savoir.ts";
-import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme } from "../_shared/recherche.ts";
+import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme, sujetSeul } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
 
 const CONVERSATION = ["peux tu relevé un defis ?", "Peux-tu relever un défi ?", "J'ai un défi pour toi", "On joue ?", "tu aimes la musique ?", "Tu m'entends ?", "Est-ce que tu es là ?", "Peux-tu m'aider ?", "Tu connais une blague ?", "raconte une blague", "Raconte-moi une blague", "je suis fatigué ce soir", "tu peux garder un secret ?", "on parle de mon projet", "je cherche une idée de cadeau", "tu as une bonne mémoire", "je suis en colère contre mon patron", "tu préfères quel plat ?", "Je m'appelle Marius", "Moi c'est Marius Kone", "Aura, tu fais quoi ce soir ?", "tu penses quoi de l'amour ?", "Donne-moi ton avis", "je m'ennuie", "Ça te dit de discuter ?", "Pouvez-vous m'aider ?", "Tu dors parfois ?", "J'ai une question", "mon fils ne m'écoute plus", "tu peux être plus gentille ?"];
@@ -43,4 +43,9 @@ Deno.test("la recherche a lieu dès la première question, sans attendre un repr
   for (const m of ["Est-ce que tu connais eranov ?", "Quel métier rapporte le plus d'argent ?", "Quelle est la meilleure filière en IA au Canada ?", "Mon diplôme de DUT est-il valable au Canada ?", "La prise de pouvoir de 2010 à 2011 en Côte d'Ivoire", "vfs c'est quoi ?", "Dis-moi tout ce que tu sais de lui", "Combien de temps pour le dépôt des dossiers ?"]) assert(chercherDabord(m), m);
   for (const m of [...CONVERSATION, "Que sais-tu de moi ?", "Que sais-tu faire ?", "Trouve le slogan qu'il faut pour le logo", "Crée une image de la meilleure voiture", "Écris une lettre à mon école", "Pourquoi tu ne peux pas ?", "Non c'est quoi ?", "Bien, tu deviens meilleur de jour en jour", "Je veux de meilleurs modèles de CV"]) assert(!chercherDabord(m), m);
   assertEquals(sujetDuFil("Que sais-tu de lui ?", ["Bonjour", "Parlons de Didier Drogba", "Que sais-tu de lui ?"]), "Parlons de Didier Drogba"); assertEquals(sujetDuFil("Que sais-tu de lui ?", ["Bonjour"]), "Que sais-tu de lui ?");
+});
+Deno.test("« Connais tu atinkou ? » : le nom seul est cherché, sans la question d'avant (28/12/2026)", () => {
+  for (const [m, s] of [["Connais tu atinkou ?", "atinkou"], ["connais-tu atinkou", "atinkou"], ["Atinkou tu connais ?", "Atinkou"], ["c'est quoi atinkou ?", "atinkou"], ["qui est drogba", "drogba"], ["Connais tu la centrale atinkou ?", "centrale atinkou"], ["Est-ce que tu connais eranov stp ?", "eranov"]]) { assert(chercherDabord(m), m); assertEquals(sujetSeul(m), s, m); }
+  for (const m of ["Connais-tu son président ?", "Connais-tu Drogba ? Quel âge a-t-il ?", "Tu connais une blague ?", "Alors tu connais ?", "Est-ce que tu connais bien ?", "c'est quoi la photosynthèse", "Aura tu connais ?"]) assert(sujetSeul(m) === null || m.includes("photo"), m);
+  for (const m of ["c'est quoi la photosynthèse", "c'est quoi un verbe", "Connais-tu une blague ?", "Connais-tu mon nom ?", "Connais-tu des jeux ?"]) assert(!chercherDabord(m), m);
 });

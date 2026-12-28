@@ -21,7 +21,7 @@ import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts"
 import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
-import { aEcarter, classer, consigneOrthographe, nomCherche, orthographe, portent } from "../_shared/classement.ts";
+import { aEcarter, classer, consigneIntrouvable, consigneOrthographe, nomCherche, orthographe, portent } from "../_shared/classement.ts";
 import { suivrePreuves } from "../_shared/preuves.ts";
 import { OUTILS } from "../_shared/outils.ts";
 import { actionsFausses, excusesNeutres, origineFausse, reponseOrigine, soiFaux, calculsFaux, capaciteNiee, constater, REPONSE_WEB, sansNegation, webNie, type Constat, type Contexte, ecartsDemande, estIncomplet, liensInconnus, retirerLien, tableauxFaux } from "../_shared/verificateur.ts";
@@ -62,7 +62,7 @@ import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, q
 import { appelleSecours, reponseUrgence } from "../_shared/urgence.ts";
 import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
-import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
+import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetSeul, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
 import { nomVrai } from "../_shared/nom_modele.ts";
 import { desaccord, direAccord, messagesAccord, resolu } from "../_shared/accord.ts";
@@ -1405,7 +1405,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     // Une fiche de la bibliothèque ne dispense plus de chercher ce qu'Aura ne peut pas savoir de mémoire. À voix haute, la rapidité passe d'abord.
     const demandesAvant = echanges.filter((m) => m.role === "user").map((m) => m.content), dabord = !verification && !body.voice && !codeDemande && !locale && !raisonne && !presentation && !modeleTrouve && !body.attachment_text && !body.images?.length && !["detresse", "refus", "outil", "traduction"].includes(used) && !used.startsWith("sante") && chercherDabord(body.message);
     if (dabord) console.log("aura-cherche-dabord");
-    const sujetWeb = dabord ? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetAVerifier(prevQuery ?? lisible, verification, demandesAvant);
+    const sujetWeb = dabord ? sujetSeul(body.message) ?? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetAVerifier(prevQuery ?? lisible, verification, demandesAvant);
     if ((knowledgeQuestion && !comprendre || verification || dabord) && !officielles.length && webSearchAvailable() && (!body.voice || verification || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (verification || dabord || planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -1431,6 +1431,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const nom = body.voice || webCoupe || actualite || !dabord ? null : nomCherche(lisible), chezElle = paysConcerne(lisible, userTimeZone(body)); let juste = nom ? orthographe(nom, trouves) : null;
       if (nom && !juste && chezElle && portent(nom, trouves) < 3) { for (const h of await chercherWeb(`${nom} ${chezElle.nom}`)) if (!dejaVus.has(h.url)) { dejaVus.add(h.url); trouves.push(h); } juste = orthographe(nom, trouves); }
       if (nom && juste) { console.log("aura-orthographe"); noteNom = consigneOrthographe(nom, juste); }
+      // Aucune page ne porte ce nom : des pages voisines (« Banque centrale » pour « atinkou ») feraient répondre à côté.
+      else if (nom && !webCoupe && !portent(nom, trouves)) { console.log("aura-nom-introuvable"); for (const h of trouves.splice(0)) preuves.noter({ url: h.url, titre: h.title, rang: classer(h.url, lisible).rang, raison: classer(h.url, lisible).raison, etat: "ecartee", motif: "ne parle pas du nom cherché" }); if (!portent(nom, found.map((x) => ({ title: x.title, content: x.snippet ?? "" })))) noteNom = consigneIntrouvable(nom); }
       if (trouves.length) webCoupe = false;
       const triees = body.voice ? trouves.slice(0, 5) : await trier(juste ?? (verification || dabord ? sujetWeb : prevQuery ?? body.message), trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5), hits = deRegle ? garderOfficiels(triees, trouves) : triees;
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.

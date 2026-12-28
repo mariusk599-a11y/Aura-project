@@ -32,13 +32,22 @@ export function fautChercher(message: string, o: { forte?: boolean; avant?: { au
 }
 
 const PAS_UN_SUJET = /^(moi|toi|lui|elle|eux|nous|vous|[çc]a|cela|rien|tout|quoi|qui|que|comment|pourquoi|bien|mal|mon|ma|mes|ton|ta|tes|notre|nos|votre|vos|un|une|des|quelqu|quelque|d['’]autres|aura|beaucoup|pas|plus|vraiment|la (r[ée]ponse|v[ée]rit[ée]|suite))(?![\p{L}\d])/iu;
+/** « Atinkou tu connais ? » : le nom placé avant la question. */
+const NOM_DEVANT = /^\s*(?!(?:est|et|mais|alors|donc|bon|non|oui|salut|bonjour|si|euh|dis|ce|cet|cette|ces)(?!\p{L}))((?:(?!que? |tu |vous )[\p{L}\d'’-]+ ){0,2}[\p{L}\d'’-]{3,}) (?:tu|vous) (?:le |la |les )?connai(?:s|ssez)(?!\p{L})/iu;
 /** « Connais tu eranov ? », « c'est quoi atinkou », « qui est drogba » : le sujet nommé, même sans majuscule ; `null` si la phrase n'en nomme pas. */
 export function sujetNomme(message: string): string | null {
-  const m = /(?<!\p{L})(?:(?:tu |vous )?connai(?:s|ssez)(?:[- ](?:tu|vous))?|entendu parler (?:de |du |des |d['’])|c['’]?est (?:quoi|qui)|qui (?:est|sont)|qu['’]est[- ]ce que (?:c['’]est que )?)\s*(?:l['’]|la |le |les )?([^\n?!.,;:]{3,60})/iu.exec(message);
+  const m = /(?<!\p{L})(?:(?:tu |vous )?connai(?:s|ssez)(?:[- ](?:tu|vous))?|entendu parler (?:de |du |des |d['’])|c['’]?est (?:quoi|qui)|qui (?:est|sont)|qu['’]est[- ]ce que (?:c['’]est que )?)\s*(?:l['’]|la |le |les )?([^\n?!.,;:]{3,60})/iu.exec(message) ?? NOM_DEVANT.exec(message);
   const s = m?.[1].trim().replace(/\s+(stp|svp|s['’]il (te|vous) pla[iî]t|d[ée]j[àa]|au juste|exactement)$/i, "") ?? "";
   return s.length >= 3 && mots(s) <= 5 && !PAS_UN_SUJET.test(s) ? s : null;
 }
 
+/** La phrase ne fait que nommer un sujet qui se suffit : la recherche porte sur lui seul, jamais sur la question d'avant ni sur « connais-tu ». */
+export function sujetSeul(message: string): string | null {
+  const s = sujetNomme(message); if (!s || /^(?:son|sa|ses|leurs?|ce|cet|cette|ces|celui|celle|autres?)(?!\p{L})/iu.test(s) || ECHANGE.test(s)) return null;
+  return /^[\s?!.]*(?:(?:stp|svp|s['’]il (?:te|vous) pla[iî]t|d[ée]j[àa]|au juste|exactement|(?:tu|vous) (?:le |la |les )?connai(?:s|ssez))[\s?!.]*)?$/iu.test(message.slice(message.indexOf(s) + s.length)) ? s : null;
+}
+/** « Connais-tu X », « qui est x », « c'est quoi x » sans article : x est un nom, même sans majuscule. */
+const NOM_SANS_MAJUSCULE = /(?<!\p{L})(?:connai(?:s|ssez)[- ](?:tu|vous) |qui (?:est|sont) (?!l['’]|(?:le|la|les|ce|cet|cette)(?!\p{L}))|c['’]?est (?:quoi|qui) (?!l['’]|d['’]|(?:le|la|les|de|du|ce|cet|cette)(?!\p{L})))/iu;
 const nu = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 /** Hors question d'actualité, un article n'accompagne la réponse que s'il porte dans son TITRE un nom cité par la personne. */
 export const actualiteUtile = (message: string, titre: string): boolean => nomsPropres(message).some((n) => new RegExp(`(^|[^\\p{L}])${nu(n).replace(/[^\p{L}\d]/gu, ".")}([^\\p{L}]|$)`, "u").test(nu(titre)));
@@ -85,7 +94,7 @@ const PAS_UN_FAIT = /(?<!\p{L})(?:(?:de|sur) (?:mon|ma|mes|notre|nos|ton|ta|tes)
 /** Une question sur le monde réel, dont une réponse de mémoire serait souvent fausse ou dépassée : la recherche a lieu tout de suite. */
 export function chercherDabord(message: string): boolean {
   const m = message.trim(); if (m.length > 400 || /```|https?:/.test(m) || PRESENTATION.test(m) || PAS_UN_FAIT.test(m)) return false;
-  return SAVOIR_SUR.test(m) && (ENCORE_LUI.test(m) || !ECHANGE.test(m)) || CHOIX_REEL.test(m) || VALABLE.test(m) || EVENEMENT.test(m) || SIGLE.test(m) || sujetNomme(m) !== null && nomsPropres(m).length > 0;
+  return SAVOIR_SUR.test(m) && (ENCORE_LUI.test(m) || !ECHANGE.test(m)) || CHOIX_REEL.test(m) || VALABLE.test(m) || EVENEMENT.test(m) || SIGLE.test(m) || sujetNomme(m) !== null && nomsPropres(m).length > 0 || sujetSeul(m) !== null && (NOM_SANS_MAJUSCULE.test(m) || NOM_DEVANT.test(m));
 }
 /** « Que sais-tu de lui ? » : la recherche porte sur la personne ou la chose nommée juste avant. */
 export const sujetDuFil = (message: string, questions: string[]): string => {
