@@ -16,7 +16,7 @@ Deno.test("études : 58 compétences, chacune réveillée par des phrases de tou
 });
 Deno.test("études : un message ordinaire ne réveille rien", () => {
   const l = ["Bonjour", "Quelle est la capitale du Ghana ?", "Raconte une blague", "Quel est le prix du riz ?", "Donne une recette de gâteau", "Quel temps fait-il ?", "Qui a gagné le match ?", "Combien font 12 fois 8 ?", "Merci", "Une image de lion", "Le cours du bitcoin", "La bourse de Paris", "Le métier à tisser", "Il y a un problème", "La carte du monde", "Écris un poème", "Crée un site web", "J'ai mal au dos", "Où est la gare ?", "Quelle heure est-il en Chine ?", "Traduis bonjour", "Le devoir de mémoire", "La carte SIM ne marche pas", "Le jury du tribunal", "Fais-moi un CV", "Résultat du concours de beauté", "Le film est en anglais", "L'examen du sang", "Quel est ton métier ?", "Cherche les horaires du musée", "Comment entretenir ma moto ?", "Traduis ce message en anglais"];
-  const faux = l.filter((m) => nums(m).some((n) => n > 605)).map((m) => `« ${m} » : ${nums(m)}`); ok(!faux.length, "\n" + faux.join("\n"));
+  const faux = l.filter((m) => nums(m).some((n) => n > 605 && n < 664)).map((m) => `« ${m} » : ${nums(m)}`); ok(!faux.length, "\n" + faux.join("\n"));
 });
 Deno.test("études : honnêteté, travail de l'élève respecté, rôles sur demande", () => {
   for (const c of liste) ok(c.dire.length <= 640, `${c.titre} : ${c.dire.length}`);

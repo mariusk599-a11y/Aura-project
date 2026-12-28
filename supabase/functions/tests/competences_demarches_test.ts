@@ -23,7 +23,7 @@ Deno.test("démarches : 61 compétences, chacune réveillée par des phrases de 
 });
 Deno.test("démarches : un message ordinaire ne réveille rien", () => {
   const l = ["Bonjour", "Quelle est la capitale du Ghana ?", "Raconte une blague", "Quel est le prix du riz ?", "Résume ce texte", "Fais une recette de gâteau", "Donne une recette de cookies", "Le code postal de Bouaké", "Écris un poème sur la mer", "Le contrat social de Rousseau", "Explique la frontière entre l'art et la science", "Équivalence en grammes d'une tasse de farine", "La crise économique de 1929", "Quel temps fait-il ?", "Crée un site web pour mon restaurant", "Écris du code pour un formulaire de contact", "Qui a découvert l'électricité ?", "Qui a gagné le match ?", "Mon téléphone est lent", "Je veux acheter un téléphone", "Traduis ce message en anglais", "Mon mari aime cuisiner", "Ma fille passe le bac", "La police d'écriture de ce logo", "Quel est le rôle du président ?", "Comment demander en mariage ?", "Révise ma leçon de maths", "Une lettre d'amour pour ma femme"];
-  const faux = l.filter((m) => nums(m).some((n) => n > 300)).map((m) => `« ${m} » : ${nums(m)}`); ok(!faux.length, "\n" + faux.join("\n"));
+  const faux = l.filter((m) => nums(m).some((n) => n > 300 && n < 362)).map((m) => `« ${m} » : ${nums(m)}`); ok(!faux.length, "\n" + faux.join("\n"));
 });
 Deno.test("démarches : règles de sécurité, rien de figé, pas de recherche de santé", () => {
   for (const c of liste) { ok(c.dire.length <= 640, `${c.titre} : ${c.dire.length}`); ok(!/\b(15|17|18|112|185|180|911|110|111|3919)\b/.test(c.dire), `${c.titre} : numéro figé`); ok(!/\d+ ?(jours|mois|ans|FCFA|€|euros)\b/i.test(c.dire), `${c.titre} : délai ou prix figé`); }

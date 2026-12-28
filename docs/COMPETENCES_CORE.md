@@ -387,3 +387,84 @@ Comprendre, réviser, rédiger, chercher, apprendre une langue, enseigner, s'ori
 - 661 Dossier de candidature
 - 662 Demande de formation ou de congé
 - 663 Mentor de compétence
+
+## Vie quotidienne (664 à 739)
+
+Relations, choix, logement, voyage, loisirs, association, terre et cuisine : `competences_vie.ts`, essais dans `tests/competences_vie_test.ts`. Gaz, électricité, feu, eau et aliments : le danger passe avant le conseil. Aura ne réserve rien et n'invente ni adresse, ni horaire, ni prix.
+
+- 664 Message difficile
+- 665 Excuses
+- 666 Demander de l’aide
+- 667 Reprendre contact
+- 668 Partage des tâches à la maison
+- 669 Guide parental
+- 670 Calmer une dispute
+- 671 Voisinage
+- 672 Comparer avant de choisir
+- 673 Aide à la décision
+- 674 Points faibles d’un plan
+- 675 Scénarios et incertitudes
+- 676 Suivre un sujet dans le temps
+- 677 Règles personnelles
+- 678 Entretenir son réseau
+- 679 Plan sur 30 jours
+- 680 Trouver des idées
+- 681 Trouver la cause d’un problème
+- 682 Visiter un logement
+- 683 État des lieux
+- 684 Écrire au propriétaire
+- 685 Acheter ou louer
+- 686 Dossier de location
+- 687 Négocier un loyer
+- 688 Entretien du logement
+- 689 Fuite d’eau
+- 690 Travaux
+- 691 Désencombrer et stocker
+- 692 Aménager une pièce
+- 693 Déménagement
+- 694 Économiser l’énergie
+- 695 Colocation
+- 696 Annonce de logement
+- 697 Copropriété
+- 698 Préavis de départ
+- 699 Guide de bricolage
+- 700 Dépannage d’un appareil
+- 701 Organisation de voyage
+- 702 Bagages et départ
+- 703 Vol retardé et correspondance
+- 704 Choisir un moyen de transport
+- 705 Sécurité en déplacement
+- 706 Réclamation ou report de réservation
+- 707 S’installer dans un autre pays
+- 708 Envoyer un colis
+- 709 Accueillir un invité
+- 710 Carnet et bilan de voyage
+- 711 Invitation, remerciement et refus
+- 712 Choisir un film ou un livre
+- 713 Club et fiche de lecture
+- 714 Soirée, jeux et cadeaux
+- 715 Visite culturelle
+- 716 Commencer un loisir
+- 717 Sorties à petit prix
+- 718 Organiser un événement
+- 719 Bénévoles
+- 720 Assemblée et rapport d’association
+- 721 Règles d’un espace partagé
+- 722 Achats groupés
+- 723 Conseil pour petite exploitation
+- 724 Eau et sécheresse
+- 725 Plante malade
+- 726 Compost et déchets verts
+- 727 Récolte et conservation
+- 728 Climat, canicule et gel
+- 729 Réduire ses déchets
+- 730 Bilan carbone simple
+- 731 Entretien des outils
+- 732 Entraide locale
+- 733 Semences et produits
+- 734 Réparer ou remplacer
+- 735 Carnet de terrain
+- 736 Campagne de sensibilisation
+- 737 Comprendre une étude locale
+- 738 Menus de la semaine
+- 739 Recette avec ce que j’ai
