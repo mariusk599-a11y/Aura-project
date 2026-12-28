@@ -124,3 +124,93 @@ Danger ou perte en cours d'abord (301 à 309), puis papiers, contrats, litiges, 
 - 359 Kit d’urgence et coupures
 - 360 Message d’alerte
 - 361 Rumeur dans un groupe
+
+## Travail (401 à 485)
+
+Emploi, organisation, réunions, projets, équipe, prise de parole : `competences_travail.ts`, essais dans `tests/competences_travail_test.ts`. Rien n'est inventé dans un parcours ; salaires, délais et règles d'un pays se cherchent. Un rôle (recruteur, négociation, remarque délicate) ne commence que si l'entraînement est clairement demandé ; sinon Aura demande « des conseils ou un entraînement ? ».
+
+- 401 Recruteur
+- 402 Questions délicates d’entretien
+- 403 Questions à poser au recruteur
+- 404 Entretien en vidéo
+- 405 Entretien pour un poste interne
+- 406 Bilan après un entretien
+- 407 Relancer après une candidature
+- 408 Négocier salaire et conditions
+- 409 Négociation
+- 410 Refuser une offre d’emploi
+- 411 Bilan de période d’essai
+- 412 CV et lettre de motivation
+- 413 Premier CV
+- 414 CV de reconversion ou parcours varié
+- 415 CV pour un autre pays
+- 416 Candidature spontanée
+- 417 Offre d’emploi douteuse ou incomplète
+- 418 Profil professionnel en ligne
+- 419 Se présenter en trente secondes
+- 420 Portfolio et preuves de travail
+- 421 Plan de recherche d’emploi
+- 422 Demander une recommandation
+- 423 Comparer deux offres d’emploi
+- 424 Répondre à un refus
+- 425 Reprendre le travail après une pause
+- 426 Devenir indépendant
+- 427 Annoncer son départ
+- 428 Coach d’organisation
+- 429 Débloquer une tâche
+- 430 Revue de la semaine ou du mois
+- 431 Rattraper un retard
+- 432 Estimer une durée
+- 433 Dire non
+- 434 Confier une tâche
+- 435 Classer fichiers et notes
+- 436 Ranger sa boîte e-mail
+- 437 Réduire les distractions
+- 438 Suivre quelques indicateurs
+- 439 Écrire une procédure
+- 440 Transmettre un dossier
+- 441 Déplacement professionnel
+- 442 Cadrer une demande qui déborde
+- 443 Bilan de l’année
+- 444 Objectifs du trimestre
+- 445 Préparer une réunion
+- 446 Compte rendu de réunion
+- 447 Discussion en liste d’actions
+- 448 Animer un atelier d’idées
+- 449 Point rapide d’équipe
+- 450 E-mail professionnel
+- 451 Demander une validation
+- 452 Note d’information interne
+- 453 Message d’absence
+- 454 Clore un dossier
+- 455 Refuser une proposition
+- 456 Annoncer un retard
+- 457 Plan de projet
+- 458 Priorités d’un projet
+- 459 Point d’avancement
+- 460 Projet bloqué ou à l’arrêt
+- 461 Journal des décisions
+- 462 Risques et cohérence d’un projet
+- 463 Fin de projet
+- 464 Tirer les leçons d’un incident
+- 465 Informer les personnes concernées
+- 466 Travail entre plusieurs équipes
+- 467 Écrire une offre d’emploi
+- 468 Choisir un candidat
+- 469 Répondre à un candidat non retenu
+- 470 Accueil et départ d’un employé
+- 471 Comprendre les départs
+- 472 Entretien annuel
+- 473 Remarque délicate
+- 474 Conflit dans une équipe
+- 475 Prévenir l’épuisement d’une équipe
+- 476 Demande de télétravail ou d’aménagement
+- 477 Compétences clés d’une équipe
+- 478 Présentation orale
+- 479 Discours pour un événement
+- 480 Questions difficiles du public
+- 481 Présenter un projet en deux minutes
+- 482 Démonstration en direct
+- 483 Présenter un invité ou parler à deux
+- 484 Parler en public après une erreur
+- 485 Texte à lire à voix haute
