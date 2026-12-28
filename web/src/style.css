@@ -541,6 +541,12 @@ html, body { overflow-x: hidden; }
 .role-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role-chip button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
 .prompt-item { flex-wrap: wrap; }
+.prompt-item > .grow { flex: 1 1 260px; }
+.prompt-item .t { font-size: 17px; font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
+.prompt-item .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompt-entier { flex: 1 0 100%; padding-top: 10px; border-top: 1px solid var(--line); }
+.prompt-entier[hidden] { display: none; }
+.prompt-entier p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
 .card-form { display: grid; gap: 10px; padding: 14px; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
 /* Message vocal : barre d'enregistrement à la place du texte */
 .composer.rec > textarea, .composer.rec > #attachBtn, .composer.rec > #oralBtn { display: none; }
