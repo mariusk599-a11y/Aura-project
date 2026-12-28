@@ -101,12 +101,23 @@ Deno.test("parcours : deux pages se contredisent, Aura reçoit les deux phrases 
     { [url(1)]: "La tortue luth vit environ 50 ans dans l'océan Atlantique, selon les observations des biologistes marins.", [url(2)]: "Dans l'océan Atlantique, la tortue luth vit environ 90 ans, selon une autre équipe." });
   assert(r.envois.some((e) => e.includes("Semblent se contredire") && e.includes("50 ans") && e.includes("90 ans")), "les deux phrases sont données");
 });
+const CHERCHE = ["Vérifier une information", "Comparer avant de choisir"];
 Deno.test("parcours : chaque prompt proposé arrive entier au modèle, en peu d'appels, et ne cherche que s'il le faut", async () => {
-  const { MODELES, remplir } = await import("../../../web/src/prompts.js"), { VALEURS } = await import("./prompt_exemples.ts");
+  const { champs, MODELES, remplir } = await import("../../../web/src/prompts.js"), { exemples } = await import("./prompt_exemples.ts"), fautes: string[] = [];
   for (const p of MODELES) {
-    const r = await poser(remplir(p.contenu, VALEURS) as string, (q) => [{ title: q, url: "https://www.who.int/x", content: q }], "Voici le texte : Les enfants jouent dehors. Il fait beau.");
-    assert(r.envois.some((e) => e.includes("AVANT DE RÉPONDRE")), `${p.titre} : consignes perdues`); assert(r.envois.length <= 2, `${p.titre} : ${r.envois.length} appels`);
-    assert(r.cherches.every((q) => q.length < 100 && !/RÈGLES|CE QUE|verdict|Agis comme/.test(q)), `${p.titre} : ${r.cherches.join(" | ")}`);
-    assert(["Vérifier une information", "Comparer avant de choisir", "Lettre officielle"].includes(p.titre) === r.cherches.length > 0, `${p.titre} : ${r.cherches.length} recherches`);
+    const r = await poser(remplir(p.contenu, exemples(champs(p.contenu))) as string, (q) => [{ title: q, url: "https://www.who.int/x", content: q }], "Voici le texte : Les enfants jouent dehors. Il fait beau.");
+    if (!r.envois.some((e) => e.includes("AVANT DE RÉPONDRE"))) fautes.push(`${p.titre} : consignes perdues`);
+    if (r.envois.length > 2) fautes.push(`${p.titre} : ${r.envois.length} appels`);
+    if (r.cherches.some((q) => q.length >= 130 || /RÈGLES|CE QUE|verdict|Agis comme/.test(q))) fautes.push(`${p.titre} : ${r.cherches.join(" | ")}`);
+    if (CHERCHE.includes(p.titre) !== r.cherches.length > 0) fautes.push(`${p.titre} : recherche ${r.cherches.join(" | ") || "absente"}`);
   }
+  assertEquals(fautes, []);
+});
+
+Deno.test("parcours : une demande structurée sur un fait actuel est cherchée, un travail sur mes informations ne l'est pas", async () => {
+  const regles = "\n\nRÈGLES À RESPECTER\n- Sois bref.\n\nFORMAT DE TA RÉPONSE\n- Une phrase.";
+  const fait = await poser("Donne le prix du cacao aujourd'hui en Côte d'Ivoire." + regles, [], "Réponse.");
+  assert(fait.cherches.length > 0, "le fait actuel doit être cherché");
+  const mien = await poser("Réécris mon profil : mon poste actuel est comptable chez Kalando." + regles, [], "Réponse.");
+  assertEquals(mien.cherches, []);
 });

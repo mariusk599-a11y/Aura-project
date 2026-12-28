@@ -708,7 +708,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const cadrer = (t: string) => { texteEntier = t; body.message = body.voice ? t : lireCadre(t, risque)?.demande ?? t; };
   cadrer(texteRecu); if (texteEntier !== body.message) console.log("aura-prompt-cadre", texteEntier.length, body.message.length);
   const encadre = () => texteEntier !== body.message, voulue = () => encadre() && rechercheVoulue(texteEntier);
-  const roleDemande = detecterRole(body.message), joue = encadre() && roleDemande?.type === "debut" && !voulue();   // un jeu de rôle qui commence n'a rien à chercher
+  const roleDemande = detecterRole(body.message), joue = encadre() && !voulue() && (roleDemande?.type === "debut" || /(?<!\p{L})(je|mon|ma|mes)(?!\p{L})|(?<!\p{L})j['’]/iu.test(body.message) && !body.message.includes("?") || ![NEWS_QUESTION, CHANGEANT, ADMIN_QUESTION].some((x) => x.test(body.message)) && !faitPrecis(body.message));   // rien à chercher : un jeu de rôle qui commence, un travail sur ce que la personne donne
   if (roleDemande) {
     roleAura = roleDemande.type === "debut" ? roleDemande.role : null;
     store.definirRole?.(conversationId, roleAura).catch(() => {});
@@ -1380,7 +1380,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const cap = generale && body.allure !== "approfondi" && !body.tone ? capitale(lisible) : null;
     if (cap) return await redonner(cap.texte, [{ n: 1, type: "web", title: cap.titre, url: cap.url, publisher: "Banque mondiale", snippet: cap.texte.replace(/\*\*| \[1\]/g, ""), date: null, trust: 3 }], "bibliothèque");
     // Un document à rédiger : la structure vient d'un modèle actuel d'un organisme reconnu, gardé 30 jours.
-    const modele = codeDemande || presentation || body.voice || body.attachment_text || raisonne || decision || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
+    const modele = encadre() || codeDemande || presentation || body.voice || body.attachment_text || raisonne || decision || ["detresse", "refus"].includes(used) ? null : modeleCherche(body.message, userTimeZone(body) ?? null);
     let modeleTrouve = false;
     if (modele) {
       sse.send({ event: "state", data: { state: "searching" } });

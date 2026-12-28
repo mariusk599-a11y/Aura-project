@@ -5,3 +5,7 @@ export const VALEURS: Record<string, string> = {
   "option A": "un panneau solaire", "option B": "un groupe électrogène", usage: "une petite boutique", "priorité": "le coût", information: "le café est mauvais pour le cœur", langage: "Python", "tâche": "renomme des photos", "système": "Windows", utilisateurs: "des élèves", "JSON, CSV, XML ou YAML": "CSV", contenu: "des livres", nombre: "20",
   objet: "un porte-clés", dimensions: "40 x 20 x 4", ambiance: "douce", "durée": "30", instruments: "piano", dessin: "un oiseau", couleurs: "bleu et blanc", "usage du code": "une page de connexion", code: "query = \"SELECT * FROM u WHERE n='\" + nom + \"'\"",
 };
+
+/** Un champ sans exemple particulier reçoit une valeur neutre : les prochains lots sont testés sans rien ajouter ici. */
+export const exemple = (champ: string): string => VALEURS[champ] ?? ({ entreprise: "la société Kalando", "poste visé": "comptable", pays: "Sénégal" } as Record<string, string>)[champ] ?? `(${champ} : à voir)`;
+export const exemples = (cs: string[]): Record<string, string> => Object.fromEntries(cs.map((c) => [c, exemple(c)]));
