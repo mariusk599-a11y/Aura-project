@@ -58,8 +58,8 @@ srv.listen(PORT, async () => {
       dire(!errors.length, `aucune erreur${errors.length ? ` (${errors[0]})` : ''}`);
     } catch (e) { check(false, `${a.nom} : ${e.message.split('\n').slice(0, 4).join(' ')}${errors[0] ? ` | ${errors[0]}` : ''}`); }
     await ctx.close();
-    if (a.id === 'obsidienne') for (const [w, h] of [[360, 640], [412, 915]]) { const q = await ouvrir(a.id, { width: w, height: h }), l = q.p.locator('#welcome .cap:visible'); check(await l.count() === 4 && !(await vus(q.p, ['#hello', ...['image', 'ecrit', 'apprendre', 'document'].map((k) => `#welcome [data-cap="${k}"]`)])).length, `${a.nom} : quatre raccourcis entiers en ${w} × ${h}`); await q.p.click('#welcome [data-cap="apprendre"]'); check(await q.p.isVisible('#sheet'), `${a.nom} : un raccourci ouvre le vrai outil`); await q.ctx.close(); }
-    const o = await ouvrir(a.id, { width: 1280, height: 760 }); const abs = await vus(o.p, ['#newChatBtn', '#input', '#micBtn', '#oralBtn', formatDe(a.id)?.reglages.menu === 'ferme' ? '#menuBtn' : '#drawer', neuf ? '#plusBtn' : '#attachBtn']); check(!abs.length && !(await large(o.p)) && !o.errors.length, `${a.nom} : ordinateur${abs.length ? ` (${abs})` : ''}`); await o.ctx.close();
+    if (neuf) { const q = await ouvrir(a.id, { width: 360, height: 640 }); check(!(await vus(q.p, ['#hello', '.accueil-sub', '#input'])).length && await q.p.locator('#welcome :is(.cap, button:not(#meteoBtn)):visible').count() <= (a.id === 'meteo' ? 1 : 0), `${a.nom} : le même accueil simple, sans carte ni raccourci`); await q.ctx.close(); }
+    const o = await ouvrir(a.id, { width: 1280, height: 760 }); const abs = await vus(o.p, ['#newChatBtn', '#input', '#micBtn', '#oralBtn', '#drawer', neuf ? '#plusBtn' : '#attachBtn']); check(!abs.length && !(await large(o.p)) && !o.errors.length, `${a.nom} : ordinateur${abs.length ? ` (${abs})` : ''}`); await o.ctx.close();
   };
   try {
     const seul = process.argv[2], file = APPARENCES.filter((a) => !seul || a.id === seul);
@@ -67,7 +67,7 @@ srv.listen(PORT, async () => {
     if (!seul || seul === 'vivant') {
       // Le décor doit continuer de bouger pendant et après une conversation, même si l'appareil a peiné un moment.
       const bouge = (p) => p.evaluate(async () => { const g = document.querySelector('#decor').getContext('webgl'), f = g.drawArrays.bind(g); let n = 0; g.drawArrays = (...a) => { n++; return f(...a); }; await new Promise((r) => setTimeout(r, 1500)); g.drawArrays = f; return n; });
-      for (const id of ['galaxie', 'meteo']) {
+      for (const id of ['boule', 'meteo']) {
         const { ctx, p } = await ouvrir(id, { width: 300, height: 500 }); await p.fill('#input', 'Bonjour'); await p.click('#sendBtn'); await p.waitForSelector('.msg.assistant .msg-actions:not([hidden])'); await p.waitForTimeout(700);
         const n = await bouge(p); check(n > 1, `${id} : le décor bouge encore après la réponse (${n})`);
         await p.click('#newChatBtn'); await p.waitForTimeout(700); const m = await bouge(p); check(m > 1, `${id} : le décor bouge dans la conversation suivante (${m})`); await ctx.close();

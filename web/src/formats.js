@@ -1,6 +1,5 @@
-// Atelier des formats : chaque modèle est une recette (accueil, discussion, pages, couleurs). Rien ici ne touche au cerveau d'Aura.
-// Ajouter un modèle (Infinity 2, un nouveau concept…) = une ligne dans FORMATS et sa miniature dans web/assets/apparences.
-// Ajouter une présentation de page = une ligne dans PAGES, puis son dessin dans accueils.js ou style.css. Le serveur vérifie les mêmes listes : _shared/formats.ts.
+// Atelier des formats : tous les modèles ont la MÊME architecture (accueil, menu, discussion, pages). Seul leur style change : couleurs, écriture, bordures, espacement, animations.
+// Ajouter un modèle = une ligne dans FORMATS et sa miniature dans web/assets/apparences. Le serveur vérifie les mêmes réglages : _shared/formats.ts.
 export const COULEURS = [['fond', 'Fond'], ['conversation', 'Vos messages'], ['bordure', 'Bordures'], ['carte', 'Cartes et cases'], ['bouton', 'Boutons'], ['texte', 'Texte'], ['menu', 'Menus']];
 const p = (...v) => Object.fromEntries(COULEURS.map(([k], i) => [k, v[i]]));
 export const PALETTES = {
@@ -11,20 +10,8 @@ export const PALETTES = {
   argent: { nom: 'Silver Future', clair: p('#fbfcfd', '#d5dbe4', '#9aa4b2', '#e4e8ee', '#22304a', '#131a24', '#eef1f5'), sombre: p('#121821', '#2a3443', '#4b586a', '#1c2531', '#d9e2ef', '#edf2f8', '#0d1219') },
   graphite: { nom: 'Graphite Soft', clair: p('#fcfcfc', '#cfd1d3', '#94979b', '#dfe0e2', '#3a3d42', '#17181a', '#e9eaeb'), sombre: p('#222326', '#3c3e43', '#5d6067', '#2e3034', '#e4e5e7', '#f0f1f2', '#1a1b1d') },
 };
-/** Présentations possibles, page par page. « sans » : page qui n'existe pas encore dans Aura, donc rien à régler. */
-const PAGE = [['pleine', 'Toute la surface'], ['cote', 'À côté de la discussion']];
-export const PAGES = [
-  { id: 'accueil', nom: 'Accueil', choix: [['epure', 'Épuré'], ['panneaux', 'Panneaux'], ['taches', 'Selon la tâche'], ['espaces', 'Espaces'], ['orbite', 'Orbite'], ['chantier', 'Chantier'], ['perso', 'Personnel'], ['bureau', 'Tableau de bord']] },
-  { id: 'discussion', nom: 'Discussion', choix: [['colonne', 'Colonne de lecture'], ['large', 'Toute la largeur'], ['adaptee', 'Largeur selon la réponse'], ['etapes', 'Avec les étapes d’Aura']] },
-  { id: 'recherche', nom: 'Recherche', sans: 'Page « Recherche » du menu ; la réponse arrive dans la discussion, avec ses sources.' },
-  { id: 'developpement', nom: 'Développement', panneaux: ['workshop'], choix: PAGE },
-  { id: 'creation', nom: 'Création', choix: [['fil', 'Dans la discussion'], ['part', 'Travail affiché à part']] },
-  { id: 'documents', nom: 'Documents', panneaux: ['document', 'files'], choix: PAGE },
-  { id: 'projets', nom: 'Projets', panneaux: ['projects', 'project-new', 'projet'], choix: PAGE },
-  { id: 'formation', nom: 'Formation', panneaux: ['apprendre'], choix: PAGE },
-  { id: 'laboratoire', nom: 'Laboratoire Aura', sans: 'Cette page n’existe pas encore.' },
-  { id: 'console', nom: 'Console d’administration', sans: 'Crème ou gris, avec le bouton rond en haut de cette page.' },
-];
+/** L'architecture commune. Un ancien format enregistré avec une autre disposition la reçoit aussi. */
+export const COMMUN = { menu: 'visible', pages: { accueil: 'epure', discussion: 'colonne', creation: 'fil', developpement: 'pleine', documents: 'pleine', projets: 'pleine', formation: 'pleine' } };
 export const REGLAGES = [
   { id: 'mode', nom: 'Clair ou sombre', choix: [['choix', 'Au choix de chaque personne'], ['light', 'Toujours clair'], ['dark', 'Toujours sombre']] },
   { id: 'police', nom: 'Écriture des réponses', groupe: 'Typographie', choix: [['lecture', 'Livre'], ['interface', 'Moderne']] },
@@ -33,20 +20,12 @@ export const REGLAGES = [
   { id: 'coins', nom: 'Coins', groupe: 'Bordures', choix: [['droits', 'Droits'], ['doux', 'Doux'], ['ronds', 'Ronds']] },
   { id: 'espace', nom: 'Espacement', choix: [['serre', 'Serré'], ['normal', 'Normal'], ['aere', 'Aéré']] },
   { id: 'animation', nom: 'Animations', choix: [['aucune', 'Aucune'], ['douce', 'Douces'], ['vive', 'Vives']] },
-  { id: 'menu', nom: 'Menu sur ordinateur', choix: [['visible', 'Toujours visible'], ['ferme', 'Rétractable']] },
 ];
-const recette = (r, pages) => ({ palette: 'creme', couleurs: { clair: {}, sombre: {} }, mode: 'choix', police: 'lecture', taille: 'normale', trait: 'fin', coins: 'doux', espace: 'normal', animation: 'douce', menu: 'visible', ...r,
-  pages: { accueil: 'epure', discussion: 'colonne', developpement: 'pleine', creation: 'fil', documents: 'pleine', projets: 'pleine', formation: 'pleine', ...pages } });
+const commun = () => ({ menu: COMMUN.menu, pages: { ...COMMUN.pages } });
+const recette = (r) => ({ palette: 'creme', couleurs: { clair: {}, sombre: {} }, mode: 'choix', police: 'lecture', taille: 'normale', trait: 'fin', coins: 'doux', espace: 'normal', animation: 'douce', ...r, ...commun() });
 // etat : disponible, experimentation ou preparation (visible dans la bibliothèque, mais ne peut pas être publié).
 export const FORMATS = [
-  { id: 'workspace', nom: 'AURA Workspace', role: 'Espace de travail', etat: 'disponible', detail: 'Travaux à reprendre, projets et échéances dès l’accueil. Une couleur plus affirmée.', reglages: recette({ palette: 'petrole', trait: 'net' }, { accueil: 'bureau' }) },
-  { id: 'infinity', nom: 'AURA Infinity', role: 'Interface minimaliste', etat: 'disponible', detail: 'Une page vide et votre question. Le menu se range et les résultats prennent toute la surface.', reglages: recette({ menu: 'ferme', espace: 'aere' }, { discussion: 'large', creation: 'part' }) },
-  { id: 'nexus', nom: 'AURA Nexus', role: 'Centre de contrôle', etat: 'disponible', detail: 'Des panneaux autour d’Aura, et les étapes de son travail pendant qu’elle répond.', reglages: recette({ palette: 'gris', espace: 'serre', trait: 'net', police: 'interface' }, { accueil: 'panneaux', discussion: 'etapes', documents: 'cote', developpement: 'cote' }) },
-  { id: 'flux', nom: 'AURA Flux', role: 'Interface adaptative', etat: 'disponible', detail: 'Vous dites ce que vous faites : l’accueil et la largeur de la page changent avec la tâche.', reglages: recette({ coins: 'ronds' }, { accueil: 'taches', discussion: 'adaptee', creation: 'part', formation: 'cote', documents: 'cote' }) },
-  { id: 'horizon', nom: 'AURA Horizon', role: 'Espaces de travail', etat: 'disponible', detail: 'Vos projets, vos discussions et vos documents, rangés par espaces.', reglages: recette({ palette: 'argent', espace: 'aere' }, { accueil: 'espaces' }) },
-  { id: 'orbit', nom: 'AURA Orbit', role: 'Navigation par capacités', etat: 'disponible', detail: 'Aura au centre, ses capacités autour.', reglages: recette({ palette: 'minimal', coins: 'ronds', animation: 'vive', menu: 'ferme' }, { accueil: 'orbite' }) },
-  { id: 'atelier', nom: 'AURA Atelier', role: 'Environnement de création', etat: 'disponible', detail: 'Choisir ce qu’on construit, puis garder le travail en vue pendant la discussion.', reglages: recette({ palette: 'graphite', trait: 'net', coins: 'droits', police: 'interface' }, { accueil: 'chantier', creation: 'part', developpement: 'cote', documents: 'cote' }) },
-  { id: 'adaptive', nom: 'AURA Adaptive', role: 'Interface personnalisable', etat: 'disponible', detail: 'Chaque personne range son accueil. Les outils les plus utilisés viennent devant.', reglages: recette({ palette: 'gris' }, { accueil: 'perso' }) },
+  { id: 'infinity', nom: 'Épuré, vos couleurs', role: 'Page simple', etat: 'disponible', detail: 'La page simple, avec les couleurs, l’écriture et les formes que vous réglez.', reglages: recette({ espace: 'aere' }) },
 ];
 export const format = (id) => FORMATS.find((f) => f.id === id);
 
@@ -54,8 +33,7 @@ const HEXA = /^#[0-9a-f]{6}$/i, dans = (liste, v, d) => (liste.some(([k]) => k =
 /** Ne garde que des valeurs connues : une donnée abîmée ou inattendue retombe sur la recette du modèle. */
 export function normaliser(r, id) {
   const base = format(id)?.reglages ?? FORMATS[0].reglages, x = r && typeof r === 'object' ? r : {}, c = (m) => Object.fromEntries(COULEURS.flatMap(([k]) => (HEXA.test(x.couleurs?.[m]?.[k] ?? '') ? [[k, x.couleurs[m][k].toLowerCase()]] : [])));
-  return { palette: PALETTES[x.palette] ? x.palette : base.palette, couleurs: { clair: c('clair'), sombre: c('sombre') }, ...Object.fromEntries(REGLAGES.map((g) => [g.id, dans(g.choix, x[g.id], base[g.id])])),
-    pages: Object.fromEntries(PAGES.filter((g) => g.choix).map((g) => [g.id, dans(g.choix, x.pages?.[g.id], base.pages[g.id])])) };
+  return { palette: PALETTES[x.palette] ? x.palette : base.palette, couleurs: { clair: c('clair'), sombre: c('sombre') }, ...Object.fromEntries(REGLAGES.map((g) => [g.id, dans(g.choix, x[g.id], base[g.id])])), ...commun() };
 }
 export const couleursDe = (r, sombre) => { const m = sombre ? 'sombre' : 'clair'; return { ...PALETTES[r.palette][m], ...r.couleurs[m] }; };
 

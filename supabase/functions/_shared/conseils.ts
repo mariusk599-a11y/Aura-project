@@ -170,7 +170,10 @@ export const REGLE_SANTE = "Santé, toujours : donne d'abord un conseil utile, f
 const sante = (c: Conseil) => c.n[0] > 200 && c.n[0] < 300;
 /** Ces sujets demandent une source de santé ; organiser son repos ou consoler un ami, non. */
 const SANS_SOURCE = new Set([204, 206, 207, 209, 210, ...Array.from({ length: 12 }, (_, i) => 216 + i)]);
-export const santeAChercher = (message: string): boolean => choisirConseils({ message }).some((c) => sante(c) && !SANS_SOURCE.has(c.n[0]));
+/** « Le café est-il bon pour le cœur ? » : un aliment et la santé dans la même question. */
+const ALIMENT = / (cafe|the|alcool|biere|vin|eau|lait|sucre|sel|huile|viande|poisson|oeufs?|riz|pain|fruits?|legumes?|miel|cacao|chocolat|gingembre|bissap|kinkeliba|moringa|ail|citron|coffee|tea|alcohol|sugar|salt|milk) /, EFFET = / (coeur|sante|tension|diabete|cholesterol|foie|reins?|estomac|sommeil|grossesse|enceinte|cancer|maladies?|dangereux|dangereuse|nocif|nocive|guerit|soigne|soigner|protege|heart|health|blood pressure|harmful) /, CUISINE = / (recettes?|cuisiner|preparer|cuire|cuisson|recipe) /;
+const alimentEtSante = (t: string) => ALIMENT.test(t) && EFFET.test(t) && !CUISINE.test(t);
+export const santeAChercher = (message: string): boolean => alimentEtSante(plat(message)) || choisirConseils({ message }).some((c) => sante(c) && !SANS_SOURCE.has(c.n[0]));
 const CREATION = / (ecris|redige|prepare|cree|fais|propose|compose|imagine|write|create) /;
 /** Le bloc ajouté à la demande, vide quand rien ne s'applique. */
 export function consigneConseils(d: Demande): string {

@@ -1,7 +1,7 @@
 // Console : Atelier des formats. Trois niveaux séparés : brouillon (privé), essai (ce navigateur seulement), publication (confirmée).
 // L'Atelier règle la présentation d'Aura. Il n'a aucun lien avec les réponses, les modèles d'IA ni les données des personnes.
 import { existe, nomApparence, personnel } from '../src/apparences.js';
-import { COULEURS, couleursDe, format, FORMATS, illisible, normaliser, PAGES, PALETTES, REGLAGES } from '../src/formats.js';
+import { COULEURS, couleursDe, format, FORMATS, illisible, normaliser, PALETTES, REGLAGES } from '../src/formats.js';
 import { esc } from '../src/markdown.js';
 
 const ETATS = { preparation: 'En préparation', experimentation: 'En expérimentation', pret: 'Prêt' };
@@ -43,7 +43,7 @@ export async function vueAtelier(el, { api, toast }) {
   function bibliotheque() {
     const passees = precedentes.filter((x) => existe(x.id)).slice(0, 8), etat = (e) => formats.filter((b) => b.etat === e), futurs = (e) => FORMATS.filter((f) => f.etat === e);
     const groupe = (nom, e, vide) => `<h3>${nom}</h3>${futurs(e).map((f) => `<p><strong>${esc(f.nom)}</strong> <span class="muted small">${esc(f.detail)}</span></p>`).join('')}${etat(e).length ? `<ul class="at-liste">${etat(e).map(mien).join('')}</ul>` : futurs(e).length ? '' : `<p class="muted small">${vide}</p>`}`;
-    el.innerHTML = `<section class="card"><h2>Atelier des formats</h2><p>En ligne pour tout le monde : <strong id="atActuel">${esc(nomApparence(actuelle))}</strong>.</p>${cadreHtml()}</section>
+    el.innerHTML = `<section class="card"><h2>Atelier des formats</h2><p>En ligne pour tout le monde : <strong id="atActuel">${esc(nomApparence(actuelle))}</strong>.</p><p class="muted small">Tous les modèles ont le même accueil, le même menu et les mêmes pages. Seul le style change.</p>${cadreHtml()}</section>
       <section class="card"><h2>Modèles disponibles</h2><div class="app-liste">${FORMATS.filter((f) => f.etat === 'disponible').map(carte).join('')}</div></section>
       <section class="card"><h2>Mes formats</h2><p class="muted small">« Personnaliser » crée un brouillon à partir d’un modèle. Vous seul le voyez tant que vous ne le publiez pas.</p>
         ${groupe('Prêts', 'pret', 'Aucun format prêt.')}${groupe('En expérimentation', 'experimentation', 'Aucun essai en cours.')}${groupe('En préparation', 'preparation', 'Aucun format en préparation.')}</section>
@@ -65,7 +65,6 @@ export async function vueAtelier(el, { api, toast }) {
         ${Object.keys(r.couleurs[sombreEdite ? 'sombre' : 'clair']).length ? '<button type="button" class="btn" data-a="palette">Revenir aux couleurs de la palette</button>' : ''}
         <div id="atLisible" role="status">${pb.length ? `<p class="notice error"><strong>Difficile à lire.</strong> À corriger avant de publier :<br>${pb.map(esc).join('<br>')}</p>` : '<p class="small muted">Textes et boutons bien lisibles.</p>'}</div></section>
       <section class="card"><h2>Présentation</h2>${REGLAGES.map((g) => segment(g.nom, g.id, g.choix, r[g.id])).join('')}</section>
-      <section class="card"><h2>Pages</h2><p class="muted small">Mélangez les modèles : par exemple l’accueil d’Orbit avec la discussion de Nexus.</p>${PAGES.map((g) => (g.choix ? liste(g.nom, `pages.${g.id}`, g.choix, r.pages[g.id]) : `<div class="at-page"><span>${g.nom}</span><span class="small muted">${g.sans}</span></div>`)).join('')}</section>
       ${garde?.versions.length ? `<section class="card"><h2>Versions</h2><ul class="at-liste">${garde.versions.map((v, i) => `<li class="at-mien"><div><strong>Version ${v.version}</strong><br><span class="small muted">${esc(v.nom)}, ${quand(v.le)}</span></div><button type="button" class="btn" data-a="version" data-i="${i}">Reprendre</button></li>`).join('')}</ul></section>` : ''}
       ${garde ? '<section class="card"><button type="button" class="btn" data-a="effacer">Supprimer ce format</button></section>' : ''}`;
   }
@@ -93,7 +92,8 @@ export async function vueAtelier(el, { api, toast }) {
     try { ({ actuelle, precedentes } = await api('apparence_appliquer', { id: v })); if (edition) redessiner(); else bibliotheque(); toast(`« ${nomApparence(v)} » est en ligne. Chaque personne le voit à sa prochaine ouverture d’Aura.`); }
     catch (e) { bouton.disabled = false; toast(e.message, true); }
   }
-  const nettoyer = (b) => ({ cle: b.cle, nom: b.nom, id: b.id, etat: b.etat, reglages: normaliser(b.reglages, b.id) });
+  const base = (id) => (format(id) ? id : 'infinity');   // un brouillon parti d'un ancien modèle garde ses réglages
+  const nettoyer = (b) => ({ cle: b.cle, nom: b.nom, id: base(b.id), etat: b.etat, reglages: normaliser(b.reglages, base(b.id)) });
   async function garder() {
     const n = $('#atNom'); edition.nom = edition.nom.trim(); if (!edition.nom) { n.focus(); return toast('Donnez un nom à ce format.', true); }
     ({ formats } = await api('formats_garder', { format: edition })); enregistre = copie(edition); redessiner(); toast('Brouillon enregistré. Rien n’a changé pour les utilisateurs.');
@@ -117,7 +117,7 @@ export async function vueAtelier(el, { api, toast }) {
       else if (d.a === 'retour') { if (quitter()) fermer(); }
       else if (d.a === 'palette') { edition.reglages.couleurs[sombreEdite ? 'sombre' : 'clair'] = {}; redessiner(); }
       else if (d.a === 'garder') await garder();
-      else if (d.a === 'version') { const v = formats.find((x) => x.cle === edition.cle).versions[d.i]; edition.reglages = normaliser(v.reglages, v.id ?? edition.id); edition.id = v.id ?? edition.id; edition.nom = v.nom; redessiner(); toast(`Version ${v.version} reprise. Enregistrez pour la garder.`); }
+      else if (d.a === 'version') { const v = formats.find((x) => x.cle === edition.cle).versions[d.i]; edition.id = base(v.id ?? edition.id); edition.reglages = normaliser(v.reglages, edition.id); edition.nom = v.nom; redessiner(); toast(`Version ${v.version} reprise. Enregistrez pour la garder.`); }
       else if (d.a === 'effacer' && confirm(`Supprimer « ${edition.nom} » et ses versions ? Ce geste est définitif.`)) { ({ formats } = await api('formats_effacer', { cle: edition.cle })); toast('Format supprimé.'); fermer(); }
     } catch (err) { toast(err.message, true); }
   };
@@ -125,7 +125,7 @@ export async function vueAtelier(el, { api, toast }) {
     const c = e.target.dataset.couleur; if (e.target.id === 'atNom') { edition.nom = e.target.value; $('.at-pied').innerHTML = pied(); return; }
     if (c) { edition.reglages.couleurs[sombreEdite ? 'sombre' : 'clair'][c] = e.target.value; envoyer(); }   // le sélecteur de couleur reste ouvert : le reste se met à jour à la fermeture
   };
-  el.onchange = (e) => { const t = e.target; if (t.dataset.couleur) redessiner(); else if (t.tagName === 'SELECT' && t.dataset.reglage) { edition.reglages.pages[t.dataset.reglage.split('.')[1]] = t.value; if (t.dataset.reglage === 'pages.accueil') vuePage('accueil'); else vuePage(/discussion|creation/.test(t.dataset.reglage) ? 'discussion' : 'page'); redessiner(); } };
+  el.onchange = (e) => { const t = e.target; if (t.dataset.couleur) redessiner();  };
   function vuePage(v) { vue.page = v; for (const x of el.querySelectorAll('[data-vue="page"]')) x.setAttribute('aria-pressed', x.dataset.v === v); }
   bibliotheque();
 }

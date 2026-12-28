@@ -11,8 +11,8 @@ import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
-import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
-import { etape, perimer, preparerAccueils } from './accueils.js';
+import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, poserPreferences, couleurs } from './visage.js';
+import { etape } from './etapes.js';
 import { zoneInstaller } from './installer.js';
 import { renderExploitation } from './exploitation.js';
 import { oublierRapports, renderRapports } from './rapports.js';
@@ -117,7 +117,6 @@ async function boot() {
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
   preparerEtabli();
-  preparerAccueils({ espace: { backend: () => S.backend, aller: allerEspace }, ecrire: (t) => { const c = $('#input'); if (t) { c.value = t; autosize(); } c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
   preparerVisage({ setTheme, moteur: engine, meteo: async (v) => { for (let i = 0; i < 40 && !S.backend?.meteo; i++) await new Promise((r) => setTimeout(r, 250)); return S.backend?.meteo?.(v) ?? null; } });
   // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
   const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
@@ -128,8 +127,7 @@ async function boot() {
   surveillerDefilement();
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   // La zone d'écriture grandit : si on était en bas de la conversation, on y reste.
-  new MutationObserver(() => { if ($('#sheet').hidden) markTab($('#welcome').hidden ? enBas() : ongletAccueil()); }).observe($('#welcome'), { attributes: true, attributeFilter: ['hidden'] });
-  new ResizeObserver(([e]) => { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if (bas && !$('#messages').hidden) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }).observe($('.dock'));
+  new ResizeObserver(([e]) => { const bas = resteEnBas() < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if ((defil.suivre || bas && !defil.place) && $('#messages').childElementCount) allerEnBas(); }).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
   try {
     S.backend = enCadre ? exemple() : cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
@@ -225,7 +223,7 @@ async function lirePhrase() {
 }
 /** La case grandit avec le texte. Clavier ouvert, l'écran utile est coupé en deux : 40 % ne laissaient que quatre lignes. */
 function autosize() {
-  const el = $('#input'), c = $('#composer'), haut = el.scrollTop; el.style.height = 'auto';
+  const el = $('#input'), c = $('#composer'), haut = el.scrollTop; if (document.body.classList.contains('compact')) return; el.style.height = 'auto';
   const besoin = el.scrollHeight, long = besoin > 120; if (!long) c.classList.remove('grand');
   const grand = c.classList.contains('grand'), autour = $('.dock').offsetHeight - el.offsetHeight, place = innerHeight - autour - 12, b = $('#grandBtn');
   el.style.height = `${grand ? Math.max(120, place) : Math.min(besoin, Math.max(innerHeight * 0.5, 150), Math.max(120, place))}px`; el.scrollTop = haut;
@@ -287,7 +285,10 @@ function renderContext() {
 // ------------------------------------------------------------------ Interactions générales
 function bindUi() {
   const input = $('#input');
-  input.addEventListener('input', autosize); addEventListener('resize', autosize);   // ouverture et fermeture du clavier
+  input.addEventListener('input', () => { defil.place = null; autosize(); });
+  // Ouverture et fermeture du clavier. Un texte en cours de sélection n'est pas redessiné : les poignées ne sautent plus.
+  addEventListener('resize', () => { if (input.selectionStart === input.selectionEnd || document.activeElement !== input) autosize(); });
+  $('#composer').addEventListener('pointerdown', () => compacter(false)); input.addEventListener('focus', () => compacter(false));
   $('#grandBtn').onpointerdown = (e) => e.preventDefault();   // le clavier reste ouvert
   $('#grandBtn').onclick = () => { input.focus(); $('#composer').classList.toggle('grand'); autosize(); };
   input.addEventListener('keydown', (e) => {
@@ -398,21 +399,10 @@ function bindUi() {
   });
   // Ordinateur : barre latérale toujours visible, outils en pages.
   const wide = matchMedia('(min-width: 1024px)');
-  const applyLayout = () => { const fixe = wide.matches && document.documentElement.dataset.fMenu !== 'ferme'; document.body.classList.toggle('pinned', fixe); if (fixe) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
+  const applyLayout = () => { const fixe = wide.matches; document.body.classList.toggle('pinned', fixe); if (fixe) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
   wide.addEventListener('change', applyLayout); applyLayout();
-  addEventListener('aura-disposition', () => { if ($('#sheet').hidden) markTab($('#welcome').hidden ? enBas() : ongletAccueil()); if (pinned() !== (wide.matches && document.documentElement.dataset.fMenu !== 'ferme')) applyLayout(); });
   $('#messages').addEventListener('click', onMessageClick);
-  // Copie simple : un appui sur le texte d'un message le copie. Un appui long garde la sélection du téléphone ; liens, boutons, images et code gardent leur rôle.
-  let choisi = false;
-  $('#messages').addEventListener('pointerdown', () => { choisi = !getSelection().isCollapsed; });
-  $('#messages').addEventListener('click', async (e) => {
-    const zone = e.target.closest('.bubble, .msg .body'), li = zone?.closest('.msg');
-    if (!li || choisi || !getSelection().isCollapsed || e.target.closest('a, button, input, select, textarea, label, summary, figure, img, video, audio, canvas, iframe, [role="button"]')) return;
-    const mien = li.classList.contains('user');
-    if (!mien && (!li._text || li.querySelector(':scope > .msg-actions').hidden)) return;   // réponse encore en cours d'écriture
-    await copy(mien ? zone.textContent : texteCopie(li._text));
-    zone.classList.add('copie'); setTimeout(() => zone.classList.remove('copie'), 500);
-  });
+  contenirSelection();
   addEventListener('online', () => banner(S.backend?.kind === 'local' ? $('#banner').textContent : ''));
   addEventListener('offline', () => banner('Vous êtes hors connexion. Les réponses reprendront au retour du réseau.'));
 }
@@ -428,10 +418,9 @@ function closeDrawer(force = false) {
   if (pinned() && !force) return;   // ordinateur : la barre latérale reste affichée
   $('#drawer').hidden = true; if ($('#sheet').hidden) $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false');
 }
-const bureau = () => document.documentElement.dataset.accueil === 'bureau', enBas = () => (bureau() ? 'discussion' : 'chat'), ongletAccueil = () => (bureau() ? 'accueil' : 'chat');
 function markTab(t) { for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === t); }
 function markPanel(name) { for (const b of document.querySelectorAll('#drawer [data-panel]')) b.toggleAttribute('aria-current', b.dataset.panel === name); }
-function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden || pinned()) $('#scrim').hidden = true; markPanel(null); markTab($('#welcome').hidden ? enBas() : ongletAccueil()); lastFocus?.focus?.(); }
+function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden || pinned()) $('#scrim').hidden = true; markPanel(null); markTab('chat'); lastFocus?.focus?.(); }
 function closeOverlays() { if (!$('#sheet').hidden) closeSheet(); else closeDrawer(); }
 function openSheet(title, html, { wide = false } = {}) {
   if ($('#sheet').hidden) lastFocus = document.activeElement;
@@ -451,7 +440,7 @@ function paintAccountChip() {
 async function refreshDrawer() {
   paintAccountChip();
   try {
-    perimer(); S.projects = await S.backend.projects();
+    S.projects = await S.backend.projects();
     const convs = await S.backend.conversations(S.projectId);
     $('#projectList').innerHTML = [`<li><button type="button" data-project="" aria-current="${!S.projectId}">Espace personnel</button></li>`]
       .concat(S.projects.map((p) => `<li><button type="button" data-project="${p.id}" aria-current="${S.projectId === p.id}">${esc(p.name)}</button></li>`)).join('');
@@ -621,8 +610,8 @@ function fillAssistant(li, text, sources, final) {
     const canListen = 'speechSynthesis' in window;
 const bouton = (act, nom, dessin, plus = '') => `<button type="button" data-act="${act}" aria-label="${nom}" title="${nom}"${plus}>${dessin}</button>`;
     // Une seule ligne d'icônes ; le reste s'ouvre avec « ⋯ ». Une présentation montre tout de suite son fichier.
-    const suite = [aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
-    acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${canListen ? bouton('listen', 'Écouter', ICON.play, ' aria-pressed="false"') : ''}${bouton('partager', 'Partager', ICON.share)}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
+    const suite = [['choisir', 'Choisir un passage'], aGarder(li._text) && ['save-doc', 'Garder dans mes fichiers'], estPresentation(li._text) && ['pptx', 'PowerPoint'], aGarder(sansCode(li._text)) && ['word', 'Word'], aGarder(sansCode(li._text)) && ['pdf', 'PDF'], li._blocks.filter((b) => !b.objet && !b.musique && b.lang !== 'fichier').length > 1 && ['zip', 'Tous les codes (ZIP)'], ['copier-fil', 'Copier toute la conversation'], ['tout-fil', 'Tout télécharger']].filter(Boolean);
+    acts.innerHTML = `${bouton('copy', 'Copier', ICON.copy)}${canListen ? bouton('listen', 'Écouter', ICON.play, ' aria-pressed="false"') : ''}${li.previousElementSibling?.matches('.msg.user') ? bouton('regenerer', 'Régénérer la réponse', ICON.retry) : ''}${bouton('partager', 'Partager', ICON.share)}${li.dataset.id ? bouton('up', 'Réponse utile', ICON.up, ' aria-pressed="false"') + bouton('down', 'Réponse à améliorer', ICON.down, ' aria-pressed="false"') : ''}<button type="button" class="tout-fil" data-act="tout-fil" aria-label="Télécharger toute la conversation et ses fichiers" title="Tout télécharger">${ICON.bas}</button>${bouton('suite', 'Plus d’actions', ICON.points, ` aria-expanded="${estPresentation(li._text)}"`)}<div class="msg-suite"${estPresentation(li._text) ? '' : ' hidden'}>${suite.map(([a, n]) => `<button type="button" data-act="${a}">${n}</button>`).join('')}</div>`;
     acts.hidden = false;
     surveillerLongueur(li, body, false);
   }
@@ -632,18 +621,58 @@ function deplierCode(fig, ouvert) {
   const b = fig?.querySelector('[data-act="deplier-code"]'); if (!b) return;
   fig.classList.toggle('ouvert', ouvert); b.setAttribute('aria-expanded', String(ouvert)); b.textContent = ouvert ? 'Replier le code' : `Afficher le code (${b.dataset.lignes} lignes)`;
 }
-// ------------------------------------------------------------------ Défilement : on suit la réponse, sauf si la personne remonte lire
-const defil = { suivre: true, haut: 0 };
+// ------------------------------------------------------------------ Défilement : l'écran reste où la personne lit ; il ne suit la réponse que si elle est descendue tout en bas
+const defil = { suivre: true, haut: 0, place: null, montee: 0 };
 const resteEnBas = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight; };
-function allerEnBas(doux = false) { const t = $('#thread'); defil.suivre = true; t.scrollTo({ top: t.scrollHeight, behavior: doux ? 'smooth' : 'instant' }); defil.haut = t.scrollTop; majBasBtn(); }
-function majBasBtn() { $('#basBtn').hidden = $('#messages').childElementCount === 0 || resteEnBas() < 200; }
+const hautDans = (li) => li.getBoundingClientRect().top - $('#thread').getBoundingClientRect().top;
+function defiler(top, doux) { const t = $('#thread'); t.scrollTo({ top, behavior: doux && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); defil.haut = t.scrollTop; majFleches(); }
+function allerEnBas(doux = false) { defil.suivre = true; defil.place = null; compacter(false); defiler($('#thread').scrollHeight, doux); }
+/** Mes messages au-dessus de l'écran : la flèche du haut remonte de l'un à l'autre. */
+const precedent = () => [...document.querySelectorAll('#messages > .msg.user')].findLast((li) => hautDans(li) < -4);
+function majFleches() { const vide = !$('#messages').childElementCount, bas = $('#basBtn'); bas.hidden = vide || resteEnBas() < 200; if (bas.hidden) bas.classList.remove('neuve'); $('#precBtn').hidden = vide || !precedent(); }
+/** Message envoyé : il se pose en haut de l'écran et la réponse s'écrit dessous, sans que la page bouge. */
+function poserEnHaut(li) {
+  const t = $('#thread'), rep = li.nextElementSibling; if (!rep) return;
+  defil.suivre = false; defil.place = li; const utile = t.clientHeight - parseFloat(getComputedStyle(t).paddingBottom), vu = Math.min(li.offsetHeight, utile * 0.4), ecart = rep.offsetTop - li.offsetTop - li.offsetHeight;
+  rep.style.minHeight = `${Math.max(0, Math.floor(utile - vu - ecart - 14))}px`; defiler(t.scrollTop + hautDans(li) + li.offsetHeight - vu - 12);
+}
+/** En remontant pour lire, la zone d'écriture se réduit et le clavier du téléphone se ferme ; un toucher ou le bas de la conversation la rouvre. */
+function compacter(oui) {
+  const b = document.body.classList; if (oui === b.contains('compact') || oui && (S.oral || dictation.active || document.querySelector('.edition-zone'))) return;
+  if (oui && document.activeElement === $('#input')) { if (matchMedia('(hover: hover)').matches) return; $('#input').blur(); }
+  b.toggle('compact', oui); defil.montee = 0; if (!oui) autosize();
+}
 function surveillerDefilement() {
-  const t = $('#thread');
-  t.addEventListener('scroll', () => { if (resteEnBas() < 40) defil.suivre = true; else if (t.scrollTop < defil.haut - 2) defil.suivre = false; defil.haut = t.scrollTop; majBasBtn(); }, { passive: true });
-  $('#basBtn').addEventListener('click', () => allerEnBas(!matchMedia('(prefers-reduced-motion: reduce)').matches));
-  // Clavier du téléphone ouvert ou fermé, image qui arrive, réponse terminée : si on suivait, on reste en bas.
-  new ResizeObserver(() => { if (defil.suivre && $('#messages').childElementCount) allerEnBas(); else majBasBtn(); }).observe(t);
-  new ResizeObserver(() => { if (defil.suivre && $('#messages').childElementCount) allerEnBas(); else majBasBtn(); }).observe($('#messages'));
+  const t = $('#thread'); let geste = 0; for (const g of ['touchmove', 'wheel', 'keydown', 'pointerdown']) t.addEventListener(g, () => { geste = Date.now(); if (defil.place && g !== 'pointerdown') defil.place = null; }, { passive: true });
+  t.addEventListener('scroll', () => {
+    const ecart = t.scrollTop - defil.haut, reste = resteEnBas(), voulu = Date.now() - geste < 1500; defil.haut = t.scrollTop; defil.montee = ecart < 0 ? defil.montee - ecart : ecart > 0 ? 0 : defil.montee;
+    if (reste < 40 && ecart > 0) { defil.suivre = true; defil.place = null; } else if (ecart < -2 && reste >= 40) defil.suivre = false;
+    if (reste < 120) compacter(false); else if (voulu && ecart < 0 && defil.montee > 60 && reste > 260) compacter(true);
+    majFleches();
+  }, { passive: true });
+  $('#basBtn').addEventListener('click', () => allerEnBas(true));
+  $('#precBtn').addEventListener('click', () => { const li = precedent(); if (li) { defil.suivre = false; defil.place = null; defiler(t.scrollTop + hautDans(li) - 12, true); } });
+  // Clavier ouvert ou fermé, image qui arrive, réponse terminée : chacun reste où il est.
+  const tenir = () => { if (!$('#messages').childElementCount) return majFleches(); if ($('.app').classList.contains('avec-etabli') && !matchMedia('(min-width: 1024px)').matches && defil.place) allerEnBas(); else if (defil.place?.isConnected && !S.streaming?.text) poserEnHaut(defil.place); else if (defil.suivre) allerEnBas(); else majFleches(); };
+  for (const x of [t, $('#messages')]) new ResizeObserver(tenir).observe(x);
+}
+// ------------------------------------------------------------------ Sélection : elle reste dans le message où elle a commencé
+const ZONES = '.msg .bubble, .msg .body, .choix-texte', zoneDe = (n) => (n?.nodeType === 1 ? n : n?.parentElement)?.closest(ZONES) ?? null;
+function contenirSelection() {
+  let zone = null, minuterie; const finir = () => { zone?.classList.remove('zone-choisie'); zone = null; document.body.classList.remove('selection'); };
+  document.addEventListener('selectionchange', () => {
+    const s = getSelection(); clearTimeout(minuterie);
+    if (s.isCollapsed || !s.rangeCount) { minuterie = setTimeout(() => { if (getSelection().isCollapsed) finir(); }, 250); return; }
+    if (!zone?.isConnected) { zone = zoneDe(s.anchorNode); if (!zone) return; zone.classList.add('zone-choisie'); document.body.classList.add('selection'); }
+    // Le doigt est quand même sorti du message : la sélection est ramenée à ses limites.
+    minuterie = setTimeout(() => { const a = zone.contains(s.anchorNode), f = zone.contains(s.focusNode); if (a && f || !zone.isConnected) return; if (!a) return finir(); const avant = zone.compareDocumentPosition(s.focusNode) & Node.DOCUMENT_POSITION_PRECEDING; s.extend(zone, avant ? 0 : zone.childNodes.length); }, 200);
+  });
+}
+/** Le texte d'une réponse, seul sur la page : le plus simple pour prendre une phrase au doigt. */
+function choisirTexte(li) {
+  const b = openSheet('Choisir un passage', '<p class="muted small">Appuyez longuement sur un mot, puis étirez jusqu’à la fin du passage.</p><div class="choix-texte"></div><div class="choix-bas"><button type="button" class="btn primary" data-passage>Copier le passage</button><button type="button" class="btn" data-entier>Tout copier</button></div>'), z = $('.choix-texte', b); let garde = '';
+  z.textContent = texteCopie(li._text); const suivre = () => { if (!z.isConnected) return document.removeEventListener('selectionchange', suivre); const s = getSelection(); if (z.contains(s.anchorNode) && !s.isCollapsed) garde = String(s); }; document.addEventListener('selectionchange', suivre);
+  $('[data-passage]', b).onclick = () => (garde.trim() ? copy(garde.trim()) : toast('Sélectionnez d’abord un passage.')); $('[data-entier]', b).onclick = () => copy(z.textContent);
 }
 /** Message trop long : « Afficher plus » / « Afficher moins ». Une réponse qui contient une création reste entière. */
 function surveillerLongueur(li, zone, replier) {
@@ -662,22 +691,24 @@ async function telechargerTout(fil) {
   try { await toutTelecharger(fil, { image: (c) => S.backend.imageBlob(c), toast }); } catch (e) { toast(`Archive impossible : ${e.message}`, true); } finally { S.toutEnCours = false; }
 }
 
+/** Repartir d'un message : la suite est remplacée. Sert à « Modifier » et à « Régénérer ». */
+function renvoyer(li, neuf) {
+  const tours = [...document.querySelectorAll('#messages > .msg.user')], rang = tours.length - tours.indexOf(li), entree = $('#input'), brouillon = entree.value, joints = S.pieces ?? [], avant = li.querySelector('.bubble').textContent;
+  S.modifie = { texte: avant.slice(0, 8000), rang }; S.regenere = neuf === avant.trim(); while (li.nextElementSibling) li.nextElementSibling.remove(); li.remove();
+  entree.value = neuf; S.pieces = li._pieces ?? []; send(); entree.value = brouillon; S.pieces = joints; autosize(); renderContext();
+}
 /** Modifier un message envoyé : il s'écrit sur place, puis la conversation repart de là. */
 function modifierMessage(li) {
   if (S.streaming) return toast('Attendez la fin de la réponse, ou arrêtez-la, puis modifiez votre message.');
   document.querySelector('.msg.user.edition .edition-non')?.click();
-  const bulle = li.querySelector('.bubble'), avant = bulle.textContent, f = document.createElement('form'), suite = Boolean(li.nextElementSibling?.nextElementSibling);
-  f.className = 'edition-zone'; f.innerHTML = `<textarea aria-label="Modifier mon message" maxlength="8000" rows="1"></textarea><div class="edition-bas"><span>${li._perdus ? 'Le fichier joint est à envoyer de nouveau.' : suite ? 'La suite de la conversation sera remplacée.' : ''}</span><button type="button" class="btn small edition-non">Annuler</button><button type="submit" class="btn small primary">Envoyer</button></div>`;
-  const z = f.querySelector('textarea'), taille = () => { z.style.height = 'auto'; z.style.height = `${Math.min(z.scrollHeight + 2, innerHeight * 0.4)}px`; }, fermer = () => { f.remove(); li.classList.remove('edition'); };
-  z.value = avant; li.classList.add('edition'); li.append(f); taille(); z.focus({ preventScroll: true }); z.setSelectionRange(avant.length, avant.length); f.scrollIntoView({ block: 'nearest' });
-  z.oninput = taille; f.querySelector('.edition-non').onclick = () => { fermer(); li.querySelector('[data-act="modifier"]').focus({ preventScroll: true }); };
+  const avant = li.querySelector('.bubble').textContent, f = document.createElement('form'), suite = Boolean(li.nextElementSibling?.nextElementSibling);
+  f.className = 'edition-zone'; f.innerHTML = `<label class="edition-tete" for="editionTexte">Modifier mon message</label><textarea id="editionTexte" maxlength="8000" rows="3"></textarea><div class="edition-bas"><span>${li._perdus ? 'Le fichier joint est à envoyer de nouveau.' : suite ? 'La suite de la conversation sera remplacée.' : ''}</span><button type="button" class="btn small edition-non">Annuler</button><button type="submit" class="btn small primary" disabled>Envoyer</button></div>`;
+  const z = f.querySelector('textarea'), ok = f.querySelector('[type="submit"]'), taille = () => { const h = z.scrollTop; z.style.height = 'auto'; z.style.height = `${Math.min(z.scrollHeight + 2, Math.max(120, $('#thread').clientHeight - 170))}px`; z.scrollTop = h; };
+  const fermer = () => { f.remove(); li.classList.remove('edition'); document.body.classList.remove('en-edition'); };
+  z.value = avant; compacter(false); defil.suivre = false; defil.place = null; document.body.classList.add('en-edition'); li.classList.add('edition'); li.append(f); taille(); z.focus({ preventScroll: true }); z.setSelectionRange(avant.length, avant.length); f.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  z.oninput = () => { taille(); ok.disabled = !z.value.trim() || z.value.trim() === avant.trim(); }; f.querySelector('.edition-non').onclick = () => { fermer(); li.querySelector('[data-act="modifier"]').focus({ preventScroll: true }); };
   z.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fermer(); } else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); f.requestSubmit(); } };
-  f.onsubmit = (e) => {
-    e.preventDefault(); const neuf = z.value.trim(); if (!neuf || S.streaming) return; if (neuf === avant.trim()) return fermer();
-    const tours = [...document.querySelectorAll('#messages > .msg.user')], rang = tours.length - tours.indexOf(li), entree = $('#input'), brouillon = entree.value, joints = S.pieces ?? [], anciens = li._pieces ?? [];
-    S.modifie = { texte: avant.slice(0, 8000), rang }; while (li.nextElementSibling) li.nextElementSibling.remove(); li.remove();
-    entree.value = neuf; S.pieces = anciens; send(); entree.value = brouillon; S.pieces = joints; autosize(); renderContext();
-  };
+  f.onsubmit = (e) => { e.preventDefault(); if (ok.disabled || S.streaming) return; fermer(); renvoyer(li, z.value.trim()); };
 }
 async function send() {
   if (dictation.active) return dictation.stop();   // pendant un message vocal, la flèche termine et affiche le texte
@@ -693,14 +724,16 @@ async function send() {
   speaker.stop(); if (!S.oral) S.vocal?.taire();   // question écrite pendant la conversation orale
   input.value = ''; autosize();
   $('#welcome').hidden = true; $('#suggestion').hidden = true;
-  addUser(text, pieces); if (pieces.length) S.pieces = [];
+  // Elle lisait plus haut : l'écran ne bouge pas, la flèche mène à la réponse. Sinon son message se pose en haut de l'écran.
+  const lisait = !S.oral && !S.modifie && $('#messages').childElementCount > 0 && resteEnBas() > 200; for (const x of document.querySelectorAll('#messages > [style]')) x.style.minHeight = '';
+  const mien = addUser(text, pieces); if (pieces.length) S.pieces = [];
   const li = addAssistant();
-  allerEnBas();   // d'où que l'on vienne, son message est à l'écran
+  if (S.oral) allerEnBas(); else if (lisait) { defil.suivre = false; defil.place = null; $('#basBtn').classList.add('neuve'); majFleches(); } else { compacter(false); poserEnHaut(mien); }
   peindreVoix();
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, ...S.portee, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
   joindreAuMessage(payload, pieces, text);
-  if (S.modifie) { payload.modifie = S.modifie; S.modifie = null; }
+  if (S.modifie) { payload.modifie = S.modifie; S.modifie = null; if (S.regenere) payload.regenere = true; } S.regenere = false;
   if (!S.attachment?.document) S.attachment = null;   // un document reste joint pour toute la discussion
   renderContext();
   S.lastFailed = null;
@@ -708,7 +741,7 @@ async function send() {
   S.streaming = st; setAura('thinking'); etape('debut');
   $('#sendBtn').classList.add('stop'); $('#sendBtn').setAttribute('aria-label', 'Arrêter la réponse');
   $('#sendBtn').innerHTML = ICON.stop;
-  const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majBasBtn(); };
+  const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majFleches(); };
   // Long document : préparé avant l'envoi ; « Arrêter » reste possible.
   if (payload.attachment_text?.length > 8600) {
     if (payload.attachment_document) payload.attachment_garde = payload.attachment_text.slice(0, 40000);
@@ -923,9 +956,11 @@ async function onMessageClick(e) {
   if (act === 'deplier-code') {
     const ouvert = !fig.classList.contains('ouvert'), i = fig.dataset.block; (li._codes ??= new Set())[ouvert ? 'add' : 'delete'](i); defil.suivre = false; deplierCode(fig, ouvert);
     if (!ouvert && fig.getBoundingClientRect().top < $('#thread').getBoundingClientRect().top) fig.scrollIntoView({ block: 'start', behavior: 'instant' });
-    return majBasBtn();
+    return majFleches();
   }
   if (act === 'copy') { await copy(texteCopie(li._text), htmlCopie(li._text)); return; }
+  if (act === 'regenerer') { const q = li.previousElementSibling; if (!S.streaming && q?.matches('.msg.user')) { speaker.stop(); renvoyer(q, q.querySelector('.bubble').textContent.trim()); } return; }
+  if (act === 'choisir') { choisirTexte(li); return; }
   if (act === 'modifier') { modifierMessage(li); return; }
   if (act === 'copy-user') { await copy(li.querySelector('.bubble').textContent); return; }
   if (act === 'partager') { ouvrirPartage({ reponse: li._text, question: li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? '', fil: filAffiche(), toast, tout: telechargerTout }); return; }
@@ -955,7 +990,7 @@ async function onMessageClick(e) {
   if (act === 'to-workshop' && block) { await saveAsDocument({ kind: 'code', language: block.lang || 'texte', content: block.code, title: guessTitle(block) }); return; }
   if (act === 'save-doc') { await saveAsDocument({ kind: 'document', language: 'markdown', content: deballer(li._text), title: (li._text.match(/^#+\s+(.+)$/m)?.[1] ?? li.previousElementSibling?.querySelector?.('.bubble')?.textContent ?? 'Document').slice(0, 80) }); return; }
   if (act === 'review-version') { openVersionReview(li); return; }
-  if (act === 'retry' && S.lastFailed) { S.modifie = S.lastFailed.modifie ?? null; $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
+  if (act === 'retry' && S.lastFailed) { S.modifie = S.lastFailed.modifie ?? null; S.regenere = Boolean(S.lastFailed.regenere); $('#input').value = S.lastFailed.message; li.previousElementSibling?.remove(); li.remove(); send(); return; }
   if ((act === 'up' || act === 'down') && li.dataset.id) {
     const rating = act === 'up' ? 1 : -1;
     try {
@@ -1122,7 +1157,6 @@ async function openVersionReview(li) {
 
 // ------------------------------------------------------------------ Panneaux
 async function openPanel(name, fichiers = null, options = {}) {
-  $('#sheet').dataset.mode = presentation(name);
   markPanel(name); markTab({ files: 'files', settings: 'settings', recherche: 'recherche', projects: 'projects', projet: 'projects' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
@@ -1165,7 +1199,7 @@ async function allerPage(page) {
   closeSheet(); closeDrawer();
   if (page === 'accueil') { newConversation(); return markTab('accueil'); }
   if (!S.conversationId && !S.streaming) { const [c] = await S.backend.conversations(S.projectId).catch(() => []); if (c) await loadConversation(c.id); else $('#input').focus(); }
-  markTab(enBas());
+  markTab('chat');
 }
 /** Une ligne ou un bouton de l'espace de travail : conversation, recherche, projet, document ou page du menu. */
 async function allerEspace(k, projet) {
@@ -1451,6 +1485,8 @@ function renderSettings(body) {
   const remote = S.backend.kind === 'remote';
   body.innerHTML = `<label class="switch" ${themeLibre() ? '' : 'hidden'}><span><strong>Thème clair</strong><br><span class="s">Fond clair, plus lisible en plein soleil. Désactivez-le pour un fond sombre.</span></span><input type="checkbox" id="setLight" ${document.documentElement.dataset.theme === 'light' ? 'checked' : ''}></label>
     <div class="field" style="margin-top:14px"><label for="setTaille">Taille du texte</label><select id="setTaille" class="select">${TAILLES.map(([v, t]) => `<option value="${v}" ${(localStorage.getItem('aura-taille') ?? '1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <label class="switch"><span><strong>Travail affiché à part</strong><br><span class="s">Un document, un tableau ou une application reste en vue pendant que vous en parlez.</span></span><input type="checkbox" id="setTravail" ${localStorage.getItem('aura-travail') === 'part' ? 'checked' : ''}></label>
+    <label class="switch"><span><strong>Étapes d’Aura</strong><br><span class="s">Compréhension, recherche, analyse et rédaction s’affichent pendant la réponse.</span></span><input type="checkbox" id="setEtapes" ${localStorage.getItem('aura-etapes') === 'oui' ? 'checked' : ''}></label>
     <div id="zoneVoix"></div><div id="zoneInstaller"></div>
     <label class="switch"><span><strong>Envoyer dès la fin de la dictée</strong><br><span class="s">Sinon, vous relisez avant d’envoyer.</span></span><input type="checkbox" id="setVoiceSend" ${localStorage.getItem('aura-voice-send') === 'oui' ? 'checked' : ''}></label>
     <label class="switch"><span><strong>Suggestions proactives</strong><br><span class="s">Aura peut proposer un rappel quand vous mentionnez une échéance. Désactivé par défaut.</span></span><input type="checkbox" id="setProactive" ${p.proactive_enabled ? 'checked' : ''}></label>
@@ -1478,6 +1514,7 @@ function renderSettings(body) {
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
   $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; localStorage.setItem('aura-theme', t); couleurs(); };
   renderVoix($('#zoneVoix', body), optionsVoix()); zoneInstaller($('#zoneInstaller', body), toast);
+  for (const [id, k, v] of [['#setTravail', 'aura-travail', 'part'], ['#setEtapes', 'aura-etapes', 'oui']]) $(id, body).onchange = (e) => { e.target.checked ? localStorage.setItem(k, v) : localStorage.removeItem(k); poserPreferences(); };
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');
   const dg = $('#setDigest', body); if (dg) dg.onchange = async (e) => { try { await S.backend.setEmailDigest(e.target.checked); S.profile.email_digest = e.target.checked; toast(e.target.checked ? 'Résumé du matin activé.' : 'Résumé du matin désactivé.'); } catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); } };

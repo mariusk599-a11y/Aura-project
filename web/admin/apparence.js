@@ -4,13 +4,13 @@ import { esc } from '../src/markdown.js';
 
 const jour = (d) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
 
-const APPARENCES = TOUTES.filter((a) => a.famille !== 'Atelier');   // les modèles de l'Atelier ont leur propre page
+const APPARENCES = TOUTES.filter((a) => a.famille !== 'Atelier' && a.id !== 'actuelle');   // les modèles de l'Atelier ont leur propre page ; l'ancien accueil chargé n'est plus proposé
 
 export async function vueApparence(el, { api, toast }) {
   let { actuelle, precedentes } = await api('apparence_lire');
   precedentes = precedentes.filter((p) => existe(p.id));   // on ne propose pas de revenir à un modèle retiré
   let duo = String(actuelle).includes('+') && existe(actuelle) ? actuelle.split('+') : ['meteo', 'boule'];
-  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${TOUTES.filter((a) => i || a.famille !== 'Nuit').map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
+  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${TOUTES.filter((a) => a.id !== 'actuelle' && (i || a.famille !== 'Nuit')).map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
   const vus = new Set(precedentes.flatMap((p) => (personnel(p.id) ? [p.id.id] : p.id.split('+')))), derniers = new Set(MISES_A_JOUR.find((m) => m.modeles.length)?.modeles ?? []);
   const carte = (a) => `<article class="app-carte" data-id="${a.id}" ${a.id === actuelle ? 'data-active' : ''}>
       <img src="/assets/apparences/${a.id}.webp" alt="Aperçu du modèle ${esc(a.nom)}" width="240" height="480" loading="lazy">
@@ -19,8 +19,8 @@ export async function vueApparence(el, { api, toast }) {
   const peindre = () => {
     const avant = precedentes[0]?.id;
     el.innerHTML = `<section class="card"><h2>Apparence d’Aura</h2><p>En ligne pour tout le monde : <strong id="appActuelle">${esc(nomApparence(actuelle))}</strong>.</p>
-        <p class="muted small">Vous décidez quand changer. Une mise à jour peut ajouter un modèle, mais elle ne change jamais celui que vous avez choisi. Toutes les fonctions restent les mêmes.</p>
-        <p>Les sept modèles AURA et vos propres formats se règlent dans l’<button type="button" class="link-btn" data-atelier>Atelier des formats</button>.</p>
+        <p class="muted small">Vous décidez quand changer. Une mise à jour peut ajouter un modèle, mais elle ne change jamais celui que vous avez choisi. Tous les modèles ont le même accueil, le même menu et les mêmes fonctions : seul le style change.</p>
+        <p>Pour changer les couleurs, l’écriture ou les formes de la page simple, ouvrez l’<button type="button" class="link-btn" data-atelier>Atelier des formats</button>.</p>
         ${avant && nomApparence(avant) !== nomApparence(actuelle) ? `<button type="button" class="btn" id="appRetour">Revenir à « ${esc(nomApparence(avant))} »</button>` : ''}
         <div class="app-duo" data-id="duo"><h3>Jour et nuit automatique</h3><p class="small muted">Un modèle de 6 h à 19 h, un autre de 19 h à 6 h, selon l’heure de l’appareil de chaque personne.</p><div class="app-duo-choix">${liste('Le jour', 0)}${liste('La nuit', 1)}</div><div class="row-gap"><a class="btn" href="/" target="_blank" rel="noopener" data-essai>Essayer</a><button type="button" class="btn primary" data-appliquer>Appliquer</button></div></div>
         <h3 class="app-famille">Ou un seul modèle, jour et nuit</h3>

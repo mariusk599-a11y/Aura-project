@@ -1,9 +1,8 @@
 // Visage d'Aura : applique l'apparence choisie dans la console. Les fonctions ne changent pas, seulement leur place à l'écran.
-import { peindreAccueil, SOUS_TITRES } from './accueils.js';
 import { apparence, choisie, estLaNuit, nomApparence, personnel } from './apparences.js';
 import { enCadre } from './cadre.js';
 import { cielTemps, Decor, estNuit, estTemps, heureDe } from './decor.js';
-import { PAGES, variables } from './formats.js';
+import { variables } from './formats.js';
 import { esc } from './markdown.js';
 import { feuille } from './modeles.js';
 
@@ -37,13 +36,11 @@ function teinter(sombre) {
 }
 function disposer() {
   const r = actuel.reglages, d = racine.dataset, poser = (k, v) => { v ? d[k] = v : delete d[k]; };
-  poser('format', r && actuel.id); for (const k of ['police', 'taille', 'trait', 'coins', 'espace', 'animation', 'menu']) poser(`f${k[0].toUpperCase()}${k.slice(1)}`, r?.[k]);
-  poser('accueil', r?.pages.accueil); poser('discussion', r?.pages.discussion);
-  poser('travail', actuel.id.startsWith('etabli') || r?.pages.creation === 'part' ? 'part' : null);
-  peindreAccueil(r?.pages.accueil ?? null); dispatchEvent(new Event('aura-disposition'));
+  poser('format', r && actuel.id); for (const k of ['police', 'taille', 'trait', 'coins', 'espace', 'animation']) poser(`f${k[0].toUpperCase()}${k.slice(1)}`, r?.[k]);
+  poserPreferences();
 }
-/** Présentation d'une page du menu : « cote » laisse la discussion visible. */
-export const presentation = (panneau) => { const g = PAGES.find((x) => x.panneaux?.includes(panneau)); return (g && actuel.reglages?.pages[g.id]) || 'pleine'; };
+/** Deux préférences de la personne (Réglages), les mêmes dans tous les modèles : le travail affiché à part, les étapes d'Aura. */
+export function poserPreferences() { const d = racine.dataset; for (const [k, v] of [['travail', 'part'], ['etapes', 'oui']]) lire(`aura-${k}`) === v ? d[k] = v : delete d[k]; }
 /** Aperçu dans la console : un format et une lumière, sans rien enregistrer. */
 export function montrer(v, t) { impose = t === 'dark' ? 'dark' : 'light'; appliquer(v); }
 
@@ -54,8 +51,8 @@ export function couleurs() {
     racine.style.setProperty('--fond', css(s.bas)); racine.style.setProperty('--fond-haut', css(s.haut)); racine.style.setProperty('--fond-milieu', css(s.milieu));
   } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
   const h = new Date().getHours(), soir = h >= 18 || h < 4;
-  $('#accueilSub').textContent = actuel.reglages ? SOUS_TITRES[actuel.reglages.pages.accueil] : actuel.id === 'epure' ? 'Comment puis-je vous aider ?' : estNuit(actuel.scene) ? 'Je vous écoute' : 'Que voulez-vous faire ?';
-  if (actuel.scene) $('#helloWord').textContent = soir || (estNuit(actuel.scene) && actuel.id !== 'obsidienne') ? 'Bonsoir' : 'Bonjour';
+  $('#accueilSub').innerHTML = 'Comment <span style="white-space:nowrap">puis-je</span> vous aider ?';
+  if (actuel.scene) $('#helloWord').textContent = soir || estNuit(actuel.scene) ? 'Bonsoir' : 'Bonjour';
 }
 function animer() {
   decor?.arreter(); decor = null; $('#decor')?.remove();

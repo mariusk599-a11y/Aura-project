@@ -1,15 +1,17 @@
 # Apparences d'Aura
 
-- **Principe** : le visage change, les fonctions restent. Même page, mêmes boutons ; les apparences simplifiées rangent le reste dans « + » et dans le menu.
+- **Principe** : une seule architecture. Tous les modèles ont le même accueil (« Bonjour. Comment puis-je vous aider ? »), le même menu et les mêmes pages ; seul le style change (couleurs, écriture, formes, décor). Les fonctions sont dans le menu, « + » et les réglages, jamais étalées sur l'accueil. L'ancien accueil (`actuelle`) reste une page de secours, plus proposée dans la console.
+- **Trois modèles** (28/12/2026) : Épuré, Dans la sphère, Météo réelle. Les autres n'étaient que des variantes : un ancien choix ouvre le modèle dont il venait (`RETIRES`). Les couleurs de la page simple se règlent dans l'Atelier.
 - **Choix** : l'administrateur seul, dans la console (« Apparence et mises à jour »), quand il le souhaite. Une mise à jour n'applique jamais un modèle.
 - **Stockage** : `app_settings.apparence` = un modèle (`boule`) ou deux (`meteo+boule` : 6 h–19 h, puis 19 h–6 h, heure de l'appareil). `apparences_precedentes` garde les 20 derniers choix (privé). Lecture publique : migration 056.
 - **Essai** : `localStorage.aura-apercu`, 30 minutes, visible dans ce navigateur seulement.
 - **Code** : `web/src/apparences.js` (liste, mises à jour), `visage.js` (application, « + »), `decor.js` (WebGL, sans bibliothèque), fin de `style.css`.
+- **Au choix de la personne** (Réglages) : « Travail affiché à part » (`aura-travail`) et « Étapes d'Aura » (`aura-etapes`), éteints au départ.
+- **Lecture** : la sélection reste dans son message (`contenirSelection`), l'écran ne suit la réponse que si la personne est tout en bas (`defil`), deux flèches à droite, zone d'écriture réduite en remontant (`compacter`). Test : `node tests/lecture.test.cjs`.
 - **Batterie** : 30 images/s au plus sur l'accueil, 16 pendant une conversation (le décor reste vivant), arrêt derrière une page ou en arrière-plan, finesse réduite puis repos de 15 s et plus si l'appareil est lent (il repart ensuite), dégradé si pas de carte graphique, immobile si l'appareil demande moins d'animations.
 - **Ajouter un modèle** : une ligne dans `APPARENCES`, sa scène, sa miniature `web/assets/apparences/<id>.webp`, une entrée dans `MISES_A_JOUR`, puis `tests/apparences.test.cjs` (il essaie toutes les fonctions dans chaque modèle).
 - **Images** : planètes et Voie lactée de Solar System Scope (CC BY 4.0, d'après la NASA), réduites ; crédit dans les réglages.
 - **Assistant vocal** : sphère violette dans `oral.js` (scène `vocal` de `decor.js`), commune à toutes les apparences ; elle suit le niveau de la voix et l'état (écoute, réflexion, parole). Elle est réservée à cet écran : ni accueil, ni icône.
-- **Obsidienne** : voiles violets sans sphère, dessin original (`FS_OBSIDIENNE` dans `decor.js`), aucune image extérieure. Quatre raccourcis de l'accueil d'origine restent visibles, en deux colonnes ; tout le reste est dans « + » et le menu. Toujours sombre.
 - **Tests en parallèle** : `PORT=4301 node tests/apparences.test.cjs boule` (un port par modèle).
 - **Météo réelle** : `meteo`, ciel qui suit l'heure, avec nuages, grisaille, pluie, neige, brouillard ou orage. La ville vient du fuseau horaire de l'appareil ou du choix de la personne (`localStorage.aura-ville`) ; jamais de GPS. Relevé : `aura-fiches` `{ meteo: ville }` → `cielDe` (`_shared/meteo.ts`, Open-Meteo, 20 min gardées par ville sur le serveur, 25 min sur l'appareil). Sans relevé, le ciel suit seulement l'heure. Open-Meteo est gratuit pour un usage non commercial : à revoir avant une offre payante.
 - **L'Établi** (`etabli` crème, `etabli-gris`) : `web/src/etabli.js`. Mêmes couleurs dans la console. Le travail choisi reste dans sa réponse (même élément, mêmes boutons) et s'affiche à part par position fixe : en haut sur téléphone, à droite sur grand écran. Nouveau type de travail = une ligne dans `TRAVAUX`.
@@ -19,9 +21,7 @@
 
 Console, rubrique « Atelier des formats » (`web/admin/atelier.js`). Il règle la présentation d'Aura, jamais ses réponses.
 
-- **Recettes** : `web/src/formats.js`. Un modèle = une ligne dans `FORMATS` (accueil, discussion, pages, couleurs, réglages) et sa miniature dans `web/assets/apparences`. `etat` : `disponible`, `experimentation` ou `preparation` ; seuls les disponibles peuvent être appliqués.
-- **Accueils** : `web/src/accueils.js`. Chaque bouton relaie un vrai bouton d'Aura.
-- **Pages** : une présentation de plus = une ligne dans `PAGES`, son dessin, et le même nom dans `supabase/functions/_shared/formats.ts` (vérifié par `formats_test.ts`).
+- **Recettes** : `web/src/formats.js`. Un modèle = une ligne dans `FORMATS` (couleurs et réglages de style) et sa miniature dans `web/assets/apparences`. L'architecture commune est `COMMUN` : `normaliser` l'impose, même à un ancien format enregistré. `etat` : `disponible`, `experimentation` ou `preparation` ; seuls les disponibles peuvent être appliqués.
 - **Brouillon** : clé `apparence_formats` de `app_settings`, absente de la règle de lecture publique. Les 15 dernières versions restent disponibles.
 - **Essai** : ce navigateur seulement, 30 minutes. L'aperçu de la console est la vraie page dans un cadre (`web/src/cadre.js`), avec des données d'exemple et sans connexion.
 - **Publication** : clé `apparence`, après confirmation. Un format personnalisé est publié avec tous ses réglages ; les 20 publications précédentes peuvent être remises.
@@ -29,9 +29,8 @@ Console, rubrique « Atelier des formats » (`web/admin/atelier.js`). Il règle 
 
 ## Espace de travail
 
-Modèle « AURA Workspace » (`workspace`, couleurs `petrole`) et pages communes à toutes les apparences : `web/src/espace.js`.
+Pages communes aux trois modèles : `web/src/espace.js`.
 
-- **Accueil** (`bureau`) : travaux à reprendre, projets, échéances. Tout est lu dans les données de la personne ; une carte sans donnée l'explique, rien n'est inventé.
 - **Recherche** : quatre types. Chacun écrit une vraie demande dans une nouvelle discussion et règle internet et fichiers pour ce seul message. Le plan d'une recherche détaillée vient de `taches.donnees.plan`.
 - **Projets** : objectif, étapes, décisions, documents. Étapes (genre `tache`) et décisions dans `projet_elements` (migration 079, à appliquer **avant** la mise en ligne). L'avancement est la part des étapes faites. `consigneProjet` transmet à Aura au plus dix étapes restantes et dix décisions, comme des données et jamais comme des ordres.
 - **Test** : `node tests/espace.test.cjs`.

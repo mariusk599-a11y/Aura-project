@@ -67,7 +67,10 @@
     <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions"></ol>
   </main>
 
-  <button type="button" id="basBtn" class="bas-btn" aria-label="Aller en bas de la conversation" title="Aller en bas" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+  <div class="fleches">
+    <button type="button" id="precBtn" class="fleche" aria-label="Aller à mon message précédent" title="Message précédent" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    <button type="button" id="basBtn" class="fleche" aria-label="Aller en bas de la conversation" title="Aller en bas" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+  </div>
   <footer class="dock">
     <ol id="etapes" class="etapes" aria-label="Étapes du travail d’Aura" hidden></ol>
     <div id="suggestion" class="suggestion" hidden></div>
@@ -140,10 +143,6 @@
   </div>
 </nav>
 <nav id="tabbar" class="tabbar" aria-label="Navigation">
-  <button type="button" class="tb-espace" data-tab="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Accueil</button>
-  <button type="button" class="tb-espace" data-tab="discussion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>Discussion</button>
-  <button type="button" class="tb-espace" data-tab="recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg>Recherche</button>
-  <button type="button" class="tb-espace" data-tab="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/></svg>Projets</button>
   <button type="button" data-tab="chat" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>Discuter</button>
   <button type="button" data-tab="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Outils</button>
   <button type="button" data-tab="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Fichiers</button>

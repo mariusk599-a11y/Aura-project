@@ -18,24 +18,6 @@ const vide = (t) => `<p class="es-vide">${t}</p>`;
 const ligne = (o, nom, note) => `<li><button type="button" class="es-ligne" data-e="${esc(o)}"><span>${esc(nom)}</span>${note ? `<small>${esc(note)}</small>` : ''}</button></li>`;
 const liste = (l, sinon) => (l.length ? `<ul class="es-liste">${l.join('')}</ul>` : vide(sinon));
 
-// ----- Accueil -----
-export async function donneesAccueil(b) {
-  const lu = (f) => Promise.resolve().then(f).catch(() => []), [convs, projets, elements, rappels, taches] = await Promise.all([lu(() => b.conversations()), lu(() => b.projects()), lu(() => b.elements()), lu(() => b.reminders()), lu(() => b.taches?.() ?? [])]);
-  return { convs, projets, elements, rappels, taches };
-}
-const DEPARTS = [['panel:rapports', 'Rédiger un document'], ['panel:recherche', 'Faire une recherche'], ['panel:document', 'Analyser un document'], ['panel:apprendre', 'Suivre une formation']];
-export function dessinAccueil(d) {
-  const departs = `<div class="es-departs">${DEPARTS.map(([o, n]) => `<button type="button" class="btn" data-e="${o}">${n}</button>`).join('')}</div>`;
-  if (!d) return departs;
-  const missions = d.taches.filter((t) => t.genre === 'longue' && ['active', 'pause'].includes(t.etat)), suivies = new Set(missions.map((t) => t.conversation_id));
-  const travaux = [...missions.map((t) => ligne(`mission:${t.id}`, t.titre, etatMission(t))), ...d.convs.filter((c) => !suivies.has(c.id)).map((c) => ligne(`conv:${c.id}`, c.title, depuis(c.updated_at)))].slice(0, 4);
-  const dates = [...d.rappels.filter((r) => r.status === 'active').map((r) => [r.due_at, 'panel:reminders', r.title]), ...d.elements.filter((e) => e.genre === 'tache' && !e.fait && e.echeance).map((e) => [`${e.echeance}T23:59:00`, `projet:${e.project_id}:taches`, e.texte])].sort((a, b) => new Date(a[0]) - new Date(b[0])).slice(0, 4);
-  
-  return `${departs}<div class="es-grille">${carte('Reprendre un travail', liste(travaux, 'Vos discussions et vos recherches s’afficheront ici.'))}
-    ${carte('Projets', liste(d.projets.slice(0, 4).map((p) => { const a = avancement(d.elements, p.id); return ligne(`projet:${p.id}`, p.name, a.total ? `${a.part} %` : ''); }), 'Un projet avance par étapes, avec ses décisions et ses documents.'), `<button type="button" class="btn small" data-e="${d.projets.length ? 'panel:projects' : 'panel:project-new'}">${d.projets.length ? 'Tous les projets' : 'Créer un projet'}</button>`)}
-    ${carte('Prochaines échéances', liste(dates.map(([q, o, n]) => ligne(o, n, quand(q))), 'Aucune échéance. Demandez un rappel à Aura ou datez une étape de projet.'))}</div>`;
-}
-
 // ----- Recherche -----
 export const SORTES = [
   { id: 'rapide', nom: 'Recherche rapide', detail: 'Une réponse courte et ses sources.', dire: (t) => `Cherche sur internet, avec les sources : ${t}`, web: true },

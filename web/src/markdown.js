@@ -9,8 +9,10 @@ function honnete(label, url) {
   return vu && vrai && vu !== vrai && !vrai.endsWith(`.${vu}`) && !vu.endsWith(`.${vrai}`) ? `${label} (${vrai})` : label;
 }
 
+/** « \\uparrow » écrit comme une formule : la flèche elle-même. */
+const FLECHES = { up: '↑', down: '↓', left: '←', right: '→', leftright: '↔' }, fleches = (t) => t.replace(/\$?[\\\uFFFD](leftright|up|down|left|right)arrow\b\$?/gi, (_m, k) => FLECHES[k.toLowerCase()]);
 function inline(text, sourceCount) {
-  let s = esc(text);
+  let s = esc(fleches(text));
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_m, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
   // Image créée par Aura, rangée dans l'espace privé de la personne : chargée ensuite par l'application (jamais d'URL externe).
@@ -41,9 +43,11 @@ export function renderMarkdown(md, sourceCount = 0) {
       const lang = fence[1].toLowerCase();
       const body = [];
       i++;
-      while (i < lines.length && !/^```\s*$/.test(lines[i])) body.push(lines[i++]);
+      // Un prompt peut contenir ses propres « ``` » : il reste dans un seul cadre jusqu'à sa vraie fin.
+      let dedans = false;
+      while (i < lines.length && !(/^```\s*$/.test(lines[i]) && !dedans)) { if (lang === 'prompt' && /^```/.test(lines[i])) dedans = !dedans; body.push(lines[i++]); }
       i++;
-      const code = body.join('\n');
+      const code = lang === 'prompt' ? fleches(body.join('\n')) : body.join('\n');
       let a = i - body.length - 3; while (a >= 0 && !lines[a]?.trim()) a--;   // ligne juste avant le bloc : Aura y donne le nom du fichier
       blocks.push({ lang, code, avant: a >= 0 && !/^```/.test(lines[a]) ? lines[a] : '' });
       const idx = blocks.length - 1;
@@ -66,6 +70,11 @@ export function renderMarkdown(md, sourceCount = 0) {
       }
       if (lang === 'scene3d' || lang === 'partition') {   // objet 3D ou musique : fabriqué par l'application une fois la réponse finie
         out.push(`<figure class="code creation" data-block="${idx}"><figcaption><span>${lang === 'scene3d' ? 'Objet 3D' : 'Musique'}</span><span class="code-actions"><button type="button" data-act="to-workshop">Atelier</button></span></figcaption><div class="creation-zone" data-creation="${lang}"><p>Préparation…</p></div><details><summary>Voir la description</summary><pre><code>${esc(code)}</code></pre></details></figure>`);
+        continue;
+      }
+      // Prompt, message ou texte à recopier : lignes entières et un seul bouton utile.
+      if (['prompt', 'texte', 'text', 'txt', 'plaintext'].includes(lang) || !lang && !/^\s*(<!doctype html|<html)/i.test(code) && code.split('\n').some((l) => l.length > 70 && / \S+ \S+ \S+ /.test(l))) {
+        out.push(`<figure class="code texte" data-block="${idx}"><figcaption><span>${lang === 'prompt' ? 'Prompt' : 'Texte'}</span><span class="code-actions"><button type="button" data-act="copy-code">Copier</button></span></figcaption><pre><code>${esc(code)}</code></pre></figure>`);
         continue;
       }
       const testable = ['python', 'py', 'python3', 'javascript', 'js', 'node', 'html', 'htm', 'typescript', 'ts', 'sql', 'sqlite'].includes(lang) || /^\s*(<!doctype html|<html)/i.test(code);

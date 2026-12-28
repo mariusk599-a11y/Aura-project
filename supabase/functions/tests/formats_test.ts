@@ -3,15 +3,17 @@ import { Apparence, Brouillon, type Garde, garder, lireFormats, MAX_FORMATS, MAX
 
 // deno-lint-ignore no-explicit-any
 const site = await import("../../../web/src/formats.js") as any;
-const b = (cle: string, plus = {}) => Brouillon.parse({ cle, nom: "Essai", id: "orbit", etat: "pret", reglages: { ...site.normaliser(null, "orbit"), ...plus } });
+const b = (cle: string, plus = {}) => Brouillon.parse({ cle, nom: "Essai", id: "orbit", etat: "pret", reglages: { ...site.normaliser({ coins: "ronds" }, "orbit"), ...plus } });
 
 Deno.test("Atelier : la console et le serveur connaissent les mêmes modèles, palettes, réglages et pages", () => {
-  assertEquals(site.FORMATS.map((f: { id: string }) => f.id), [...MODELES]);
+  for (const f of site.FORMATS) assert(MODELES.includes(f.id), f.id);   // le serveur accepte encore les anciens noms des brouillons gardés
   for (const f of site.FORMATS) assertEquals(Reglages.parse(f.reglages), f.reglages, f.id);
   const base = site.normaliser(null, "infinity");
   for (const p of Object.keys(site.PALETTES)) Reglages.parse({ ...base, palette: p });
   for (const g of site.REGLAGES) for (const [v] of g.choix) Reglages.parse({ ...base, [g.id]: v });
-  for (const g of site.PAGES) for (const [v] of g.choix ?? []) Reglages.parse({ ...base, pages: { ...base.pages, [g.id]: v } });
+  // Une seule architecture : tous les modèles ont le même menu et les mêmes pages, même un ancien format enregistré autrement.
+  for (const f of site.FORMATS) assertEquals([f.reglages.menu, f.reglages.pages], [site.COMMUN.menu, site.COMMUN.pages], f.id);
+  assertEquals(site.normaliser({ ...base, menu: "ferme", pages: { ...base.pages, accueil: "orbite" } }, "orbit").pages, site.COMMUN.pages);
 });
 Deno.test("Atelier : rien d'inattendu ne peut être publié", () => {
   const r = site.normaliser(null, "flux"), v = { id: "flux", nom: "Mon format", reglages: r };

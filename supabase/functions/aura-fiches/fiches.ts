@@ -55,6 +55,7 @@ import { demoAnswer, demoModeOf, OFFICIAL } from "../../../web/src/demo.js";
 // @ts-ignore contrôle de fidélité partagé avec l'IA sur l'appareil
 import { consigneRole, detecterRole } from "../_shared/roles.ts";
 import { hote, NON_LISIBLE, parExperience } from "../_shared/experience.ts";
+import { CONSIGNE_PROMPT, demandePrompt, encadrerPrompt } from "../_shared/prompt_demande.ts";
 import { demandeSeule, lireCadre, rechercheVoulue, sansInterdits } from "../_shared/prompt_cadre.ts";
 import { trier } from "../_shared/tri.ts";
 import { autrePays, consignePays, formalitesCommerce, consigneSecours, paysConcerne, type Pays, paysDemarche, secours, projetCommerce } from "../_shared/pays.ts";
@@ -188,6 +189,7 @@ const Body = z.object({
   // Conversation orale : réponse lue à voix haute, dans la langue et le ton choisis.
   voice: z.boolean().optional(),
   mal_entendu: z.boolean().optional(),   // transcription peu sûre
+  regenere: z.boolean().optional(),   // la même question, pour une autre réponse
   modifie: z.object({ texte: z.string().min(1).max(8000), rang: z.number().int().min(1).max(300) }).optional(),   // message envoyé puis modifié : la conversation repart de là
   interrompu: z.string().max(600).optional(),   // la personne a coupé la parole à Aura : ce qu'elle avait entendu jusque-là
   remplace: z.boolean().optional(),   // phrase complétée avant la réponse : elle remplace la première moitié
@@ -758,7 +760,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
   const envoyeAvant = async (t: { contenu: RegExp }) => !gardeMemoire ? null : (await within((store.piecesEnvoyees?.(user.id) ?? Promise.resolve([])).catch(() => [] as string[]), 1500, [] as string[])).find((x) => x.length > 200 && estDuType(x, t)) ?? null;
   const pieceNeuve = Boolean(body.attachment_text && !body.attachment_suite || body.images?.length);
   const estCode = demandeCode(body.message) && !ecritPasCode(body.message);
-  let fichier = body.voice || estCode || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
+  const promptVoulu = !body.voice && !pieceNeuve && demandePrompt(body.message, filAvant);   // un prompt à copier n'est jamais un fichier
+  let fichier = body.voice || estCode || promptVoulu || demandePresentation(body.message) ? null : demandeFichier(body.message, pieceNeuve ? [] : filAvant);
   // Aura Tool Executor : tous les outils passent par cette porte, qui contrôle droits, entrées, limites et résultats.
   // L'examen automatique n'entame pas la limite de recherches web des visiteurs.
   const magasin = examen && essaiAura ? Object.assign(Object.create(store) as Store, { webQuota: async () => false }) : store;
@@ -1375,6 +1378,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       return new Response(sse.stream, { headers });
     };
     if (encadre()) cleReponse = null;   // ses consignes sont personnelles : ni prise ni gardée pour une autre personne
+    if (body.regenere) cleReponse = null;   // elle veut une autre réponse, pas la même
     if (reponseUrgence(body.message, null, null)) cleReponse = null;   // danger immédiat : jamais une réponse gardée
     const [gardee, avecSources] = cleReponse && gardeAdmin ? await within(store.webMemoire?.(cleReponse, (generale ? 30 : 7) * 86_400_000).catch(() => null) ?? Promise.resolve(null), 1200, null) ?? [] : [];
     if (gardee && avecSources) return await redonner(gardee.content, JSON.parse(avecSources.content) as PublicSource[], "réponse gardée");
@@ -1591,6 +1595,8 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     if (!body.voice && !fichier && !creation && !codeDemande && demandePlanB(body.message)) noteLien += `\n\n${CONSIGNE_PLAN_B}`;
     // Savoir-faire utiles à cette demande précise : aucun outil, aucune recherche, et jamais devant une détresse ou une urgence.
     const conseils = ["detresse", "refus", "accueil"].includes(used) ? "" : consigneConseils({ message: body.message, avant: echanges.filter((m) => m.role === "user").map((m) => m.content).slice(-4), role: roleAura, oral: Boolean(body.voice), forme });
+    if (promptVoulu && !["detresse", "refus"].includes(used)) noteLien += `\n\n${CONSIGNE_PROMPT}`;
+    if (body.regenere) noteLien += "\n\n[La personne a déjà lu une réponse à cette question et en demande une autre : réponds autrement, plus clairement et plus précisément, sans parler de la réponse d'avant.]";
     if (conseils) { noteLien += `\n\n${conseils}`; console.log("aura-conseils", conseils.length); }
     const prenom = prenomValable(profile?.display_name);
     const objectifSuivi = body.conversation_id && !examen && !deps.tache && gardeMemoire && store.objectif ? await within(store.objectif(user.id, "actif", conversationId!).catch(() => null), 800, null) : null;
@@ -1878,6 +1884,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         const rest = extractMemory(held).text;
         if (rest) sse.send({ event: "delta", data: { text: rest } });
         let text = keepValidCitations(codeDemande || fichier || creation ? memo.text : chiffresLisibles(memo.text), found.length);
+        if (promptVoulu && !["detresse", "refus"].includes(used)) text = encadrerPrompt(text);
         if (fichier) sse.send({ event: "delta", data: { text } });
         // Seules les sources réellement citées sont montrées : une conversation n'affiche aucune source.
         let cited = citees(text);

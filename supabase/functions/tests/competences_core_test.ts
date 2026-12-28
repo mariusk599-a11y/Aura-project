@@ -54,5 +54,5 @@ Deno.test("aucun titre n'est perdu : chacun mène à sa compétence", () => {
 });
 Deno.test("santé : la règle commune est donnée une fois, et les sources reconnues sont cherchées quand il le faut", () => {
   const c = consigneConseils({ message: "J'ai mal aux dents et de la fièvre" }); ok(c.split("Santé, toujours").length === 2 && /conseil utile/.test(c), "règle commune"); ok(!consigneConseils({ message: "Écris une lettre à mon propriétaire" }).includes("Santé, toujours"), "hors santé");
-  for (const m of ["C'est quoi le choléra ?", "J'ai mal aux dents", "Il y a une épidémie dans ma ville"]) ok(santeAChercher(m), m); for (const m of ["Je culpabilise quand je ne fais rien", "J'ai le trac", "Bonjour"]) ok(!santeAChercher(m), m);
+  for (const m of ["Le café est-il bon pour le cœur ?", "Le gingembre guérit la tension ?", "C'est quoi le choléra ?", "J'ai mal aux dents", "Il y a une épidémie dans ma ville"]) ok(santeAChercher(m), m); for (const m of ["Une recette de riz au poisson", "Combien coûte le café ?", "Je culpabilise quand je ne fais rien", "J'ai le trac", "Bonjour"]) ok(!santeAChercher(m), m);
 });
