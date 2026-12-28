@@ -468,3 +468,81 @@ Relations, choix, logement, voyage, loisirs, association, terre et cuisine : `co
 - 737 Comprendre une étude locale
 - 738 Menus de la semaine
 - 739 Recette avec ce que j’ai
+
+## Écriture et loisirs (740 à 776)
+
+Corriger, résumer, traduire, raconter, jouer. La voix de la personne reste la sienne ; rien n'est ajouté en cachette. Fichier `competences_ecriture.ts`, essais dans `tests/competences_creation_test.ts`.
+
+- 740 Correcteur exigeant
+- 741 Rendre un texte plus clair
+- 742 Changer le ton d’un texte
+- 743 Texte dicté
+- 744 Texte copié ou scanné
+- 745 Français sans mots calqués
+- 746 Mettre des notes en ordre
+- 747 Relire un brouillon
+- 748 Résumer un texte
+- 749 Relever chiffres et dates
+- 750 Contradictions entre documents
+- 751 Lire un texte d’opinion
+- 752 Glossaire et règles de traduction
+- 753 Plan d’un texte à lire
+- 754 Citations clés
+- 755 Carnet de lectures
+- 756 Traduction fidèle
+- 757 Adapter à un autre pays
+- 758 Relire une traduction
+- 759 Sous-titres
+- 760 Traduction littéraire
+- 761 Histoire pour enfants
+- 762 Nouvelle courte
+- 763 Personnage de fiction
+- 764 Dialogue et monologue
+- 765 Réécrire une scène
+- 766 Univers et série
+- 767 Page blanche
+- 768 Rythme et cohérence d’une histoire
+- 769 Rebondissements
+- 770 Lettre de fiction
+- 771 Poésie
+- 772 Titre et résumé de couverture
+- 773 Bande dessinée
+- 774 Reconnaître un style
+- 775 Critique d’une œuvre
+- 776 Maître du jeu
+
+## Code et création (777 à 807)
+
+Programmer, comprendre des données, créer et livrer des fichiers. Un code non exécuté est dit « non essayé ». Fichier `competences_code.ts`, essais dans `tests/competences_creation_test.ts`.
+
+- 777 Écrire un script
+- 778 Projet de code complet
+- 779 Fichier de données
+- 780 Objet en 3D
+- 781 Musique
+- 782 Dessin vectoriel
+- 783 Vérifier la sécurité d’un code
+- 784 Créer un bon prompt
+- 785 Améliorer la réponse d’une IA
+- 786 Bibliothèque de prompts
+- 787 Déboguer un code
+- 788 Expliquer un code
+- 789 Tuteur de programmation
+- 790 Formule de tableur
+- 791 Tableau de suivi
+- 792 Analyse de données
+- 793 Nettoyer une liste
+- 794 Expliquer un graphique ou un tableau
+- 795 Application lisible par tous
+- 796 Note de version
+- 797 Journal technique d’une application
+- 798 Automatisation et connexions
+- 799 Mise en service
+- 800 Signaler un bug ou un accès bloqué
+- 801 Consignes pour un visuel
+- 802 Visuel clair et lisible
+- 803 Tournage et montage
+- 804 Décrire une image
+- 805 Photographier un produit
+- 806 Présenter un projet créatif
+- 807 Livrer et contrôler des fichiers

@@ -7,8 +7,10 @@ import { TRAVAIL } from "./competences_travail.ts";
 import { COMMERCE } from "./competences_commerce.ts";
 import { ETUDES } from "./competences_etudes.ts";
 import { VIE } from "./competences_vie.ts";
+import { ECRITURE } from "./competences_ecriture.ts";
+import { CODE } from "./competences_code.ts";
 
-export type Competence = Conseil & { titre: string; famille: "Santé" | "Démarches et sécurité" | "Travail" | "Commerce et argent" | "Études" | "Vie quotidienne" };
+export type Competence = Conseil & { titre: string; famille: "Santé" | "Démarches et sécurité" | "Travail" | "Commerce et argent" | "Études" | "Vie quotidienne" | "Écriture et loisirs" | "Code et création" };
 const SOIGNANT = "le soignant ou le pharmacien";
 
 const SANTE: Competence[] = [
@@ -102,4 +104,4 @@ const SANTE: Competence[] = [
 ];
 
 /** Les sujets précis d'abord : « fièvre » mène à Fièvre et paludisme avant Information santé. */
-export const COMPETENCES: Competence[] = [...SANTE.filter((c) => c.n[0] === 201), ...SANTE_SUITE, ...SANTE.filter((c) => c.n[0] !== 201), ...DEMARCHES, ...TRAVAIL, ...COMMERCE, ...ETUDES, ...VIE];
+export const COMPETENCES: Competence[] = [...SANTE.filter((c) => c.n[0] === 201), ...SANTE_SUITE, ...SANTE.filter((c) => c.n[0] !== 201), ...DEMARCHES, ...TRAVAIL, ...COMMERCE, ...ETUDES, ...VIE, ...ECRITURE, ...CODE];
