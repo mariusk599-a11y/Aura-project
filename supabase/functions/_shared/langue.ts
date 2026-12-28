@@ -65,10 +65,12 @@ export const consigneLocale = (l: Locale): string => l.sure
 
 const NOMMEES: [string, string][] = [["français", "fran[çc]ais|french"], ["anglais", "anglais|english"], ["espagnol", "espagnol|spanish|espa[ñn]ol"], ["portugais", "portugais|portuguese|portugu[êe]s"], ["allemand", "allemand|german|deutsch"], ["italien", "italien|italian|italiano"], ["arabe", "arabe|arabic"], ["swahili", "swahili|kiswahili"], ["chinois", "chinois|chinese"], ["russe", "russe|russian"], ["turc", "turc|turkish"], ["néerlandais", "n[ée]erlandais|dutch"]];
 const VERBE = "(?:parle|parlez|parler|parles|r[ée]pond[sz]?|r[ée]pondez|r[ée]pondre|continue[zr]?|speak|talk|answer|reply|respond|habla|h[áa]blame|responde|fala|fale)";
+/** « Apprendre à parler anglais », « une application pour parler anglais », « my son must speak Spanish » : la langue est le sujet, pas celle de la réponse (28/12/2026 : l'application demandée en français sortait en anglais). */
+const LANGUE_SUJET = /(?<!\p{L})(?:appren\p{L}*|appris|enseign\p{L}*|cours|le[çc]ons?|exerc\p{L}*|entra[iî]n\p{L}*|progress\p{L}*|am[ée]lior\p{L}*|d[ée]butants?|aide\p{L}*|application|appli|app|site|quiz|jeu|programme|livre|learn\p{L}*|teach\p{L}*|practi[sc]e|improve|how to|help(?: me)?|(?:mon|ma|mes|ses|leurs?|my|his|her) \p{L}+ (?:doi(?:t|vent)|veu(?:t|lent)|sai(?:t|vent)|must|wants? to|has to|needs? to))(?!\p{L})[^.!?\n]{0,80}?(?<!\p{L})(?:parler|r[ée]pondre|speak|talk|answer|reply)(?!\p{L})/u;
 /** « Parle-moi en français », « please speak in french » : langue demandée pour la suite. Une traduction n'en est pas une. */
 export function langueDemandee(message: string): string | null {
   const t = String(message ?? "").toLowerCase();
-  if (t.length > 200) return null;
+  if (t.length > 200 || LANGUE_SUJET.test(t)) return null;
   for (const [l, noms] of NOMMEES) {
     // « Parle-moi du français » (le sujet) ou « réponds en anglais à ce mail » (une rédaction) ne changent pas la conversation.
     if (new RegExp(`(?<!\\p{L})${VERBE}(?:[- ](?:moi|nous|me|to me|us))?(?: (?:juste|seulement|plut[ôo]t|toujours|only|just))?(?: (?:en|in|em))? (?:${noms})(?!\\p{L})(?! (?:[àa]|au|aux|to|de|du) (?:ce|cet|cette|mon|ma|mes|un|une|this|my|a|client|mail|message))`, "u").test(t)) {

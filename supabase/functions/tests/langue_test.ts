@@ -43,3 +43,10 @@ Deno.test("langues africaines : reconnues avec ou sans accents, jamais à la pla
   assertEquals([langueReponse("Mo fẹ́ bẹ̀rẹ̀ iṣẹ́ àgbẹ̀, kí ni kí n ṣe?"), langueReponse("Un jló na bɛ́ glesi azɔ̌, etɛ un ka wa")], ["yoruba", "français"]);
   assert(/n'invente aucun sens/.test(consigneLocale({ nom: "fon", sure: false })) && /jamais en anglais/.test(consigneLocale({ nom: "yoruba", sure: true })));
 });
+
+Deno.test("la langue qu'on veut apprendre n'est pas celle de la réponse (28/12/2026)", () => {
+  for (const m of ["Crée une application pour apprendre à parler anglais", "Je veux apprendre à parler anglais", "aide-moi à parler anglais", "mon fils doit parler espagnol à l'école", "un quiz pour bien parler allemand"]) assertEquals(langueReponse(m, [], "français"), "français", m);
+  assertEquals(langueReponse("oui", ["Crée une application pour apprendre à parler anglais"], "français"), "français");
+  assertEquals(langueReponse("I want to learn to speak French", [], "anglais"), "anglais");
+  for (const [m, l] of [["Aide-moi, et parle en français", "français"], ["parle-moi en anglais s'il te plaît", "anglais"], ["please speak English", "anglais"]]) assertEquals(langueDemandee(m), l, m);
+});
