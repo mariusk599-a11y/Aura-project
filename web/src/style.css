@@ -830,3 +830,27 @@ body { font-family: var(--interface); }
 .composer:not(.rec):has(> #grandBtn:not([hidden])) > textarea { padding-right: 46px; }
 #grandBtn[aria-pressed="true"] { background: transparent; color: var(--text); }
 @media (max-height: 560px) { :root:has(#input:focus) { --tabbar-h: 0px; } body:has(#input:focus) :is(.tabbar, .dock-choix, .dock-meta) { display: none; } }
+
+/* ===== Apparence « L’Établi » : blanc cassé, bordures grises, travail affiché à part ===== */
+:root[data-apparence="etabli"][data-theme="light"] { --bg: #fbfbf9; --surface: #ffffff; --surface-2: #f3f2ef; --line: #dcdad5; --text: #2a2a28; --muted: #68665f; --accent: #336674; --accent-strong: #3c3b38; --accent-ink: #ffffff; --user-bubble: #f1f0ec; }
+:root[data-apparence="etabli"]:not([data-theme="light"]) { --bg: #1c1c1a; --surface: #262624; --surface-2: #31312e; --line: #474641; --text: #eceae5; --muted: #aeaca4; --accent: #8fbac5; --accent-strong: #eceae5; --accent-ink: #1c1c1a; --user-bubble: #33332f; }
+[data-apparence="etabli"][data-theme] .composer { border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--bg)); border-radius: 24px; box-shadow: none; }
+[data-apparence="etabli"] .welcome h1 { font-size: 21px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+[data-apparence="etabli"] .accueil-sub { font-size: clamp(28px, 7.500vw, 36px); line-height: 1.2; font-weight: 600; letter-spacing: -.025em; color: var(--text); max-width: 14ch; }
+.etabli { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; height: var(--etabli-part, 44dvh); margin: 0 14px; } .etabli[hidden] { display: none; }
+.etabli-tete { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 2px 0 6px; } .etabli-tete strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .etabli-tete span { color: var(--muted); font-size: 13px; margin-right: 4px; } .etabli-tete .icon-btn { flex: none; width: 40px; height: 44px; } .etabli-tete .icon-btn:disabled { opacity: .35; } .etabli-tete .icon-btn[hidden] { display: none; }
+#etabliZone { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+#etabliPoignee { flex: none; display: grid; place-items: center; height: 26px; touch-action: none; cursor: ns-resize; } #etabliPoignee::before { content: ""; width: 44px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--muted) 60%, var(--bg)); }
+/* Le travail choisi reste dans sa réponse et se pose sur l'établi ; la taille du texte réglée par la personne est compensée. */
+.msg .body .sur-etabli:not(.plein) { position: fixed; z-index: 2; left: calc((var(--etabli-x) + 1px) / var(--taille, 1)); top: calc((var(--etabli-y) + 1px) / var(--taille, 1)); width: calc((var(--etabli-l) - 2px) / var(--taille, 1)); height: calc((var(--etabli-h) - 2px) / var(--taille, 1)); max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 15px; background: var(--surface); overflow: auto; overscroll-behavior: contain; }
+.etabli-cache .sur-etabli { visibility: hidden; }
+.replie:has(.sur-etabli) { max-height: none; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+.gen-img.sur-etabli { text-align: center; } .gen-img.sur-etabli img { width: 100%; max-width: none; height: calc(100% - 44px); aspect-ratio: auto; object-fit: contain; border-radius: 0; background: none; }
+.application.sur-etabli [data-creation]:not(.plein) { display: flex; flex-direction: column; min-height: 100%; border: 0; border-radius: 0; } .application.sur-etabli [data-creation]:not(.plein) iframe { flex: 1; min-height: 200px; height: auto; }
+.etabli-liens { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .etabli-liens button { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; max-width: 100%; min-height: 44px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; } .etabli-liens span { color: var(--muted); font-size: 13px; }
+@media (max-height: 560px) { :root:has(#input:focus) .etabli { display: none; } }
+@media (min-width: 1024px) {   /* grand écran : la discussion à gauche, le travail à droite */
+  .avec-etabli.app { --droite: 52vw; } body.pinned .avec-etabli.app { --droite: calc((100vw - var(--side-w)) * .52); }
+  .avec-etabli.app, body.pinned .avec-etabli.app { max-width: none; padding-right: var(--droite); } .avec-etabli > .dock, body.pinned .avec-etabli > .dock { right: var(--droite); width: auto; }
+  .avec-etabli > .etabli, body.pinned .avec-etabli > .etabli { position: absolute; top: 8px; bottom: 16px; right: 16px; left: auto; width: calc(var(--droite) - 24px); max-width: none; height: auto; margin: 0; } #etabliPoignee { display: none; }
+}

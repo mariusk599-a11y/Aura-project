@@ -1,13 +1,14 @@
 // Console : choisir le visage d'Aura (à tout moment) et relire ce que chaque mise à jour a apporté.
-import { APPARENCES, MISES_A_JOUR, nomApparence } from '../src/apparences.js';
+import { APPARENCES, existe, MISES_A_JOUR, nomApparence } from '../src/apparences.js';
 import { esc } from '../src/markdown.js';
 
 const jour = (d) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
 
 export async function vueApparence(el, { api, toast }) {
   let { actuelle, precedentes } = await api('apparence_lire');
-  let duo = actuelle.includes('+') ? actuelle.split('+') : ['nuages', 'boule'];
-  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${APPARENCES.filter((a) => (i ? a.famille !== 'Ciel' || ['ciel', 'meteo'].includes(a.id) : a.famille !== 'Nuit')).map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
+  precedentes = precedentes.filter((p) => existe(p.id));   // on ne propose pas de revenir à un modèle retiré
+  let duo = actuelle.includes('+') && existe(actuelle) ? actuelle.split('+') : ['meteo', 'boule'];
+  const liste = (nom, i) => `<label>${nom}<select class="select" data-duo="${i}">${APPARENCES.filter((a) => i || a.famille !== 'Nuit').map((a) => `<option value="${a.id}" ${duo[i] === a.id ? 'selected' : ''}>${esc(a.nom)}</option>`).join('')}</select></label>`;
   const vus = new Set(precedentes.flatMap((p) => p.id.split('+'))), derniers = new Set(MISES_A_JOUR.find((m) => m.modeles.length)?.modeles ?? []);
   const carte = (a) => `<article class="app-carte" data-id="${a.id}" ${a.id === actuelle ? 'data-active' : ''}>
       <img src="/assets/apparences/${a.id}.webp" alt="Aperçu du modèle ${esc(a.nom)}" width="240" height="480" loading="lazy">
@@ -27,7 +28,7 @@ export async function vueApparence(el, { api, toast }) {
   const appliquer = async (id, bouton) => {
     if (!confirm(`Appliquer « ${nomApparence(id)} » pour tous les utilisateurs d’Aura ?`)) return;
     bouton.disabled = true;
-    try { ({ actuelle, precedentes } = await api('apparence_appliquer', { id })); for (const p of precedentes) for (const i of p.id.split('+')) vus.add(i); peindre(); toast(`« ${nomApparence(id)} » est en ligne. Chaque personne le voit à sa prochaine ouverture d’Aura.`); }
+    try { ({ actuelle, precedentes } = await api('apparence_appliquer', { id })); precedentes = precedentes.filter((p) => existe(p.id)); for (const p of precedentes) for (const i of p.id.split('+')) vus.add(i); peindre(); toast(`« ${nomApparence(id)} » est en ligne. Chaque personne le voit à sa prochaine ouverture d’Aura.`); }
     catch (e) { bouton.disabled = false; toast(e.message, true); }
   };
   peindre();

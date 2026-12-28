@@ -107,7 +107,7 @@ export function cielTemps(heure, temps) {
   const gris = (c) => { const l = c[0] * .3 + c[1] * .5 + c[2] * .2; return meler(c, [l * .86, l * .92, l], t[1]); };
   return { ...s, haut: gris(s.haut), milieu: gris(s.milieu), bas: gris(s.bas), nuages: t[0], etoiles: s.etoiles * (1 - Math.min(1, t[1] * 1.8)) };
 }
-export const heureDe = (scene, d = new Date()) => (scene === 'nuages' ? 12 : scene === 'aube' ? 7 : d.getHours() + d.getMinutes() / 60);
+export const heureDe = (_scene, d = new Date()) => d.getHours() + d.getMinutes() / 60;
 
 export class Decor {
   constructor(canvas, { scene, cible = null, fixe = false, assets = '/assets/planetes/' }) {
@@ -203,8 +203,8 @@ export class Decor {
   jour(asp) {
     const { gl, scene } = this, h = this.heure ?? heureDe(scene), s = cielA(h), [cl, gr, pl, ne, br, ec] = TEMPS[this.temps] ?? [s.nuages, 0, 0, 0, 0, 0];
     gl.disable(gl.BLEND);
-    this.carre(this.ciel, { A: s.haut, M: s.milieu, Z: s.bas, L: s.etoiles > .7 ? [.2, .24, .42] : scene === 'nuages' ? [.93, .97, 1] : s.etoiles > .05 ? [1, .66, .4] : [1, .9, .76], t: this.t, cl, gr, pl, ne, br, ec, st: s.etoiles * (1 - Math.min(1, gr * 1.8)), asp,
-      sy: scene === 'ciel' || scene === 'meteo' ? Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) : scene === 'nuages' ? .92 : .3 });
+    this.carre(this.ciel, { A: s.haut, M: s.milieu, Z: s.bas, L: s.etoiles > .7 ? [.2, .24, .42] : s.etoiles > .05 ? [1, .66, .4] : [1, .9, .76], t: this.t, cl, gr, pl, ne, br, ec, st: s.etoiles * (1 - Math.min(1, gr * 1.8)), asp,
+      sy: Math.max(.14, .14 + .76 * Math.sin((h - 6) / 12 * Math.PI)) });
   }
   nuit(L, H, dp) {
     if (this.obsi) {   // conversation orale : la sphère suit la place du cercle, sa taille et son éclat suivent la voix

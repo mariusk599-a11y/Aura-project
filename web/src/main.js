@@ -12,6 +12,7 @@ import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
+import { preparerEtabli } from './etabli.js';
 import { apercuFichier, deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
 import { controler as controlerFichier } from './securite.js';
@@ -109,6 +110,7 @@ async function boot() {
   });
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
+  preparerEtabli();
   preparerVisage({ setTheme, moteur: engine, meteo: async (v) => { for (let i = 0; i < 40 && !S.backend?.meteo; i++) await new Promise((r) => setTimeout(r, 250)); return S.backend?.meteo?.(v) ?? null; } });
   // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
   const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
