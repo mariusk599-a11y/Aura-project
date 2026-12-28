@@ -58,3 +58,69 @@ Sources : une question de santé cherche dans les organismes reconnus (`santeACh
 - 266 Malnutrition
 - 267 Troubles psychiques
 - 268 Comprendre une maladie
+
+## Démarches et sécurité (301 à 361)
+
+Danger ou perte en cours d'abord (301 à 309), puis papiers, contrats, litiges, sécurité numérique, préparation. Aucun délai légal, prix ou numéro n'est écrit : ils dépendent du pays et se cherchent. Aura prépare ; la personne envoie, signe et paie elle-même.
+
+- 301 Appeler les secours
+- 302 Sortir d’une emprise
+- 303 Compte piraté ou accès perdu
+- 304 Téléphone perdu ou volé
+- 305 Message suspect
+- 306 Moyen de paiement bloqué
+- 307 Proche sans nouvelles
+- 308 Évacuation
+- 309 Fuite de données
+- 310 Trier une urgence
+- 311 Papier perdu, volé ou erroné
+- 312 Guide de démarches
+- 313 Comprendre un formulaire
+- 314 Comprendre un courrier administratif
+- 315 Contester une décision
+- 316 Changer d’adresse
+- 317 Attestation sur l’honneur
+- 318 Visa et passage de frontière
+- 319 Vote et procuration
+- 320 Équivalence de diplôme
+- 321 Consultation publique
+- 322 Trouver des aides
+- 323 Ranger ses papiers importants
+- 324 Contrôle administratif
+- 325 Préparer un rendez-vous
+- 326 Lettre officielle
+- 327 Vérifier un bail
+- 328 Comparer deux versions
+- 329 Accord de confidentialité
+- 330 Clause de responsabilité
+- 331 Clause de non-concurrence
+- 332 Modifier un contrat
+- 333 Contrat de prestation
+- 334 Fin de contrat
+- 335 Comprendre un document
+- 336 Contester une facture
+- 337 Mise en demeure amiable
+- 338 Ranger ses preuves
+- 339 Médiation
+- 340 Prestation ou livraison incomplète
+- 341 Garantie refusée
+- 342 Droits sur une création
+- 343 Autorisation d’image ou de tournage
+- 344 Mentions légales et conformité
+- 345 Mes données personnelles
+- 346 Politique de confidentialité
+- 347 Usage responsable de l’IA
+- 348 Règlement d’un jeu ou concours
+- 349 Alerte interne
+- 350 Dossier d’assurance après un sinistre
+- 351 Protéger ses comptes
+- 352 Autorisations d’une application
+- 353 Pièges d’un site
+- 354 Vérifier une information
+- 355 Signaler un contenu ou un faux profil
+- 356 Sauvegarder ses fichiers
+- 357 Nettoyer son image sur Internet
+- 358 Envoyer un document sensible
+- 359 Kit d’urgence et coupures
+- 360 Message d’alerte
+- 361 Rumeur dans un groupe

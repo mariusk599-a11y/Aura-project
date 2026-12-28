@@ -2,8 +2,9 @@
 // Même forme et mêmes garanties que conseils.ts : consignes de travail seulement, aucun outil lancé, urgences et détresse traitées avant. Voir docs/COMPETENCES_CORE.md.
 import type { Conseil } from "./conseils.ts";
 import { SANTE_SUITE } from "./competences_sante.ts";
+import { DEMARCHES } from "./competences_demarches.ts";
 
-export type Competence = Conseil & { titre: string; famille: "Santé" };
+export type Competence = Conseil & { titre: string; famille: "Santé" | "Démarches et sécurité" };
 const SOIGNANT = "le soignant ou le pharmacien";
 
 const SANTE: Competence[] = [
@@ -97,4 +98,4 @@ const SANTE: Competence[] = [
 ];
 
 /** Les sujets précis d'abord : « fièvre » mène à Fièvre et paludisme avant Information santé. */
-export const COMPETENCES: Competence[] = [...SANTE.filter((c) => c.n[0] === 201), ...SANTE_SUITE, ...SANTE.filter((c) => c.n[0] !== 201)];
+export const COMPETENCES: Competence[] = [...SANTE.filter((c) => c.n[0] === 201), ...SANTE_SUITE, ...SANTE.filter((c) => c.n[0] !== 201), ...DEMARCHES];

@@ -167,9 +167,10 @@ export function choisirConseils(d: Demande): Conseil[] {
 }
 /** Ajoutée une seule fois, quelle que soit la compétence Santé choisie. */
 export const REGLE_SANTE = "Santé, toujours : donne d'abord un conseil utile, faisable maintenant avec ce que la personne a. S'il faut un médecin, dis-le en une phrase simple, avec le délai : tout de suite, aujourd'hui ou cette semaine, et pourquoi. Ne parle ni de toi ni de tes limites, ne répète pas les avertissements, ne fais pas peur. Adapte au pays de la personne.";
+const sante = (c: Conseil) => c.n[0] > 200 && c.n[0] < 300;
 /** Ces sujets demandent une source de santé ; organiser son repos ou consoler un ami, non. */
 const SANS_SOURCE = new Set([204, 206, 207, 209, 210, ...Array.from({ length: 12 }, (_, i) => 216 + i)]);
-export const santeAChercher = (message: string): boolean => choisirConseils({ message }).some((c) => c.n[0] > 200 && !SANS_SOURCE.has(c.n[0]));
+export const santeAChercher = (message: string): boolean => choisirConseils({ message }).some((c) => sante(c) && !SANS_SOURCE.has(c.n[0]));
 const CREATION = / (ecris|redige|prepare|cree|fais|propose|compose|imagine|write|create) /;
 /** Le bloc ajouté à la demande, vide quand rien ne s'applique. */
 export function consigneConseils(d: Demande): string {
@@ -180,7 +181,7 @@ export function consigneConseils(d: Demande): string {
     if (dicte(d.message)) l.push("Message sans doute dicté : lis les mots étranges selon leur son et le sujet, sans relever les fautes. Si un mot peut changer le sens, dis en une courte phrase ce que tu as compris, puis réponds.");
     if (CREATION.test(p) && d.message.trim().split(/\s+/).length <= 30) l.push("Détail secondaire absent : choisis la solution la plus simple, dis-le en une ligne et avance ; ne bloque pas le travail par une question.");
   }
-  if (choisis.some((c) => c.n[0] > 200)) l.push(REGLE_SANTE);
+  if (choisis.some(sante)) l.push(REGLE_SANTE);
   if (!l.length) return "";
   const a = d.oral ? null : adresse([...(d.avant ?? []), d.message]);
   if (a) l.push(a === "tu" ? "La personne te tutoie : tutoie-la du début à la fin, sans jamais passer à « vous »." : "La personne te vouvoie : vouvoie-la du début à la fin, sans jamais passer à « tu ».");
