@@ -3,7 +3,7 @@ import { GARDES, type Ligne, PAR_FOIS, type ResumeFil } from "./compacter.ts";
 import type { Comportement } from "./comportement.ts";
 import { aPrevenir, courrielAlerte, limiteEnVigueur, plafondMois, NOMS, type Regles, RESERVE_ECO, SEUIL } from "./quotas.ts";
 import { choisirCorrection, type Correction } from "./corrections.ts";
-import type { Passe, Periode } from "./memoire.ts";
+import type { ElementProjet, Passe, Periode } from "./memoire.ts";
 import { CLE_MODELES, lireModeles, type ModeleLigne } from "./modeles_ligne.ts";
 import type { WebHit } from "./web.ts";
 import { choisirCompetence, type Fiche, type Reglages, reglages } from "./competences.ts";
@@ -42,7 +42,7 @@ export interface Store {
   /** Texte d'un document envoyé dans la conversation : gardé pour la personne seule, jusqu'à ce qu'elle l'efface. */
   garderPiece?(user: string, conversation: string, nom: string, texte: string): Promise<void>;
   piecesEnvoyees?(user: string): Promise<string[]>;
-  project(user: string, projectId: string): Promise<{ id: string; name: string; description?: string | null; instructions: string | null } | null>;
+  project(user: string, projectId: string): Promise<{ id: string; name: string; description?: string | null; instructions: string | null; elements?: ElementProjet[] } | null>;
   conversation(user: string, id: string): Promise<{ id: string; project_id: string | null } | null>;
   createConversation(user: string, title: string, projectId: string | null, mode: string | null): Promise<string>;
   history(conversationId: string, limit: number): Promise<{ role: "user" | "assistant"; content: string }[]>;
@@ -211,7 +211,10 @@ export class SupabaseStore implements Store {
     return ((must(await this.db.from("pieces_jointes").select("texte").eq("user_id", user).order("created_at", { ascending: false }).limit(20)) ?? []) as { texte: string }[]).map((x) => x.texte);
   }
   async project(user: string, id: string) {
-    return must(await this.db.from("projects").select("id,name,description,instructions").eq("id", id).eq("user_id", user).maybeSingle());
+    const [p, e] = await Promise.all([this.db.from("projects").select("id,name,description,instructions").eq("id", id).eq("user_id", user).maybeSingle(),
+      this.db.from("projet_elements").select("genre,texte,echeance").eq("project_id", id).eq("user_id", user).eq("fait", false).order("created_at", { ascending: false }).limit(40)]);
+    const projet = must(p); if (e.error) console.error("aura-projet-elements", e.error.message);   // le projet reste utilisable sans ses tâches
+    return projet ? { ...projet, elements: e.data ?? [] } : null;
   }
   async conversation(user: string, id: string) {
     return must(await this.db.from("conversations").select("id,project_id,role_aura").eq("id", id).eq("user_id", user).maybeSingle());

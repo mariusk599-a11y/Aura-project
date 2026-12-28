@@ -26,3 +26,12 @@ Console, rubrique « Atelier des formats » (`web/admin/atelier.js`). Il règle 
 - **Essai** : ce navigateur seulement, 30 minutes. L'aperçu de la console est la vraie page dans un cadre (`web/src/cadre.js`), avec des données d'exemple et sans connexion.
 - **Publication** : clé `apparence`, après confirmation. Un format personnalisé est publié avec tous ses réglages ; les 20 publications précédentes peuvent être remises.
 - **Retour à une ancienne version du code** : remettre d'abord un modèle simple en ligne, car l'ancien site ne sait pas lire un format personnalisé (il montre alors l'apparence d'origine).
+
+## Espace de travail
+
+Modèle « AURA Workspace » (`workspace`, couleurs `petrole`) et pages communes à toutes les apparences : `web/src/espace.js`.
+
+- **Accueil** (`bureau`) : travaux en cours, projets, échéances, suggestions. Tout est lu dans les données de la personne ; une carte sans donnée l'explique, rien n'est inventé.
+- **Recherche** : quatre types. Chacun écrit une vraie demande dans une nouvelle discussion et règle internet et fichiers pour ce seul message. Le plan d'une recherche détaillée vient de `taches.donnees.plan`.
+- **Projets** : tâches et décisions dans `projet_elements` (migration 079, à appliquer **avant** la mise en ligne). L'avancement est la part des tâches faites. `consigneProjet` transmet à Aura au plus dix tâches en attente et dix décisions, comme des données et jamais comme des ordres.
+- **Test** : `node tests/espace.test.cjs`.

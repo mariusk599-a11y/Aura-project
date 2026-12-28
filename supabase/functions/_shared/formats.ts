@@ -2,16 +2,16 @@
 // Les mêmes listes que web/src/formats.js (vérifié par tests/formats_test.ts).
 import { z } from "npm:zod@4.6.7";
 
-export const MODELES = ["infinity", "nexus", "flux", "horizon", "orbit", "atelier", "adaptive"] as const;
+export const MODELES = ["workspace", "infinity", "nexus", "flux", "horizon", "orbit", "atelier", "adaptive"] as const;
 const hexa = z.string().regex(/^#[0-9a-f]{6}$/i);
 const teintes = z.strictObject({ fond: hexa.optional(), conversation: hexa.optional(), bordure: hexa.optional(), carte: hexa.optional(), bouton: hexa.optional(), texte: hexa.optional(), menu: hexa.optional() });
 const page = z.enum(["pleine", "cote"]);
 export const Reglages = z.strictObject({
-  palette: z.enum(["creme", "gris", "minimal", "argent", "graphite"]), couleurs: z.strictObject({ clair: teintes, sombre: teintes }),
+  palette: z.enum(["petrole", "creme", "gris", "minimal", "argent", "graphite"]), couleurs: z.strictObject({ clair: teintes, sombre: teintes }),
   mode: z.enum(["choix", "light", "dark"]), police: z.enum(["lecture", "interface"]), taille: z.enum(["normale", "grande"]), trait: z.enum(["fin", "net"]), coins: z.enum(["droits", "doux", "ronds"]),
   espace: z.enum(["serre", "normal", "aere"]), animation: z.enum(["aucune", "douce", "vive"]), menu: z.enum(["visible", "ferme"]),
   pages: z.strictObject({
-    accueil: z.enum(["epure", "panneaux", "taches", "espaces", "orbite", "chantier", "perso"]), discussion: z.enum(["colonne", "large", "adaptee", "etapes"]), creation: z.enum(["fil", "part"]),
+    accueil: z.enum(["epure", "panneaux", "taches", "espaces", "orbite", "chantier", "perso", "bureau"]), discussion: z.enum(["colonne", "large", "adaptee", "etapes"]), creation: z.enum(["fil", "part"]),
     developpement: page, documents: page, projets: page, formation: page,
   }),
 });

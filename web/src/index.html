@@ -105,6 +105,12 @@
 <nav id="drawer" class="drawer" aria-label="Menu principal" hidden>
   <div class="drawer-head"><span class="brand">Aura</span><button class="icon-btn drawer-close" type="button" data-close aria-label="Fermer le menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <button type="button" class="new-chat" data-action="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nouvelle conversation</span></button>
+  <div class="drawer-pages">
+    <button type="button" class="nav-btn" data-page="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Accueil</span></button>
+    <button type="button" class="nav-btn" data-page="discussion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Discussion</span></button>
+    <button type="button" class="nav-btn" data-panel="recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg><span>Recherche</span></button>
+    <button type="button" class="nav-btn" data-panel="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/></svg><span>Projets</span></button>
+  </div>
   <label class="drawer-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="convSearch" type="search" placeholder="Rechercher" aria-label="Rechercher une conversation" autocomplete="off"></label>
   <div class="drawer-scroll">
     <div class="drawer-title"><span>Outils</span><button type="button" id="outilsBtn" aria-expanded="false" aria-label="Afficher les outils"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>
@@ -131,6 +137,10 @@
   </div>
 </nav>
 <nav id="tabbar" class="tabbar" aria-label="Navigation">
+  <button type="button" class="tb-espace" data-tab="accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Accueil</button>
+  <button type="button" class="tb-espace" data-tab="discussion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>Discussion</button>
+  <button type="button" class="tb-espace" data-tab="recherche"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"/></svg>Recherche</button>
+  <button type="button" class="tb-espace" data-tab="projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h6l2 2h8v10H4z"/></svg>Projets</button>
   <button type="button" data-tab="chat" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg>Discuter</button>
   <button type="button" data-tab="tools"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>Outils</button>
   <button type="button" data-tab="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>Fichiers</button>

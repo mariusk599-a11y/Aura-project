@@ -1,5 +1,6 @@
 // Accueils de l'Atelier des formats : sept façons de présenter les mêmes fonctions.
 // Chaque bouton relaie un vrai bouton d'Aura (menu ou accueil d'origine) : un accueil ne peut donc pas proposer ce qui n'existe pas.
+import { dessinAccueil, donneesAccueil } from './espace.js';
 import { esc } from './markdown.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -34,7 +35,7 @@ const TACHES = [
 const CHANTIERS = [['Crée une application pour ', 'Application', 'Avec ses écrans et ses données', 'M4 5h16v14H4zM4 9h16M8 13h4'], ['Crée une page web pour ', 'Page web', 'À voir tout de suite', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'], ['Fais un tableau de ', 'Tableau', 'À télécharger en Excel', 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14'],
   ['Rédige un document Word sur ', 'Document', 'Lettre, rapport, contrat', 'M6 3h8l4 4v14H6zM9 12h6M9 16h6'], ['Prépare une présentation sur ', 'Présentation', 'Fichier PowerPoint', 'M4 5h16v11H4zM12 16v4M8 20h8'], ['Crée une image réaliste de ', 'Image', 'Photo ou illustration', DESSINS.image]];
 
-let type = null, tache = 'question', range = false, zone, aller;
+let type = null, tache = 'question', range = false, zone, aller, espace, faits = null, lus = 0;
 const usages = () => lire('aura-usages', {});
 /** Accueil personnel : l'ordre choisi par la personne, sinon les outils les plus ouverts sur cet appareil. */
 function perso() {
@@ -42,7 +43,13 @@ function perso() {
   const auto = [...connus].sort((a, b) => (u[b] ?? 0) - (u[a] ?? 0)), ordre = p ? [...p.ordre.filter((k) => connus.includes(k)), ...connus.filter((k) => !p.ordre.includes(k))] : auto;
   return { fixe: Boolean(p), ordre, caches: new Set(p ? p.caches : auto.slice(6)) };
 }
+/** Tableau de bord : relu au plus toutes les 5 secondes, et repeint seulement si l'accueil est encore à l'écran. */
+async function lireBureau() {
+  const b = espace?.backend(); if (!b || Date.now() - lus < 5000) return; lus = Date.now();
+  const d = await donneesAccueil(b); if (b !== espace.backend()) return; faits = d; if (type === 'bureau' && !$('#welcome').hidden) peindreAccueil();
+}
 const DESSIN = {
+  bureau: () => { lireBureau(); return dessinAccueil(faits); },
   epure: () => { const l = recents(1); return l ? `<div class="fa-reprendre"><span>Reprendre</span><ul class="fa-liste">${l}</ul></div>` : ''; },
   panneaux: () => `<div class="fa-panneaux"><section class="fa-bloc fa-coeur"><h2>Aura</h2><p>Écrivez, parlez ou ouvrez un outil.</p><div class="fa-deux"><button type="button" class="btn primary" data-o="cap:parler">Parler</button><button type="button" class="btn" data-o="ecrire">Écrire</button></div></section>
     ${bloc('Outils', `<div class="fa-grille">${boutons(OUTILS.slice(0, 6))}</div>`)}${bloc('Discussions récentes', liste(recents(4), 'Vos discussions s’afficheront ici.'))}${bloc('À suivre', `<div class="fa-grille">${boutons(['panel:taches', 'panel:reminders', 'panel:files', 'panel:memory'])}</div>`)}</div>`,
@@ -59,7 +66,7 @@ const DESSIN = {
       <div class="row-gap"><button type="button" class="btn primary" data-fini>Terminé</button>${p.fixe ? '<button type="button" class="btn" data-auto>Suivre mes habitudes</button>' : ''}</div><p class="fa-vide">Ce choix reste sur cet appareil.</p></div>`;
   },
 };
-export const SOUS_TITRES = { epure: 'Que voulez-vous faire ?', panneaux: 'Que voulez-vous faire ?', taches: 'Que faites-vous ?', espaces: 'Où voulez-vous travailler ?', orbite: 'Choisissez une capacité', chantier: 'Que construisons-nous ?', perso: 'Votre accueil' };
+export const SOUS_TITRES = { epure: 'Que voulez-vous faire ?', panneaux: 'Que voulez-vous faire ?', taches: 'Que faites-vous ?', espaces: 'Où voulez-vous travailler ?', orbite: 'Choisissez une capacité', chantier: 'Que construisons-nous ?', perso: 'Votre accueil', bureau: 'Que souhaitez-vous accomplir ?' };
 
 export function peindreAccueil(t = type) {
   if (!zone) return;
@@ -68,10 +75,13 @@ export function peindreAccueil(t = type) {
   zone.hidden = !html;
 }
 function changer(f) { const p = perso(), o = { ordre: p.ordre, caches: [...p.caches] }; f(o); garder('aura-accueil-perso', o); peindreAccueil(); }
+/** Une donnée a changé (compte, projet, discussion) : le tableau de bord sera relu. */
+export function perimer() { lus = 0; }
 export function preparerAccueils(o) {
-  aller = o.ecrire; zone = Object.assign(document.createElement('div'), { id: 'accueilFormat', className: 'accueil-format', hidden: true }); $('#welcome').append(zone);
+  aller = o.ecrire; espace = o.espace; zone = Object.assign(document.createElement('div'), { id: 'accueilFormat', className: 'accueil-format', hidden: true }); $('#welcome').append(zone);
   zone.onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.e !== undefined) return d.e.startsWith('texte:') ? aller(d.e.slice(6)) : espace.aller(d.e);
     if (d.texte !== undefined) return aller(d.texte);
     if (d.tache) { tache = d.tache; peindreAccueil(); return $(`[data-tache="${tache}"]`, zone).focus(); }
     if (d.ranger !== undefined) { range = true; return peindreAccueil(); }
@@ -87,7 +97,7 @@ export function preparerAccueils(o) {
   // Les habitudes : un simple compteur par outil, gardé sur l'appareil, jamais envoyé.
   document.addEventListener('click', (e) => { const x = e.target.closest('#drawer .drawer-actions [data-panel], #welcome .caps [data-cap]'), k = x && (x.dataset.panel ? `panel:${x.dataset.panel}` : `cap:${x.dataset.cap}`); if (k && OUTILS.includes(k)) { const u = usages(); u[k] = (u[k] ?? 0) + 1; garder('aura-usages', u); } }, true);
   for (const id of ['convList', 'projectList']) new MutationObserver(() => { if (!$('#welcome').hidden) peindreAccueil(); }).observe($(`#${id}`), { childList: true });
-  new MutationObserver(() => { if (!$('#welcome').hidden) { range = false; peindreAccueil(); } }).observe($('#welcome'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { if (!$('#welcome').hidden) { range = false; lus = 0; peindreAccueil(); } }).observe($('#welcome'), { attributes: true, attributeFilter: ['hidden'] });
 }
 
 // ----- Étapes (AURA Nexus) : seulement ce que le serveur annonce vraiment. Une étape non annoncée reste « pas utilisée ». -----

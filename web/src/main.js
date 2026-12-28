@@ -12,7 +12,8 @@ import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
-import { etape, preparerAccueils } from './accueils.js';
+import { etape, perimer, preparerAccueils } from './accueils.js';
+import { renderProjet, renderProjets, renderRecherche } from './espace.js';
 import { enCadre, exemple, suivreConsole } from './cadre.js';
 import { preparerEtabli } from './etabli.js';
 import { apercuFichier, deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
@@ -113,7 +114,7 @@ async function boot() {
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
   preparerEtabli();
-  preparerAccueils({ ecrire: (t) => { const c = $('#input'); if (t) { c.value = t; autosize(); } c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
+  preparerAccueils({ espace: { backend: () => S.backend, aller: allerEspace }, ecrire: (t) => { const c = $('#input'); if (t) { c.value = t; autosize(); } c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
   preparerVisage({ setTheme, moteur: engine, meteo: async (v) => { for (let i = 0; i < 40 && !S.backend?.meteo; i++) await new Promise((r) => setTimeout(r, 250)); return S.backend?.meteo?.(v) ?? null; } });
   // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
   const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
@@ -124,6 +125,7 @@ async function boot() {
   surveillerDefilement();
   // La zone de saisie change de hauteur (suggestion, contexte, texte long) : le fil garde toujours la place nécessaire.
   // La zone d'écriture grandit : si on était en bas de la conversation, on y reste.
+  new MutationObserver(() => { if ($('#sheet').hidden) markTab($('#welcome').hidden ? enBas() : ongletAccueil()); }).observe($('#welcome'), { attributes: true, attributeFilter: ['hidden'] });
   new ResizeObserver(([e]) => { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if (bas && !$('#messages').hidden) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
   try {
@@ -369,6 +371,7 @@ function bindUi() {
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) closeOverlays();
     const p = e.target.closest('[data-panel]'); if (p) { closeDrawer(); openPanel(p.dataset.panel); }
+    const g = e.target.closest('#drawer [data-page]'); if (g) allerPage(g.dataset.page);
   });
   $('#drawer').addEventListener('click', (e) => {
     const plus = e.target.closest('[data-plus]'); if (plus) return actionsConversation(plus.dataset.plus, plus.dataset.titre);
@@ -384,7 +387,8 @@ function bindUi() {
   // Barre d'onglets (téléphone) : Discuter, Outils, Fichiers, Réglages.
   $('#tabbar')?.addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]')?.dataset.tab; if (!t) return;
-    if (t === 'chat') { closeSheet(); closeDrawer(); }
+    if (t === 'accueil' || t === 'discussion') allerPage(t);
+    else if (t === 'chat') { closeSheet(); closeDrawer(); }
     else if (t === 'tools') { closeSheet(); openDrawer(); }
     else openPanel(t);
     markTab(t);
@@ -393,7 +397,7 @@ function bindUi() {
   const wide = matchMedia('(min-width: 1024px)');
   const applyLayout = () => { const fixe = wide.matches && document.documentElement.dataset.fMenu !== 'ferme'; document.body.classList.toggle('pinned', fixe); if (fixe) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
   wide.addEventListener('change', applyLayout); applyLayout();
-  addEventListener('aura-disposition', () => { if (pinned() !== (wide.matches && document.documentElement.dataset.fMenu !== 'ferme')) applyLayout(); });
+  addEventListener('aura-disposition', () => { if ($('#sheet').hidden) markTab($('#welcome').hidden ? enBas() : ongletAccueil()); if (pinned() !== (wide.matches && document.documentElement.dataset.fMenu !== 'ferme')) applyLayout(); });
   $('#messages').addEventListener('click', onMessageClick);
   // Copie simple : un appui sur le texte d'un message le copie. Un appui long garde la sélection du téléphone ; liens, boutons, images et code gardent leur rôle.
   let choisi = false;
@@ -421,9 +425,10 @@ function closeDrawer(force = false) {
   if (pinned() && !force) return;   // ordinateur : la barre latérale reste affichée
   $('#drawer').hidden = true; if ($('#sheet').hidden) $('#scrim').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false');
 }
+const bureau = () => document.documentElement.dataset.accueil === 'bureau', enBas = () => (bureau() ? 'discussion' : 'chat'), ongletAccueil = () => (bureau() ? 'accueil' : 'chat');
 function markTab(t) { for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.toggleAttribute('aria-current', b.dataset.tab === t); }
 function markPanel(name) { for (const b of document.querySelectorAll('#drawer [data-panel]')) b.toggleAttribute('aria-current', b.dataset.panel === name); }
-function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden || pinned()) $('#scrim').hidden = true; markPanel(null); markTab('chat'); lastFocus?.focus?.(); }
+function closeSheet() { const s = $('#sheet'); if (s.hidden) return; s.hidden = true; s.classList.remove('wide'); $('#sheetBody').innerHTML = ''; if ($('#drawer').hidden || pinned()) $('#scrim').hidden = true; markPanel(null); markTab($('#welcome').hidden ? enBas() : ongletAccueil()); lastFocus?.focus?.(); }
 function closeOverlays() { if (!$('#sheet').hidden) closeSheet(); else closeDrawer(); }
 function openSheet(title, html, { wide = false } = {}) {
   if ($('#sheet').hidden) lastFocus = document.activeElement;
@@ -443,7 +448,7 @@ function paintAccountChip() {
 async function refreshDrawer() {
   paintAccountChip();
   try {
-    S.projects = await S.backend.projects();
+    perimer(); S.projects = await S.backend.projects();
     const convs = await S.backend.conversations(S.projectId);
     $('#projectList').innerHTML = [`<li><button type="button" data-project="" aria-current="${!S.projectId}">Espace personnel</button></li>`]
       .concat(S.projects.map((p) => `<li><button type="button" data-project="${p.id}" aria-current="${S.projectId === p.id}">${esc(p.name)}</button></li>`)).join('');
@@ -689,7 +694,7 @@ async function send() {
   const li = addAssistant();
   allerEnBas();   // d'où que l'on vienne, son message est à l'écran
   peindreVoix();
-  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, document_id: S.documentId, model_id: null, ...choixModele(),
+  const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, ...S.portee, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
   joindreAuMessage(payload, pieces, text);
   if (S.modifie) { payload.modifie = S.modifie; S.modifie = null; }
@@ -978,7 +983,8 @@ function partagerConversation() { const fil = filAffiche(); if (!fil.length) ret
 /** « ⋯ » d'une conversation du menu : la partager sans l'ouvrir, ou la supprimer. */
 async function actionsConversation(id, titre) {
   const d = feuille(titre, (corps) => {
-    corps.innerHTML = '<div class="pt-actions"><button type="button" class="btn" data-c="partager">Copier ou partager</button><button type="button" class="btn" data-c="supprimer">Supprimer</button></div><p class="small muted">Une conversation supprimée est aussi oubliée par la mémoire d’Aura.</p>';
+    corps.innerHTML = `<div class="pt-actions"><button type="button" class="btn" data-c="partager">Copier ou partager</button>${S.projects.length ? `<label class="small">Ranger dans un projet<select class="select" data-ranger-projet><option value="" disabled selected>Choisir</option><option value="aucun">Espace personnel</option>${S.projects.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>` : ''}<button type="button" class="btn" data-c="supprimer">Supprimer</button></div><p class="small muted">Une conversation supprimée est aussi oubliée par la mémoire d’Aura.</p>`;
+    corps.onchange = async (e) => { const x = e.target.closest('[data-ranger-projet]'); if (!x) return; const vers = x.value === 'aucun' ? null : x.value; try { await S.backend.moveConversation(id, vers); d.close(); await refreshDrawer(); toast(vers ? `Rangée dans « ${S.projects.find((p) => p.id === vers)?.name} ».` : 'Rangée dans l’espace personnel.'); } catch (err) { d.close(); toast(err.message, true); } };
     corps.onclick = async (e) => {
       const a = e.target.closest('[data-c]')?.dataset.c; if (!a) return;
       try {
@@ -1114,7 +1120,7 @@ async function openVersionReview(li) {
 // ------------------------------------------------------------------ Panneaux
 async function openPanel(name, fichiers = null, options = {}) {
   $('#sheet').dataset.mode = presentation(name);
-  markPanel(name); markTab({ files: 'files', settings: 'settings' }[name] ?? (name ? 'tools' : 'chat'));
+  markPanel(name); markTab({ files: 'files', settings: 'settings', recherche: 'recherche', projects: 'projects', projet: 'projects' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
     if (name === 'demarches') {
@@ -1142,21 +1148,31 @@ async function openPanel(name, fichiers = null, options = {}) {
     if (name === 'credits') return renderCredits(openSheet('Aura Premium', '<p class="muted">Chargement…</p>'));
     if (name === 'settings') return renderSettings(openSheet('Réglages', ''));
     if (name === 'account') return renderAccount(openSheet('Mon compte', ''));
-    if (name === 'projects') return renderProjects(openSheet('Projets', ''));
+    if (name === 'recherche') return await renderRecherche(openSheet('Recherche', '<p class="muted">Chargement…</p>', { wide: true }), { backend: S.backend, toast, aller: allerEspace, mission: options.mission, envoyer: (t, portee) => { closeSheet(); newConversation(); S.portee = portee; $('#input').value = t; autosize(); send(); S.portee = null; } });   // portée choisie : pour ce message seulement
+    if (name === 'projects') return await renderProjets(openSheet('Projets', '<p class="muted">Chargement…</p>', { wide: true }), { backend: S.backend, aller: allerEspace });
+    if (name === 'projet') return await renderProjet(openSheet(options.projet.name, '<p class="muted">Chargement…</p>', { wide: true }), { backend: S.backend, toast, aller: allerEspace, ...options });
     if (name === 'project-new') return renderProjectForm(openSheet('Nouveau projet', ''), null);
   } catch (e) { toast(e.message, true); }
 }
 
-function renderProjects(body) {
-  const cur = S.projects.find((p) => p.id === S.projectId);
-  body.innerHTML = `<p class="small muted">Un projet regroupe conversations, documents et fichiers, avec ses propres consignes pour Aura.</p>
-    <ul class="list"><li class="item"><div class="grow"><div class="t">Espace personnel</div></div><button type="button" class="btn small" data-pick="">${S.projectId ? 'Choisir' : 'Actuel'}</button></li>
-    ${S.projects.map((p) => `<li class="item"><div class="grow"><div class="t">${esc(p.name)}</div>${p.description ? `<div class="s">${esc(p.description)}</div>` : ''}</div><button type="button" class="btn small" data-pick="${p.id}">${S.projectId === p.id ? 'Actuel' : 'Choisir'}</button></li>`).join('')}</ul>
-    <div class="row-gap" style="margin-top:12px"><button type="button" class="btn primary" data-panel="project-new">+ Nouveau projet</button>${cur ? '<button type="button" class="btn" data-edit-project>Modifier le projet actuel</button>' : ''}</div>`;
-  body.onclick = (e) => {
-    const p = e.target.closest('[data-pick]'); if (p) { closeSheet(); selectProject(p.dataset.pick || null); }
-    if (e.target.closest('[data-edit-project]')) renderProjectForm(openSheet('Modifier le projet', ''), cur);
-  };
+/** Pages principales du menu. « Discussion » rouvre la dernière discussion, ou en commence une. */
+async function allerPage(page) {
+  closeSheet(); closeDrawer();
+  if (page === 'accueil') { newConversation(); return markTab('accueil'); }
+  if (!S.conversationId && !S.streaming) { const [c] = await S.backend.conversations(S.projectId).catch(() => []); if (c) await loadConversation(c.id); else $('#input').focus(); }
+  markTab(enBas());
+}
+/** Une ligne ou un bouton de l'espace de travail : conversation, recherche, projet, document ou page du menu. */
+async function allerEspace(k, projet) {
+  const [sorte, id, suite] = k.split(':');
+  if (sorte === 'conv') { closeSheet(); return loadConversation(id); }
+  if (sorte === 'mission') return openPanel('recherche', null, { mission: id });
+  if (sorte === 'doc') return openDocument(id);
+  if (sorte === 'panel') return openPanel(id);
+  if (sorte === 'projet') { const p = S.projects.find((x) => x.id === id) ?? (await S.backend.projects().catch(() => [])).find((x) => x.id === id); return p ? openPanel('projet', null, { projet: p, onglet: suite }) : toast('Projet introuvable.', true); }
+  if (sorte === 'nouvelle') { closeSheet(); return selectProject(projet.id); }
+  if (sorte === 'fichiers') { S.projectId = projet.id; refreshDrawer(); return openPanel('files'); }
+  if (sorte === 'modifier') return renderProjectForm(openSheet('Modifier le projet', ''), projet);
 }
 function renderProjectForm(body, p) {
   body.innerHTML = `<form id="projForm"><div class="field"><label for="pName">Nom</label><input id="pName" class="input" required maxlength="80" value="${esc(p?.name ?? '')}" autofocus></div>

@@ -4,6 +4,7 @@
 export const COULEURS = [['fond', 'Fond'], ['conversation', 'Vos messages'], ['bordure', 'Bordures'], ['carte', 'Cartes et cases'], ['bouton', 'Boutons'], ['texte', 'Texte'], ['menu', 'Menus']];
 const p = (...v) => Object.fromEntries(COULEURS.map(([k], i) => [k, v[i]]));
 export const PALETTES = {
+  petrole: { nom: 'Bleu pétrole', clair: p('#fdfdfc', '#cfe0e6', '#7f9da7', '#e6eef1', '#17495a', '#10191d', '#d9e6ea'), sombre: p('#12191c', '#28444f', '#527280', '#1c282d', '#a9d3df', '#edf4f6', '#0d1417') },
   creme: { nom: 'Crème', clair: p('#fdfdfc', '#e2dfd7', '#b5b1a7', '#eeece6', '#2a2926', '#181715', '#f4f2ed'), sombre: p('#1c1c1a', '#363530', '#55534c', '#282825', '#eceae4', '#f1efe9', '#171715') },
   gris: { nom: 'Gris', clair: p('#fdfdfc', '#d6d8db', '#a3a6ab', '#e3e4e6', '#26292e', '#16181b', '#eff0f1'), sombre: p('#17181a', '#2f3236', '#50545a', '#232529', '#e6e8eb', '#eff0f2', '#121315') },
   minimal: { nom: 'Pure Minimal', clair: p('#ffffff', '#e8e8e8', '#b8b8b8', '#f2f2f2', '#141414', '#111111', '#f8f8f8'), sombre: p('#0a0a0a', '#262626', '#4a4a4a', '#181818', '#f2f2f2', '#f5f5f5', '#000000') },
@@ -13,13 +14,13 @@ export const PALETTES = {
 /** Présentations possibles, page par page. « sans » : page qui n'existe pas encore dans Aura, donc rien à régler. */
 const PAGE = [['pleine', 'Toute la surface'], ['cote', 'À côté de la discussion']];
 export const PAGES = [
-  { id: 'accueil', nom: 'Accueil', choix: [['epure', 'Épuré'], ['panneaux', 'Panneaux'], ['taches', 'Selon la tâche'], ['espaces', 'Espaces'], ['orbite', 'Orbite'], ['chantier', 'Chantier'], ['perso', 'Personnel']] },
+  { id: 'accueil', nom: 'Accueil', choix: [['epure', 'Épuré'], ['panneaux', 'Panneaux'], ['taches', 'Selon la tâche'], ['espaces', 'Espaces'], ['orbite', 'Orbite'], ['chantier', 'Chantier'], ['perso', 'Personnel'], ['bureau', 'Tableau de bord']] },
   { id: 'discussion', nom: 'Discussion', choix: [['colonne', 'Colonne de lecture'], ['large', 'Toute la largeur'], ['adaptee', 'Largeur selon la réponse'], ['etapes', 'Avec les étapes d’Aura']] },
-  { id: 'recherche', nom: 'Recherche', sans: 'Se fait dans la discussion, avec les sources sous la réponse.' },
+  { id: 'recherche', nom: 'Recherche', sans: 'Page « Recherche » du menu ; la réponse arrive dans la discussion, avec ses sources.' },
   { id: 'developpement', nom: 'Développement', panneaux: ['workshop'], choix: PAGE },
   { id: 'creation', nom: 'Création', choix: [['fil', 'Dans la discussion'], ['part', 'Travail affiché à part']] },
   { id: 'documents', nom: 'Documents', panneaux: ['document', 'files'], choix: PAGE },
-  { id: 'projets', nom: 'Projets', panneaux: ['projects', 'project-new'], choix: PAGE },
+  { id: 'projets', nom: 'Projets', panneaux: ['projects', 'project-new', 'projet'], choix: PAGE },
   { id: 'formation', nom: 'Formation', panneaux: ['apprendre'], choix: PAGE },
   { id: 'laboratoire', nom: 'Laboratoire Aura', sans: 'Cette page n’existe pas encore.' },
   { id: 'console', nom: 'Console d’administration', sans: 'Crème ou gris, avec le bouton rond en haut de cette page.' },
@@ -38,6 +39,7 @@ const recette = (r, pages) => ({ palette: 'creme', couleurs: { clair: {}, sombre
   pages: { accueil: 'epure', discussion: 'colonne', developpement: 'pleine', creation: 'fil', documents: 'pleine', projets: 'pleine', formation: 'pleine', ...pages } });
 // etat : disponible, experimentation ou preparation (visible dans la bibliothèque, mais ne peut pas être publié).
 export const FORMATS = [
+  { id: 'workspace', nom: 'AURA Workspace', role: 'Espace de travail', etat: 'disponible', detail: 'Travaux en cours, projets, échéances et suggestions dès l’accueil. Une couleur plus affirmée.', reglages: recette({ palette: 'petrole', trait: 'net' }, { accueil: 'bureau' }) },
   { id: 'infinity', nom: 'AURA Infinity', role: 'Interface minimaliste', etat: 'disponible', detail: 'Une page vide et votre question. Le menu se range et les résultats prennent toute la surface.', reglages: recette({ menu: 'ferme', espace: 'aere' }, { discussion: 'large', creation: 'part' }) },
   { id: 'nexus', nom: 'AURA Nexus', role: 'Centre de contrôle', etat: 'disponible', detail: 'Des panneaux autour d’Aura, et les étapes de son travail pendant qu’elle répond.', reglages: recette({ palette: 'gris', espace: 'serre', trait: 'net', police: 'interface' }, { accueil: 'panneaux', discussion: 'etapes', documents: 'cote', developpement: 'cote' }) },
   { id: 'flux', nom: 'AURA Flux', role: 'Interface adaptative', etat: 'disponible', detail: 'Vous dites ce que vous faites : l’accueil et la largeur de la page changent avec la tâche.', reglages: recette({ coins: 'ronds' }, { accueil: 'taches', discussion: 'adaptee', creation: 'part', formation: 'cote', documents: 'cote' }) },

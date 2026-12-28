@@ -194,6 +194,17 @@ export class RemoteBackend {
     return this.must(await this.db.from('projects').insert({ ...row, user_id: this.user.id }).select('id').single()).id;
   }
   async deleteProject(id) { this.must(await this.db.from('projects').delete().eq('id', id)); }
+  // Tâches et décisions des projets.
+  async elements() { return this.must(await this.db.from('projet_elements').select('id,project_id,genre,texte,echeance,fait,created_at').order('created_at', { ascending: false }).limit(500)); }
+  async addElement({ projectId, genre, texte, echeance = null }) { this.must(await this.db.from('projet_elements').insert({ user_id: this.user.id, project_id: projectId, genre, texte, echeance })); }
+  async setElement(id, patch) { this.must(await this.db.from('projet_elements').update(patch).eq('id', id)); }
+  async deleteElement(id) { this.must(await this.db.from('projet_elements').delete().eq('id', id)); }
+  /** Discussions où Aura a cherché sur internet, les plus récentes d'abord. */
+  async recherches() {
+    const l = this.must(await this.db.from('messages').select('conversation_id,created_at,conversations(title)').eq('user_id', this.user.id).eq('used_web', true).order('created_at', { ascending: false }).limit(30)), vues = new Map();
+    for (const m of l) if (m.conversations && !vues.has(m.conversation_id)) vues.set(m.conversation_id, { id: m.conversation_id, title: m.conversations.title, le: m.created_at });
+    return [...vues.values()];
+  }
 
   // Conversations
   async conversations(projectId) {
@@ -397,8 +408,14 @@ export class LocalBackend {
     this.s.projects = this.s.projects.filter((p) => p.id !== id);
     for (const c of this.s.conversations) if (c.project_id === id) c.project_id = null;
     for (const d of this.s.documents) if (d.project_id === id) d.project_id = null;
+    this.s.elements = (this.s.elements ?? []).filter((e) => e.project_id !== id);
     this.save();
   }
+  async elements() { return [...(this.s.elements ?? [])].reverse(); }
+  async addElement({ projectId, genre, texte, echeance = null }) { (this.s.elements ??= []).push({ id: uuid(), project_id: projectId, genre, texte, echeance, fait: false, created_at: nowIso() }); this.save(); }
+  async setElement(id, patch) { Object.assign((this.s.elements ?? []).find((e) => e.id === id) ?? {}, patch); this.save(); }
+  async deleteElement(id) { this.s.elements = (this.s.elements ?? []).filter((e) => e.id !== id); this.save(); }
+  async recherches() { return []; }
   async conversations(projectId) { return this.s.conversations.filter((c) => !projectId || c.project_id === projectId).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
   async messages(id) { return this.s.messages.filter((m) => m.conversation_id === id); }
   async renameConversation(id, title) { this.s.conversations.find((c) => c.id === id).title = title; this.save(); }

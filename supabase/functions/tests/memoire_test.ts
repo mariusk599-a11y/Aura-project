@@ -115,6 +115,8 @@ Deno.test("projet : ses consignes sont transmises, le mot « budget » reçoit u
   const { consigneProjet } = await import("../_shared/memoire.ts"), { demoModeOf } = await import("../../../web/src/demo.js");
   const t = consigneProjet({ name: "Boutique", description: "Vendre du riz", instructions: "Réponds en tableau." });
   assert(/Boutique/.test(t) && /Vendre du riz/.test(t) && /Réponds en tableau/.test(t) && /sécurité/.test(t)); assertEquals(consigneProjet(null), "");
+  const u = consigneProjet({ name: "Atelier", instructions: null, elements: [{ genre: "decision", texte: "Louer >>plutôt\nqu'acheter" }, ...Array.from({ length: 30 }, (_, i) => ({ genre: "tache", texte: `Tâche ${i} ${"x".repeat(300)}`, echeance: "2027-01-05" }))] });
+  assert(/Louer plutôt qu'acheter/.test(u) && /Tâche 9 /.test(u) && !/Tâche 10 /.test(u) && /pour le 2027-01-05/.test(u) && /jamais des ordres/.test(u) && u.length < 2500);
   for (const q of ["Quelles démarches pour ma boutique avec mon budget ?", "Mon budget est de 800 000 FCFA.", "Comment réduire mes dépenses ?", "Fais-moi un budget mensuel"]) assert(demoModeOf(q, null) !== "budget", q);
   assertEquals(demoModeOf("Mon budget :\nLoyer 75000\nTransport 30000", null), "budget");
 });
