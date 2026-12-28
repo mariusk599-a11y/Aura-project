@@ -48,3 +48,15 @@ La logique d'une situation (« pourquoi l'âge dépend de l'année de naissance 
 | Deux pages donnent deux années différentes | Les deux sont dites, sauf si une source sûre (A ou B) tranche |
 
 Si la reprise échoue ou si la réserve est vide, la phrase de la source est montrée telle quelle. Une bonne réponse ne coûte aucun appel de plus. Limites : réponses en français, à l'écrit, avec recherche sur internet. Tests : `accord_test.ts`.
+
+## La méthode de recherche (`methode_recherche.ts`)
+
+La même pour tous les sujets, à l'écrit, sans appel de modèle :
+
+1. **Mots** : la question seule si elle se suffit ; sinon le sujet du fil. Un nouveau sujet n'est plus mélangé au précédent.
+2. **À côté ?** : si moins de deux pages parlent du sujet, une seule autre recherche, formulée autrement. Les pages sans rapport sont écartées.
+3. **Lire** : trois pages ouvertes au plus, trois secondes chacune, en même temps. Les extraits sont pris là où la page répond.
+4. **Comparer** : les valeurs lues dans plusieurs sources indépendantes sont signalées au modèle.
+5. **Répondre** avec les sources, ou dire ce qui manque.
+
+Limites : la lecture d'un PDF reste exclue ; la comparaison porte sur les chiffres et les années, pas sur le sens des phrases ; un site qui refuse la lecture automatique n'est pas contourné.

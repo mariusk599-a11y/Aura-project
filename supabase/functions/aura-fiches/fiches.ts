@@ -21,6 +21,7 @@ import { comprendreDemande, questionEssentielle } from "../_shared/intention.ts"
 import { lireBanc, magasinBanc, outilsBanc, reseauVide } from "../_shared/banc.ts";
 import { ouvrir, valeur } from "../_shared/executeur.ts";
 import { ouvrirTrace } from "../_shared/trace.ts";
+import { aCote, autrement, choisirMots, concordances, consigneMethode, extraitsUtiles, garderSujet, LECTURE } from "../_shared/methode_recherche.ts";
 import { aEcarter, classer, consigneIntrouvable, consigneOrthographe, nomCherche, orthographe, portent } from "../_shared/classement.ts";
 import { suivrePreuves } from "../_shared/preuves.ts";
 import { OUTILS } from "../_shared/outils.ts";
@@ -1399,14 +1400,15 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const titulaire = TITULAIRE.test(lisible) && chercher;
     const knowledgeQuestion = !locale && !questionPanne(body.message, echanges) && !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     // Ce qui a pu changer depuis l'apprentissage du modèle : la page est ouverte, la date et l'origine sont regardées.
-    const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, noteNom = "", juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
+    const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, noteNom = "", noteMethode = "", juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
     const verification = codeDemande || locale || body.attachment_text || body.images?.length || findLinks(body.message).length ? null : aVerifier(body.message, echanges.some((m) => m.role === "assistant"), echanges.filter((m) => m.role === "user").map((m) => m.content));
     if (verification) console.log("aura-a-verifier", verification);
     // Une fiche de la bibliothèque ne dispense plus de chercher ce qu'Aura ne peut pas savoir de mémoire. À voix haute, la rapidité passe d'abord.
     const demandesAvant = echanges.filter((m) => m.role === "user").map((m) => m.content), dabord = !verification && !body.voice && !codeDemande && !locale && !raisonne && !presentation && !modeleTrouve && !body.attachment_text && !body.images?.length && !["detresse", "refus", "outil", "traduction"].includes(used) && !used.startsWith("sante") && chercherDabord(body.message);
     if (dabord) console.log("aura-cherche-dabord");
     const sujetRepris = verification ? sujetAVerifier(body.message, verification, demandesAvant) : body.message;
-    const sujetWeb = dabord ? sujetSeul(body.message) ?? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetRepris === body.message ? prevQuery ?? lisible : sujetRepris;
+    const enClair = body.voice || oeuvre || demarche ? prevQuery ?? lisible : choisirMots(body.message, demandesAvant, prevQuery ?? lisible);
+    const sujetWeb = dabord ? sujetSeul(body.message) ?? (sujetDuFil(body.message, demandesAvant) !== body.message ? sujetDuFil(body.message, demandesAvant) : enClair) : sujetRepris === body.message ? enClair : sujetRepris;
     // « Où as-tu eu cette information ? » : les sources déjà citées sont relues, au lieu d'une nouvelle recherche qui répondait à côté.
     const citeesAvant = verification === "origine" && conversationId && etaitSourcee(body.message, echanges.filter((m) => m.role === "assistant").map((m) => m.content)) ? await within(store.sourcesDerniere?.(conversationId, user.id).catch(() => []) ?? Promise.resolve([]), 2000, []) : [];
     for (const x of citeesAvant) { const n = found.length + 1; found.push({ n, type: "web", title: x.title, url: x.url, publisher: x.publisher ?? new URL(x.url).hostname.replace(/^www\./, ""), snippet: x.snippet ?? "", date: null, trust: 2 }); webText += `\n[${n}] Source de ta réponse précédente : ${sanitizeSourceText(x.title)} (${x.url}) : ${sanitizeSourceText(x.snippet ?? "")}`; }
@@ -1422,7 +1424,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         return r.ok ? (r.donnees as { resultats: WebHit[] }).resultats : [];
       };
       // Le plan écrit une recherche complète là où « et combien ça coûte ? » ne trouvait rien ; une seconde seulement pour une demande difficile.
-      const demandes = planWeb.length && !((dabord || verification) && sujetWeb !== (prevQuery ?? lisible)) ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
+      const demandes = planWeb.length && !((dabord || verification) && sujetWeb !== enClair) ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
       const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
       // Une règle sans organisme officiel récent dans les résultats : une seconde recherche, limitée aux organismes reconnus.
@@ -1437,8 +1439,18 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       if (nom && juste) { console.log("aura-orthographe"); noteNom = consigneOrthographe(nom, juste); }
       // Aucune page ne porte ce nom : des pages voisines (« Banque centrale » pour « atinkou ») feraient répondre à côté.
       else if (nom && !webCoupe && !portent(nom, trouves)) { console.log("aura-nom-introuvable"); for (const h of trouves.splice(0)) preuves.noter({ url: h.url, titre: h.title, rang: classer(h.url, lisible).rang, raison: classer(h.url, lisible).raison, etat: "ecartee", motif: "ne parle pas du nom cherché" }); if (!portent(nom, found.map((x) => ({ title: x.title, content: x.snippet ?? "" })))) noteNom = consigneIntrouvable(nom); }
+      // Les pages parlent-elles de la question ? Sinon, une seule autre recherche, formulée autrement.
+      let pagesACote = false;
+      if (!body.voice && !nom && !deRegle && !actualite && !officielles.length) {
+        if (!webCoupe && aCote(demandes[0], trouves)) {
+          const autre = autrement(demandes[0], body.message, demandesAvant, chezElle?.nom ?? null), n0 = trouves.length;
+          if (autre) { for (const h of await chercherWeb(viser(autre))) if (!dejaVus.has(h.url)) { dejaVus.add(h.url); trouves.push(h); } console.log("aura-autrement", JSON.stringify({ avant: n0, ajoutees: trouves.length - n0 })); }
+        }
+        const t = garderSujet(demandes[0], trouves); for (const h of t.aCote) { const k = classer(h.url, lisible); preuves.noter({ url: h.url, titre: h.title, rang: k.rang, raison: k.raison, etat: "ecartee", motif: "ne parle pas du sujet" }); }
+        trouves.splice(0, trouves.length, ...t.gardees); pagesACote = aCote(demandes[0], trouves);
+      }
       if (trouves.length) webCoupe = false;
-      const triees = body.voice ? trouves.slice(0, 5) : await trier(juste ?? (verification || dabord ? sujetWeb : prevQuery ?? body.message), trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5), hits = deRegle ? garderOfficiels(triees, trouves) : triees;
+      const triees = body.voice ? trouves.slice(0, 5) : await trier(juste ?? (verification || dabord ? sujetWeb : enClair), trouves, (h) => `${h.title}\n${h.content}`, demandes.length > 1 ? 7 : 5), hits = deRegle ? garderOfficiels(triees, trouves) : triees;
       // Les réseaux sociaux, forums et sites de questions-réponses passent après les autres sources et sont signalés comme non vérifiés.
       // Les articles d'encyclopédie trouvés sur le web rejoignent aussi la bibliothèque (import poli, en arrière-plan).
       const wikiTitles = hits.map((h) => wikipediaTitle(h.url)).filter((x): x is { lang: string; title: string } => x !== null);
@@ -1450,15 +1462,17 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
       const jugees = toutes.filter((x) => { const non = aEcarter(x.classe); if (non) noterEcartee(x, x.classe.raison); return !non; });
       // Lire la page plutôt que l'extrait du moteur : pour ce qui change ou engage, deux pages au plus, trois secondes, sans bloquer la réponse.
       const lues = new Map<string, string>();
-      if (!body.voice && (change || demarche)) await Promise.all(aOuvrir(jugees).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && passage(sanitizeSourceText(p.text), prevQuery ?? lisible); if (t) lues.set(h.url, t); }));
+      const fine = change || demarche, viseLue = fine ? prevQuery ?? lisible : sujetWeb;
+      if (!body.voice) await Promise.all(aOuvrir(jugees, fine ? 2 : LECTURE.pages).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && (fine ? passage(sanitizeSourceText(p.text), viseLue) : extraitsUtiles(sanitizeSourceText(p.text), viseLue)); if (t) lues.set(h.url, t); }));
       juges = jugees.map((h, k) => ({ ...h, n: found.length + 1 + k }));
       const numero = (u: string) => juges.find((x) => x.url === u)?.n;
       for (const h of juges) {
         preuves.noter({ url: h.url, titre: h.title, rang: h.classe.rang, raison: h.classe.raison, etat: "retenue", lue: lues.has(h.url) });
         found.push({ n: h.n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: h.niveau === "faible" ? 1 : h.niveau === "officiel" ? 3 : 2 });
         const lue = lues.get(h.url); textesWeb.set(h.n, `${h.title} ${h.content} ${lue ?? ""} ${h.date ?? ""}`);
-        webText += `\n[${h.n}]${etiquette(h, numero, change)} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${lue ? `${h.content.slice(0, 250)}\nPage ouverte à l'instant : ${lue}` : h.content}`;
+        webText += `\n[${h.n}]${etiquette(h, numero, change)} ${h.title} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${lue ? `${h.content.slice(0, 250)}\nPage ouverte à l'instant : ${lue}` : lues.size && !fine ? h.content.slice(0, LECTURE.nonLue) : h.content}`;
       }
+      if (!body.voice && !noteNom.startsWith("[Nom introuvable")) noteMethode = consigneMethode({ lues: lues.size, total: juges.length, horsSujet: pagesACote, accord: concordances(juges.map((x) => ({ n: x.n, niveau: x.niveau, copieDe: x.copieDe, texte: textesWeb.get(x.n) ?? "" }))) });
       if (juges.length) console.log("aura-sources", JSON.stringify({ trouvees: juges.length, officielles: juges.filter((x) => x.niveau === "officiel").length, copies: juges.filter((x) => x.copieDe).length, lues: lues.size, change, rangs: juges.map((x) => x.classe.rang).join("") }));
     }
     const pagesLues = new Set<number>(), pagesOfficielles: (Lue & { n: number })[] = [];
@@ -1517,7 +1531,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     let extracts = extractsFor(found, [used === "outil" || !asks || raisonne ? "" : answer.text, webText ? `Résultats de recherche web :${webText}` : "", ownText.trim()].filter(Boolean).join("\n\n").slice(0, body.voice ? 3500 : undefined) || null);
     // Une question à laquelle l'outil interne répond (date, calcul) ou un contenu fourni par la personne n'a pas besoin de cette note.
     const services = body.voice || ownText ? "" : consigneServices(body.message);
-    const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "", notePays = [noteNom, pays && !body.voice ? consignePays(pays) : ""].filter(Boolean).join("\n\n");
+    const prudence = knowledgeQuestion && !ownText && (oeuvre || !WRITING_KINDS.has(kind)) ? noteDePrudence(body.message, extracts, Boolean(webText)) || (demarche && !found.length ? SANS_SOURCE_OFFICIELLE : "") : "", notePays = [noteNom, noteMethode, pays && !body.voice ? consignePays(pays) : ""].filter(Boolean).join("\n\n");
     const relire = (m: { role: string; content: string }) => m.role === "assistant" ? sansNegation(alleger(m.content)) : alleger(m.content);
     const history = (await historyP).map((m) => ({ ...m, content: relire(m) }));
     const resumeFil = await resumeFilP, tout = (await toutP).slice(0, -1).map((m) => ({ ...m, content: relire(m) }));
@@ -1643,7 +1657,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
             const bons = juger(pages, { message: demande, change: true, faible: lowTrust }).filter((h) => !aEcarter(h.classe)).slice(0, 6).map((h, k) => ({ ...h, n: found.length + 1 + k })); vus = bons.length;
             if (bons.length && !sse.signal.aborted) {
               const ouvertes = new Map<string, string>(), numero = (u: string) => bons.find((x) => x.url === u)?.n;
-              await Promise.all(aOuvrir(bons).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && passage(sanitizeSourceText(p.text), demande); if (t) ouvertes.set(h.url, t); }));
+              await Promise.all(aOuvrir(bons).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && extraitsUtiles(sanitizeSourceText(p.text), demande, 1200); if (t) ouvertes.set(h.url, t); }));
               const bloc = bons.map((h) => `[${h.n}]${etiquette(h, numero, true)} ${sanitizeSourceText(h.title)} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${sanitizeSourceText(h.content).slice(0, 600)}${ouvertes.has(h.url) ? `\nPage ouverte à l'instant : ${ouvertes.get(h.url)}` : ""}`).join("\n");
               const neuf = keepValidCitations(await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 3000) }, { role: "user", content: consigneTrouve(demande, bloc) }], () => {}, { ...reglages, secours: undefined, effort: "low", temperature: 0.1, timeoutMs: 16_000, deadlineMs: 16_000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""), found.length + bons.length);
               // Gardée seulement si elle s'appuie sur une source trouvée.
