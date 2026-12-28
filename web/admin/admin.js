@@ -11,6 +11,11 @@ import { mesures } from './mesures.js';
 import { assistant } from './assistant.js';
 import { vueApparence } from './apparence.js';
 
+// Clair au départ ; le choix reste sur cet appareil.
+const poserTheme = (t) => { document.documentElement.dataset.theme = t; const b = document.querySelector('#themeBtn'); b.title = t === 'light' ? 'Passer en sombre' : 'Passer en clair'; b.setAttribute('aria-label', b.title); };
+try { poserTheme(localStorage.getItem('aura-console-theme') === 'dark' ? 'dark' : 'light'); } catch { poserTheme('light'); }
+document.querySelector('#themeBtn').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; poserTheme(t); try { localStorage.setItem('aura-console-theme', t); } catch { /* stockage fermé */ } };
+
 const $ = (s, r = document) => r.querySelector(s);
 const cfg = window.AURA_CONFIG || {};
 const fmt = (n) => new Intl.NumberFormat('fr-FR').format(Math.round(Number(n) || 0)).replace(/\u202f/g, ' ');
