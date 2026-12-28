@@ -59,4 +59,4 @@ La même pour tous les sujets, à l'écrit, sans appel de modèle :
 4. **Comparer** : les valeurs lues dans plusieurs sources indépendantes sont signalées au modèle. Le sens aussi (`comparer_sources.ts`) : négations, mots contraires, noms et mesures différents sont mis face à face, deux oppositions et deux accords au plus. Le modèle vérifie que l'opposition est réelle avant d'en parler.
 5. **Répondre** avec les sources, ou dire ce qui manque.
 
-Limites : la lecture d'un PDF reste exclue ; la comparaison du sens repère les oppositions nettes, pas les nuances ni les synonymes éloignés ; une phrase niée qui parle d'un autre cas peut être signalée à tort ; un site qui refuse la lecture automatique n'est pas contourné.
+Limites : la lecture d'un PDF reste exclue ; la comparaison du sens repère les oppositions nettes, pas les nuances ; les synonymes courants (français et anglais) sont reconnus, les autres non ; un site qui refuse la lecture automatique n'est pas contourné.

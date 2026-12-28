@@ -11,6 +11,13 @@ Deno.test("sens : négation, mots contraires, valeurs et noms différents s'oppo
     ["La chasse est-elle autorisée ?", "La chasse est autorisée dans le parc national.", "La chasse n'est pas interdite dans le parc national.", "accord"],
     ["Le train circule-t-il ?", "Le train ne circule que le week-end entre les deux villes.", "Le train circule le week-end entre les deux villes.", "accord"],
     ["Quelle est la longueur du fleuve Niger ?", "Le fleuve Niger a une longueur de 4 184 km.", "La longueur du fleuve Niger est de 4 180 km environ.", "accord"],
+    ["Le paludisme est-il contagieux ?", "Le paludisme ne se transmet pas directement d'une personne à une autre.", "Le paludisme se transmet par la piqûre de moustiques infectés.", "rien"],
+    ["Le riz contient-il du gluten ?", "Le riz ne contient pas de gluten.", "Le blé contient du gluten, contrairement au maïs.", "rien"],
+    ["Le thé vert fait-il maigrir ?", "Le thé vert fait maigrir selon plusieurs fabricants.", "Aucune étude sérieuse ne prouve que le thé vert fait maigrir.", "contre"],
+    ["Combien de morts sur les routes ?", "Les accidents de la route ont provoqué 1 200 décès en 2023.", "En 2023, 1 200 personnes sont mortes dans des accidents de la route.", "accord"],
+    ["Le lac Tchad disparaît-il ?", "The surface of Lake Chad has decreased since 1963.", "La surface du lac Tchad a diminué depuis 1963.", "accord"],
+    ["Quand a été fondée l'entreprise ?", "L'entreprise a été fondée en 1998 à Dakar.", "L'entreprise a été créée à Dakar en 2004.", "contre"],
+    ["Peut-on conduire à 16 ans ?", "Il n'est pas permis de conduire une voiture à 16 ans.", "Il est interdit de conduire une voiture à 16 ans.", "accord"],
     ["Quel est le délai du passeport ?", "Le délai de délivrance du passeport est de 48 heures.", "Le passeport coûte 40 000 F CFA et reste valable 5 ans.", "rien"],
   ]) assertEquals(genre(q, a, b), att, q);
 });
