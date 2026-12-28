@@ -49,6 +49,10 @@ Deno.test("fil : parcours complet — aucune recherche sur « Pourquoi ? », con
     // Discussion du 27/12 : une liste et une existence de centrales étaient données de mémoire, avec « 1 200 MW ».
     const rien = [{ role: "user", content: "Bonjour" }, { role: "assistant", content: "Bonjour, que puis-je faire pour vous ?" }];
     await poser("Est ce que la centrale thermique Atinkou existe en cote d'ivoire", rien); assert(web >= 1 && envoye.includes("dis en premier que tu n'as pas pu vérifier"), `${web} ${envoye.slice(-900)}`);
+    // 28/12 : la personne devait dire « c'est faux » pour qu'Aura cherche.
+    await poser("Quel type de programmation rapporte le plus d'argent ?", rien); assert(web >= 1, `première question : ${web}`);
+    await poser("Alors dis-moi tout ce que tu sais de lui", [{ role: "user", content: "Parlons de Didier Drogba" }, { role: "assistant", content: "D'accord." }]); assert(web >= 1 && /Drogba/.test(demandeWeb), `${web} ${demandeWeb}`);
+    await poser("Bien, tu deviens meilleur de jour en jour", rien); assertEquals(web, 0);
     trouves = [{ title: "Centrale d'Atinkou", url: "https://www.afdb.org/fr/atinkou", content: "La centrale thermique d'Atinkou, à Jacqueville, ajoute 390 mégawatts." }];
     await poser("Donne moi le nom de toutes les centrale electrique de Cote d'Ivoire", rien); assert(web >= 1 && envoye.includes("que s'il est dans les sources ci-dessus"), `${web} ${envoye.slice(-900)}`);
     await poser("Moi je veux savoir où est-ce que tu as pris cette information pour dire que la capacité était de 1200 MW ?", [{ role: "user", content: "Est ce que la centrale thermique Atinkou existe en cote d'ivoire" }, { role: "assistant", content: "Oui, environ 1 200 MW." }]);

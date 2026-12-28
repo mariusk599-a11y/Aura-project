@@ -6,12 +6,14 @@ import { lirePrix } from "../_shared/mesures.ts";
 import { bilan, estQuota, plafondMois, type Regles } from "../_shared/quotas.ts";
 import { lignesReserve, relever } from "../_shared/reserve.ts";
 import { emailAvailable } from "../_shared/courriel.ts";
+import { empreinteWeb, webSearch, webSearchAvailable } from "../_shared/web.ts";
+import { aVerifier, chercherDabord, nomsPropres, sujetDuFil } from "../_shared/recherche.ts";
 import { choisirCorrection, type Correction, motsUtiles } from "../_shared/corrections.ts";
 import { lirePubliees, retenue } from "../_shared/competences_validees.ts";
 import { choisirCompetence, type Fiche, nombre, plat, premiersTitres, reglages, toutes, trouver } from "../_shared/competences.ts";
 import { demanderLora, LoraErreur, publierLora } from "../_shared/lora.ts";
 import { type Compte, lireDemande, repondre, type Reponse } from "../_shared/assistant_console.ts";
-import { type Cas, dialoguer, type Dit, type Echange, sansPerso, veutCorriger, veutSuivant } from "../_shared/assistant_dialogue.ts";
+import { type Cas, dialoguer, type Dit, duCas, type Garde, sansPerso, veutCorriger, veutSuivant } from "../_shared/assistant_dialogue.ts";
 import { bilanCoeur, CLE_COEUR, type Coeur, lancer } from "../_shared/coeur.ts";
 import { continuer, type Essai, total as totalEssai, verdict, type Version } from "../_shared/essai_modele.ts";
 import { assembler, dejaRecus, effacer, type Rangement, recevoir } from "../_shared/morceaux.ts";
@@ -815,7 +817,11 @@ Deno.serve(async (req) => {
       case "reparations_lire":
         return json(must(await db.from("aura_reparations").select("id,titre,detail,faite,cree_le").order("faite").order("cree_le", { ascending: false }).limit(100)), 200, cors);
       case "reparation_noter": {
-        const r = Reparation.parse(body), id = (must(await db.from("aura_reparations").insert({ titre: sansPerso(r.titre), detail: sansPerso(r.detail), message_id: r.message_id ?? null, cree_par: user.id }).select("id").single()) as { id: string }).id;
+        const r = Reparation.parse(body), note = { titre: sansPerso(r.titre), detail: sansPerso(r.detail) };
+        // Une réponse n'a qu'une note ouverte : la noter de nouveau la remplace.
+        const deja = r.message_id ? must(await db.from("aura_reparations").select("id").eq("message_id", r.message_id).eq("faite", false).order("cree_le", { ascending: false }).limit(1)) as { id: string }[] : [];
+        const id = deja[0]?.id ?? (must(await db.from("aura_reparations").insert({ ...note, message_id: r.message_id ?? null, cree_par: user.id }).select("id").single()) as { id: string }).id;
+        if (deja[0]) must(await db.from("aura_reparations").update(note).eq("id", id));
         await log(user.id, "reparation", { id, titre: r.titre.slice(0, 120) });
         return json({ id }, 200, cors);
       }
@@ -836,14 +842,23 @@ Deno.serve(async (req) => {
         };
         if (demande.genre === "aide" || g.cas && demande.genre !== "compte" && demande.genre !== "point") {
           const [avant, liste, corrections, reparations] = await Promise.all([
-            db.from("assistant_echanges").select("role,texte").eq("admin_id", user.id).order("id", { ascending: false }).limit(12).then(must) as Promise<Echange[]>, aRevoir(user.id),
+            db.from("assistant_echanges").select("role,texte,detail").eq("admin_id", user.id).order("id", { ascending: false }).limit(40).then(must) as Promise<Garde[]>, aRevoir(user.id),
             db.from("aura_corrections").select("question,consigne").eq("actif", true).order("modifie_le", { ascending: false }).limit(20).then(must), db.from("aura_reparations").select("titre").eq("faite", false).order("cree_le", { ascending: false }).limit(15).then(must)]);
           const place = liste.findIndex((c) => c.id === g.cas), suivant = veutSuivant(g.message);
           let choisi: Revoir | null = suivant ? liste[place + 1] ?? (place > 0 ? liste[0] : null) : liste[place] ?? (veutCorriger(g.message) ? liste[0] ?? null : null);
           if ((suivant || veutCorriger(g.message)) && !liste.length) return await garder({ texte: "Bonne nouvelle : il n'y a plus aucune réponse à revoir dans vos conversations." });
           if (choisi) { const d = must(await db.rpc("aura_suivi_detail", { p_admin: user.id, p_message: choisi.id })) as { a_moi: boolean; messages: NonNullable<Cas["fil"]> } | null; choisi = d?.a_moi ? { ...choisi, fil: d.messages } : null; }
-          return await garder(await dialoguer(g.message, avant.reverse(), { cas: liste, enCours: choisi, corrections: corrections ?? [], reparations: reparations ?? [] },
-            async (m) => (await hostedChat(m, () => {}, { gratuit: true, epargne: true, timeoutMs: 40_000, maxChars: 6000, temperature: 0.2 })).text));
+          // Un fait contesté se corrige avec des pages, pas de mémoire. Une seule recherche par cas : la suite de l'échange relit la même.
+          const faux = choisi && ["contestee", "avis_negatif", "abstention"].includes(choisi.signal), avantCas = (choisi?.fil ?? []).filter((m) => m.role === "user").map((m) => m.texte), aTrouver = choisi ? sansPerso(sujetDuFil(choisi.question, avantCas.slice(0, avantCas.indexOf(choisi.question) + 1))).slice(0, 300) : "";
+          let trouves: Awaited<ReturnType<typeof webSearch>> = [];
+          if (choisi && faux && aTrouver.length > 8 && webSearchAvailable() && (chercherDabord(aTrouver) || aVerifier(aTrouver, false) || nomsPropres(aTrouver).length > 0 && !/(?<!\p{L})(?:logo|code|cv|nom|image|site)(?!\p{L})/iu.test(aTrouver))) {
+            const cle = await empreinteWeb(`console ${aTrouver}`, false), garde = await db.from("web_memoire").select("resultats").eq("cle", cle).gte("cree_le", new Date(Date.now() - 7 * 86400e3).toISOString()).maybeSingle();
+            trouves = (garde.data?.resultats as typeof trouves | undefined) ?? await webSearch(aTrouver, { max: 4 }).catch((e) => { console.log("aura-assistant-web-echec", String((e as Error)?.message ?? e).slice(0, 80)); return []; });
+            if (!garde.data && trouves.length) await db.from("web_memoire").upsert({ cle, resultats: trouves, cree_le: new Date().toISOString() });
+          }
+          const id = choisi?.id ?? null, ailleurs = avant.filter((e) => e.role === "assistant" && e.detail?.cas && e.detail.cas.id !== id).map((e) => e.texte);
+          return await garder(await dialoguer(g.message, duCas(avant, id), { trouves, cas: liste, enCours: choisi, corrections: corrections ?? [], reparations: reparations ?? [] },
+            async (m) => (await hostedChat(m, () => {}, { gratuit: true, epargne: !choisi, timeoutMs: 40_000, maxChars: 6000, temperature: 0.2 })).text, ailleurs));
         }
         const depuis = new Date(Date.now() - 7 * 86400e3).toISOString(), compter = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => { const r = await q; if (r.error) throw new Error(r.error.message); return r.count ?? 0; }, compte = { count: "exact" as const, head: true };
         return await garder(await repondre(g.message, g.accord ?? null, {

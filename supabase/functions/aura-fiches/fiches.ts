@@ -60,7 +60,7 @@ import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, q
 import { appelleSecours, reponseUrgence } from "../_shared/urgence.ts";
 import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
-import { etaitSourcee, aVerifier, consigneVerification, sujetAVerifier, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
+import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
@@ -1393,8 +1393,11 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
     const verification = codeDemande || locale || body.attachment_text || body.images?.length || findLinks(body.message).length ? null : aVerifier(body.message, echanges.some((m) => m.role === "assistant"));
     if (verification) console.log("aura-a-verifier", verification);
-    const sujetWeb = sujetAVerifier(prevQuery ?? lisible, verification, echanges.filter((m) => m.role === "user").map((m) => m.content));
-    if ((knowledgeQuestion && !comprendre || verification) && !officielles.length && webSearchAvailable() && (!body.voice || verification || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (verification || planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
+    // Une fiche de la bibliothèque ne dispense plus de chercher ce qu'Aura ne peut pas savoir de mémoire. À voix haute, la rapidité passe d'abord.
+    const demandesAvant = echanges.filter((m) => m.role === "user").map((m) => m.content), dabord = !verification && !body.voice && !codeDemande && !locale && !raisonne && !presentation && !modeleTrouve && !body.attachment_text && !body.images?.length && !["detresse", "refus", "outil", "traduction"].includes(used) && !used.startsWith("sante") && chercherDabord(body.message);
+    if (dabord) console.log("aura-cherche-dabord");
+    const sujetWeb = dabord ? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetAVerifier(prevQuery ?? lisible, verification, demandesAvant);
+    if ((knowledgeQuestion && !comprendre || verification || dabord) && !officielles.length && webSearchAvailable() && (!body.voice || verification || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (verification || dabord || planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
       const official = /(visa|passeport|carte d'identit|titre de s[ée]jour|permis|imp[ôo]t|d[ée]marche|naturalisation|nationalit[ée]|[ée]tat civil|acte de naissance|casier judiciaire|recours|consulat|s[ée]curit[ée] sociale|retraite|ch[ôo]mage|immigration|douane|passport|residence permit|work permit)/i.test(lisible) || CREER_ENTREPRISE.test(lisible) || formalitesCommerce(lisible);
@@ -1406,7 +1409,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         return r.ok ? (r.donnees as { resultats: WebHit[] }).resultats : [];
       };
       // Le plan écrit une recherche complète là où « et combien ça coûte ? » ne trouvait rien ; une seconde seulement pour une demande difficile.
-      const demandes = planWeb.length ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
+      const demandes = planWeb.length && !(dabord && sujetWeb !== (prevQuery ?? lisible)) ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
       const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
       // Une règle sans organisme officiel récent dans les résultats : une seconde recherche, limitée aux organismes reconnus.

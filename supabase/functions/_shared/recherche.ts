@@ -71,6 +71,28 @@ export function aVerifier(message: string, dejaParle: boolean): Verification {
   if (dejaParle && DOUTE.test(m) && !/(?<!\p{L})(?:mon|ma|mes|ce|cette) (?:texte|code|calcul|lettre|cv|phrase|fichier|orthographe)/iu.test(m)) return "doute";
   return lieuOuNom(m) && (LISTE.test(m) || EXISTENCE.test(m) || MESURE.test(m)) && !ECHANGE.test(m) ? "fait" : null;
 }
+// ─── Chercher dès la première question ───
+// Constaté le 28/12/2026 : la recherche n'était obligatoire qu'après un reproche (« c'est faux », « vérifie »). La personne devait se plaindre pour obtenir la bonne réponse.
+const SAVOIR_SUR = /(?<!\p{L})(?:(?:sais|savez|connais|connaissez)[- ](?:tu|vous) (?:de|du|des|sur|d['’])|(?:tu |vous )(?:sais|savez|connais|connaissez) (?:de |du |des |sur |d['’]|\p{L}{3,})|parle[rz]?[- ]?(?:moi|nous)? (?:de |du |des |d['’])|parlons (?:de |du |des |d['’]))/iu;
+const CHOIX_REEL = /(?<!\p{L})(?:(?:meilleure?s?|pires?|plus (?:grande?s?|cher|ch[èe]res?|recherch\p{L}*|demand\p{L}*|reconnue?s?|pay\p{L}*|riches?))(?!\p{L})[^.?!\n]{0,60}(?<!\p{L})(?:fili[èe]res?|formations?|[ée]coles?|universit[ée]s?|m[ée]tiers?|dipl[ôo]mes?|banques?|assurances?|villes?|pays|h[ôo]pita\p{L}*|entreprises?|t[ée]l[ée]phones?|ordinateurs?|voitures?|logiciels?)|rapporte(?:nt)? le plus|gagne(?:nt)? le plus|(?:fili[èe]res?|formations?|[ée]coles?|universit[ée]s?|m[ée]tiers?)(?!\p{L})[^.?!\n]{0,60}(?:meilleure?s?|qui (?:paie|paye|recrute)\p{L}*))(?!\p{L})/iu;
+const VALABLE = /(?<!\p{L})(?:(?:dipl[ôo]mes?|dut|bts|licence|master|bac|permis|certificat|attestation)(?!\p{L})[^.?!\n]{0,80}(?:valables?|reconnue?s?|accept[ée]e?s?|[ée]quivalen\p{L}*)|(?:valables?|reconnue?s?|[ée]quivalen\p{L}*)[^.?!\n]{0,60}(?:dipl[ôo]mes?|dut|bts|licence|master|bac)|combien de temps[^.?!\n]{0,60}(?:d[ée]p[ôo]t|dossiers?|inscription|candidature|demande|visa|r[ée]ponse))(?!\p{L})/iu;
+const EVENEMENT = /(?<!\p{L})(?:pr[ée]sidents?|[ée]lections?|guerres?|crises?|coups? d['’][ée]tat|pouvoir|gouvernement|ind[ée]pendance|r[ée]volution)(?!\p{L})[^.?!\n]{0,80}(?:19|20)\d\d|(?:19|20)\d\d[^.?!\n]{0,80}(?<!\p{L})(?:pr[ée]sidents?|[ée]lections?|guerres?|crises?|coups? d['’][ée]tat|pouvoir|ind[ée]pendance)(?!\p{L})/iu;
+/** « vfs c'est quoi ? » : un sigle ou un nom d'organisme, placé avant la question. */
+const SIGLE = /(?<!\p{L})(?!(?:non|oui|lui|moi|toi|mais|alors|bon|bah|euh|donc|aura|elle|eux)(?!\p{L}))\p{L}{3,12} (?:c['’]est|cest) (?:quoi|qui)(?!\p{L})/iu;
+const ENCORE_LUI = /(?<!\p{L})(?:(?:de|sur) (?:lui|elle|eux|elles|[çc]a|cela)|d['’](?:elle|eux|elles))(?!\p{L})/iu;
+/** La personne parle d'elle, d'Aura ou de leur conversation, ou demande de fabriquer quelque chose : aucun fait à chercher. */
+const PAS_UN_FAIT = /(?<!\p{L})(?:(?:de|sur) (?:mon|ma|mes|notre|nos|ton|ta|tes)|de toi|sur toi|d['’]aura|de moi|sur moi|notre (?:conversation|discussion|projet)|(?:de|d['’]) ?(?:cr[ée]er|faire|g[ée]n[ée]rer|dessiner)|[ée]cri(?:s|re|vez)|r[ée]dige\p{L}*|corrige\p{L}*|tradui\p{L}*|g[ée]n[èeé]re\p{L}*|cr[ée]{1,2}(?:r|e|es|ez)?|dessine\p{L}*|(?:un|le|mon|ce) (?:logo|slogan|cv|texte|code|site))(?!\p{L})/iu;
+/** Une question sur le monde réel, dont une réponse de mémoire serait souvent fausse ou dépassée : la recherche a lieu tout de suite. */
+export function chercherDabord(message: string): boolean {
+  const m = message.trim(); if (m.length > 400 || /```|https?:/.test(m) || PRESENTATION.test(m) || PAS_UN_FAIT.test(m)) return false;
+  return SAVOIR_SUR.test(m) && (ENCORE_LUI.test(m) || !ECHANGE.test(m)) || CHOIX_REEL.test(m) || VALABLE.test(m) || EVENEMENT.test(m) || SIGLE.test(m) || sujetNomme(m) !== null && nomsPropres(m).length > 0;
+}
+/** « Que sais-tu de lui ? » : la recherche porte sur la personne ou la chose nommée juste avant. */
+export const sujetDuFil = (message: string, questions: string[]): string => {
+  if (!ENCORE_LUI.test(message)) return message;
+  const avant = questions.filter((q) => q !== message && (nomsPropres(q).length > 0 || sujetNomme(q))).at(-1); return avant ? (sujetNomme(avant) ?? avant.slice(0, 200)) : message;
+};
+
 /** Le doute porte sur ce qui vient d'être dit : la recherche reprend le sujet de la question d'avant. */
 export const sujetAVerifier = (message: string, v: Verification, questions: string[]): string => {
   if (v !== "doute" && v !== "origine") return message;

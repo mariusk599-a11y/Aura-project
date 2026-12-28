@@ -668,6 +668,8 @@ figure.creation details { border-top: 1px solid #1f2a3a; } figure.creation summa
 [data-famille="ciel"] .welcome { justify-content: flex-start; align-items: flex-start; text-align: left; padding-top: clamp(40px, 11vh, 110px); }
 [data-famille="nuit"] .welcome { justify-content: flex-end; padding-bottom: 14px; text-shadow: 0 1px 14px #05060d, 0 0 3px #05060d; }
 [data-famille="nuit"] .thread { touch-action: pan-y; }
+/* Le salut reste lisible même quand une planète passe derrière. */
+[data-apparence="boule"] .welcome :is(h1, .accueil-sub) { position: relative; z-index: 1; } [data-apparence="boule"] .welcome h1::before { content: ""; position: absolute; z-index: -1; inset: -40px -110px -70px; background: radial-gradient(closest-side, rgba(5, 6, 13, .78), rgba(5, 6, 13, .5) 55%, transparent); pointer-events: none; }
 /* Conversation : le décor s'efface derrière le texte. */
 .en-conversation .decor { opacity: .42; }
 .accueil-meteo { min-height: 44px; margin: 6px 0 0; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; } .accueil-meteo[hidden] { display: none; } #villeForm { display: grid; gap: 10px; }

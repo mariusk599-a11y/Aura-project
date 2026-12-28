@@ -104,10 +104,18 @@ body.admin { --titre: 'Manrope Aura', system-ui, sans-serif; --muted: #b3bdce; f
 .mes-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px 14px; margin: 8px 0; } .mes-chiffres dt { font-size: 12px; color: var(--muted); } .mes-chiffres dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .mots { display:grid; gap:4px; margin:0 } .mots dd { margin:0 0 10px }
-.as-fil { list-style: none; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.as-fil p { margin: 0; overflow-wrap: anywhere; } .as-fil > li > :not(:first-child) { margin-top: 10px; }
-.as-moi { align-self: flex-end; max-width: 85%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.admin .admin-main > .vue > .assistant { max-width: 820px; } .as-idees { display: flex; gap: 8px; flex-wrap: wrap; } .as-avant { margin: 16px 0 0; text-align: center; } .as-avant[hidden] { display: none; }
+.as-fil { list-style: none; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.as-fil p { margin: 0; overflow-wrap: anywhere; } .as-fil > li { scroll-margin: 120px 0 110px; } .as-fil > li[hidden] { display: none; } .as-fil > li > :not(:first-child) { margin-top: 12px; }
+.as-moi { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 16px 16px 4px 16px; background: var(--surface-2); }
 .as-fil ul { list-style: none; padding: 0; margin: 0; } .as-fil ul li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.as-carte { padding: 14px; border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; } .as-carte h2 { margin: 0; font-size: 1rem; } .as-carte label { display: block; } .as-carte .textarea { width: 100%; margin-top: 4px; }
-.as-cas { margin: 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; } .as-cas p + p { margin-top: 6px; }
+.as-carte { padding: 14px; border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; } .as-carte h2 { margin: 0; font-size: 1rem; } .as-carte label { display: block; } .as-carte .textarea { width: 100%; min-height: 0; margin-top: 4px; field-sizing: content; }
+.as-cas { margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--bg); } .as-cas dl { margin: 6px 0 0; } .as-cas dt { margin-top: 8px; font-size: 13.5px; color: var(--muted); } .as-cas dd { margin: 0; overflow-wrap: anywhere; } .as-coupe { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.as-saisie { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 calc(8px + var(--safe-b)); background: var(--surface); border-top: 1px solid var(--line); } .as-saisie .input { min-width: 0; flex: 1 1 0; } .as-saisie .btn { padding: 0 12px; } .as-saisie [data-etat] { flex-basis: 100%; margin: 0; } .as-saisie [data-etat]:empty { display: none; } .as-pied { margin: 8px 0 0; }
+.menu-btn { display: none; }
+@media (max-width: 999px) {
+  .admin-top { flex-wrap: nowrap; height: 57px; padding-bottom: 0; padding-top: var(--safe-t); box-sizing: content-box; } .admin-top #who { font-size: 0; } .admin-top #who .link-btn { font-size: 14px; }
+  .admin-nav { top: calc(58px + var(--safe-t)); } .menu-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; margin-left: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; } .menu-btn[hidden] { display: none; }
+  .admin-nav.ouvert { position: fixed; inset: calc(58px + var(--safe-t)) 0 0; flex-direction: column; overflow: hidden auto; padding: 8px 16px calc(24px + var(--safe-b)); } .admin-nav.ouvert button { min-height: 44px; text-align: left; } .admin-nav.ouvert .nav-groupe { display: block; margin: 14px 12px 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+}
 .assistant .btn { min-height: 44px; flex: none; white-space: nowrap; overflow-wrap: normal; }

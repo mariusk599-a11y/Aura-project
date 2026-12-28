@@ -52,7 +52,7 @@ async function boot() {
   await enter();
 }
 function showLogin(message = '') {
-  $('#nav').hidden = true; $('#who').textContent = '';
+  $('#nav').hidden = true; $('#menuBtn').hidden = true; $('#who').textContent = '';
   $('#main').innerHTML = `<section class="card narrow"><h1>Console d’administration</h1>
     <p class="muted small">Accès réservé. Les utilisateurs d’Aura n’ont pas accès à cette page.</p>${message ? `<p class="notice">${esc(message)}</p>` : ''}
     <form id="loginForm"><div class="field"><label for="email">E-mail</label><input id="email" class="input" type="email" required autocomplete="username"></div>
@@ -90,13 +90,16 @@ async function enter() {
   }
   const permis = GROUPES.map(([g, l]) => [g, me.role === 'admin' ? l : l.filter(([k]) => k === 'kb')]).filter(([, l]) => l.length), allowed = permis.flatMap(([, l]) => l);
   $('#nav').innerHTML = permis.map(([g, l]) => `<p class="nav-groupe">${g}</p>${l.map(([k, n]) => `<button type="button" data-tab="${k}">${n}</button>`).join('')}`).join('');
-  $('#nav').hidden = false;
-  $('#nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+  $('#nav').hidden = false; $('#menuBtn').hidden = false;
+  // Téléphone : « Menu » montre toutes les rubriques, rangées par famille.
+  const menu = (ouvert) => { $('#nav').classList.toggle('ouvert', ouvert); $('#menuBtn').setAttribute('aria-expanded', String(ouvert)); $('#menuBtn').textContent = ouvert ? 'Fermer' : 'Menu'; };
+  $('#menuBtn').onclick = () => menu(!$('#nav').classList.contains('ouvert')); document.onkeydown = (e) => { if (e.key === 'Escape' && $('#nav').classList.contains('ouvert')) { menu(false); $('#menuBtn').focus(); } };
+  $('#nav').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { menu(false); go(b.dataset.tab); } };
   go(location.hash.slice(1) && allowed.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : allowed[0][0]);
 }
 // Double authentification (application d'authentification : Google Authenticator, Microsoft Authenticator, Aegis…).
 async function showMfa() {
-  $('#nav').hidden = true;
+  $('#nav').hidden = true; $('#menuBtn').hidden = true;
   const { data: f } = await db.auth.mfa.listFactors();
   const verified = (f?.totp ?? [])[0];
   if (verified) {
