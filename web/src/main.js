@@ -23,7 +23,8 @@ import { toutTelecharger } from './tout.js';
 import { renderStudio } from './studio.js';
 import { openOral } from './oral.js';
 import { nomVoix, renderVoix } from './voix-choix.js';
-import { chargerModeles, choixModele, feuille, ouvrirModeles } from './modeles.js';
+import { nomVrai } from '../../supabase/functions/_shared/nom_modele.ts';
+import { chargerModeles, choixModele, feuille, noterModele, ouvrirModeles } from './modeles.js';
 import { langueTexte, languesUsuelles } from './langues.js';
 import { renderApprendre } from './apprendre.js';
 import { renderEmploi } from './emploi.js';
@@ -211,7 +212,14 @@ async function lirePhrase() {
   speaker.stop(); S.avantDictee = ''; S.lecture = true;
   try { await dictation.start({ silenceMs: 1500, courtMs: 2200, attenteMs: 25000, maxMs: 30000 }); } catch (e) { toast(e.message, true); } finally { S.lecture = false; }
 }
-function autosize() { const el = $('#input'); el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, innerHeight * 0.4)}px`; }
+/** La case grandit avec le texte. Clavier ouvert, l'écran utile est coupé en deux : 40 % ne laissaient que quatre lignes. */
+function autosize() {
+  const el = $('#input'), c = $('#composer'), haut = el.scrollTop; el.style.height = 'auto';
+  const besoin = el.scrollHeight, long = besoin > 120; if (!long) c.classList.remove('grand');
+  const grand = c.classList.contains('grand'), autour = $('.dock').offsetHeight - el.offsetHeight, place = innerHeight - autour - 12, b = $('#grandBtn');
+  el.style.height = `${grand ? Math.max(120, place) : Math.min(besoin, Math.max(innerHeight * 0.5, 150), Math.max(120, place))}px`; el.scrollTop = haut;
+  b.hidden = !long; b.setAttribute('aria-pressed', String(grand)); b.setAttribute('aria-label', grand ? 'Réduire la zone d’écriture' : 'Agrandir la zone d’écriture');
+}
 
 // ------------------------------------------------------------------ Accueil
 function renderModes() {
@@ -268,7 +276,9 @@ function renderContext() {
 // ------------------------------------------------------------------ Interactions générales
 function bindUi() {
   const input = $('#input');
-  input.addEventListener('input', autosize);
+  input.addEventListener('input', autosize); addEventListener('resize', autosize);   // ouverture et fermeture du clavier
+  $('#grandBtn').onpointerdown = (e) => e.preventDefault();   // le clavier reste ouvert
+  $('#grandBtn').onclick = () => { input.focus(); $('#composer').classList.toggle('grand'); autosize(); };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover)').matches) { e.preventDefault(); send(); }
   });
@@ -474,6 +484,7 @@ async function loadConversation(id) {
     // Le document envoyé dans cette conversation reste connu après un rechargement.
     S.pieceP = S.backend.pieceDe?.(id).then((p) => { if (p && S.conversationId === id && !S.contexte) S.contexte = { nom: p.nom, texte: p.texte, images: [], vue: '' }; }).catch(() => {});
     paintRole(null); S.backend.conversationRole?.(id).then((r) => { if (S.conversationId === id) paintRole(r); }).catch(() => {}); $('#messages').innerHTML = ''; $('#welcome').hidden = msgs.length > 0;
+    noterModele(nomVrai(msgs.findLast((m) => m.role !== 'user')?.modele));
     for (const m of msgs) {
       if (m.role === 'user') addUser(m.content);
       else { const li = addAssistant(m.id); fillAssistant(li, m.content, m.sources ?? [], true); if (m.failed) li.querySelector('.body').insertAdjacentHTML('beforeend', '<p class="notice error">Réponse interrompue.</p>'); }
@@ -763,7 +774,8 @@ async function finish(st, data) {
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
   li._neuf = true; fillAssistant(li, data.text ?? st.text, null, true); li._neuf = false;
   if (data.fallback && isAdmin()) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">Réponse produite par un modèle de secours (${esc(data.model ?? '')}).</p>`);
-  if (data.choix) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.choix.repondu ? `Réponse de ${esc(data.choix.nom)}` : `${esc(data.choix.nom)} n’était pas disponible : un autre modèle a répondu.`}</p>`);
+  noterModele(data.choix?.repondu ? data.choix.nom : data.modele_nom);
+  if (data.choix && !data.choix.repondu) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${esc(data.choix.nom)} n’était pas disponible : ${esc(data.modele_nom || 'un autre modèle')} a répondu à sa place.</p>`);
   if (data.charged) li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="meta">${data.charged} crédit${data.charged > 1 ? 's' : ''} utilisé${data.charged > 1 ? 's' : ''}.</p>`);
   if (data.quota) {
     // Alerte de quota : à 80 %, puis quand la limite est atteinte. L'heure est celle du téléphone.

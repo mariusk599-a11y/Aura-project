@@ -25,7 +25,7 @@ Deno.test("liste : valide au départ, une valeur abîmée ne casse rien", () => 
 });
 Deno.test("public : seulement les modèles activés dont la clé existe, sans détail technique", () => {
   const sans = modelesPublics(MODELES_DEPART, envDe(groq)), avec = modelesPublics(MODELES_DEPART, envDe({ ...groq, ...or }));
-  assert(!sans.some((m) => /Nemotron/.test(m.nom)) && sans.some((m) => m.id === "gpt-oss-120b")); assert(avec.some((m) => m.nom === "Nemotron 3 Ultra") && avec.some((m) => m.nom === "Nemotron 3.5 Super VL"));
+  assert(!sans.some((m) => /Nemotron/.test(m.nom)) && sans.some((m) => m.id === "gpt-oss-120b")); assert(avec.some((m) => m.nom === "Nemotron 3 Ultra 550B") && avec.some((m) => m.nom === "Nemotron 3.5 Super VL"));
   assert(!avec.some((m) => /ERNIE/.test(m.nom))); assertEquals(Object.keys(avec[0]).sort(), ["description", "id", "nom", "note", "payant"]);
   assertEquals(trouverModele(MODELES_DEPART, "ernie-5.5-flash", envDe(or)), null); assertEquals(trouverModele(MODELES_DEPART, "nemotron-3-ultra", envDe(groq)), null);
 });

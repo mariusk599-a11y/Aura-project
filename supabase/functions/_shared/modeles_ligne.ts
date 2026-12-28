@@ -1,5 +1,6 @@
 // Modèles proposés aux utilisateurs dans le sélecteur du site. La liste vit dans app_settings (clé « modeles_ligne »),
 // modifiée dans la console ; tant que rien n'y est enregistré, la liste ci-dessous sert. Aucune clé n'apparaît ici.
+import { nomVrai } from "./nom_modele.ts";
 import { z } from "npm:zod@4.6.7";
 import { fournisseurPret, listeModeles, PROVIDERS } from "./heberge.ts";
 
@@ -41,7 +42,7 @@ type Env = (k: string) => string;
 /** Liste enregistrée si elle est valide, sinon la liste de départ. */
 export function lireModeles(valeur: unknown): ModeleLigne[] { const r = ListeModeles.safeParse(valeur); return r.success ? r.data : MODELES_DEPART; }
 /** Ce que voit le public : modèles activés dont le service a sa clé. Un modèle Google ajouté sans conseil reçoit celui de confidentialité. */
-export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, description, note, payant, fournisseur }) => ({ id, nom, description, note: note || (fournisseur === "gemini" ? GOOGLE : ""), payant }));
+export const modelesPublics = (l: ModeleLigne[], env?: Env) => l.filter((m) => m.actif && fournisseurPret(m.fournisseur, env)).map(({ id, nom, modele, description, note, payant, fournisseur }) => ({ id, nom: nomVrai(modele) ?? nom, description, note: note || (fournisseur === "gemini" ? GOOGLE : ""), payant }));
 export const trouverModele = (l: ModeleLigne[], id: string, env?: Env) => l.find((m) => m.id === id && m.actif && fournisseurPret(m.fournisseur, env)) ?? null;
 
 /** Modèle Aura en essai : il rédige, Aura Core contrôle. Réservé à l'administrateur et à l'examen automatique ; absent de la liste publique. */

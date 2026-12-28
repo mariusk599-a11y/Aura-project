@@ -21,7 +21,7 @@ srv.listen(4281, async () => {
     const t = await lire('7'); if (process.env.CAPTURE) await p.screenshot({ path: `${process.env.CAPTURE}.png`, fullPage: true });
     check(/92 %/.test(t) && /0,6 s/.test(t) && /4,0 s/.test(t) && /30 quota plein/.test(t) && /65 %/.test(t), 'réussite, vitesse, examens ; un quota plein n’est pas un échec', t); check(/2\s?000 jetons, dont 75 %/.test(t) && /ce mois-ci : 0,000 \$/.test(t), 'texte réutilisé et dépense du mois affichés', t);
     check(/3 utilisations : trop peu/.test(t) && /Gratuit/.test(t), 'peu d’essais : signalé ; coût affiché'); check(t.indexOf('Rédaction') > -1 && t.indexOf('Rédaction') < t.indexOf('Code'), 'classé par métier');
-    check((t.match(/Éteint/g) ?? []).length === 2 && /la clé du service, le budget du jour/.test(t) && !/OPENAI_API_KEY|openai\/gpt/.test(t) && /GPT-OSS grand/.test(t), 'OpenAI et Anthropic : places prêtes, éteintes, avec ce qui manque');
+    check((t.match(/Éteint/g) ?? []).length === 2 && /la clé du service, le budget du jour/.test(t) && !/OPENAI_API_KEY|openai\/gpt/.test(t) && /GPT-OSS 120B/.test(t), 'OpenAI et Anthropic : places prêtes, éteintes, avec ce qui manque');
     check(!(await p.$('#main img')) && !errors.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nom piégé affiché en texte, aucun débordement', errors);
   } catch (e) { check(false, e.message); }
   await b.close(); srv.close(); console.log(`${passes} réussis, ${fails} en échec.`); process.exit(fails ? 1 : 0);

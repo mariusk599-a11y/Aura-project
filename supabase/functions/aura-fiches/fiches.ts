@@ -64,6 +64,7 @@ import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
 import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
+import { nomVrai } from "../_shared/nom_modele.ts";
 import { desaccord, direAccord, messagesAccord, resolu } from "../_shared/accord.ts";
 import { horsCode, keepValidCitations, unfaithfulParts } from "../../../web/src/local-ai.js";
 import { calculate } from "../_shared/calcul.ts";
@@ -1851,7 +1852,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (body.voice) sse.send({ event: "texte", data: { text } });
         const id = await save(text, shown, `conversation:${used}`, `Aura (${out.provider} · ${out.model})`);
         if (correction) store.correctionUtilisee?.(correction.id).catch(() => {});
-        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), fallback: false, ...await resteDuJour(), ...(choix ? { choix: { nom: choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: aRetenir && memories.includes(aRetenir) ? {} : suggerer(memo.memory), final_text: text, relu, competence: methode?.titre ?? null, role: roleAura } });
+        sse.send({ event: "done", data: { message_id: id, conversation_id: conversationId, cited, charged: 0, balance: null, model: tech(`${out.provider} · ${out.model}`), modele_nom: nomVrai(out.model), fallback: false, ...await resteDuJour(), ...(choix ? { choix: { nom: /lora/.test(choix.modele) ? choix.nom : nomVrai(choix.modele) ?? choix.nom, repondu: memeModele(out.model, choix.modele) } } : {}), intent: used, ...piece, suggestions: aRetenir && memories.includes(aRetenir) ? {} : suggerer(memo.memory), final_text: text, relu, competence: methode?.titre ?? null, role: roleAura } });
       } catch (e) {
         // « Ce modèle uniquement » : la panne est dite telle quelle, rien d'autre ne répond à sa place.
         // Le modèle Aura à l'essai suit la même règle. Une urgence passe avant tout : les consignes de secours sont données plus bas.

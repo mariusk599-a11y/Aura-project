@@ -78,7 +78,10 @@ function showLogin(message = '') {
   };
 }
 async function enter() {
-  try { me = await api('me'); } catch (e) { return showLogin(e.message); }
+  // Base de données saturée (28/12/2026) : la page restait sur « Chargement… » plus d'une minute, sans rien dire.
+  $('#main').innerHTML = '<p class="muted" role="status">Connexion au serveur…</p>';
+  const lent = setTimeout(() => { $('#main').innerHTML = '<p class="notice" role="status">Le serveur répond très lentement en ce moment. La console n’est pas cassée : elle s’ouvrira seule dès qu’il répond. Vous pouvez laisser cette page ouverte.</p>'; }, 8000);
+  try { me = await api('me'); } catch (e) { return showLogin(e.message); } finally { clearTimeout(lent); }
   const { data: { user } } = await db.auth.getUser();
   $('#who').innerHTML = `${esc(user?.email ?? '')} · ${esc({ user: 'utilisateur', editor: 'éditeur', admin: 'administrateur' }[me.role] ?? me.role)} <button class="link-btn" type="button" id="logout">Déconnexion</button>`;
   $('#logout').onclick = async () => { await db.auth.signOut(); location.reload(); };

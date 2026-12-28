@@ -125,7 +125,7 @@ figure.code code { padding: 0; background: none; color: inherit; font-size: 13.5
 .dock { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; padding: 26px 10px calc(8px + var(--safe-b)); background: linear-gradient(to top, var(--bg) 0, var(--bg) calc(100% - 26px), transparent); }   /* fond plein : le texte de la conversation ne passe plus sous la saisie */
 .composer { display: flex; align-items: flex-end; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 22px; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow); }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 70%, var(--line)); }
-.composer textarea { flex: 1; min-height: 44px; max-height: 40vh; padding: 10px 6px; border: 0; outline: 0; resize: none; background: transparent; line-height: 1.45; }
+.composer textarea { flex: 1; min-height: 44px; padding: 10px 6px; border: 0; outline: 0; resize: none; background: transparent; line-height: 1.45; }
 .composer textarea::placeholder { color: var(--muted); }
 .send-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--accent-strong); color: var(--accent-ink); }
 .send-btn:disabled { opacity: .45; cursor: default; }
@@ -813,3 +813,20 @@ body { font-family: var(--interface); }
 .msg.assistant .body :is(h1, h2, h3, h4) { font-family: var(--lecture); font-weight: 600; }
 .msg.assistant .body :is(table, button, input, select, textarea, .docu, .fichier, .application, .notice, figcaption) { font-family: var(--interface); }
 .msg.assistant .body table { font-size: 15px; }
+/* Choix du modèle : un nom discret dans la zone de texte, un petit menu au-dessus. */
+.modele-btn { display: inline-flex; align-items: center; gap: 2px; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 196px); min-height: 44px; padding: 0 2px 0 6px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.modele-btn[hidden], .composer.rec > .modele-btn { display: none; } .modele-btn:hover, .modele-btn:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.modele-btn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .modele-btn svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.composer:not(.rec) > .modele-btn:not([hidden]) { margin-left: auto; } .composer:not(.rec) > .modele-btn:not([hidden]) ~ :is(#oralBtn, #micBtn) { margin-left: 0; }
+.menu-modeles { inset: auto; width: min(340px, calc(100vw - 24px)); margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 16px 48px rgb(0 0 0 / .35); }
+.menu-modeles::backdrop { background: rgb(0 0 0 / .18); } .menu-modeles h2 { padding: 6px 10px 0; font-size: 13px; font-weight: 500; color: var(--muted); } .menu-modeles[open] { gap: 4px; } .menu-modeles [data-fin] { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } .menu-modeles [data-fin]:focus-visible { position: static; width: auto; height: auto; padding: 0 16px; clip-path: none; }
+.mod { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 9px 10px; border-radius: 12px; cursor: pointer; } .mod:hover { background: color-mix(in srgb, var(--text) 7%, transparent); } .mod:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mod input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .mod-t { flex: 1; min-width: 0; } .mod strong { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; } .mod em { margin-left: 8px; font-size: 12px; font-style: normal; color: var(--muted); } .mod small { display: block; margin-top: 1px; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.mod svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; visibility: hidden; } .mod:has(input:checked) svg { visibility: visible; }
+.mod-pied { margin: 4px 0 0; padding: 8px 10px 4px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.4; color: var(--muted); } .menu-modeles .switch { margin: 4px 0; padding: 8px 10px; }
+
+/* Écrire un long message : la case grandit, puis peut prendre tout l'écran. */
+#grandBtn { position: absolute; top: 4px; right: 6px; z-index: 1; } #grandBtn[hidden], .composer.rec > #grandBtn { display: none; } #grandBtn svg { width: 18px; height: 18px; }
+.composer:not(.rec):has(> #grandBtn:not([hidden])) > textarea { padding-right: 46px; }
+#grandBtn[aria-pressed="true"] { background: transparent; color: var(--text); }
+@media (max-height: 560px) { :root:has(#input:focus) { --tabbar-h: 0px; } body:has(#input:focus) :is(.tabbar, .dock-choix, .dock-meta) { display: none; } }

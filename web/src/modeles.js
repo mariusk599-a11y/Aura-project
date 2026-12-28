@@ -1,4 +1,4 @@
-// Sélecteur de modèle et feuille de choix, au-dessus de la zone de texte. La liste vient de la console d'administration.
+// Sélecteur de modèle dans la zone de texte, et feuille de choix. La liste vient de la console d'administration.
 import { esc } from './markdown.js';
 
 const AUTO = { id: '', nom: 'Auto', description: 'Aura choisit le meilleur modèle pour chaque question', note: '' };
@@ -30,15 +30,33 @@ export function feuille(titre, remplir) {
 /** Carte à choix unique : nom, courte explication, étiquette. */
 export const carteChoix = (groupe, valeur, coche, nom, detail, etiquette = '') => `<label class="choix"><input type="radio" name="${groupe}" value="${esc(valeur)}" ${coche ? 'checked' : ''}><span class="choix-t"><strong>${esc(nom)}</strong><small>${esc(detail)}</small></span>${etiquette ? `<span class="choix-e">${esc(etiquette)}</span>` : ''}</label>`;
 
-function peindreBouton() { const b = document.querySelector('#modelBtn'); b.querySelector('b').textContent = actuel().nom + (exclusif() ? ' · seul' : ''); b.hidden = liste.length < 2; }
+function peindreBouton() { const b = document.querySelector('#modelBtn'); b.querySelector('b').textContent = actuel().nom + (exclusif() ? ' · seul' : ''); b.setAttribute('aria-label', `Modèle d’IA : ${b.textContent.trim()}. Changer de modèle`); b.hidden = liste.length < 2; }
 
+/** Le vrai nom du modèle qui a écrit la dernière réponse : montré seulement dans le menu, jamais dans la discussion. */
+let dernier = '';
+export const noterModele = (nom) => { dernier = nom || ''; };
+
+const COCHE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.500 4.500L19 7.500"/></svg>';
+/** Une ligne du menu : nom complet, une phrase, puis la coche du modèle choisi. */
+const ligneModele = (m) => {
+  const detail = m.id ? m.description : dernier ? `${m.description}. Dernière réponse : ${dernier}` : m.description, etat = m.etat ?? (m.payant ? 'Payant' : '');
+  return `<label class="mod"><input type="radio" name="modele" value="${esc(m.id)}" ${m.id === actuel().id ? 'checked' : ''}><span class="mod-t"><strong>${esc(m.nom)}</strong>${etat ? `<em>${esc(etat)}</em>` : ''}<small>${esc(detail)}</small>${m.note ? `<small class="mod-note">${esc(m.note)}</small>` : ''}</span>${COCHE}</label>`;
+};
+
+/** Petit menu au-dessus du bouton, comme chez les autres assistants : un appui choisit et referme. */
 export function ouvrirModeles(admin = false) {
-  feuille('Choisir un modèle', (zone) => {
-    zone.innerHTML = `${admin ? `<p class="choix-note" data-coeur>${esc(EXPLIQUE)}</p>` : ''}<div role="radiogroup" aria-labelledby="feuilleTitre">${liste.map((m) => carteChoix('modele', m.id, m.id === actuel().id, m.nom, m.description, m.etat ? m.etat : m.id ? (m.payant ? 'Payant' : 'Gratuit') : 'Recommandé')).join('')}</div><p class="choix-note" aria-live="polite"></p>${admin ? `<label class="switch" data-seul><span><strong>Ce modèle uniquement</strong><br><span class="s">Aucun autre modèle ne prend la suite s’il est saturé ou en panne. Réservé à l’administrateur.</span></span><input type="checkbox" role="switch" ${seul ? 'checked' : ''}></label>` : ''}`;
-    const note = () => { const l = zone.querySelector('[data-seul]'); if (l) l.hidden = !actuel().id || Boolean(actuel().serveur || actuel().aura); zone.querySelector('.choix-note[aria-live]').textContent = actuel().note || 'À l’oral, Aura choisit toujours le modèle le plus rapide.'; };
-    zone.onchange = (e) => { if (e.target.type === 'checkbox') { seul = e.target.checked; garder(seul ? 'oui' : '', CLE_SEUL); } else { choisi = e.target.value; garder(choisi); } peindreBouton(); note(); };
-    note();
+  const d = feuille('Modèle', (zone) => {
+    zone.innerHTML = `<div role="radiogroup" aria-labelledby="feuilleTitre">${liste.map(ligneModele).join('')}</div>${admin ? `<label class="switch" data-seul><span><strong>Ce modèle uniquement</strong><br><span class="s">Aucun autre modèle ne prend la suite s’il est saturé ou en panne. Réservé à l’administrateur.</span></span><input type="checkbox" role="switch" ${seul ? 'checked' : ''}></label><p class="mod-pied" data-coeur>${esc(EXPLIQUE)}</p>` : ''}<p class="mod-pied">À l’oral, Aura choisit toujours le modèle le plus rapide.</p>`;
+    const regler = () => { const l = zone.querySelector('[data-seul]'); if (l) l.hidden = !actuel().id || Boolean(actuel().serveur || actuel().aura); };
+    zone.onchange = (e) => { if (e.target.type === 'checkbox') { seul = e.target.checked; garder(seul ? 'oui' : '', CLE_SEUL); } else { choisi = e.target.value; garder(choisi); } peindreBouton(); regler(); };
+    // Un appui du doigt referme ; au clavier, les flèches parcourent la liste sans la fermer.
+    zone.onclick = (e) => { if (e.target.name === 'modele' && e.detail > 0 || e.target.closest('.mod') && e.target.name !== 'modele' && e.detail > 0) setTimeout(() => d.close(), 120); };
+    regler();
   });
+  d.classList.add('menu-modeles');
+  const b = document.querySelector('#modelBtn').getBoundingClientRect(), large = d.offsetWidth;
+  d.style.left = `${Math.max(12, Math.min(b.left, innerWidth - large - 12))}px`; d.style.bottom = `${Math.max(12, innerHeight - b.top + 8)}px`; d.style.maxHeight = `${Math.max(220, b.top - 20)}px`;
+  return d;
 }
 
 export async function chargerModeles(backend, admin = false) {

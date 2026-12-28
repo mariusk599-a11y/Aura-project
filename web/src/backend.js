@@ -203,7 +203,7 @@ export class RemoteBackend {
   }
   async messages(conversationId) {
     const rows = this.must(await this.db.from('messages').select('id,role,content,status,model,created_at,message_sources(position,source_type,url,title,publisher,snippet,cited)').eq('conversation_id', conversationId).order('created_at'));
-    return rows.filter((m) => m.status !== 'streaming').map((m) => ({ id: m.id, role: m.role, content: m.content, failed: m.status === 'failed', sources: (m.message_sources ?? []).sort((a, b) => a.position - b.position).map((s) => ({ n: s.position, type: s.source_type, url: s.url, title: s.title, publisher: s.publisher, snippet: s.snippet, cited: s.cited })) }));
+    return rows.filter((m) => m.status !== 'streaming').map((m) => ({ id: m.id, role: m.role, content: m.content, modele: m.model, failed: m.status === 'failed', sources: (m.message_sources ?? []).sort((a, b) => a.position - b.position).map((s) => ({ n: s.position, type: s.source_type, url: s.url, title: s.title, publisher: s.publisher, snippet: s.snippet, cited: s.cited })) }));
   }
   async renameConversation(id, title) { this.must(await this.db.from('conversations').update({ title }).eq('id', id)); }
   async moveConversation(id, projectId) { this.must(await this.db.from('conversations').update({ project_id: projectId }).eq('id', id)); }
