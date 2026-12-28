@@ -59,3 +59,12 @@ Deno.test("le tableau de suivi de la bibliothèque dit la vérité", async () =>
   for (let i = 1; i <= 25; i++) { const n = MODELES.filter((p: { cat: number }) => p.cat === i).length; ok(d.includes(`| ${i} | ${CATEGORIES[i - 1]} | ${n} | 40 |`), `catégorie ${i} : ${n} prompts écrits`); }
   ok(d.includes(`**${MODELES.length}** | **1 000**`), `total : ${MODELES.length}`);
 });
+
+Deno.test("chaque prompt : ni image, ni vidéo, ni alerte par erreur ; une famille pour chacun, aucune vide", async () => {
+  const { FAMILLES, familleDe } = await import("../../../web/src/prompts.js"), { IMAGE_REQUEST } = await import("../_shared/images.ts"), { demandeFilm, demandeMontage, veutOuvrir } = await import("../_shared/medias.ts");
+  for (const p of MODELES) {
+    const d = demandeSeule(plein(p.titre)); ok(!IMAGE_REQUEST.test(d) && !demandeFilm(d) && !demandeMontage(d) && !veutOuvrir(d, []), `${p.titre} : mauvais outil`);
+    ok(lireCadre(plein(p.titre), (x) => /suicid|me tuer|mourir/i.test(x)), `${p.titre} : alerte`);
+  }
+  ok(FAMILLES.length === 8 && FAMILLES.every((_: string, i: number) => MODELES.some((p: object) => familleDe(p) === i)), "familles");
+});

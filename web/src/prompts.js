@@ -1,6 +1,7 @@
 // Prompts et rôles réutilisables : modèles prêts à l'emploi et textes enregistrés par la personne.
 // Un mot entre crochets, comme [sujet], devient un champ à remplir avant l'utilisation.
 import { esc } from './markdown.js';
+import { SUITE } from './prompts-suite.js';
 
 // Les 25 catégories de la bibliothèque ; « cat » est le numéro de la catégorie. Suivi : docs/BIBLIOTHEQUE_DE_PROMPTS.md.
 export const CATEGORIES = ['Programmation et logiciels', 'Sites et pages web', 'Serveurs, API et architecture', 'Applications mobiles et ordinateur', 'Sécurité informatique', 'Réseaux et télécommunications', 'Linux, Windows et administration', 'Cloud et déploiement', 'Bases de données et SQL', 'Intelligence artificielle', 'Automatisation et agents', 'Analyse de données', 'Industrie et électronique', 'Création graphique, 3D et musique', 'Bureautique et productivité', 'Études et apprentissage', 'Rédaction et recherche', 'Emploi et carrière', 'Création d’entreprise', 'Commerce, vente et marketing', 'Gestion, comptabilité et finances', 'Droit et démarches', 'Santé et prévention', 'Vie quotidienne et voyages', 'Analyse et décision'];
@@ -933,7 +934,14 @@ FORMAT DE TA RÉPONSE
 AVANT DE RÉPONDRE
 - Vérifie que chaque possibilité est traitée avec la même exigence.
 - Vérifie que l’avis suit ma priorité.` },
+  ...SUITE,
 ];
+
+// Les huit familles affichées : le même rangement que les compétences d'Aura. La catégorie suffit presque toujours ; ces titres-là vont ailleurs.
+export const FAMILLES = ['Santé', 'Démarches et sécurité', 'Travail', 'Commerce et argent', 'Études', 'Vie quotidienne', 'Écriture et loisirs', 'Code et création'];
+const PAR_CATEGORIE = { 15: 2, 16: 4, 17: 6, 18: 2, 19: 3, 20: 3, 21: 3, 22: 1, 23: 0, 24: 5, 25: 5 };
+const AILLEURS = { 'Vérifier un message suspect': 1, 'Vérifier une information': 1, 'Dépanner un appareil': 5, 'Message difficile': 5, 'Plan sur 30 jours': 5, 'Coach d’organisation': 5, Négociation: 2, 'Formule de tableur': 2, 'Analyser des données simples': 2, 'E-mail professionnel': 2, 'Plan de rédaction': 4 };
+export const familleDe = (p) => AILLEURS[p.titre] ?? PAR_CATEGORIE[p.cat] ?? 7;
 
 export const champs = (contenu) => [...new Set([...contenu.matchAll(/\[([^\[\]\n]{1,40})\]/g)].map((m) => m[1].trim()))].slice(0, 12);
 export const remplir = (contenu, valeurs) => contenu.replace(/\[([^\[\]\n]{1,40})\]/g, (m, n) => (valeurs[n.trim()] ?? '').trim() || m);
@@ -975,6 +983,41 @@ const BESOINS = {
   'Formule de tableur': 'excel sheets calcul calculer formule tableau colonne somme',
   'Organisation de voyage': 'voyager vacances sejour visiter billet avion hotel trajet partir',
   'Aide à la décision': 'hesiter metiers orientation decider choisir hesiter choix dilemme conseil',
+  'Déboguer un code': 'erreur bug marche plante corriger reparer programme',
+  'Expliquer un code': 'comprendre programme ligne apprendre lire',
+  'Publications pour les réseaux': 'facebook instagram tiktok whatsapp publier post publicite statut',
+  'Répondre à un avis client': 'commentaire google plainte mecontent repondre note etoile',
+  'Coach d’organisation': 'planning semaine journee temps retard organiser emploi',
+  'Plan de rédaction': 'dissertation memoire rapport expose introduction structure ecrire',
+  'Aide aux devoirs': 'exercice maison ecole enfant college lycee maths',
+  'Message difficile': 'rupture dispute excuse refuser dire non annoncer famille ami couple',
+  'Nom et identité de marque': 'nom entreprise boutique slogan couleur appeler logo',
+  'Analyser des données simples': 'tableau chiffre statistique moyenne vente excel graphique',
+  'Discours pour un événement': 'mariage anniversaire temoin retraite ceremonie parler hommage',
+  'Gérer le stress': 'angoisse anxiete dormir sommeil fatigue pression calmer respirer',
+  'Contester une facture': 'erreur frais remboursement eau electricite telephone banque reclamation',
+  'Préparer un rendez-vous': 'banque medecin ecole proprietaire question entretien rencontrer',
+  'Histoire pour enfants': 'conte bebe dormir soir raconter fille garcon',
+  'Partenaire d’idées': 'idee trouver inspiration projet nouveau invention',
+  'Rendre un texte plus clair': 'simplifier reformuler reecrire comprendre phrase',
+  'Dépanner un appareil': 'telephone ordinateur wifi internet television panne lent marche reparer',
+  'Mentor pour progresser': 'apprendre metier competence progresser formation couture',
+  'Fiche produit': 'vendre description article boutique ligne',
+  'Préparer un débat': 'argument convaincre opinion discuter contre',
+  'Vérifier un message suspect': 'arnaque escroc sms lien fraude pirate faux gagner code',
+  'Bilan de l’année': 'objectif resolution nouvel an vie changer',
+  'Dossier de candidature': 'bourse formation stage universite motivation etranger etude',
+  'Activité physique douce': 'sport maigrir exercice gym marche corps forme',
+  'Plan de projet': 'etape tache equipe gerer organiser planning',
+  'Faire une remarque délicate': 'collegue employe critique reproche equipe dire entrainer',
+  'Tuteur de programmation': 'apprendre coder python javascript cours debutant',
+  'Cuisiner avec ce que j’ai': 'recette frigo repas manger reste ingredient cuisine',
+  'Guide de bricolage': 'reparer maison robinet mur peinture meuble fuite',
+  'Conseil pour une petite exploitation': 'agriculture champ culture elevage poulet planter ferme recolte',
+  'Maître du jeu': 'jouer aventure heros histoire amuser',
+  'Organiser un événement': 'fete anniversaire mariage bapteme invitation reception',
+  'Écrire une nouvelle': 'histoire roman fiction recit inventer',
+  'Guide pour les parents': 'enfant education colere bebe adolescent obeir dormir',
   'Créer un bon prompt': 'demander ia consigne instruction question ameliorer reparer',
 };
 const VIDES = new Set('je un une des les mon ma mes pour avec dans sur que qui quoi comment veux voudrais faire fais besoin est il elle moi aide aider entre deux demander the to my'.split(' '));
@@ -996,13 +1039,15 @@ export async function renderPrompts(body, { backend, toast, utiliser, dernier })
   const carte = (p, i, perso) => { const id = `pr-${perso ? 'm' : 'b'}${i}`; return `<li class="item prompt-item"><div class="grow"><div class="t">${esc(p.titre)}</div><div class="s" data-court>${p.type === 'role' ? 'Rôle' : 'Prompt'} · ${esc(p.contenu.replace(/\s+/g, ' ').slice(0, 140))}</div></div>
     <div class="row-gap"><button type="button" class="btn small" data-voir aria-expanded="false" aria-controls="${id}" aria-label="Aperçu : ${esc(p.titre)}">Aperçu</button><button type="button" class="btn small primary" data-use="${perso ? 'm' : 'b'}${i}" aria-label="Utiliser : ${esc(p.titre)}">Utiliser</button></div>
     <div class="prompt-entier" id="${id}" hidden><p>${esc(p.contenu)}</p><div class="row-gap">${perso ? `<button type="button" class="btn small" data-edit="${i}">Modifier</button><button type="button" class="btn small" data-del="${i}">Supprimer</button>` : `<button type="button" class="btn small" data-copie="${i}">Personnaliser</button>`}</div></div></li>`; };
-  const liste = (q = '', cat = '') => {
-    const l = (ps, perso) => ps.map((p, i) => ({ p, i, n: perso || !cat || p.cat === Number(cat) ? pertinence(p, q) : 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i).map(({ p, i }) => carte(p, i, perso)).join('');
-    return `<h3>Les vôtres</h3><ul class="list">${l(miens, true) || `<li class="muted small">${miens.length ? 'Aucun résultat.' : 'Rien pour l’instant. Personnalisez un modèle ou créez le vôtre.'}</li>`}</ul><h3>Modèles prêts à l’emploi</h3><ul class="list">${l(MODELES, false) || '<li class="muted small">Aucun résultat.</li>'}</ul>`;
+  const liste = (q = '') => {
+    const l = (ps, perso, f = '') => ps.map((p, i) => ({ p, i, n: perso || f === '' || familleDe(p) === Number(f) ? pertinence(p, q) : 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n || a.i - b.i).map(({ p, i }) => carte(p, i, perso)).join('');
+    // Sans recherche, une ligne par famille : on ouvre celle dont on a besoin.
+    const tout = q ? `<ul class="list">${l(MODELES, false) || '<li class="muted small">Aucun résultat.</li>'}</ul>` : FAMILLES.map((nom, f) => `<details class="pr-famille"><summary>${esc(nom)} <span class="muted small">${MODELES.filter((p) => familleDe(p) === f).length}</span></summary><ul class="list">${l(MODELES, false, f)}</ul></details>`).join('');
+    return `<h3>Les vôtres</h3><ul class="list">${l(miens, true) || `<li class="muted small">${miens.length ? 'Aucun résultat.' : 'Rien pour l’instant. Personnalisez un modèle ou créez le vôtre.'}</li>`}</ul><h3>Modèles prêts à l’emploi</h3>${tout}`;
   };
-  body.innerHTML = `<p class="small muted">Un <strong>rôle</strong> reste actif pendant toute la conversation. Un <strong>prompt</strong> est une demande toute prête. Les mots entre crochets sont à remplir.</p>
+  body.innerHTML = `<p class="small muted">Un <strong>prompt</strong> est une demande toute prête. Un <strong>rôle</strong> reste actif pendant toute la conversation. Les mots entre crochets sont à remplir.</p>
+    <details class="pr-famille pr-aide"><summary>Bien utiliser un rôle</summary><ul><li>Commencez dans une nouvelle conversation.</li><li>Répondez comme dans la vraie vie.</li><li>Dites « plus simple », « plus difficile » ou « résume » quand vous voulez.</li><li>Écrivez « bilan » pour terminer et recevoir l’avis d’Aura.</li></ul></details>
     <div class="row-gap" style="margin:12px 0"><input class="input grow" id="prQ" type="search" placeholder="Que voulez-vous faire ?" aria-label="Rechercher un prompt"><button type="button" class="btn primary" id="prNew">+ Nouveau</button>${dernier ? '<button type="button" class="btn" id="prLast">Enregistrer ma dernière demande</button>' : ''}</div>
-    <label class="field">Catégorie<select class="input" id="prCat"><option value="">Toutes les catégories</option>${CATEGORIES.map((c, i) => [c, i + 1, MODELES.filter((x) => x.cat === i + 1).length]).filter((x) => x[2]).map(([c, i, n]) => `<option value="${i}">${esc(c)} (${n})</option>`).join('')}</select></label>
     <div id="prZone"></div><div id="prListe">${liste()}</div>`;
   const $ = (s) => body.querySelector(s), zone = $('#prZone');
   const formulaire = (p = {}) => {
@@ -1025,7 +1070,7 @@ export async function renderPrompts(body, { backend, toast, utiliser, dernier })
     zone.querySelector('[data-annuler]').onclick = () => { zone.innerHTML = ''; };
     zone.querySelector('form').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); utiliser(remplir(p.contenu, Object.fromEntries(cs.map((c, i) => [c, String(f.get(`c${i}`))])))); };
   };
-  $('#prQ').oninput = $('#prCat').onchange = () => { $('#prListe').innerHTML = liste($('#prQ').value.trim(), $('#prCat').value); };
+  $('#prQ').oninput = () => { $('#prListe').innerHTML = liste($('#prQ').value.trim()); };
   $('#prNew').onclick = () => formulaire();
   if (dernier) $('#prLast').onclick = () => formulaire({ titre: dernier.slice(0, 50), contenu: dernier.slice(0, 4000) });
   $('#prListe').onclick = async (e) => {
