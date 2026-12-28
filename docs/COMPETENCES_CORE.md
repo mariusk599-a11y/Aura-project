@@ -324,3 +324,66 @@ Vendre, communiquer, répondre aux clients, lancer et tenir une activité, gére
 - 603 Assurances du foyer
 - 604 Coût d’un véhicule
 - 605 Dossier d’impôts
+
+## Études (606 à 663)
+
+Comprendre, réviser, rédiger, chercher, apprendre une langue, enseigner, s'orienter : `competences_etudes.ts`, essais dans `tests/competences_etudes_test.ts`. Aucune citation ni référence complétée de mémoire, aucun sujet d'examen annoncé, le travail de l'élève reste le sien.
+
+- 606 Professeur patient
+- 607 Expliquer à un public non spécialiste
+- 608 Fiche de révision
+- 609 Cartes mémoire et rappels
+- 610 Quiz d’entraînement
+- 611 Plan de révision
+- 612 Bilan d’apprentissage
+- 613 Corriger un exercice
+- 614 Aide aux devoirs
+- 615 Comparer deux notions
+- 616 Découvrir un sujet
+- 617 Préparer un débat
+- 618 Débat pour tester mes idées
+- 619 Animer un débat
+- 620 Plan de rédaction
+- 621 Problématique et hypothèse
+- 622 Plan de mémoire
+- 623 Introduction, limites et conclusion de mémoire
+- 624 Revue de plusieurs textes
+- 625 Résumé académique
+- 626 Échanger avec son encadreur ou ses relecteurs
+- 627 Méthode et protocole de recherche
+- 628 Données et notes de terrain
+- 629 Guide d’entretien d’enquête
+- 630 Questionnaire et sondage
+- 631 Réécriture académique et citations
+- 632 Repérer les failles d’un raisonnement
+- 633 Soutenance et questions du jury
+- 634 Affiche ou poster de recherche
+- 635 Bibliographie
+- 636 Contrôle avant dépôt d’un mémoire
+- 637 Lire un article scientifique
+- 638 Recherche documentaire
+- 639 Partenaire de langue
+- 640 Vocabulaire et expressions d’une langue
+- 641 Grammaire, conjugaison et dictée
+- 642 Prononciation
+- 643 Phrases utiles à l’étranger
+- 644 Appel téléphonique dans une autre langue
+- 645 Lire dans une autre langue
+- 646 Écrire dans une autre langue
+- 647 Exercice de traduction
+- 648 Programme pour apprendre une langue
+- 649 Examen de langue
+- 650 Préparer un cours
+- 651 Grille de notation et retour à un élève
+- 652 Gérer un groupe difficile
+- 653 Atelier d’initiation au numérique
+- 654 Sorties, familles et fin d’année scolaire
+- 655 Bilan de compétences
+- 656 Métiers proches et métiers qui changent
+- 657 Tester une idée de reconversion
+- 658 Changer de métier par étapes
+- 659 Choisir une filière ou une formation
+- 660 Se renseigner sur un métier
+- 661 Dossier de candidature
+- 662 Demande de formation ou de congé
+- 663 Mentor de compétence
