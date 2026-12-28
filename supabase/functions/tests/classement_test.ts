@@ -42,13 +42,13 @@ Deno.test("preuves : trouvée, écartée, retenue, utilisée ; on sait où cherc
 });
 
 // Parcours complet, avec un moteur de recherche et un modèle simulés.
-async function poser(message: string, web: (q: string) => { title: string; url: string; content: string }[], reponse: string, avant = "") {
+async function poser(message: string, web: (q: string) => { title: string; url: string; content: string }[], reponse: string, avant = "", apres = reponse) {
   const vrai = globalThis.fetch, envois: string[] = [], cherches: string[] = [], preuves: Preuve[] = [], dit = console.log; Deno.env.set("GROQ_API_KEY", "cle-test-groq-123456"); Deno.env.set("TAVILY_API_KEY", "tvly-cle-de-test-123456"); resetCatalog(); console.log = () => {};
   const s = { isAdmin: async () => false, modelesLigne: async () => [], userFromJwt: async () => ({ id: "11111111-1111-4111-8111-111111111111", is_anonymous: true }), rateOk: async () => true, conversation: async () => avant ? { id: "44444444-4444-4444-8444-444444444444", user_id: "11111111-1111-4111-8111-111111111111", project_id: null } : null, project: async () => null, createConversation: async () => "33333333-3333-4333-8333-333333333333", insertMessage: async () => "m1", insertSources: async () => {}, touchConversation: async () => {}, matchLocal: async () => [], matchNews: async () => [], competence: async () => null, hostedQuota: async () => true, webQuota: async () => true, history: async () => [...(avant ? [{ role: "user", content: avant }, { role: "assistant", content: "Souhaites-tu un point sur le solaire ?" }] : []), { role: "user", content: message }], profile: async () => null, memories: async () => [], safety: async () => {}, preuves: async (_: string, l: Preuve[]) => { preuves.push(...l); } } as unknown as Store;
   globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => { const a = String(u instanceof Request ? u.url : u);
     if (a.includes("tavily")) { const q = JSON.parse(String(init?.body)).query; cherches.push(q); return Response.json({ results: web(q) }); }
     if (a.endsWith("/models")) return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
-    if (a.includes("chat/completions")) { envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: reponse } }] })}\n\ndata: [DONE]\n\n`); }
+    if (a.includes("chat/completions")) { envois.push(String(init?.body)); return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: String(init?.body).includes("Recherche d'Aura") ? apres : reponse } }] })}\n\ndata: [DONE]\n\n`); }
     return new Response("", { status: 404 }); }) as typeof fetch;
   try { const brut = await (await handleFiches(new Request("http://x", { method: "POST", headers: { Authorization: "Bearer ok" }, body: JSON.stringify({ message, ...(avant ? { conversation_id: "44444444-4444-4444-8444-444444444444" } : {}), tz: "Africa/Abidjan" }) }), { store: s, allowedOrigin: "*", fetchImpl: (async () => Response.json({ query: { search: [] } })) as unknown as typeof fetch })).text(); await new Promise((r) => setTimeout(r, 20)); return { brut, envois, cherches, preuves }; }
   finally { console.log = dit; globalThis.fetch = vrai; Deno.env.delete("GROQ_API_KEY"); Deno.env.delete("TAVILY_API_KEY"); resetCatalog(); }
@@ -70,4 +70,18 @@ Deno.test("parcours : « Connais tu atinkou ? » après une autre question cherc
 Deno.test("parcours : un nom absent de toutes les sources n'est ni nié ni deviné", async () => {
   const r = await poser("Connais tu zarbouli ?", () => [{ title: "Banque centrale", url: "https://fr.wikipedia.org/wiki/Banque_centrale", content: "Une banque centrale." }], "Je n'ai rien trouvé sur Zarbouli.");
   assert(r.cherches.length === 2, r.cherches.join(" | ")); assert(r.envois.some((e) => e.includes("Nom introuvable")) && !r.envois.some((e) => e.includes("Une banque centrale")));
+});
+Deno.test("parcours : Aura avoue ne pas savoir, alors elle cherche et réécrit avec la source", async () => {
+  let tour = 0; const pages = [1, 2, 3].map((n) => ({ title: "Centrale thermique Atinkou", url: `https://www.rfi.fr/a${n}`, content: "La centrale thermique Atinkou de Jacqueville, ex Ciprel 5, produit 390 MW." }));
+  const r = await poser("Centrale thermique atinkou ciprel 5", () => (tour++, pages), "Je ne connais pas cette centrale.", "Connais tu atinkou ?", "Atinkou est une centrale thermique à Jacqueville [1].");
+  assert(r.cherches.includes("Centrale thermique atinkou ciprel 5"), r.cherches.join(" | ")); assert(r.envois.some((e) => e.includes("Recherche d'Aura"))); assert(/event: replace[\s\S]*Atinkou est une centrale thermique/.test(r.brut) || /replace[\s\S]*Atinkou est une centrale/.test(r.brut), "la réponse trouvée remplace l'aveu");
+});
+Deno.test("parcours : « Cite les » cherche la liste demandée juste avant", async () => {
+  const r = await poser("Cite les", () => [{ title: "Liste des centrales de Côte d'Ivoire", url: "https://www.rfi.fr/l", content: "Azito, Ciprel, Soubré, Atinkou." }], "Azito, Ciprel, Soubré et Atinkou [1].", "Tu connais combien de centrale en cote d’ivoire ?");
+  assertEquals(r.cherches[0], "liste centrale cote ivoire"); assert(r.envois.some((e) => e.includes("Fait à vérifier")));
+});
+Deno.test("parcours : « Comment activer ton moteur de recherche ? » ne cherche rien et reçoit les faits exacts ; sans compte, rien n'est promis", async () => {
+  const r = await poser("Comment activer ton moteurs de recherche ?", () => [], "Je cherche moi-même.", "Connais tu atinkou ?");
+  assertEquals(r.cherches, []); assert(r.envois.some((e) => e.includes("n'en invente aucune")));
+  const m = await poser("Donc cette information tu dois la retenir", () => [], "D'accord, dans cette conversation.", "Connais tu atinkou ?"); assert(m.envois.some((e) => e.includes("Elle n'est pas connectée")));
 });

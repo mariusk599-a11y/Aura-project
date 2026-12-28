@@ -34,7 +34,7 @@ import { lireTables } from "../_shared/donnees.ts";
 import { chiffresLisibles, consigneRecalcul, consignePlan, lireControle, lirePlanTravail, resultatAbsent, messagesControle, messagesPlan, planDeCore, type Plan, pointsOublies } from "../_shared/noyau.ts";
 import { consigneComportement, CONSIGNE_FORME, formeImposee, temperature } from "../_shared/comportement.ts";
 import { cielDe, demandeMeteo, meteo, villeDite } from "../_shared/meteo.ts";
-import { consigneSoi, demandeAudio, homonymeDemande, demandeSurMoi, douteCapacite, parleDAura, prenomValable } from "../_shared/soi.ts";
+import { consigneSoi, demandeRetenir, demandeAudio, homonymeDemande, demandeSurMoi, douteCapacite, parleDAura, prenomValable } from "../_shared/soi.ts";
 import { consigneDejaFixe, consigneProjet, consignePasse, dejaFixe, motsSujet, sujetASoi, parleDuPasse, type Passe, periodeDite, rappelCourt } from "../_shared/memoire.ts";
 import { consigneSuite, demandeResume, estOuvert, inacheve, joindreSuite, patienter, pointDeReprise, toutLeFil } from "../_shared/suite.ts";
 import { consigneLocale, langueLocale, langueMessage, langueReponse, messageAttente, politesseSimple } from "../_shared/langue.ts";
@@ -62,7 +62,7 @@ import { CONSIGNE_EXPOSE, definitionDirecte, petitModele, presenterDefinition, q
 import { appelleSecours, reponseUrgence } from "../_shared/urgence.ts";
 import { lieuxAilleurs } from "../_shared/lieux.ts";
 import { avertirDemarche, CHANGEANT, CONSIGNE_SANTE, CREER_ENTREPRISE, CONSIGNE_DECISION, CONSIGNE_TITULAIRE, TITULAIRE, decisionPersonnelle, noteDePrudence, oeuvreCitee, SANS_SOURCE_OFFICIELLE, secoursPermis } from "../_shared/prudence.ts";
-import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetSeul, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
+import { etaitSourcee, aVerifier, consigneVerification, chercherDabord, sujetAVerifier, sujetSeul, aveuIgnorance, consigneTrouve, rechercheDuFil, surLeSujet, termes, sujetDuFil, CONSIGNE_WEB_COUPE, sujetNomme, actualiteUtile, fautChercher, sourcesUtiles } from "../_shared/recherche.ts";
 import { elementsDouteux } from "../_shared/relecture.ts";
 import { nomVrai } from "../_shared/nom_modele.ts";
 import { desaccord, direAccord, messagesAccord, resolu } from "../_shared/accord.ts";
@@ -1400,12 +1400,13 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const knowledgeQuestion = !locale && !questionPanne(body.message, echanges) && !(webInutile(body.message, intention, findLinks(body.message).length > 0) && !forteSansLien && !demarche) && (chercher || demarche || planWeb.length > 0) && !codeDemande && !modeleTrouve && (oeuvre || demarche || !raisonne && used !== "outil" && used !== "accueil" && used !== "traduction" && !used.startsWith("sante"));
     // Ce qui a pu changer depuis l'apprentissage du modèle : la page est ouverte, la date et l'origine sont regardées.
     const comprendre = !titulaire && !demarche && !oeuvre && seComprend(lisible), change = !comprendre && (titulaire || CHANGEANT.test(lisible) || aConfirmer(lisible)); let deRegle = false, noteNom = "", juges: (Juge & { n: number })[] = []; const textesWeb = new Map<number, string>();
-    const verification = codeDemande || locale || body.attachment_text || body.images?.length || findLinks(body.message).length ? null : aVerifier(body.message, echanges.some((m) => m.role === "assistant"));
+    const verification = codeDemande || locale || body.attachment_text || body.images?.length || findLinks(body.message).length ? null : aVerifier(body.message, echanges.some((m) => m.role === "assistant"), echanges.filter((m) => m.role === "user").map((m) => m.content));
     if (verification) console.log("aura-a-verifier", verification);
     // Une fiche de la bibliothèque ne dispense plus de chercher ce qu'Aura ne peut pas savoir de mémoire. À voix haute, la rapidité passe d'abord.
     const demandesAvant = echanges.filter((m) => m.role === "user").map((m) => m.content), dabord = !verification && !body.voice && !codeDemande && !locale && !raisonne && !presentation && !modeleTrouve && !body.attachment_text && !body.images?.length && !["detresse", "refus", "outil", "traduction"].includes(used) && !used.startsWith("sante") && chercherDabord(body.message);
     if (dabord) console.log("aura-cherche-dabord");
-    const sujetWeb = dabord ? sujetSeul(body.message) ?? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetAVerifier(prevQuery ?? lisible, verification, demandesAvant);
+    const sujetRepris = verification ? sujetAVerifier(body.message, verification, demandesAvant) : body.message;
+    const sujetWeb = dabord ? sujetSeul(body.message) ?? sujetDuFil(prevQuery ?? lisible, demandesAvant) : sujetRepris === body.message ? prevQuery ?? lisible : sujetRepris;
     if ((knowledgeQuestion && !comprendre || verification || dabord) && !officielles.length && webSearchAvailable() && (!body.voice || verification || titulaire || NEWS_QUESTION.test(body.message) || CHANGEANT.test(body.message)) && (verification || dabord || planWeb.length > 0 || oeuvre || demarche || titulaire || CHANGEANT.test(lisible) || sujetNomme(lisible) && !found.some((x) => x.type === "local") || needsWeb(lisible, found.some((s) => s.type === "local") && !answer.parSens))) {
       sse.send({ event: "state", data: { state: "searching" } });
       // Démarche administrative : la recherche vise d'abord les sites officiels des gouvernements du pays concerné.
@@ -1418,7 +1419,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         return r.ok ? (r.donnees as { resultats: WebHit[] }).resultats : [];
       };
       // Le plan écrit une recherche complète là où « et combien ça coûte ? » ne trouvait rien ; une seconde seulement pour une demande difficile.
-      const demandes = planWeb.length && !(dabord && sujetWeb !== (prevQuery ?? lisible)) ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
+      const demandes = planWeb.length && !((dabord || verification) && sujetWeb !== (prevQuery ?? lisible)) ? planWeb.slice(0, plan!.difficulte === 3 ? 2 : 1).map(viser) : [viser(sujetWeb)];
       const lots = await Promise.all(demandes.map(chercherWeb)), dejaVus = new Set<string>(found.filter((x) => x.type === "local").map((x) => x.url ?? ""));
       const trouves = lots.flat().filter((h) => !dejaVus.has(h.url) && Boolean(dejaVus.add(h.url)));
       // Une règle sans organisme officiel récent dans les résultats : une seconde recherche, limitée aux organismes reconnus.
@@ -1535,7 +1536,7 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
     const fixes = suivre ? dejaFixe(passees, body.message, { tz: fuseau, budget: body.voice ? 500 : 900 }) : [], noteFixe = consigneDejaFixe(fixes);
     const notePasse = dePasse && rappelPermis ? consignePasse(passees, { tz: fuseau, periode, mots: motsPasse, budget: body.voice ? 1800 : 3600 }) : "";
     const doute = sens?.action === "question";
-    const soi = notePasse || deSoi || doute || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : doute && !deSoi ? "tes capacités" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech, photos: true })].filter(Boolean).join("\n")
+    const soi = notePasse || deSoi || doute || dePasse || demandeAudio(body.message) ? [notePasse, consigneSoi(dePasse && !rappelPermis ? "ta mémoire" : doute && !deSoi ? "tes capacités" : body.message, { memoire: rappelPermis, oral: Boolean(body.voice), connu: Boolean(profile?.display_name || memories.length || rappel), admin: showTech, photos: true, invite: Boolean(user.is_anonymous) })].filter(Boolean).join("\n")
       : deMeteo && !temps ? (ville ? `[Météo : le relevé en direct pour « ${ville.replace(/[\[\]<>]/g, "")} » n'est pas disponible. Dis-le simplement, sans donner de température, et propose de vérifier le nom de la ville.]` : "[Météo : tu peux donner le temps en direct. Si la conversation ou les souvenirs indiquent la ville, propose-la ; sinon demande seulement la ville. Ne donne aucune température.]") : "";
     lap("profil");
     // Un site déjà en ligne, dont on parle ou pour lequel du code est demandé : rien ne s'invente sur ce que la personne a construit.
@@ -1627,6 +1628,30 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
           });
           out.text = c.texte; console.log("aura-raisonnement", JSON.stringify({ genre: pb.genre, exact: Boolean(exact), etat: c.etat, ms: Date.now() - t1 }));
           if (c.etat !== "non_controle") constats.push({ controle: "calculs", etat: c.etat === "corrige" ? "corrige" : c.etat === "doute" ? "reserve" : "ok" });
+        }
+        // Aura vient d'écrire qu'elle ne sait pas : elle cherche avant de le dire. Une demande, une seconde dans le pays si rien ne convient, puis une seule réécriture.
+        if (controlable && !fichier && !body.voice && !out.coupe && !locale && !raisonne && !noteNom && !webCoupe && out.provider !== "Aura" && !surMoi && !demandeRetenir(body.message) && !["detresse", "refus", "outil", "traduction"].includes(used) && !used.startsWith("sante") && webSearchAvailable() && aveuIgnorance(out.text)) {
+          const t1 = Date.now(), demande = rechercheDuFil(body.message, demandesAvant), lieu = paysConcerne(lisible, userTimeZone(body)), connues = new Set(found.map((x) => x.url)); let garde = false, vus = 0;
+          if (demande) {
+            sse.send({ event: "state", data: { state: "searching" } });
+            const lire = async (q: string) => { const r = await agir("chercher_web", { demande: q, max: 10 }, { delai: 6000 }); return r.ok ? (r.donnees as { resultats: WebHit[] }).resultats.filter((h) => !connues.has(h.url) && !estDictionnaire(h.url) && surLeSujet(demande, h)) : []; };
+            const pages = await lire(demande); for (const h of pages) connues.add(h.url);
+            if (pages.length < 2 && lieu && !termes(demande).some((x) => x.toLowerCase() === lieu.nom.toLowerCase())) pages.push(...await lire(`${demande} ${lieu.nom}`));
+            const bons = juger(pages, { message: demande, change: true, faible: lowTrust }).filter((h) => !aEcarter(h.classe)).slice(0, 6).map((h, k) => ({ ...h, n: found.length + 1 + k })); vus = bons.length;
+            if (bons.length && !sse.signal.aborted) {
+              const ouvertes = new Map<string, string>(), numero = (u: string) => bons.find((x) => x.url === u)?.n;
+              await Promise.all(aOuvrir(bons).map(async (h) => { const p = await pageParOutil(h.url, 30_000, 3000).catch(() => null), t = p && passage(sanitizeSourceText(p.text), demande); if (t) ouvertes.set(h.url, t); }));
+              const bloc = bons.map((h) => `[${h.n}]${etiquette(h, numero, true)} ${sanitizeSourceText(h.title)} (${h.url}${h.date ? `, ${h.date}` : ""}) : ${sanitizeSourceText(h.content).slice(0, 600)}${ouvertes.has(h.url) ? `\nPage ouverte à l'instant : ${ouvertes.get(h.url)}` : ""}`).join("\n");
+              const neuf = keepValidCitations(await hostedChat([...messages, { role: "assistant", content: out.text.slice(0, 3000) }, { role: "user", content: consigneTrouve(demande, bloc) }], () => {}, { ...reglages, secours: undefined, effort: "low", temperature: 0.1, timeoutMs: 16_000, deadlineMs: 16_000 }).then((x) => x.coupe ? "" : x.text).catch(() => ""), found.length + bons.length);
+              // Gardée seulement si elle s'appuie sur une source trouvée.
+              garde = neuf.trim().length > 20 && citees(neuf).some((n) => bons.some((h) => h.n === n));
+              if (garde) {
+                for (const h of bons) { preuves.noter({ url: h.url, titre: h.title, rang: h.classe.rang, raison: h.classe.raison, etat: "retenue", lue: ouvertes.has(h.url) }); found.push({ n: h.n, type: "web", title: h.title, url: h.url, publisher: new URL(h.url).hostname.replace(/^www\./, ""), snippet: h.content.slice(0, 240), date: h.date, trust: h.niveau === "faible" ? 1 : h.niveau === "officiel" ? 3 : 2 }); textesWeb.set(h.n, `${h.title} ${h.content} ${ouvertes.get(h.url) ?? ""} ${h.date ?? ""}`); juges.push(h); }
+                extracts = `${extracts}\n${bloc}`; out.text = neuf; cleReponse = null;
+              }
+            }
+          }
+          console.log("aura-ignorance", JSON.stringify({ cherche: Boolean(demande), sources: vus, garde, ms: Date.now() - t1 }));
         }
         if (controlable && !fichier) {
           // Aura Rewriter corrige ce que le Verifier a trouvé ; le Verifier repasse ensuite sur le texte entier et décide seul.

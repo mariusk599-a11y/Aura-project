@@ -1,5 +1,6 @@
 // Questions sur Aura elle-même : ce qu'elle sait faire, ses limites, sa mémoire, sa voix.
 // Constaté le 25/12/2026 : elle affirmait n'avoir « ni internet, ni voix, ni mémoire », et une recherche par mots répondait « Oui-Oui » à « quels sont tes frais ».
+import { parleDeRecherche } from "./recherche.ts";
 const mot = (s: string) => new RegExp(`(?<!\\p{L})(?:${s})(?!\\p{L})`, "iu");
 const SOI = mot("(?:tes|vos|ta|ton|votre) (?:propres? |vraies? |principa\\p{L}+ )?(?:capacit[ée]s?|lacunes?|limites?|freins?|interdits?|d[ée]fauts?|faiblesses?|forces?|points? (?:forts?|faibles?)|possibilit[ée]s|fonctionnalit[ée]s|fonctions|comp[ée]tences|m[ée]moire|voix)"
   + "|(?:que|qu['’]est[- ]ce que|quoi|ce que) (?:tu|vous) (?:sais|savez|peux|pouvez|ne (?:sais|peux) pas) faire|(?:tu|vous) (?:sais|savez|peux|pouvez) faire quoi|qu['’]est[- ]ce que tu (?:ne )?(?:fais|sais|peux)(?: pas| faire)?\\s*\\?"
@@ -21,7 +22,9 @@ const ORIGINE = [new RegExp(`(?<!\\p{L})(?<!(?:il|elle|on|qui|y|n['’]|l['’]|
 /** Une page web sur un autre « Aura » ne justifie un propriétaire que si la personne parle bien de cet autre Aura. */
 export const homonymeDemande = (m: string) => /(?<!\p{L})aura(?!\p{L})/iu.test(m) && !demandeOrigine(m);
 export const demandeOrigine = (m: string) => ORIGINE.some((r) => r.test(m));
-export const parleDAura = (m: string) => SOI.test(m) || douteCapacite(m) || demandeOrigine(m);
+/** « Tu dois la retenir », « n'oublie pas ça » : la réponse ne promet que ce qui sera vraiment gardé. */
+export const demandeRetenir = (m: string) => m.length < 400 && mot("(?:tu (?:dois|peux|vas|devrais) |peux[- ]tu )(?:\\p{L}+ )?(?:retenir|m[ée]moriser|t['’]en souvenir)|retiens[- ](?:le|la|les|bien|[çc]a|cela|cette|ce|que)|souviens[- ]toi (?:de|que|en)|(?:garde|gardes)(?: \\p{L}+){0,3} en m[ée]moire|n['’]oublie pas (?:[çc]a|cela|cette|que)").test(m);
+export const parleDAura = (m: string) => SOI.test(m) || parleDeRecherche(m) || demandeRetenir(m) || douteCapacite(m) || demandeOrigine(m);
 /** Constaté le 27/12/2026 : « Pourquoi tu ne peux pas afficher d'image ici ? », « tu peux bien le faire, vérifie » n'apportaient aucun fait : Aura devinait ses capacités. */
 const PEUX = "(?:(?:tu|vous) (?:ne |n['’])?(?:peux|peut|pouvez|sais|savez|arrives?|arrivez|refuses?|refusez|veux|as refus[ée]r?|avez refus[ée]r?|es capable|[êe]tes capables?)|(?:peux|sais|arrives|refuses)[- ]tu|(?:pouvez|savez|refusez)[- ]vous)";
 const CHOSE = "(?:images?|photos?|vid[ée]os?|films?|musiques?|chansons?|sch[ée]mas?|logos?|dessins?|pdf|word|powerpoint|pr[ée]sentations?|documents?|fichiers?|liens?|sites?|audios?|3d|e-?mails?|rappels?|t[âa]ches?|internet|recherches?)";
@@ -35,7 +38,7 @@ export const douteCapacite = (m: string) => m.length < 300 && CAPABLE.some((r) =
 export const prenomValable = (n: string | null | undefined): string | null => n && !/(?<!\p{L})(?:qwen|gpt|chatgpt|llama|mistral|gemini|claude|deepseek|groq)[\s-]*\d|(?<!\p{L})(?:qwen|gpt|chatgpt|llama|deepseek|aura)(?!\p{L})/iu.test(n) ? n : null;
 export const demandeAudio = (m: string) => AUDIO.test(m);
 
-export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Recherche de vraies photos branchée. */ photos?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
+export function consigneSoi(message: string, o: { memoire: boolean; oral?: boolean; connu?: boolean; /** Recherche de vraies photos branchée. */ photos?: boolean; /** Personne sans compte : rien n'est gardé d'une conversation à l'autre. */ invite?: boolean; /** Compte administrateur : il peut envoyer un e-mail après accord. */ admin?: boolean }): string {
   const out: string[] = [];
   if (demandeOrigine(message)) out.push(`[Qui est Aura, faits exacts : Aura, c'est toi, et c'est l'application où la personne t'écrit en ce moment. C'est un projet indépendant et gratuit, créé par son propre fondateur. Il n'appartient à aucune autre entreprise, aucun autre site ni aucun autre projet, et n'a ni « portail développeur » ni clé API publique. ${o.admin ? "La personne qui t'écrit dirige Aura : c'est son projet, dis-le-lui clairement si elle en doute." : "Tu ne connais pas l'identité du fondateur : ne la devine pas."} Tu t'appuies sur plusieurs modèles d'IA, choisis selon la demande, sans en nommer. D'autres choses dans le monde portent le nom « Aura » : elles n'ont aucun lien avec toi. Si tu as écrit autre chose plus haut dans la conversation, c'était faux : corrige-le en une phrase.]`);
   if (SOI.test(message) || douteCapacite(message)) {
@@ -56,6 +59,13 @@ export function consigneSoi(message: string, o: { memoire: boolean; oral?: boole
 - Vraies limites : tu ne ressens rien, tu n'agis pas hors de l'application ${o.admin ? "(ni appel, ni achat ; seule exception, pour cette personne qui administre Aura : tu envoies un e-mail après son accord, quand elle écrit « envoie un e-mail à… »)" : "(ni appel, ni envoi d'e-mail, ni achat)"}, tu n'entends pas ce qui se passe autour de la personne, tu ne peux pas alerter les secours, et tu peux te tromper.
 Réponds à ce qui est demandé, sans tout réciter. Si tu as dit l'inverse plus tôt, corrige-toi en une phrase.]`);
   }
+  if (parleDeRecherche(message)) out.push(`[La personne parle de tes recherches. Faits exacts, qui remplacent ce que tu aurais dit plus haut :
+- Tu cherches toi-même sur internet, en direct, sans bouton ni réglage. Ne dis jamais que tu n'as pas de moteur de recherche, ni que tu ne connais que ce que la personne t'envoie.
+- Si une recherche n'est pas partie, ou a ramené des pages à côté, c'est un défaut de ta part. Dis-le en une phrase, avec des excuses. Tu n'en connais pas la raison technique : n'en invente aucune.
+- Pour la demander à coup sûr, la personne écrit « Cherche sur internet : » suivi du sujet.
+- Tu ne cherches pas en arrière-plan : une recherche se fait pendant que tu réponds. Ne promets pas d'approfondir plus tard.
+Si des sources te sont données ici sur le sujet en cours, réponds d'abord avec elles.]`);
+  if (demandeRetenir(message)) out.push(`[La personne te demande de retenir quelque chose. ${o.invite ? "Elle n'est pas connectée : tu t'en serviras dans cette conversation seulement. Dis-le clairement, et précise qu'avec un compte tu pourras retrouver leurs conversations passées." : o.memoire ? "Cette conversation reste sur son compte, et tu pourras la retrouver quand elle en reparlera. Dis-le ainsi, sans promettre davantage." : "Elle a arrêté ta mémoire : tu t'en serviras dans cette conversation seulement, et elle la remet en marche dans le menu « Mémoire »."} Redis en une phrase ce qui est à retenir, seulement avec ce qui est établi dans la conversation : n'ajoute ni lieu, ni nom, ni date.]`);
   if (demandeSurMoi(message)) {
     out.push(o.memoire ? `[La personne demande ce que tu sais d'elle. Tu as une mémoire : ses conversations passées sur ce compte et ce qu'elle a accepté de garder. Ne dis jamais que tu n'as pas de mémoire, que chaque conversation repart de zéro ou que rien n'est enregistré.
 Réponds seulement avec ce qui t'est donné ici sur elle : prénom, souvenirs, conversations récentes. ${o.connu ? "Résume-le simplement, en quelques lignes." : "Ici, rien ne t'est encore donné : dis que tu ne sais encore rien d'elle sur ce compte, et que tu retiendras ce qu'elle te dira."} N'invente et ne devine rien. Termine en rappelant que le menu « Mémoire » permet de voir, d'effacer ou d'arrêter.]`

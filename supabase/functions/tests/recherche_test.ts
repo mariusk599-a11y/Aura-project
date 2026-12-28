@@ -2,7 +2,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { TITULAIRE } from "../_shared/prudence.ts";
 import { wikipediaLookup } from "../_shared/savoir.ts";
-import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme, sujetSeul } from "../_shared/recherche.ts";
+import { actualiteUtile, chercherDabord, fautChercher, sujetDuFil, sourcesUtiles, sujetNomme, sujetSeul, aVerifier, aveuIgnorance, parleDeRecherche, rechercheDuFil, relanceRecherche, sujetAVerifier, surLeSujet } from "../_shared/recherche.ts";
 import { faitPrecis } from "../aura-fiches/fiches.ts";
 
 const CONVERSATION = ["peux tu relevé un defis ?", "Peux-tu relever un défi ?", "J'ai un défi pour toi", "On joue ?", "tu aimes la musique ?", "Tu m'entends ?", "Est-ce que tu es là ?", "Peux-tu m'aider ?", "Tu connais une blague ?", "raconte une blague", "Raconte-moi une blague", "je suis fatigué ce soir", "tu peux garder un secret ?", "on parle de mon projet", "je cherche une idée de cadeau", "tu as une bonne mémoire", "je suis en colère contre mon patron", "tu préfères quel plat ?", "Je m'appelle Marius", "Moi c'est Marius Kone", "Aura, tu fais quoi ce soir ?", "tu penses quoi de l'amour ?", "Donne-moi ton avis", "je m'ennuie", "Ça te dit de discuter ?", "Pouvez-vous m'aider ?", "Tu dors parfois ?", "J'ai une question", "mon fils ne m'écoute plus", "tu peux être plus gentille ?"];
@@ -48,4 +48,23 @@ Deno.test("« Connais tu atinkou ? » : le nom seul est cherché, sans la questi
   for (const [m, s] of [["Connais tu atinkou ?", "atinkou"], ["connais-tu atinkou", "atinkou"], ["Atinkou tu connais ?", "Atinkou"], ["c'est quoi atinkou ?", "atinkou"], ["qui est drogba", "drogba"], ["Connais tu la centrale atinkou ?", "centrale atinkou"], ["Est-ce que tu connais eranov stp ?", "eranov"]]) { assert(chercherDabord(m), m); assertEquals(sujetSeul(m), s, m); }
   for (const m of ["Connais-tu son président ?", "Connais-tu Drogba ? Quel âge a-t-il ?", "Tu connais une blague ?", "Alors tu connais ?", "Est-ce que tu connais bien ?", "c'est quoi la photosynthèse", "Aura tu connais ?"]) assert(sujetSeul(m) === null || m.includes("photo"), m);
   for (const m of ["c'est quoi la photosynthèse", "c'est quoi un verbe", "Connais-tu une blague ?", "Connais-tu mon nom ?", "Connais-tu des jeux ?"]) assert(!chercherDabord(m), m);
+});
+Deno.test("une suite courte reprend le sujet du fil (28/12/2026)", () => {
+  const q = ["Salut mec", "Pas mal", "Tu connais combien de centrale en cote d’ivoire ?"];
+  for (const m of ["Cite les", "cite-les stp", "Donne la liste", "Lesquelles ?", "C’est toute les centrales que tu connais ?"]) { assertEquals(aVerifier(m, true, [...q, m]), "fait", m); assertEquals(sujetAVerifier(m, "fait", [...q, m]), "liste centrale cote ivoire", m); }
+  assertEquals(aVerifier("Cite les", true, ["Donne-moi des idées de cadeaux", "Cite les"]), null);
+  const r = rechercheDuFil("Non celui de jacqueville", ["Connais tu atinkou ?", "Centrale thermique atinkou ciprel 5"])!; for (const x of ["atinkou", "ciprel", "jacqueville"]) assert(r.includes(x), r);
+  assertEquals(rechercheDuFil("Centrale thermique atinkou ciprel 5", q), "Centrale thermique atinkou ciprel 5");
+  for (const m of ["Tu connais mon frère ?", "Écris une lettre à mon école", "je suis fatigué"]) assertEquals(rechercheDuFil(m, q), null, m);
+  assert(!surLeSujet("atinkou centrale thermique ciprel 5 jacqueville", { title: "Banque centrale", content: "Une banque centrale." }) && surLeSujet("atinkou centrale thermique ciprel 5 jacqueville", { title: "Atinkou", content: "La centrale thermique de Jacqueville." }));
+});
+Deno.test("aveu d'ignorance : reconnu, sans confondre avec une réponse ordinaire", () => {
+  for (const m of ["Je ne connais pas de centrale électrique nommée « Atinkou ».", "Je ne trouve pas d’information vérifiée sur une centrale.", "Je n'ai pas trouvé d'informations sur ce sujet.", "Je n’ai aucune information à ce sujet.", "I don't know this company."]) assert(aveuIgnorance(m), m);
+  for (const m of ["Atinkou est une centrale à gaz.", "Je connais bien ce sujet.", "Si vous ne trouvez pas la page, revenez à l'accueil.", "Je ne peux pas passer d'appel."]) assert(!aveuIgnorance(m), m);
+});
+Deno.test("parler de la recherche n'est pas une question à chercher", () => {
+  for (const m of ["Comment activer ton moteurs de recherche ?", "Tu devrais pourtant utiliser le moteur de recherche", "Où fais-tu tes recherches ?", "tu dois faire des recherches sur internet", "tu dois approfondir tes recherche dessus"]) { assert(parleDeRecherche(m) && !fautChercher(m, { forte: true }), m); }
+  assert(relanceRecherche("tu dois faire des recherches sur internet") && !relanceRecherche("Comment activer ton moteur de recherche ?"));
+  for (const m of ["Peux-tu faire des recherches sur le cacao ?", "Tu peux chercher les prix du riz ?", "Quel est le meilleur moteur de recherche ?", "Crée-moi un moteur de recherche pour ton site", "Tu peux faire une recherche sur internet sur le cacao ?"]) assert(!parleDeRecherche(m), m);
+  assert(chercherDabord("Cherche sur internet : atinkou")); assertEquals(sujetSeul("Cherche sur internet : atinkou"), "atinkou"); assertEquals(sujetSeul("fais des recherches sur internet sur le prix du cacao"), "le prix du cacao");
 });
