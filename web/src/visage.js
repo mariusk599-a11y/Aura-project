@@ -1,6 +1,9 @@
 // Visage d'Aura : applique l'apparence choisie dans la console. Les fonctions ne changent pas, seulement leur place à l'écran.
-import { apparence, choisie, estLaNuit, nomApparence } from './apparences.js';
+import { peindreAccueil, SOUS_TITRES } from './accueils.js';
+import { apparence, choisie, estLaNuit, nomApparence, personnel } from './apparences.js';
+import { enCadre } from './cadre.js';
 import { cielTemps, Decor, estNuit, estTemps, heureDe } from './decor.js';
+import { PAGES, variables } from './formats.js';
 import { esc } from './markdown.js';
 import { feuille } from './modeles.js';
 
@@ -8,11 +11,11 @@ const $ = (s, r = document) => r.querySelector(s);
 const lire = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const garder = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* stockage fermé */ } };
 const racine = document.documentElement;
-let actuel = apparence(), valeur = 'actuelle', decor = null, minuterie, options = {}, releve = null;
+let impose = null, cleActuelle = '', actuel = apparence(), valeur = 'actuelle', decor = null, minuterie, options = {}, releve = null;
 
 /** Essai lancé depuis la console : il ne se voit que dans ce navigateur, pendant 30 minutes. */
 function apercu() {
-  try { const a = JSON.parse(lire('aura-apercu')); return a && a.fin > Date.now() && typeof a.id === 'string' ? a : null; } catch { return null; }
+  try { const a = enCadre ? null : JSON.parse(lire('aura-apercu')); return a && a.fin > Date.now() && (typeof a.id === 'string' || personnel(a.id)) ? a : null; } catch { return null; }
 }
 const temps = () => (actuel.scene === 'meteo' ? releve?.temps ?? null : null);
 export const themeLibre = () => actuel.theme === 'choix';
@@ -21,16 +24,37 @@ export const apparenceSimple = () => actuel.id !== 'actuelle';
 function theme() {
   if (actuel.theme === 'heure') return cielTemps(heureDe(actuel.scene), temps()).clair ? 'light' : 'dark';
   if (actuel.theme !== 'choix') return actuel.theme;
+  if (impose) return impose;
   const v = lire('aura-theme'); return v === 'light' || v === 'dark' ? v : actuel.defaut;
 }
-function couleurs() {
-  const t = theme(); options.setTheme(t); garder('aura-apparence-theme', t);
+/** Format de l'Atelier : ses couleurs et ses réglages deviennent des variables et des attributs, lus par style.css. */
+let posees = [];
+function teinter(sombre) {
+  const r = actuel.reglages, v = r ? variables(r, sombre) : {};
+  for (const k of posees) if (!(k in v)) racine.style.removeProperty(k);
+  for (const [k, x] of Object.entries(v)) racine.style.setProperty(k, x);
+  posees = Object.keys(v); if (!enCadre && !apercu()) garder('aura-apparence-style', r ? Object.entries(v).map(([k, x]) => `${k}:${x}`).join(';') : null);
+}
+function disposer() {
+  const r = actuel.reglages, d = racine.dataset, poser = (k, v) => { v ? d[k] = v : delete d[k]; };
+  poser('format', r && actuel.id); for (const k of ['police', 'taille', 'trait', 'coins', 'espace', 'animation', 'menu']) poser(`f${k[0].toUpperCase()}${k.slice(1)}`, r?.[k]);
+  poser('accueil', r?.pages.accueil); poser('discussion', r?.pages.discussion);
+  poser('travail', actuel.id.startsWith('etabli') || r?.pages.creation === 'part' ? 'part' : null);
+  peindreAccueil(r?.pages.accueil ?? null); dispatchEvent(new Event('aura-disposition'));
+}
+/** Présentation d'une page du menu : « cote » laisse la discussion visible. */
+export const presentation = (panneau) => { const g = PAGES.find((x) => x.panneaux?.includes(panneau)); return (g && actuel.reglages?.pages[g.id]) || 'pleine'; };
+/** Aperçu dans la console : un format et une lumière, sans rien enregistrer. */
+export function montrer(v, t) { impose = t === 'dark' ? 'dark' : 'light'; appliquer(v); }
+
+export function couleurs() {
+  const t = theme(); options.setTheme(t); if (!enCadre) garder('aura-apparence-theme', t); teinter(t === 'dark');
   if (actuel.scene && !estNuit(actuel.scene)) {
     const s = cielTemps(heureDe(actuel.scene), temps()), css = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(' ')})`;
     racine.style.setProperty('--fond', css(s.bas)); racine.style.setProperty('--fond-haut', css(s.haut)); racine.style.setProperty('--fond-milieu', css(s.milieu));
   } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
   const h = new Date().getHours(), soir = h >= 18 || h < 4;
-  $('#accueilSub').textContent = actuel.id === 'epure' ? 'Comment puis-je vous aider ?' : estNuit(actuel.scene) ? 'Je vous écoute' : 'Que voulez-vous faire ?';
+  $('#accueilSub').textContent = actuel.reglages ? SOUS_TITRES[actuel.reglages.pages.accueil] : actuel.id === 'epure' ? 'Comment puis-je vous aider ?' : estNuit(actuel.scene) ? 'Je vous écoute' : 'Que voulez-vous faire ?';
   if (actuel.scene) $('#helloWord').textContent = soir || (estNuit(actuel.scene) && actuel.id !== 'obsidienne') ? 'Bonsoir' : 'Bonjour';
 }
 function animer() {
@@ -65,17 +89,17 @@ function choisirVille() {
 }
 
 export function appliquer(id) {
-  valeur = typeof id === 'string' ? id : 'actuelle';
+  valeur = typeof id === 'string' || personnel(id) ? id : 'actuelle';
   const essai = apercu(), a = choisie(essai?.id ?? valeur, essai?.nuit ?? estLaNuit());
-  if (!essai) { garder('aura-apparence', a.id); garder('aura-apparence-valeur', valeur); }
-  const change = a.id !== actuel.id || !racine.dataset.apparence; actuel = a;
+  if (!essai && !enCadre) { garder('aura-apparence', a.id); garder('aura-apparence-valeur', personnel(valeur) ? JSON.stringify(valeur) : valeur); }
+  const cle = JSON.stringify([a.id, a.reglages]), change = cle !== cleActuelle || !racine.dataset.apparence; cleActuelle = cle; actuel = a;
   racine.dataset.apparence = a.id; racine.dataset.famille = a.scene ? (estNuit(a.scene) ? 'nuit' : 'ciel') : 'simple'; racine.classList.toggle('neuf', a.id !== 'actuelle');
-  couleurs(); if (change) animer();
+  couleurs(); if (change) { disposer(); animer(); }
   if (change) actualiserMeteo();
   options.moteur?.taire(a.id !== 'actuelle');
   if (essai && !$('#apercuBarre')) {
     const b = document.createElement('div'); b.id = 'apercuBarre'; b.className = 'apercu-barre'; b.setAttribute('role', 'status');
-    b.innerHTML = `<span>Essai : <strong>${esc(nomApparence(essai.id))}</strong>. Vous seul le voyez.</span>${essai.id.includes('+') ? `<button type="button" class="btn small" data-moment>${(essai.nuit ?? estLaNuit()) ? 'Voir le jour' : 'Voir la nuit'}</button>` : ''}<button type="button" class="btn small" data-quitter>Quitter l’essai</button>`;
+    b.innerHTML = `<span>Essai : <strong>${esc(nomApparence(essai.id))}</strong>. Vous seul le voyez.</span>${String(essai.id).includes('+') ? `<button type="button" class="btn small" data-moment>${(essai.nuit ?? estLaNuit()) ? 'Voir le jour' : 'Voir la nuit'}</button>` : ''}<button type="button" class="btn small" data-quitter>Quitter l’essai</button>`;
     const m = b.querySelector('[data-moment]'); if (m) m.onclick = () => { garder('aura-apercu', JSON.stringify({ ...essai, nuit: !(essai.nuit ?? estLaNuit()) })); location.reload(); };
     b.querySelector('[data-quitter]').onclick = () => { garder('aura-apercu', null); location.reload(); };
     $('.topbar').after(b);
@@ -127,7 +151,8 @@ function ouvrirOutils() {
 }
 
 export function preparerVisage(o) {
-  options = o; appliquer(lire('aura-apparence-valeur') ?? 'actuelle');
+  options = o; const v = lire('aura-apparence-valeur') ?? 'actuelle'; let garde = v; if (v.startsWith('{')) try { garde = JSON.parse(v); } catch { garde = 'actuelle'; }
+  appliquer(garde);
   $('#plusBtn').onclick = ouvrirPlus;
   const b = $('#outilsBtn'), zone = $('#drawer .drawer-actions');
   b.onclick = () => { const v = zone.classList.toggle('ouvert'); b.setAttribute('aria-expanded', String(v)); };
@@ -139,7 +164,7 @@ export function preparerVisage(o) {
   $('#accueilMeteo').onclick = choisirVille; setInterval(() => { if (!document.hidden) actualiserMeteo(); }, 600_000);
   setInterval(surveiller, 300);
   clearInterval(minuterie); minuterie = setInterval(() => {
-    if (valeur.includes('+') && choisie(valeur).id !== actuel.id && !apercu() && !$('#welcome').hidden) appliquer(valeur);   // le jour se lève ou la nuit tombe : jamais au milieu d'une conversation
+    if (String(valeur).includes('+') && choisie(valeur).id !== actuel.id && !apercu() && !$('#welcome').hidden) appliquer(valeur);   // le jour se lève ou la nuit tombe : jamais au milieu d'une conversation
     else if (actuel.theme === 'heure') couleurs();
   }, 60_000);
 }

@@ -81,7 +81,7 @@ if (!process.env.AURA_OUT) {
   const ajs = await build({ entryPoints: ['web/admin/admin.js'], bundle: true, minify: true, format: 'esm', target: 'es2020', write: false, legalComments: 'none', charset: 'utf8' });
   const acss = readFileSync('web/src/style.css', 'utf8') + '\n' + readFileSync('web/admin/admin.css', 'utf8');
   const acssMin = (await build({ stdin: { contents: acss, loader: 'css' }, minify: true, write: false })).outputFiles[0].text;
-  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'none'");
+  const adminCsp = csp.replace("frame-src 'self' about: data: blob:", "frame-src 'self'");
   const ahtml = readFileSync('web/admin/index.html', 'utf8')
     .replace('<!--CSP-->', `<meta http-equiv="Content-Security-Policy" content="${adminCsp}">\n<meta name="referrer" content="no-referrer">`)
     .replace('/*CSS*/', () => acssMin)

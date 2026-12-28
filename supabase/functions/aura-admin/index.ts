@@ -23,6 +23,7 @@ import { lireDuSite, resoudre } from "../_shared/audit.ts";
 import { SITE } from "../_shared/courriel.ts";
 import { GROUPES } from "../_shared/metiers_revue.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
+import { Apparence, Brouillon, garder as garderFormat, lireFormats } from "../_shared/formats.ts";
 import { verifierEtEnregistrer } from "../_shared/sante.ts";
 import { adminClient } from "../_shared/store.ts";
 import { raisonEssai, catalogueEnDirect, CLE_MODELES, ListeModeles, lireModeles } from "../_shared/modeles_ligne.ts";
@@ -505,18 +506,32 @@ Deno.serve(async (req) => {
       case "apparence_lire": {
         const rows = must(await db.from("app_settings").select("key,value").in("key", ["apparence", "apparences_precedentes"])) as { key: string; value: unknown }[];
         const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-        return json({ actuelle: typeof v.apparence === "string" ? v.apparence : "actuelle", precedentes: Array.isArray(v.apparences_precedentes) ? v.apparences_precedentes : [] }, 200, cors);
+        return json({ actuelle: v.apparence || "actuelle", precedentes: Array.isArray(v.apparences_precedentes) ? v.apparences_precedentes : [] }, 200, cors);
       }
       case "apparence_appliquer": {
-        const id = z.string().regex(/^[a-z0-9-]{1,30}(\+[a-z0-9-]{1,30})?$/).parse(body.id);
+        const id = Apparence.parse(body.id);
         const rows = must(await db.from("app_settings").select("key,value").in("key", ["apparence", "apparences_precedentes"])) as { key: string; value: unknown }[];
         const v = Object.fromEntries(rows.map((r) => [r.key, r.value]));
-        const avant = typeof v.apparence === "string" ? v.apparence : "actuelle", now = new Date().toISOString();
+        const avant = v.apparence || "actuelle", now = new Date().toISOString();
         const liste = Array.isArray(v.apparences_precedentes) ? v.apparences_precedentes : [];
-        const precedentes = avant === id ? liste : [{ id: avant, jusqu_au: now }, ...liste].slice(0, 20);
+        const precedentes = JSON.stringify(Apparence.safeParse(avant).data) === JSON.stringify(id) ? liste : [{ id: avant, jusqu_au: now }, ...liste].slice(0, 20);
         must(await db.from("app_settings").upsert([{ key: "apparence", value: id }, { key: "apparences_precedentes", value: precedentes }].map((r) => ({ ...r, updated_at: now, updated_by: user.id }))));
         await log(user.id, "apparence", { avant, apres: id });
         return json({ actuelle: id, precedentes }, 200, cors);
+      }
+      // Atelier des formats : les brouillons sont privés (clé absente de la règle de lecture publique). Rien ici ne change le site.
+      case "formats_lire": {
+        const row = must(await db.from("app_settings").select("value").eq("key", "apparence_formats").maybeSingle()) as { value: unknown } | null;
+        return json({ formats: lireFormats(row?.value) }, 200, cors);
+      }
+      case "formats_garder":
+      case "formats_effacer": {
+        const row = must(await db.from("app_settings").select("value").eq("key", "apparence_formats").maybeSingle()) as { value: unknown } | null, now = new Date().toISOString();
+        const avant = lireFormats(row?.value), b = body.action === "formats_garder" ? Brouillon.parse(body.format) : null, cle = b?.cle ?? z.string().max(40).parse(body.cle);
+        const formats = b ? garderFormat(avant, b, now) : avant.filter((x) => x.cle !== cle);
+        must(await db.from("app_settings").upsert({ key: "apparence_formats", value: formats, updated_at: now, updated_by: user.id }));
+        await log(user.id, String(body.action), { cle, nom: b?.nom ?? avant.find((x) => x.cle === cle)?.nom ?? null });
+        return json({ formats }, 200, cors);
       }
 
       // ----- Modèles du sélecteur du site -----

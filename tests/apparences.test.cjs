@@ -6,7 +6,7 @@ let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; c
 const user = { id: '1', email: null, is_anonymous: true, aud: 'authenticated', role: 'authenticated', user_metadata: {} };
 const PORT = Number(process.env.PORT) || 4271;
 srv.listen(PORT, async () => {
-  const { APPARENCES } = await import('../web/src/apparences.js');
+  const { APPARENCES } = await import('../web/src/apparences.js'); const { format: formatDe } = await import('../web/src/formats.js');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const ouvrir = async (id, vue = { width: 360, height: 740 }, init) => {
     const ctx = await b.newContext({ viewport: vue, permissions: ['microphone'], hasTouch: vue.width < 700 }), p = await ctx.newPage(), errors = [], recus = []; p.setDefaultTimeout(15000);
@@ -59,7 +59,7 @@ srv.listen(PORT, async () => {
     } catch (e) { check(false, `${a.nom} : ${e.message.split('\n').slice(0, 4).join(' ')}${errors[0] ? ` | ${errors[0]}` : ''}`); }
     await ctx.close();
     if (a.id === 'obsidienne') for (const [w, h] of [[360, 640], [412, 915]]) { const q = await ouvrir(a.id, { width: w, height: h }), l = q.p.locator('#welcome .cap:visible'); check(await l.count() === 4 && !(await vus(q.p, ['#hello', ...['image', 'ecrit', 'apprendre', 'document'].map((k) => `#welcome [data-cap="${k}"]`)])).length, `${a.nom} : quatre raccourcis entiers en ${w} × ${h}`); await q.p.click('#welcome [data-cap="apprendre"]'); check(await q.p.isVisible('#sheet'), `${a.nom} : un raccourci ouvre le vrai outil`); await q.ctx.close(); }
-    const o = await ouvrir(a.id, { width: 1280, height: 760 }); const abs = await vus(o.p, ['#newChatBtn', '#input', '#micBtn', '#oralBtn', '#drawer', neuf ? '#plusBtn' : '#attachBtn']); check(!abs.length && !(await large(o.p)) && !o.errors.length, `${a.nom} : ordinateur${abs.length ? ` (${abs})` : ''}`); await o.ctx.close();
+    const o = await ouvrir(a.id, { width: 1280, height: 760 }); const abs = await vus(o.p, ['#newChatBtn', '#input', '#micBtn', '#oralBtn', formatDe(a.id)?.reglages.menu === 'ferme' ? '#menuBtn' : '#drawer', neuf ? '#plusBtn' : '#attachBtn']); check(!abs.length && !(await large(o.p)) && !o.errors.length, `${a.nom} : ordinateur${abs.length ? ` (${abs})` : ''}`); await o.ctx.close();
   };
   try {
     const seul = process.argv[2], file = APPARENCES.filter((a) => !seul || a.id === seul);

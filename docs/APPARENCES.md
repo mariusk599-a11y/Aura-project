@@ -14,3 +14,15 @@
 - **Météo réelle** : `meteo`, ciel qui suit l'heure, avec nuages, grisaille, pluie, neige, brouillard ou orage. La ville vient du fuseau horaire de l'appareil ou du choix de la personne (`localStorage.aura-ville`) ; jamais de GPS. Relevé : `aura-fiches` `{ meteo: ville }` → `cielDe` (`_shared/meteo.ts`, Open-Meteo, 20 min gardées par ville sur le serveur, 25 min sur l'appareil). Sans relevé, le ciel suit seulement l'heure. Open-Meteo est gratuit pour un usage non commercial : à revoir avant une offre payante.
 - **L'Établi** (`etabli` crème, `etabli-gris`) : `web/src/etabli.js`. Mêmes couleurs dans la console. Le travail choisi reste dans sa réponse (même élément, mêmes boutons) et s'affiche à part par position fixe : en haut sur téléphone, à droite sur grand écran. Nouveau type de travail = une ligne dans `TRAVAUX`.
 - **Modèles retirés** : `nuages`, `aube`, `ciel` (28 décembre 2026). Un ancien choix enregistré ouvre `meteo` (`RETIRES` dans `apparences.js`).
+
+## Atelier des formats
+
+Console, rubrique « Atelier des formats » (`web/admin/atelier.js`). Il règle la présentation d'Aura, jamais ses réponses.
+
+- **Recettes** : `web/src/formats.js`. Un modèle = une ligne dans `FORMATS` (accueil, discussion, pages, couleurs, réglages) et sa miniature dans `web/assets/apparences`. `etat` : `disponible`, `experimentation` ou `preparation` ; seuls les disponibles peuvent être appliqués.
+- **Accueils** : `web/src/accueils.js`. Chaque bouton relaie un vrai bouton d'Aura.
+- **Pages** : une présentation de plus = une ligne dans `PAGES`, son dessin, et le même nom dans `supabase/functions/_shared/formats.ts` (vérifié par `formats_test.ts`).
+- **Brouillon** : clé `apparence_formats` de `app_settings`, absente de la règle de lecture publique. Les 15 dernières versions restent disponibles.
+- **Essai** : ce navigateur seulement, 30 minutes. L'aperçu de la console est la vraie page dans un cadre (`web/src/cadre.js`), avec des données d'exemple et sans connexion.
+- **Publication** : clé `apparence`, après confirmation. Un format personnalisé est publié avec tous ses réglages ; les 20 publications précédentes peuvent être remises.
+- **Retour à une ancienne version du code** : remettre d'abord un modèle simple en ligne, car l'ancien site ne sait pas lire un format personnalisé (il montre alors l'apparence d'origine).

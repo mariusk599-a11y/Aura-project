@@ -2,7 +2,7 @@
 <html lang="fr" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<script>/* thème choisi appliqué avant le premier affichage : pas d’éclair blanc */try{var d=document.documentElement,a=localStorage.getItem("aura-apparence");if(a&&a!=="actuelle"){d.dataset.apparence=a;d.classList.add("neuf");d.dataset.theme=localStorage.getItem("aura-apparence-theme")||"dark"}else if(localStorage.getItem("aura-theme")==="light")d.dataset.theme="light"}catch(e){}</script>
+<script>/* thème choisi appliqué avant le premier affichage : pas d’éclair blanc */try{var d=document.documentElement,a=localStorage.getItem("aura-apparence");if(a&&a!=="actuelle"){d.dataset.apparence=a;d.classList.add("neuf");d.dataset.theme=localStorage.getItem("aura-apparence-theme")||"dark";var s=localStorage.getItem("aura-apparence-style");if(s&&/^[-:;#a-z0-9]+$/i.test(s))d.style.cssText=s}else if(localStorage.getItem("aura-theme")==="light")d.dataset.theme="light"}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <!--CSP-->
 <title>Aura — assistant IA gratuit en français, avec ses sources</title>
@@ -67,6 +67,7 @@
 
   <button type="button" id="basBtn" class="bas-btn" aria-label="Aller en bas de la conversation" title="Aller en bas" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
   <footer class="dock">
+    <ol id="etapes" class="etapes" aria-label="Étapes du travail d’Aura" hidden></ol>
     <div id="suggestion" class="suggestion" hidden></div>
     <div id="contextRow" class="context-row" hidden></div>
     <div id="roleChip" class="role-chip" hidden></div>

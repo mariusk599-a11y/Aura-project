@@ -12,7 +12,7 @@ const TRAVAUX = [
   ['.table-wrap', () => 'Tableau'],
 ];
 const QUOI = TRAVAUX.map(([s]) => s).join(','), nom = (e) => TRAVAUX.find(([s]) => e.matches(s))[1](e).trim().slice(0, 80);
-const $ = (s) => document.querySelector(s), app = () => $('#app'), actif = () => document.documentElement.dataset.apparence?.startsWith('etabli');
+const $ = (s) => document.querySelector(s), app = () => $('#app'), actif = () => document.documentElement.dataset.travail === 'part';
 const MIN = 22, MAX = 68, borner = (v) => Math.min(MAX, Math.max(MIN, Math.round(v)));
 let choisi = null, range = false, connus = new Set(), prevu = 0, panneau;
 
@@ -68,6 +68,6 @@ export function preparerEtabli() {
   $('#messages').addEventListener('click', (e) => { const b = e.target.closest('[data-etabli]'); if (!b) return; e.stopPropagation(); const t = travaux()[b.dataset.etabli]; if (b.getAttribute('aria-pressed') === 'true') { range = true; maj(); t.scrollIntoView({ block: 'nearest' }); } else if (t) aller(t); });
   new ResizeObserver(placer).observe($('#etabliZone')); addEventListener('resize', placer);
   new MutationObserver(demander).observe($('#messages'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-  new MutationObserver(demander).observe(document.documentElement, { attributes: true, attributeFilter: ['data-apparence'] });
+  new MutationObserver(demander).observe(document.documentElement, { attributes: true, attributeFilter: ['data-travail'] });
   maj();
 }

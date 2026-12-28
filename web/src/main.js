@@ -11,7 +11,9 @@ import { afficher, fabriquer, versObj, versStl } from './creer/objet3d.js';
 import { lire, versMidi, versWav } from './creer/musique.js';
 import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from './essai.js';
 import { AuraEngine } from './aura-engine.js';
-import { appliquer, demanderApparence, preparerVisage, themeLibre } from './visage.js';
+import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
+import { etape, preparerAccueils } from './accueils.js';
+import { enCadre, exemple, suivreConsole } from './cadre.js';
 import { preparerEtabli } from './etabli.js';
 import { apercuFichier, deballer, lireFichier, renderMarkdown, speakable, esc } from './markdown.js';
 import { renderDocument } from './document/outil.js';
@@ -111,11 +113,12 @@ async function boot() {
 
   renderModes(); renderExamples(); animateWelcome(); bindUi();
   preparerEtabli();
+  preparerAccueils({ ecrire: (t) => { const c = $('#input'); if (t) { c.value = t; autosize(); } c.focus(); c.setSelectionRange(c.value.length, c.value.length); } });
   preparerVisage({ setTheme, moteur: engine, meteo: async (v) => { for (let i = 0; i < 40 && !S.backend?.meteo; i++) await new Promise((r) => setTimeout(r, 250)); return S.backend?.meteo?.(v) ?? null; } });
   // Première visite : l'accueil attend un court instant le visage choisi, pour ne pas changer sous les yeux de la personne.
   const premiere = !localStorage.getItem('aura-apparence-vue'), montrer = () => document.documentElement.classList.remove('visage-attente');
-  if (premiere && (window.AURA_CONFIG || {}).supabaseUrl) { document.documentElement.classList.add('visage-attente'); setTimeout(montrer, 900); }
-  demanderApparence(window.AURA_CONFIG || {}).then((v) => { if (v !== undefined) { appliquer(v); localStorage.setItem('aura-apparence-vue', '1'); } }).finally(montrer);
+  if (premiere && !enCadre && (window.AURA_CONFIG || {}).supabaseUrl) { document.documentElement.classList.add('visage-attente'); setTimeout(montrer, 900); }
+  if (!enCadre) demanderApparence(window.AURA_CONFIG || {}).then((v) => { if (v !== undefined) { appliquer(v); localStorage.setItem('aura-apparence-vue', '1'); } }).finally(montrer);
   setTimeout(announceOffers, 2500);
   if (location.hash === '#desabonne') { history.replaceState(null, '', location.pathname + location.search); S.profile.email_digest = false; setTimeout(() => toast('C’est fait : vous ne recevrez plus le résumé du matin par e-mail.'), 800); }
   surveillerDefilement();
@@ -124,7 +127,7 @@ async function boot() {
   new ResizeObserver(([e]) => { const t = $('#thread'), bas = t.scrollHeight - t.scrollTop - t.clientHeight < 60; document.documentElement.style.setProperty('--dock-h', `${Math.ceil(e.contentRect.height + 16)}px`); if (bas && !$('#messages').hidden) t.scrollTo({ top: t.scrollHeight, behavior: 'instant' }); }).observe($('.dock'));
   const cfg = window.AURA_CONFIG || {};
   try {
-    S.backend = cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
+    S.backend = enCadre ? exemple() : cfg.supabaseUrl && cfg.supabaseKey && navigator.onLine !== false ? new RemoteBackend(cfg) : new LocalBackend();
     const hideLink = new URLSearchParams(location.search).has('token_hash') ? splash('01-redirection', 'Connexion à votre espace…') : () => {};
     try { ({ user: S.user } = await S.backend.init()); } finally { setTimeout(hideLink, 700); }
   } catch (e) {
@@ -144,6 +147,7 @@ async function boot() {
   if (document.body.classList.contains('pinned')) refreshDrawer();   // ordinateur : conversations récentes dans la barre latérale
   if (S.profile.display_name) $('#helloName').textContent = `, ${S.profile.display_name}`;
   await Promise.all([refreshBalance(), refreshDrawer()]);
+  if (enCadre) return suivreConsole({ montrer: montrerFormat, ouvrir: async (vue) => { if (vue === S.vueCadre) return; S.vueCadre = vue; closeSheet(); if (vue === 'accueil') newConversation(); else { await loadConversation('ex1'); if (vue === 'page') openPanel('projects'); } document.activeElement?.blur(); } });
   checkPaymentReturn();
   // IA locale déjà téléchargée : rechargée en arrière-plan depuis le cache du navigateur.
   if (localAiAllowed() && LocalAI.saved() === 'standard' && LocalAI.available()) activateLocalAI('standard', true);
@@ -387,8 +391,9 @@ function bindUi() {
   });
   // Ordinateur : barre latérale toujours visible, outils en pages.
   const wide = matchMedia('(min-width: 1024px)');
-  const applyLayout = () => { document.body.classList.toggle('pinned', wide.matches); if (wide.matches) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
+  const applyLayout = () => { const fixe = wide.matches && document.documentElement.dataset.fMenu !== 'ferme'; document.body.classList.toggle('pinned', fixe); if (fixe) { $('#drawer').hidden = false; $('#scrim').hidden = true; if (S.backend) refreshDrawer(); } else if (!$('#drawer').hidden) closeDrawer(true); };
   wide.addEventListener('change', applyLayout); applyLayout();
+  addEventListener('aura-disposition', () => { if (pinned() !== (wide.matches && document.documentElement.dataset.fMenu !== 'ferme')) applyLayout(); });
   $('#messages').addEventListener('click', onMessageClick);
   // Copie simple : un appui sur le texte d'un message le copie. Un appui long garde la sélection du téléphone ; liens, boutons, images et code gardent leur rôle.
   let choisi = false;
@@ -475,10 +480,10 @@ function newConversation() {
   document.querySelector('.tools')?.removeAttribute('open');
   $('#input').placeholder = 'Demandez à Aura…';
   $('#messages').innerHTML = ''; $('#welcome').hidden = false; $('#suggestion').hidden = true; $('#partagerConvBtn').hidden = true; document.body.classList.remove('en-conversation');
-  paintRole(null); renderContext(); setAura('idle'); $('#input').focus();
+  paintRole(null); renderContext(); setAura('idle'); etape(null); $('#input').focus();
 }
 async function loadConversation(id) {
-  stopStreaming(); speaker.stop();
+  stopStreaming(); speaker.stop(); etape(null);
   try {
     const msgs = await S.backend.messages(id);
     S.pieces = []; S.contexte = null; S.medias = []; renderContext();
@@ -692,7 +697,7 @@ async function send() {
   renderContext();
   S.lastFailed = null;
   const st = { li, text: '', sources: [], pending: false, payload };
-  S.streaming = st; setAura('thinking');
+  S.streaming = st; setAura('thinking'); etape('debut');
   $('#sendBtn').classList.add('stop'); $('#sendBtn').setAttribute('aria-label', 'Arrêter la réponse');
   $('#sendBtn').innerHTML = ICON.stop;
   const paint = () => { st.pending = false; if (S.streaming !== st) return; fillAssistant(li, st.text, null, false); if (defil.suivre) allerEnBas(); else majBasBtn(); };
@@ -706,7 +711,7 @@ async function send() {
   }
   st.abort = S.backend.ask(payload, (ev, data) => {
     if (S.streaming !== st) return;
-    if (ev === 'state') setAura(data.state);
+    if (ev === 'state') { setAura(data.state); etape(data.state); }
     else if (ev === 'sources') { st.sources = data; renderSources(li, data); }
     else if (ev === 'notice') li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice">${esc(data.text)}</p>`);
     else if (ev === 'delta') { st.text += data.text; S.oral?.onPartiel?.(st.text); engine.impulse(0.03); if (!st.pending) { st.pending = true; requestAnimationFrame(paint); } }
@@ -771,7 +776,7 @@ function testerReponse(li, question) {
   testerCode(li, i).catch(() => {});
 }
 async function finish(st, data) {
-  const li = st.li;
+  const li = st.li; etape('fin', st.sources?.length);
   li.dataset.id = data.message_id ?? '';
   if (data.conversation_id && data.conversation_id !== S.conversationId) { S.conversationId = data.conversation_id; refreshDrawer(); }
   li._neuf = true; fillAssistant(li, data.text ?? st.text, null, true); li._neuf = false;
@@ -853,7 +858,7 @@ async function activateLocalAI(model, silent = false) {
 }
 
 function fail(st, data) {
-  const li = st.li;
+  const li = st.li; etape('arret');
   if (st.text) fillAssistant(li, st.text, null, true); else li.querySelector('.body').innerHTML = '';
   li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice error">${esc(data.message ?? 'Erreur.')}</p>${data.code !== 'refus' ? `<div class="msg-actions"><button type="button" data-act="retry">${ICON.retry}<span>Réessayer</span></button>${data.code === 'credits' ? '<button type="button" data-panel="credits">Recharger</button>' : ''}</div>` : ''}`);
   S.lastFailed = st.payload;
@@ -864,7 +869,7 @@ function fail(st, data) {
 }
 function stopStreaming() {
   const st = S.streaming; if (!st) return;
-  st.abort?.();
+  st.abort?.(); etape('arret');
   fillAssistant(st.li, st.text || '*Réponse arrêtée.*', null, true);
   resetSend(); setAura('idle');
 }
@@ -1108,6 +1113,7 @@ async function openVersionReview(li) {
 
 // ------------------------------------------------------------------ Panneaux
 async function openPanel(name, fichiers = null, options = {}) {
+  $('#sheet').dataset.mode = presentation(name);
   markPanel(name); markTab({ files: 'files', settings: 'settings' }[name] ?? (name ? 'tools' : 'chat'));
   try {
     if (name === 'workshop') return renderWorkshop(openSheet('Atelier', '<p class="muted">Chargement…</p>', { wide: true }));
@@ -1447,7 +1453,7 @@ function renderSettings(body) {
     ${remote && !realAdmin() ? '<p><button type="button" class="linklike" data-compte-supprimer>Supprimer mon compte</button></p>' : ''}`;
   body.querySelector('[data-ia-on]')?.addEventListener('click', () => { const m = 'standard'; activateLocalAI(m); });
   body.querySelector('[data-ia-off]')?.addEventListener('click', (e) => { localAI.unload(); LocalAI.forget(); e.target.hidden = true; $('#iaStatus').textContent = 'Désactivée. Le modèle reste dans le cache du navigateur jusqu’à ce que vous le vidiez.'; });
-  $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; setTheme(t); localStorage.setItem('aura-theme', t); };
+  $('#setLight', body).onchange = (e) => { const t = e.target.checked ? 'light' : 'dark'; localStorage.setItem('aura-theme', t); couleurs(); };
   renderVoix($('#zoneVoix', body), optionsVoix());
   $('#setTaille', body).onchange = (e) => { localStorage.setItem('aura-taille', e.target.value); setTaille(e.target.value); };
   $('#setVoiceSend', body).onchange = (e) => localStorage.setItem('aura-voice-send', e.target.checked ? 'oui' : 'non');

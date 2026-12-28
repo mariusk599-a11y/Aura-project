@@ -10,6 +10,7 @@ import { comprendre, detailClair, erreurFil, nomAction, nomPays, surete } from '
 import { mesures } from './mesures.js';
 import { assistant } from './assistant.js';
 import { vueApparence } from './apparence.js';
+import { vueAtelier } from './atelier.js';
 
 // Couleurs de « L'Établi » : crème au départ ou gris ; le choix reste sur cet appareil.
 const poserCouleur = (id) => { document.documentElement.dataset.apparence = id; const b = document.querySelector('#themeBtn'); b.title = id === 'etabli' ? 'Cases grises' : 'Cases crème'; b.setAttribute('aria-label', b.title); };
@@ -27,7 +28,7 @@ const kbFilter = { q: '', st: 'draft', t: 0 };
 const GROUPES = [
   ['Suivi', [['dash', 'Tableau de bord'], ['assistant', 'Assistant'], ['comprendre', 'Comprendre Aura'], ['feedback', 'À améliorer'], ['examen', 'Examen de nuit'], ['mesures', 'Mesures des modèles'], ['audit', 'Audit'], ['users', 'Utilisateurs']]],
   ['Savoir d’Aura', [['kb', 'Base de connaissances'], ['competences', 'Compétences'], ['veille', 'Actualités'], ['modeles', 'Modèles d’IA']]],
-  ['Site', [['apparence', 'Apparence et mises à jour'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
+  ['Site', [['apparence', 'Apparence et mises à jour'], ['atelier', 'Atelier des formats'], ['settings', 'Réglages'], ['plans', 'Offres et prix'], ['payments', 'Paiements']]],
   ['Protection', [['safety', 'Sécurité'], ['log', 'Journal']]],
 ];
 let db, me = { role: 'user' };
@@ -417,6 +418,7 @@ async function renderRevue(el, apres) {
 const FAMILLES = { metiers: 'Métiers', etudes: 'Études', administration: 'Administration', creation: 'Création', quotidien: 'Vie quotidienne' };
 const VIEWS = {
   apparence: (el) => vueApparence(el, { api, toast }),
+  atelier: (el) => vueAtelier(el, { api, toast }),
   audit: (el) => audit(el, { api, table, fmt, dt, toast }),
   async competences(el) {
     const familles = (choix) => Object.entries(FAMILLES).map(([k, v]) => `<option value="${k}" ${k === choix ? 'selected' : ''}>${v}</option>`).join('');

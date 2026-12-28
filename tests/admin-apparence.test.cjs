@@ -6,7 +6,7 @@ let fails = 0, passes = 0; const check = (ok, m) => { ok ? passes++ : fails++; c
 const user = { id: 'u1', email: 'admin@exemple.test', is_anonymous: false, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, factors: [] };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = Math.floor(Date.now() / 1000) + 3600, jeton = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', exp, aal: 'aal2' })}.x`;
 srv.listen(4273, async () => {
-  const { APPARENCES } = await import('../web/src/apparences.js');
+  const { APPARENCES: TOUTES } = await import('../web/src/apparences.js'), APPARENCES = TOUTES.filter((a) => a.famille !== 'Atelier');   // les modèles de l'Atelier ont leur page (atelier.test.cjs)
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.CAPTURE ? 2 : 1 }), p = await ctx.newPage(), errors = [], appels = []; p.setDefaultTimeout(10000); p.on('pageerror', (e) => errors.push(e.message)); let accepter = false, dit = ''; p.on('dialog', (d) => { dit = d.message(); accepter ? d.accept() : d.dismiss(); });
