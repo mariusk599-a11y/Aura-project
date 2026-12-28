@@ -11,10 +11,10 @@ import { mesures } from './mesures.js';
 import { assistant } from './assistant.js';
 import { vueApparence } from './apparence.js';
 
-// Clair au départ ; le choix reste sur cet appareil.
-const poserTheme = (t) => { document.documentElement.dataset.theme = t; const b = document.querySelector('#themeBtn'); b.title = t === 'light' ? 'Passer en sombre' : 'Passer en clair'; b.setAttribute('aria-label', b.title); };
-try { poserTheme(localStorage.getItem('aura-console-theme') === 'dark' ? 'dark' : 'light'); } catch { poserTheme('light'); }
-document.querySelector('#themeBtn').onclick = () => { const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'; poserTheme(t); try { localStorage.setItem('aura-console-theme', t); } catch { /* stockage fermé */ } };
+// Couleurs de « L'Établi » : crème au départ ou gris ; le choix reste sur cet appareil.
+const poserCouleur = (id) => { document.documentElement.dataset.apparence = id; const b = document.querySelector('#themeBtn'); b.title = id === 'etabli' ? 'Cases grises' : 'Cases crème'; b.setAttribute('aria-label', b.title); };
+try { poserCouleur(localStorage.getItem('aura-console-couleur') === 'etabli-gris' ? 'etabli-gris' : 'etabli'); } catch { poserCouleur('etabli'); }
+document.querySelector('#themeBtn').onclick = () => { const id = document.documentElement.dataset.apparence === 'etabli' ? 'etabli-gris' : 'etabli'; poserCouleur(id); try { localStorage.setItem('aura-console-couleur', id); } catch { /* stockage fermé */ } };
 
 const $ = (s, r = document) => r.querySelector(s);
 const cfg = window.AURA_CONFIG || {};

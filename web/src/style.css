@@ -37,7 +37,7 @@ a { color: var(--accent); }
 .chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; min-height: 36px; max-width: 46vw; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 14px; }
 .chip span:not(.chip-dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip svg { width: 16px; height: 16px; }
-.chip-dot, .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, var(--cyan), var(--accent) 60%, #1e1b4b); flex: none; }
+.chip-dot { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, var(--cyan), var(--accent) 60%, #1e1b4b); flex: none; }
 .pill { flex: none; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; color: var(--muted); white-space: nowrap; }
 .pill.low { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .banner { position: relative; z-index: 3; margin: 0 12px 6px; padding: 8px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 13px; }
@@ -154,7 +154,6 @@ figure.code code { padding: 0; background: none; color: inherit; font-size: 13.5
 .drawer { position: fixed; z-index: 21; top: 0; bottom: 0; left: 0; width: min(330px, 88vw); display: flex; flex-direction: column; padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 20px; letter-spacing: .02em; }
-.brand-dot { width: 16px; height: 16px; }
 .drawer-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .nav-btn { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 14px; text-align: left; }
 .nav-btn svg { width: 18px; height: 18px; color: var(--accent); }
@@ -465,7 +464,7 @@ html, body { overflow-x: hidden; }
 /* ===== Navigation et pages (façon assistant professionnel) ===== */
 :root { --side-w: 268px; --tabbar-h: 0px; }
 .brand { font-size: 14px; font-weight: 600; letter-spacing: .32em; gap: 10px; }
-.brand-orb { width: 26px; height: 26px; border-radius: 50%; box-shadow: 0 0 14px rgba(94, 200, 220, .3); }
+
 .drawer { width: min(var(--side-w), 86vw); padding: calc(12px + var(--safe-t)) 10px calc(8px + var(--safe-b)); gap: 2px; background: color-mix(in srgb, var(--surface) 94%, black); border-right: 1px solid var(--line); }
 .drawer-head { padding: 2px 6px 12px; }
 .new-chat { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--text); font-size: 14px; font-weight: 500; }
@@ -832,11 +831,12 @@ body { font-family: var(--interface); }
 @media (max-height: 560px) { :root:has(#input:focus) { --tabbar-h: 0px; } body:has(#input:focus) :is(.tabbar, .dock-choix, .dock-meta) { display: none; } }
 
 /* ===== Apparence « L’Établi » : blanc cassé, bordures grises, travail affiché à part ===== */
-:root[data-apparence="etabli"][data-theme="light"] { --bg: #fbfbf9; --surface: #ffffff; --surface-2: #f3f2ef; --line: #dcdad5; --text: #2a2a28; --muted: #68665f; --accent: #336674; --accent-strong: #3c3b38; --accent-ink: #ffffff; --user-bubble: #f1f0ec; }
-:root[data-apparence="etabli"]:not([data-theme="light"]) { --bg: #1c1c1a; --surface: #262624; --surface-2: #31312e; --line: #474641; --text: #eceae5; --muted: #aeaca4; --accent: #8fbac5; --accent-strong: #eceae5; --accent-ink: #1c1c1a; --user-bubble: #33332f; }
-[data-apparence="etabli"][data-theme] .composer { border: 1px solid color-mix(in srgb, var(--muted) 45%, var(--bg)); border-radius: 24px; box-shadow: none; }
-[data-apparence="etabli"] .welcome h1 { font-size: 21px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
-[data-apparence="etabli"] .accueil-sub { font-size: clamp(28px, 7.500vw, 36px); line-height: 1.2; font-weight: 600; letter-spacing: -.025em; color: var(--text); max-width: 14ch; }
+:root[data-apparence="etabli"] { --bg: #fdfdfc; --surface: #eeece6; --surface-2: #e2dfd7; --line: #b5b1a7; --text: #181715; --muted: #4a4741; --accent: #1f5564; --accent-strong: #2a2926; --accent-ink: #fdfdfc; --user-bubble: #e2dfd7; --danger: #9a2f08; --ok: #0c4f26; --warn: #7a3a05; }
+:root[data-apparence="etabli-gris"] { --bg: #fdfdfc; --surface: #e3e4e6; --surface-2: #d6d8db; --line: #a3a6ab; --text: #16181b; --muted: #43474d; --accent: #1b4b66; --accent-strong: #26292e; --accent-ink: #fdfdfc; --user-bubble: #d6d8db; --danger: #9a2f08; --ok: #0c4f26; --warn: #7a3a05; }
+[data-apparence^="etabli"][data-theme] .composer { border: 1.5px solid color-mix(in srgb, var(--muted) 65%, var(--bg)); border-radius: 24px; box-shadow: none; }
+[data-apparence^="etabli"] .msg.assistant .body { font-size: 17.5px; }
+[data-apparence^="etabli"] .welcome h1 { font-size: 21px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+[data-apparence^="etabli"] .accueil-sub { font-size: clamp(28px, 7.500vw, 36px); line-height: 1.2; font-weight: 600; letter-spacing: -.025em; color: var(--text); max-width: 14ch; }
 .etabli { position: relative; z-index: 2; flex: none; display: flex; flex-direction: column; height: var(--etabli-part, 44dvh); margin: 0 14px; } .etabli[hidden] { display: none; }
 .etabli-tete { display: flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 2px 0 6px; } .etabli-tete strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; } .etabli-tete span { color: var(--muted); font-size: 13px; margin-right: 4px; } .etabli-tete .icon-btn { flex: none; width: 40px; height: 44px; } .etabli-tete .icon-btn:disabled { opacity: .35; } .etabli-tete .icon-btn[hidden] { display: none; }
 #etabliZone { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }

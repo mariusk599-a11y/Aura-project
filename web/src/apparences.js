@@ -4,7 +4,8 @@
 export const APPARENCES = [
   { id: 'actuelle', nom: 'Apparence d’origine', famille: 'Simple', detail: 'L’accueil avec la sphère, les cartes et la barre du bas.', theme: 'choix', defaut: 'dark' },
   { id: 'epure', nom: 'Épuré', famille: 'Simple', detail: 'Tout blanc, une phrase, une zone pour écrire ou parler.', theme: 'choix', defaut: 'light' },
-  { id: 'etabli', nom: 'L’Établi', famille: 'Simple', detail: 'Blanc cassé et bordures grises. Le travail reste affiché à part pendant que vous en parlez.', theme: 'choix', defaut: 'light' },
+  { id: 'etabli', nom: 'L’Établi crème', famille: 'Établi', detail: 'Page blanche, cases crème. Le travail reste affiché à part pendant que vous en parlez.', theme: 'light' },
+  { id: 'etabli-gris', nom: 'L’Établi gris', famille: 'Établi', detail: 'La même page, avec des cases grises.', theme: 'light' },
   { id: 'galaxie', nom: 'Galaxie', famille: 'Nuit', detail: 'Une grande galaxie tourne, avec de vraies planètes devant.', theme: 'dark', scene: 'galaxie' },
   { id: 'boule', nom: 'Dans la sphère', famille: 'Nuit', detail: 'Une grande sphère de verre remplit l’écran : la galaxie et les planètes tournent dedans.', theme: 'dark', scene: 'boule' },
   { id: 'planetes', nom: 'Planètes', famille: 'Nuit', detail: 'Le Soleil et ses huit planètes en orbite.', theme: 'dark', scene: 'planetes' },
@@ -22,7 +23,7 @@ export const nomApparence = (valeur) => (String(valeur).includes('+') ? `${chois
 
 // Une mise à jour apporte des fonctions, avec ou sans nouveau modèle. Elle ne change jamais l'apparence choisie.
 export const MISES_A_JOUR = [
-  { date: '2026-12-28', titre: 'L’Établi', modeles: ['etabli'], fonctions: ['Documents, tableaux, applications, images et vidéos restent affichés à part pendant la discussion', 'Passer d’un travail à l’autre, régler la hauteur, ou tout remettre dans la discussion', 'Modèles « Nuages », « Aube » et « Ciel vivant » retirés ; « Météo réelle » reste'] },
+  { date: '2026-12-28', titre: 'L’Établi', modeles: ['etabli', 'etabli-gris'], fonctions: ['Documents, tableaux, applications, images et vidéos restent affichés à part pendant la discussion', 'Passer d’un travail à l’autre, régler la hauteur, ou tout remettre dans la discussion', 'Modèles « Nuages », « Aube » et « Ciel vivant » retirés ; « Météo réelle » reste'] },
   { date: '2026-12-25', titre: 'Météo réelle', modeles: ['meteo'], fonctions: ['Un ciel qui suit la vraie météo de la ville, sans demander la position GPS', 'La ville se change en touchant la météo sur l’accueil', 'Les décors animés continuent de bouger pendant la conversation'] },
   { date: '2026-12-25', titre: 'Obsidienne', modeles: ['obsidienne'], fonctions: ['Un modèle noir et violet, avec quatre raccourcis sur l’accueil', 'Assistant vocal : une sphère violette qui réagit à votre voix et à celle d’Aura'] },
   { date: '2026-12-25', titre: 'Conversations plus pratiques', modeles: [],

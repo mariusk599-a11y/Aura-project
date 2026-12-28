@@ -12,7 +12,7 @@ const TRAVAUX = [
   ['.table-wrap', () => 'Tableau'],
 ];
 const QUOI = TRAVAUX.map(([s]) => s).join(','), nom = (e) => TRAVAUX.find(([s]) => e.matches(s))[1](e).trim().slice(0, 80);
-const $ = (s) => document.querySelector(s), app = () => $('#app'), actif = () => document.documentElement.dataset.apparence === 'etabli';
+const $ = (s) => document.querySelector(s), app = () => $('#app'), actif = () => document.documentElement.dataset.apparence?.startsWith('etabli');
 const MIN = 22, MAX = 68, borner = (v) => Math.min(MAX, Math.max(MIN, Math.round(v)));
 let choisi = null, range = false, connus = new Set(), prevu = 0, panneau;
 
