@@ -233,15 +233,15 @@ Deno.test("ligne « Souvenir » en gras : jamais montrée", () => {
   assert(r.text === "Voici." && r.memory === "La personne aime les séries.", JSON.stringify(r)); assert(montrable("Voici.\n**Souvenir :** La") === 7, String(montrable("Voici.\n**Souvenir :** La")));
 });
 
-Deno.test("réserve d'images vide : une vraie photo est montrée comme telle, avec son auteur ; jamais pour un logo", async () => {
+Deno.test("réserve d'images vide : dit franchement, une vraie photo proposée mais jamais imposée", async () => {
   Deno.env.set("PIXABAY_API_KEY", "12345678-0123456789abcdef012345678");
   try {
     const r = await parler({ message: "crée une photo d'un marché à Abidjan" }, { ecrit: PLAN, reserveVide: true });
-    assert(/photo existante/.test(r.fin.final_text) && /Je ne l'ai pas créée/.test(r.fin.final_text) && /\[Pixabay\]\(https:\/\/pixabay\.com\/photos\/marche-7\/\)/.test(r.fin.final_text), r.brut.slice(0, 600));
+    assert(/réserve gratuite d'images est vide/.test(r.fin.final_text) && /vraie photo existante/.test(r.fin.final_text) && !/!\[|aura-file/.test(r.fin.final_text) && !r.appels.some((a) => /pixabay/.test(a.url)), r.brut.slice(0, 600));
     const l = await parler({ message: "crée un logo de lion" }, { ecrit: '{"ok": true, "prompt": "Clean vector logo of a lion", "legende": "Un logo"}', reserveVide: true });
-    assert(/images du jour ont déjà été créées/.test(l.fin.final_text) && !l.appels.some((a) => /pixabay/.test(a.url)), l.brut.slice(0, 600));
+    assert(/réserve gratuite d'images est vide/.test(l.fin.final_text) && !/vraie photo/.test(l.fin.final_text) && !l.appels.some((a) => /pixabay/.test(a.url)), l.brut.slice(0, 600));
   } finally { Deno.env.delete("PIXABAY_API_KEY"); }
-  const s = await parler({ message: "crée une photo d'un marché à Abidjan" }, { ecrit: PLAN, reserveVide: true }); assert(/images du jour ont déjà été créées/.test(s.fin.final_text));
+  const s = await parler({ message: "crée une photo d'un marché à Abidjan" }, { ecrit: PLAN, reserveVide: true }); assert(/réserve gratuite d'images est vide/.test(s.fin.final_text) && !/vraie photo/.test(s.fin.final_text));
 });
 
 Deno.test("entretien vidéo : une question adaptée à la fois, puis la vidéo avec les voix, le format et la musique décidés", async () => {

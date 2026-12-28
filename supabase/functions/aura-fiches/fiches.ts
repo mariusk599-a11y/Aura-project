@@ -74,11 +74,13 @@ import { CONSIGNE_MODELE, CONSIGNE_PRESENTATION, corpsModele, demandePresentatio
 import { consigneSecurite, demandeSiArnaque, sansInvisibles } from "../_shared/securite.ts";
 import { CONSIGNE_APERCU, consigneLien, consigneSite, findLinks, liensUtiles, parleDuSite, siteDuFil, lireLien, readLink } from "../_shared/liens.ts";
 import { consigneServices } from "../_shared/pages_services.ts";
-import { chercherPhoto, lireSens, photoConvient, photosDisponibles, questionDImage, secoursSens, secoursSujets, type Sens, SENS_SYSTEM, trouverPhoto } from "../_shared/photos.ts";
+import { lireSens, photoConvient, photosDisponibles, questionDImage, secoursSens, secoursSujets, type Sens, SENS_SYSTEM, trouverPhoto } from "../_shared/photos.ts";
 import { ImagesEpuisees, forbiddenRequest, generateImage, IMAGE_REQUEST, IMAGE_SYSTEM, imageDepuis, imagesAvailable, type ImagePlan, parsePlan, RAPPEL_MARQUE, RAPPEL_OUTIL, RAPPEL_SOI, refusFonde, refusIncapable, refusMarque, refusPersonnage, refusPourSoi } from "../_shared/images.ts";
 import { IMAGE_JOINTE, regarder, type Vue } from "../_shared/vision.ts";
 import { aRefaire, questionPanne, CONSIGNE_PANNE, etatVideo, parleDeLaVideo, imageDite, imageDue, demandeHistoire, imagesDites, sansHistoire, autreFilm, dejaDecrit, entretienFilm, nouveauFilm, veutDecider, veutMouvement, filmVague, MAX_QUESTIONS, musiqueDite, numeroQuestion, questionFilm, questionPrevue, sansQuestion, imageVague, questionsFilm, questionsImage, reponseAuxQuestions, reprocheSansQuestion, episodeSuivant, lireFilm, plusieursEpisodes, reglagesSuite, renvoieAvant, alleger, CAPACITES, combienImages, demandeCapacite, imageDepuisJointe, REPONSE_CAPACITE, demandeFilm, demandeMontage, reglagesFilm, scenarioSeul, suiteFilm, suiteImage, texteFilm } from "../_shared/medias.ts";
 import { fixerPersonnages, parseScenario, SCENARIO_SYSTEM, lireRealisateur, CONSIGNE_FILMEE, REALISATEUR_SYSTEM, type Reglages } from "../_shared/production.ts";
+/** Ce refus vient du service d'images : il ne dit ni qui a consommé la réserve, ni l'heure exacte de son retour. */
+const RESERVE_VIDE = "Je n'ai pas pu créer l'image : la réserve gratuite d'images est vide pour le moment. Elle se remplit chaque jour. Redites-moi « Crée l'image » plus tard et je la ferai.";
 
 export const HEADER = "";
 /** Question sur un fait précis : qui, quand, où, combien, ou un nom propre dans la phrase (« Les Soleils des indépendances »). */
@@ -1264,22 +1266,14 @@ export async function handleFiches(req: Request, deps: { store: Store; allowedOr
         if (!plan.ok) throw new Refus(plan.raison || "Que voulez-vous voir sur l'image ? Décrivez-la en une phrase et je la crée.");
         sse.send({ event: "state", data: { state: "writing" } });
         const reference = vue && !vue.personne ? body.image_reference : undefined;
-        // Réserve du jour vide : une vraie photo proche, annoncée comme telle, plutôt que rien. Jamais à la place d'un dessin, d'un logo ou d'une image jointe.
-        const secours = async (e: unknown) => {
-          if (!(e instanceof ImagesEpuisees) || reference || !photoConvient(plan.prompt)) throw e;
-          const p = await chercherPhoto({ recherche: plan.recherche, prompt: plan.prompt, memoire: store }).catch(() => null);
-          if (!p) throw e;
-          const chemin = await store.saveImage!(user.id, p.octets);
-          return `Je ne peux plus créer de nouvelle image aujourd'hui : elles reviennent demain. En attendant, voici **une photo existante** proche de votre demande. Je ne l'ai pas créée, et elle peut différer de ce que vous avez décrit.\n\n![Photo existante de ${p.auteur}](aura-file:${chemin})\n\nPhoto de ${p.auteur}, sur [Pixabay](${p.page}). Demain, redites-moi « Crée l'image » et je la fais.`;
-        };
         const creer = async () => await store.saveImage!(user.id, await (reference ? imageDepuis(plan.prompt, reference) : generateImage(plan.prompt)));
-        const premiere = await creer().then((p) => ({ p }), async (e) => ({ photo: await secours(e) }));
-        const paths = "p" in premiere ? [premiere.p] : [];
+        // Réserve vide : aucune photo d'internet ne remplace l'image demandée (28/12/2026 : quatre photos sans rapport avec les scènes décrites). Aura le propose, la personne décide.
+        const paths = [await creer().catch((e) => { throw e instanceof ImagesEpuisees && !reference && photoConvient(plan.prompt) && photosDisponibles() ? new Refus(`${RESERVE_VIDE} Si une vraie photo existante peut vous dépanner, dites-moi de quoi et je la cherche.`) : e; })];
         // « Trois modèles » : chaque image compte dans la limite du jour ; une image de trop en échec n'efface pas les autres.
-        if (paths.length) for (let i = combienImages(body.message); i > 1; i--) if (await store.imageQuota?.(user.id).catch(() => false) ?? true) { const p = await creer().catch(() => null); if (p) paths.push(p); }
-        text = "photo" in premiere ? premiere.photo : `${plan.legende}\n\n${paths.map((p) => `![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${p})`).join("\n\n")}`;
+        for (let i = combienImages(body.message); i > 1; i--) if (await store.imageQuota?.(user.id).catch(() => false) ?? true) { const p = await creer().catch(() => null); if (p) paths.push(p); }
+        text = `${plan.legende}\n\n${paths.map((p) => `![${plan.legende.replace(/[\[\]]/g, "")}](aura-file:${p})`).join("\n\n")}`;
       } catch (e) {
-        text = e instanceof Refus ? e.message : e instanceof ImagesEpuisees ? "Toutes les images du jour ont déjà été créées. Redemandez-la-moi demain : je la ferai. En attendant, je peux préparer avec vous sa description exacte." : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
+        text = e instanceof Refus ? e.message : e instanceof ImagesEpuisees ? RESERVE_VIDE : "Je n'ai pas réussi à créer l'image cette fois-ci. Réessayez dans un instant.";
         if (!(e instanceof Refus)) await store.safety("erreur_fournisseur", user.id, null, e instanceof Error ? e.message.slice(0, 200) : "image").catch(() => {});
       }
       sse.send({ event: "delta", data: { text } });
