@@ -513,6 +513,7 @@ function addUser(text, pieces = null) {
   $('#partagerConvBtn').hidden = false; document.body.classList.add('en-conversation');
   if (pieces?.length) li._pieces = pieces;
   if (pieces?.length) li._fichiers = pieces.map((p) => p.original).filter(Boolean); else if (l.length) li._perdus = l.length;
+  li.classList.toggle('court', !l.length && text.length <= 110 && !text.includes('\n'));   // une question courte peut devenir un titre (styles « Claire » et « feuille »)
   $('#messages').append(li); surveillerLongueur(li, li.querySelector('.bubble'), true); return li;
 }
 function addAssistant(id = '') {

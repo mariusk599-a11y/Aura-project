@@ -51,7 +51,7 @@ export function couleurs() {
     racine.style.setProperty('--fond', css(s.bas)); racine.style.setProperty('--fond-haut', css(s.haut)); racine.style.setProperty('--fond-milieu', css(s.milieu));
   } else for (const v of ['--fond', '--fond-haut', '--fond-milieu']) racine.style.removeProperty(v);
   const h = new Date().getHours(), soir = h >= 18 || h < 4;
-  $('#accueilSub').innerHTML = 'Comment <span style="white-space:nowrap">puis-je</span> vous aider ?';
+  $('#accueilSub').innerHTML = actuel.accueil?.(h) ?? 'Comment <span style="white-space:nowrap">puis-je</span> vous aider ?';
   if (actuel.scene) $('#helloWord').textContent = soir || estNuit(actuel.scene) ? 'Bonsoir' : 'Bonjour';
 }
 function animer() {

@@ -2,9 +2,16 @@
 // Ajouter un modèle = une ligne ici, sa scène dans decor.js si elle est animée, sa miniature dans web/assets/apparences, puis tests/apparences.test.cjs.
 // theme : « choix » = clair ou sombre selon la personne ; « heure » = suit l'heure de la personne ; sinon fixé par le modèle.
 import { estFormat, format, FORMATS, normaliser } from './formats.js';
+const moment = (h) => (h < 4 || h >= 18 ? 'ce&nbsp;soir' : h < 12 ? 'ce&nbsp;matin' : 'cet&nbsp;après-midi');
 // Trois modèles, un seul accueil et les mêmes fonctions : la page simple, la nuit, le ciel (décision du 28/12/2026).
 export const APPARENCES = [
   { id: 'actuelle', nom: 'Apparence d’origine', famille: 'Simple', detail: 'L’accueil avec la sphère, les cartes et la barre du bas.', theme: 'choix', defaut: 'dark' },
+  // Cinq styles choisis sur maquettes. « accueil » reçoit l'heure de la personne et donne la grande phrase ; <em> est le mot en couleur.
+  { id: 'claire', nom: 'Claire', famille: 'Nouveaux styles', detail: 'Fond blanc et bleu vif : votre question devient le titre de la réponse.', theme: 'choix', defaut: 'light', accueil: () => '<em>Une question, une&nbsp;idée, un&nbsp;projet&nbsp;?</em>' },
+  { id: 'feuille', nom: 'La feuille', famille: 'Nouveaux styles', detail: 'Votre demande sur fond bleu pétrole, la réponse sur une feuille crème.', theme: 'choix', defaut: 'light', accueil: (h) => `Que <span style="white-space:nowrap">voulez-vous</span> faire <em>${moment(h)}&nbsp;?</em>` },
+  { id: 'azur', nom: 'Bleu vif et feuille', famille: 'Nouveaux styles', detail: 'Le bleu vif et la feuille réunis ; le jaune montre l’action principale.', theme: 'choix', defaut: 'light', accueil: () => 'Dites-moi, je&nbsp;vous <em>écoute.</em>' },
+  { id: 'soleil', nom: 'Soleil', famille: 'Nouveaux styles', detail: 'Un bandeau jaune, un texte noir très net et une feuille blanche.', theme: 'choix', defaut: 'light', accueil: (h) => (h >= 18 || h < 4 ? 'On termine <em>quoi ce&nbsp;soir&nbsp;?</em>' : 'On avance <em>sur quoi&nbsp;?</em>') },
+  { id: 'messagerie', nom: 'Messagerie', famille: 'Nouveaux styles', detail: 'De vraies bulles, comme dans une messagerie, sur un fond pêche.', theme: 'choix', defaut: 'light', accueil: () => 'Écrivez-moi, <em>on en parle.</em>' },
   { id: 'epure', nom: 'Épuré', famille: 'Simple', detail: 'Tout blanc, ou sombre la nuit : une phrase, une zone pour écrire ou parler.', theme: 'choix', defaut: 'light' },
   { id: 'boule', nom: 'Dans la sphère', famille: 'Nuit', detail: 'Une grande sphère de verre remplit l’écran : la galaxie et les planètes tournent dedans.', theme: 'dark', scene: 'boule' },
   { id: 'meteo', nom: 'Météo réelle', famille: 'Ciel', detail: 'Le vrai temps de la ville de chaque personne : soleil, nuages, pluie, neige, brouillard, orage, étoiles.', theme: 'heure', scene: 'meteo' },
@@ -27,6 +34,7 @@ export const nomApparence = (valeur) => (personnel(valeur) ? choisie(valeur).nom
 
 // Une mise à jour apporte des fonctions, avec ou sans nouveau modèle. Elle ne change jamais l'apparence choisie.
 export const MISES_A_JOUR = [
+  { date: '2026-12-29', titre: 'Cinq nouveaux styles', modeles: ['claire', 'feuille', 'azur', 'soleil', 'messagerie'], fonctions: ['Cinq styles vraiment différents, chacun en clair et en sombre, avec toutes les fonctions', 'Tout est dans le menu : l’écran ne garde que la conversation', 'La question courte devient un grand titre dans quatre styles sur cinq'] },
   { date: '2026-12-28', titre: 'Un seul accueil et des conversations plus faciles à lire', modeles: [], fonctions: ['Trois modèles seulement : Épuré, Dans la sphère et Météo réelle. Même accueil simple, même menu, mêmes fonctions', 'La sélection d’une phrase reste dans son message ; « Choisir un passage » l’affiche seule', 'Après un envoi, l’écran ne saute plus en bas ; deux flèches sur le côté vont au message précédent ou tout en bas', 'La zone d’écriture se réduit quand on remonte pour lire', 'Régénérer une réponse, et modifier un message plus confortablement', 'Un prompt demandé arrive dans un seul cadre à copier'] },
   { date: '2026-12-28', titre: 'Atelier des formats', modeles: ['infinity'], fonctions: ['Couleurs, écriture, bordures, espacements et animations réglables, sans toucher au code', 'Brouillons privés, essai, publication confirmée et retour aux versions précédentes'] },
   { date: '2026-12-28', titre: 'Le travail à part', modeles: [], fonctions: ['Documents, tableaux, applications, images et vidéos restent affichés à part pendant la discussion', 'Passer d’un travail à l’autre, régler la hauteur, ou tout remettre dans la discussion', 'Modèles « Nuages », « Aube » et « Ciel vivant » retirés ; « Météo réelle » reste'] },
