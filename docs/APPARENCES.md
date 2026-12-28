@@ -31,7 +31,8 @@ Console, rubrique « Atelier des formats » (`web/admin/atelier.js`). Il règle 
 
 Modèle « AURA Workspace » (`workspace`, couleurs `petrole`) et pages communes à toutes les apparences : `web/src/espace.js`.
 
-- **Accueil** (`bureau`) : travaux en cours, projets, échéances, suggestions. Tout est lu dans les données de la personne ; une carte sans donnée l'explique, rien n'est inventé.
+- **Accueil** (`bureau`) : travaux à reprendre, projets, échéances. Tout est lu dans les données de la personne ; une carte sans donnée l'explique, rien n'est inventé.
 - **Recherche** : quatre types. Chacun écrit une vraie demande dans une nouvelle discussion et règle internet et fichiers pour ce seul message. Le plan d'une recherche détaillée vient de `taches.donnees.plan`.
-- **Projets** : tâches et décisions dans `projet_elements` (migration 079, à appliquer **avant** la mise en ligne). L'avancement est la part des tâches faites. `consigneProjet` transmet à Aura au plus dix tâches en attente et dix décisions, comme des données et jamais comme des ordres.
+- **Projets** : objectif, étapes, décisions, documents. Étapes (genre `tache`) et décisions dans `projet_elements` (migration 079, à appliquer **avant** la mise en ligne). L'avancement est la part des étapes faites. `consigneProjet` transmet à Aura au plus dix étapes restantes et dix décisions, comme des données et jamais comme des ordres.
 - **Test** : `node tests/espace.test.cjs`.
+- **Rédiger un document** : `web/src/rapports.js`. Sept modèles (activité, intervention, réunion, incident, quart, note, courrier) faits sur l'appareil, sans IA. Un champ vide est absent du document et signalé. Les actions d'un compte rendu peuvent devenir des étapes du projet. Test : `node tests/rapports.test.cjs`.

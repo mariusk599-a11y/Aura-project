@@ -19,33 +19,21 @@ const ligne = (o, nom, note) => `<li><button type="button" class="es-ligne" data
 const liste = (l, sinon) => (l.length ? `<ul class="es-liste">${l.join('')}</ul>` : vide(sinon));
 
 // ----- Accueil -----
-/** Suggestions : des constats sur les données réelles, jamais des idées fabriquées. */
-export function suggestions({ projets, elements, taches, demarches }, maintenant = new Date()) {
-  const l = [], tard = elements.filter((e) => e.genre === 'tache' && !e.fait && e.echeance && e.echeance < jour(maintenant));
-  if (tard.length) l.push([`projet:${tard[0].project_id}:taches`, tard.length === 1 ? `« ${tard[0].texte} » a dépassé sa date.` : `${tard.length} tâches ont dépassé leur date.`]);
-  const finie = taches.find((t) => t.genre === 'longue' && t.etat === 'finie' && t.conversation_id && maintenant - new Date(t.derniere) < 3 * 86400000);
-  if (finie) l.push([`conv:${finie.conversation_id}`, `La recherche « ${finie.titre} » est terminée.`]);
-  const d = demarches.find((x) => { const n = (x.plan?.etapes?.length ?? 0) + (x.plan?.documents?.length ?? 0); return n && (x.checked?.length ?? 0) < n; });
-  if (d) l.push(['panel:demarches', `La démarche « ${d.titre} » n’est pas finie.`]);
-  const p = projets.find((x) => !x.description); if (p) l.push([`projet:${p.id}`, `Le projet « ${p.name} » n’a pas encore d’objectif.`]);
-  return l.slice(0, 3);
-}
 export async function donneesAccueil(b) {
-  const lu = (f) => Promise.resolve().then(f).catch(() => []), [convs, projets, elements, rappels, taches, demarches] = await Promise.all([lu(() => b.conversations()), lu(() => b.projects()), lu(() => b.elements()), lu(() => b.reminders()), lu(() => b.taches?.() ?? []), lu(() => b.procedures?.() ?? [])]);
-  return { convs, projets, elements, rappels, taches, demarches };
+  const lu = (f) => Promise.resolve().then(f).catch(() => []), [convs, projets, elements, rappels, taches] = await Promise.all([lu(() => b.conversations()), lu(() => b.projects()), lu(() => b.elements()), lu(() => b.reminders()), lu(() => b.taches?.() ?? [])]);
+  return { convs, projets, elements, rappels, taches };
 }
-const DEPARTS = [['texte:Rédige ', 'Rédiger un document'], ['panel:recherche', 'Faire une recherche'], ['panel:document', 'Analyser un document'], ['panel:apprendre', 'Suivre une formation']];
+const DEPARTS = [['panel:rapports', 'Rédiger un document'], ['panel:recherche', 'Faire une recherche'], ['panel:document', 'Analyser un document'], ['panel:apprendre', 'Suivre une formation']];
 export function dessinAccueil(d) {
   const departs = `<div class="es-departs">${DEPARTS.map(([o, n]) => `<button type="button" class="btn" data-e="${o}">${n}</button>`).join('')}</div>`;
   if (!d) return departs;
   const missions = d.taches.filter((t) => t.genre === 'longue' && ['active', 'pause'].includes(t.etat)), suivies = new Set(missions.map((t) => t.conversation_id));
   const travaux = [...missions.map((t) => ligne(`mission:${t.id}`, t.titre, etatMission(t))), ...d.convs.filter((c) => !suivies.has(c.id)).map((c) => ligne(`conv:${c.id}`, c.title, depuis(c.updated_at)))].slice(0, 4);
   const dates = [...d.rappels.filter((r) => r.status === 'active').map((r) => [r.due_at, 'panel:reminders', r.title]), ...d.elements.filter((e) => e.genre === 'tache' && !e.fait && e.echeance).map((e) => [`${e.echeance}T23:59:00`, `projet:${e.project_id}:taches`, e.texte])].sort((a, b) => new Date(a[0]) - new Date(b[0])).slice(0, 4);
-  const sugg = suggestions(d);
-  return `${departs}<div class="es-grille">${carte('Travaux en cours', liste(travaux, 'Vos discussions et vos recherches s’afficheront ici.'))}
-    ${carte('Projets', liste(d.projets.slice(0, 4).map((p) => { const a = avancement(d.elements, p.id); return ligne(`projet:${p.id}`, p.name, a.total ? `${a.part} %` : ''); }), 'Un projet réunit discussions, documents, tâches et décisions.'), `<button type="button" class="btn small" data-e="${d.projets.length ? 'panel:projects' : 'panel:project-new'}">${d.projets.length ? 'Tous les projets' : 'Créer un projet'}</button>`)}
-    ${carte('Prochaines échéances', liste(dates.map(([q, o, n]) => ligne(o, n, quand(q))), 'Aucune échéance. Demandez un rappel à Aura ou datez une tâche de projet.'))}
-    ${sugg.length ? carte('Suggestions', liste(sugg.map(([o, t]) => ligne(o, t)), '')) : ''}</div>`;
+  
+  return `${departs}<div class="es-grille">${carte('Reprendre un travail', liste(travaux, 'Vos discussions et vos recherches s’afficheront ici.'))}
+    ${carte('Projets', liste(d.projets.slice(0, 4).map((p) => { const a = avancement(d.elements, p.id); return ligne(`projet:${p.id}`, p.name, a.total ? `${a.part} %` : ''); }), 'Un projet avance par étapes, avec ses décisions et ses documents.'), `<button type="button" class="btn small" data-e="${d.projets.length ? 'panel:projects' : 'panel:project-new'}">${d.projets.length ? 'Tous les projets' : 'Créer un projet'}</button>`)}
+    ${carte('Prochaines échéances', liste(dates.map(([q, o, n]) => ligne(o, n, quand(q))), 'Aucune échéance. Demandez un rappel à Aura ou datez une étape de projet.'))}</div>`;
 }
 
 // ----- Recherche -----
@@ -88,30 +76,32 @@ export async function renderRecherche(body, o) {
 // ----- Projets -----
 export async function renderProjets(body, o) {
   const [projets, elements] = await Promise.all([o.backend.projects(), o.backend.elements().catch(() => [])]);
-  body.innerHTML = `<div class="espace"><div class="es-actions"><button type="button" class="btn primary" data-panel="project-new">Nouveau projet</button></div>${projets.length ? `<div class="es-grille">${projets.map((p) => { const a = avancement(elements, p.id); return `<section class="es-carte"><h2>${esc(p.name)}</h2><div><p>${p.description ? esc(p.description) : '<span class="es-vide">Objectif à définir</span>'}</p>${a.total ? `${jauge(a.part, `Avancement de ${p.name}`)}<p class="es-vide">${a.faites} tâche${a.faites > 1 ? 's' : ''} sur ${a.total}</p>` : ''}<button type="button" class="btn small" data-e="projet:${p.id}">Ouvrir<span class="sr-only"> ${esc(p.name)}</span></button></div></section>`; }).join('')}</div>` : vide('Un projet réunit discussions, documents, tâches et décisions, avec des consignes suivies par Aura.')}</div>`;
+  body.innerHTML = `<div class="espace"><div class="es-actions"><button type="button" class="btn primary" data-panel="project-new">Nouveau projet</button></div>${projets.length ? `<div class="es-grille">${projets.map((p) => { const a = avancement(elements, p.id); return `<section class="es-carte"><h2>${esc(p.name)}</h2><div><p>${p.description ? esc(p.description) : '<span class="es-vide">Objectif à définir</span>'}</p>${a.total ? `${jauge(a.part, `Avancement de ${p.name}`)}<p class="es-vide">${a.faites} étape${a.faites > 1 ? 's' : ''} sur ${a.total}</p>` : ''}<button type="button" class="btn small" data-e="projet:${p.id}">Ouvrir<span class="sr-only"> ${esc(p.name)}</span></button></div></section>`; }).join('')}</div>` : vide('Un projet a un objectif, des étapes, des décisions et des documents. Aura en tient compte dans ses discussions.')}</div>`;
   body.onclick = (e) => { const k = e.target.closest('[data-e]')?.dataset.e; if (k) o.aller(k); };
 }
-const ONGLETS = [['ensemble', 'Vue d’ensemble'], ['discussions', 'Discussions'], ['documents', 'Documents'], ['taches', 'Tâches'], ['decisions', 'Décisions']];
+const ONGLETS = [['ensemble', 'Vue d’ensemble'], ['taches', 'Étapes'], ['decisions', 'Décisions'], ['documents', 'Documents'], ['discussions', 'Discussions']];
 export async function renderProjet(body, o) {
   const { backend: b, toast, projet: p } = o; let onglet = ONGLETS.some(([k]) => k === o.onglet) ? o.onglet : 'ensemble', elements = [], panne = false;
   const lire = async () => { try { elements = (await b.elements()).filter((e) => e.project_id === p.id); panne = false; } catch { panne = true; } };
   const [convs, docs, fichiers] = await Promise.all([b.conversations(p.id), b.documents(p.id), b.files().then((l) => l.filter((f) => f.project_id === p.id)), lire()]);
   const element = (e) => `<li class="es-element" data-id="${e.id}">${e.genre === 'tache' ? `<label><input type="checkbox" data-fait ${e.fait ? 'checked' : ''}><span>${esc(e.texte)}</span></label>` : `<span>${esc(e.texte)}</span>`}<small>${e.genre === 'decision' ? depuis(e.created_at) : e.fait ? 'Faite' : e.echeance ? quand(e.echeance) : ''}</small><button type="button" class="btn small" data-oter>Supprimer<span class="sr-only"> : ${esc(e.texte)}</span></button></li>`;
-  const formulaire = (genre) => `<form class="es-ajout" data-genre="${genre}"><label>${genre === 'tache' ? 'Nouvelle tâche' : 'Nouvelle décision'}<input class="input" name="texte" required minlength="2" maxlength="200"></label>${genre === 'tache' ? '<label>Échéance (facultatif)<input class="input" type="date" name="echeance"></label>' : ''}<button type="submit" class="btn primary">Ajouter</button></form>`;
-  const taches = () => elements.filter((e) => e.genre === 'tache').sort((x, y) => x.fait - y.fait || (x.echeance ?? '9999').localeCompare(y.echeance ?? '9999')), decisions = () => elements.filter((e) => e.genre === 'decision');
+  const formulaire = (genre) => `<form class="es-ajout" data-genre="${genre}"><label>${genre === 'tache' ? 'Nouvelle étape' : 'Nouvelle décision'}<input class="input" name="texte" required minlength="2" maxlength="200"></label>${genre === 'tache' ? '<label>Échéance (facultatif)<input class="input" type="date" name="echeance"></label>' : ''}<button type="submit" class="btn primary">Ajouter</button></form>`;
+  const taches = () => elements.filter((e) => e.genre === 'tache').sort((x, y) => y.fait - x.fait || (x.echeance ?? '9999').localeCompare(y.echeance ?? '9999') || new Date(x.created_at) - new Date(y.created_at)), decisions = () => elements.filter((e) => e.genre === 'decision');
   const lesConvs = (n) => convs.slice(0, n).map((c) => ligne(`conv:${c.id}`, c.title, depuis(c.updated_at)));
   const VUES = {
-    ensemble: () => { const a = avancement(elements, p.id), reste = taches().filter((t) => !t.fait).slice(0, 4), dec = decisions().slice(0, 3); return `<div class="es-actions"><button type="button" class="btn primary" data-e="${convs.length ? `conv:${convs[0].id}` : 'nouvelle'}">${convs.length ? 'Reprendre la discussion' : 'Commencer'}</button><button type="button" class="btn" data-e="nouvelle">Nouvelle discussion</button><button type="button" class="btn" data-e="modifier">Modifier le projet</button></div>
-      <div class="es-grille">${carte('Avancement', a.total ? `${jauge(a.part, 'Avancement du projet')}<p>${a.faites} tâche${a.faites > 1 ? 's' : ''} sur ${a.total}</p>` : vide('L’avancement se calcule avec vos tâches.'))}${carte('Objectif', p.description ? `<p>${esc(p.description)}</p>` : vide('Pas encore défini.'))}
-      ${carte('Prochaines étapes', liste(reste.map((t) => ligne('onglet:taches', t.texte, t.echeance ? quand(t.echeance) : '')), 'Aucune tâche en attente.'))}${carte('Décisions', liste(dec.map((d) => ligne('onglet:decisions', d.texte, depuis(d.created_at))), 'Aucune décision notée.'))}
-      ${carte('Consignes du projet', p.instructions ? `<p>${esc(p.instructions.slice(0, 400))}${p.instructions.length > 400 ? '…' : ''}</p>` : vide('Exemple : prix en francs CFA, ton professionnel.'))}${carte('Mémoire du projet', '<p>Dans chaque discussion du projet, Aura tient compte de l’objectif, des consignes, des tâches en attente et des décisions.</p>')}</div>`; },
+    ensemble: () => { const a = avancement(elements, p.id), l = taches(), courante = l.find((t) => !t.fait), dec = decisions().slice(0, 4), deb = Math.max(0, l.indexOf(courante) - 2), vues = l.length > 7 ? l.slice(courante ? deb : -7, courante ? deb + 7 : undefined) : l;
+      const etape = (t) => `<li data-etat="${t.fait ? 'faite' : t === courante ? 'cours' : 'attente'}"><strong>${l.indexOf(t) + 1}. ${esc(t.texte)}</strong><small>${t.fait ? 'Terminée' : [t === courante ? 'Étape actuelle' : 'À venir', t.echeance ? quand(t.echeance).toLowerCase() : ''].filter(Boolean).join(', ')}</small></li>`;
+      return `<div class="es-actions"><button type="button" class="btn primary" data-e="${convs.length ? `conv:${convs[0].id}` : 'nouvelle'}">${convs.length ? 'Reprendre la discussion' : 'Commencer'}</button><button type="button" class="btn" data-e="nouvelle">Nouvelle discussion</button><button type="button" class="btn" data-e="modifier">Modifier le projet</button></div>
+      ${carte('Objectif', `${p.description ? `<p>${esc(p.description)}</p>` : vide('Pas encore défini : « Modifier le projet » permet de l’écrire.')}${p.instructions ? `<p><strong>Consignes suivies par Aura :</strong> ${esc(p.instructions.slice(0, 400))}${p.instructions.length > 400 ? '…' : ''}</p>` : ''}`)}
+      ${carte('Étapes du projet', a.total ? `${jauge(a.part, 'Avancement du projet')}<p class="es-vide">${a.faites} étape${a.faites > 1 ? 's' : ''} sur ${a.total}</p><ol class="es-plan">${vues.map(etape).join('')}</ol>` : vide('Écrivez les étapes qui mènent à l’objectif : l’avancement se calculera tout seul.'), `<button type="button" class="btn small" data-e="onglet:taches">${a.total ? 'Gérer les étapes' : 'Écrire les étapes'}</button>`)}
+      ${dec.length ? carte('Décisions', liste(dec.map((d) => ligne('onglet:decisions', d.texte, depuis(d.created_at))), '')) : ''}`; },
     discussions: () => `<div class="es-actions"><button type="button" class="btn primary" data-e="nouvelle">Nouvelle discussion</button></div>${carte('Discussions', liste(lesConvs(60), 'Aucune discussion dans ce projet.'))}`,
-    documents: () => `<div class="es-actions"><button type="button" class="btn" data-e="fichiers">Ajouter un fichier</button></div><div class="es-grille">${carte('Documents créés', liste(docs.map((d) => ligne(`doc:${d.id}`, d.title, depuis(d.updated_at))), 'Aucun document créé dans ce projet.'))}${carte('Fichiers ajoutés', liste(fichiers.map((f) => ligne('fichiers', f.name, depuis(f.created_at))), 'Aucun fichier dans ce projet.'))}</div>`,
-    taches: () => `${formulaire('tache')}${carte('Tâches', taches().length ? `<ul class="es-liste">${taches().map(element).join('')}</ul>` : vide('Aucune tâche pour le moment.'))}`,
+    documents: () => `<div class="es-actions"><button type="button" class="btn primary" data-e="rediger">Rédiger un document</button><button type="button" class="btn" data-e="fichiers">Ajouter un fichier</button></div><div class="es-grille">${carte('Documents créés', liste(docs.map((d) => ligne(`doc:${d.id}`, d.title, depuis(d.updated_at))), 'Aucun document créé dans ce projet.'))}${carte('Fichiers ajoutés', liste(fichiers.map((f) => ligne('fichiers', f.name, depuis(f.created_at))), 'Aucun fichier dans ce projet.'))}</div>`,
+    taches: () => `${formulaire('tache')}${carte('Étapes du projet', taches().length ? `<ul class="es-liste">${taches().map(element).join('')}</ul>` : vide('Aucune étape pour le moment.'))}`,
     decisions: () => `${formulaire('decision')}${carte('Décisions', decisions().length ? `<ul class="es-liste">${decisions().map(element).join('')}</ul>` : vide('Aucune décision pour le moment.'))}`,
   };
   const dessiner = () => {
-    body.innerHTML = `<div class="espace"><div class="es-onglets" role="tablist" aria-label="Parties du projet">${ONGLETS.map(([k, n]) => `<button type="button" role="tab" id="esO-${k}" aria-controls="esVue" aria-selected="${k === onglet}" tabindex="${k === onglet ? 0 : -1}" data-onglet="${k}">${n}</button>`).join('')}</div><div id="esVue" role="tabpanel" aria-labelledby="esO-${onglet}">${panne ? '<p class="es-vide" role="alert">Tâches et décisions indisponibles pour le moment.</p>' : ''}${VUES[onglet]()}</div></div>`;
+    body.innerHTML = `<div class="espace"><div class="es-onglets" role="tablist" aria-label="Parties du projet">${ONGLETS.map(([k, n]) => `<button type="button" role="tab" id="esO-${k}" aria-controls="esVue" aria-selected="${k === onglet}" tabindex="${k === onglet ? 0 : -1}" data-onglet="${k}">${n}</button>`).join('')}</div><div id="esVue" role="tabpanel" aria-labelledby="esO-${onglet}">${panne ? '<p class="es-vide" role="alert">Étapes et décisions indisponibles pour le moment.</p>' : ''}${VUES[onglet]()}</div></div>`;
   };
   const agir = async (f) => { try { await f(); await lire(); dessiner(); } catch (e) { toast(e.message, true); await lire(); dessiner(); } };
   body.onclick = async (e) => {

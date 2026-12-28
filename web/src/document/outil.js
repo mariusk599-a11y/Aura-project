@@ -12,13 +12,14 @@ const CODES = { français: 'fr', anglais: 'en', espagnol: 'es', portugais: 'pt',
 const FRAGILES = /haoussa|yoruba|igbo|wolof|bambara|dioula|baoul|peul|lingala|kinyarwanda|somali|zoulou|malgache|amharique|cr[ée]ole|latin|esp[ée]ranto/i;
 const QUESTIONS = { resumer: 'Résume ce document : l’essentiel d’abord, puis les points importants, les dates et les chiffres.', expliquer: 'Explique-moi ce document comme un professeur patient : l’idée générale, puis chaque partie avec des mots simples et un exemple, les mots difficiles, et une question pour vérifier que j’ai compris.', interroger: 'Interroge-moi sur ce document comme un professeur : pose une seule question à la fois, attends ma réponse, corrige-la avec une explication, puis passe à la suivante. Commence par la première question.' };
 
-export function renderDocument(body, { backend, toast, fichiers = null, corriger = false, demanderAura, garder }) {
+export function renderDocument(body, { backend, toast, fichiers = null, corriger = false, demanderAura, garder, rediger }) {
   let doc = null, nom = '', octets = null, fichier = null, arret = null, etat = null, original = null, langueDoc = 'fr', word = null;
   const $ = (s) => body.querySelector(s), titre = () => nomSur(nom.replace(/\.[a-z0-9]{1,8}$/i, '')) || 'Document', enLigne = backend.kind === 'remote';
   const faire = (corps, signal) => backend.document(corps, signal), dire = (t) => { const e = $('[data-etat]'); if (e) e.textContent = t; };
   function accueil() {
     body.innerHTML = `<p class="small muted">PDF, Word, Excel, PowerPoint, OpenDocument, EPUB, page web, CSV, texte, sous-titres ou photo. Le fichier est lu sur votre appareil.</p>
-      <button type="button" class="btn primary big" data-choisir>Choisir un document</button><input type="file" hidden multiple accept="${LUS}"><p class="small" role="status" data-etat></p>`;
+      <button type="button" class="btn primary big" data-choisir>Choisir un document</button><input type="file" hidden multiple accept="${LUS}"><p class="small" role="status" data-etat></p>${rediger ? '<p>Pas encore de document ? <button type="button" class="link-btn" data-rediger>Rédiger un rapport ou un courrier</button></p>' : ''}`;
+    if (rediger) $('[data-rediger]').onclick = rediger;
     brancher();
   }
   const brancher = () => { $('input[type=file]').onchange = (e) => ouvrir([...e.target.files]); };

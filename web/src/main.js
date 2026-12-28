@@ -13,6 +13,7 @@ import { blocPrincipal, essaiPossible, essayer, langueEssai, pythonAuto } from '
 import { AuraEngine } from './aura-engine.js';
 import { appliquer, demanderApparence, preparerVisage, themeLibre, montrer as montrerFormat, presentation, couleurs } from './visage.js';
 import { etape, perimer, preparerAccueils } from './accueils.js';
+import { oublierRapports, renderRapports } from './rapports.js';
 import { renderProjet, renderProjets, renderRecherche } from './espace.js';
 import { enCadre, exemple, suivreConsole } from './cadre.js';
 import { preparerEtabli } from './etabli.js';
@@ -1132,10 +1133,11 @@ async function openPanel(name, fichiers = null, options = {}) {
       return renderEmploi(openSheet('Emploi', '', { wide: true }), { backend: S.backend, toast, account: { anonymous: S.user?.anonymous !== false, email: S.user?.email ?? null, get digest() { return Boolean(S.profile.email_digest); }, set digest(v) { S.profile.email_digest = v; } }, onLetter: (prompt) => { closeSheet(); $('#input').value = prompt; autosize(); send(); } });
     }
     if (name === 'apprendre') { if (S.backend.kind !== 'remote') return toast('Le mode Apprendre nécessite la connexion au serveur Aura.', true); return renderApprendre(openSheet('Apprendre', '', { wide: true }), { backend: S.backend, toast, prefill: S.apprendrePrefill ?? '' }); }
-    if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers, ...options,
+    if (name === 'document') return renderDocument(openSheet('Document', '', { wide: true }), { backend: S.backend, toast, fichiers, ...options, rediger: () => openPanel('rapports'),
       demanderAura: ({ nom, texte, question, note }) => { closeSheet(); S.attachment = { name: nom, text: texte, document: true }; renderContext(); const input = $('#input'); if (note) toast(note, true); if (question) { input.value = question; autosize(); send(); } else { input.placeholder = 'Votre question sur ce document…'; input.focus(); } },
       garder: async (titre, contenu) => { await S.backend.createDocument({ kind: 'document', language: 'markdown', title: titre.slice(0, 120), content: contenu, projectId: S.projectId, conversationId: null, author: 'user', note: 'Document importé' }); toast('Gardé dans l’atelier.'); } });
     if (name === 'argent') return renderArgent(openSheet('Gagner de l’argent', '', { wide: true }), { toast, partager, copier: copy, demander: (t) => { closeSheet(); $('#input').value = t; autosize(); send(); }, facture: () => openPanel('facture'), demarches: () => openPanel('demarches') });
+    if (name === 'rapports') return renderRapports(openSheet('Rédiger un document', '', { wide: true }), { toast, partager, backend: S.backend, projet: options.projet ?? S.projects.find((p) => p.id === S.projectId) ?? null, ecrire: () => { closeSheet(); $('#input').value = 'Rédige '; autosize(); $('#input').focus(); }, demander: (t) => { if (t.length > 8000) return toast('Ce document est trop long pour être envoyé en une fois.', true); closeSheet(); newConversation(); $('#input').value = t; autosize(); send(); } });
     if (name === 'facture') return renderFacture(openSheet('Devis et factures', '', { wide: true }), { toast, partager });
     if (name === 'files') return renderFiles(openSheet('Mes fichiers', '<p class="muted">Chargement…</p>'));
     if (name === 'taches') {
@@ -1171,6 +1173,7 @@ async function allerEspace(k, projet) {
   if (sorte === 'panel') return openPanel(id);
   if (sorte === 'projet') { const p = S.projects.find((x) => x.id === id) ?? (await S.backend.projects().catch(() => [])).find((x) => x.id === id); return p ? openPanel('projet', null, { projet: p, onglet: suite }) : toast('Projet introuvable.', true); }
   if (sorte === 'nouvelle') { closeSheet(); return selectProject(projet.id); }
+  if (sorte === 'rediger') return openPanel('rapports', null, { projet });
   if (sorte === 'fichiers') { S.projectId = projet.id; refreshDrawer(); return openPanel('files'); }
   if (sorte === 'modifier') return renderProjectForm(openSheet('Modifier le projet', ''), projet);
 }
@@ -1486,14 +1489,14 @@ function renderSettings(body) {
     if (!confirm('Supprimer définitivement votre compte, vos conversations et vos fichiers ?')) return;
     e.target.disabled = true;
     try {
-      const r = await S.backend.deleteAccount(); oublierFacture(); oublierArgent();
+      const r = await S.backend.deleteAccount(); oublierFacture(); oublierRapports(); oublierArgent();
       toast(r === 'vide' ? 'Vos données sont effacées. Seule votre preuve d’achat est conservée.' : 'Votre compte est supprimé.');
       setTimeout(() => location.reload(), 1500);
     } catch (err) { toast(err.message, true); e.target.disabled = false; }
   });
   body.querySelector('[data-wipe]').addEventListener('click', async () => {
     if (!confirm('Effacer définitivement conversations, projets, documents, fichiers, mémoire, rappels, démarches et candidatures ?')) return;
-    try { await S.backend.deleteAllData(); oublierFacture(); oublierArgent(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
+    try { await S.backend.deleteAllData(); oublierFacture(); oublierRapports(); oublierArgent(); toast('Toutes vos données ont été effacées.'); closeSheet(); S.projectId = null; newConversation(); refreshDrawer(); } catch (err) { toast(err.message, true); }
   });
 }
 
