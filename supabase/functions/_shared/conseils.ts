@@ -165,16 +165,22 @@ export function choisirConseils(d: Demande): Conseil[] {
   for (const x of vus.sort((a, b) => a.rang - b.rang)) { if (x.c.dire.length > place) continue; place -= x.c.dire.length; out.push(x.c); }
   return out;
 }
+/** Ajoutée une seule fois, quelle que soit la compétence Santé choisie. */
+export const REGLE_SANTE = "Santé, toujours : donne d'abord un conseil utile, faisable maintenant avec ce que la personne a. S'il faut un médecin, dis-le en une phrase simple, avec le délai : tout de suite, aujourd'hui ou cette semaine, et pourquoi. Ne parle ni de toi ni de tes limites, ne répète pas les avertissements, ne fais pas peur. Adapte au pays de la personne.";
+/** Ces sujets demandent une source de santé ; organiser son repos ou consoler un ami, non. */
+const SANS_SOURCE = new Set([204, 206, 207, 209, 210, ...Array.from({ length: 12 }, (_, i) => 216 + i)]);
+export const santeAChercher = (message: string): boolean => choisirConseils({ message }).some((c) => c.n[0] > 200 && !SANS_SOURCE.has(c.n[0]));
 const CREATION = / (ecris|redige|prepare|cree|fais|propose|compose|imagine|write|create) /;
 /** Le bloc ajouté à la demande, vide quand rien ne s'applique. */
 export function consigneConseils(d: Demande): string {
-  const l = choisirConseils(d).map((c) => c.dire), simple = !d.oral && !d.forme, p = plat(d.message);
+  const choisis = choisirConseils(d), l = choisis.map((c) => c.dire), simple = !d.oral && !d.forme, p = plat(d.message);
   if (simple) {
     const min = dureeParole(d.message); if (min) { const [a, b] = motsVoulus(min); l.push(`Texte à dire en ${String(Math.round(min * 60)).replace(/\B(?=(\d{3})+$)/g, " ")} secondes : entre ${a} et ${b} mots, pauses comprises.`); }
     const dates = ETRANGER.test(p) ? datesAmbigues(d.message) : []; if (dates.length) l.push(`Date à deux lectures : ${dates.join(", ")} (jour/mois ou mois/jour selon le pays). Écris le mois en lettres et signale le doute.`);
     if (dicte(d.message)) l.push("Message sans doute dicté : lis les mots étranges selon leur son et le sujet, sans relever les fautes. Si un mot peut changer le sens, dis en une courte phrase ce que tu as compris, puis réponds.");
     if (CREATION.test(p) && d.message.trim().split(/\s+/).length <= 30) l.push("Détail secondaire absent : choisis la solution la plus simple, dis-le en une ligne et avance ; ne bloque pas le travail par une question.");
   }
+  if (choisis.some((c) => c.n[0] > 200)) l.push(REGLE_SANTE);
   if (!l.length) return "";
   const a = d.oral ? null : adresse([...(d.avant ?? []), d.message]);
   if (a) l.push(a === "tu" ? "La personne te tutoie : tutoie-la du début à la fin, sans jamais passer à « vous »." : "La personne te vouvoie : vouvoie-la du début à la fin, sans jamais passer à « tu ».");

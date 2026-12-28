@@ -1,11 +1,12 @@
 // Compétences d'Aura Core, famille par famille : choisies en arrière-plan d'après le message, sans que la personne saisisse un prompt.
 // Même forme et mêmes garanties que conseils.ts : consignes de travail seulement, aucun outil lancé, urgences et détresse traitées avant. Voir docs/COMPETENCES_CORE.md.
 import type { Conseil } from "./conseils.ts";
+import { SANTE_SUITE } from "./competences_sante.ts";
 
 export type Competence = Conseil & { titre: string; famille: "Santé" };
 const SOIGNANT = "le soignant ou le pharmacien";
 
-export const COMPETENCES: Competence[] = [
+const SANTE: Competence[] = [
   // ─── Santé : ce qui peut être dangereux d'abord ───
   { n: [201], famille: "Santé", titre: "Comprendre et suivre son traitement", danger: true,
     si: / (medicaments?|medocs?|comprimes?|cachets?|gelules?|sirops?|antibiotiques?|paracetamol|ibuprofene|amoxicilline|antipaludiques?|insuline|posologie|pilulier|(?:mon|ma|son|sa|le|ce|un|du|de) traitement(?! (?:de (?:texte|donnees|surface|l eau)|des))|ordonnance (?:du|de mon|medicale)|medicines?|medication|pills?) /,
@@ -94,3 +95,6 @@ export const COMPETENCES: Competence[] = [
     si: / (psychologues?|psychiatres?|psy|therapeutes?|therapie|therapist) /,
     dire: "Rendez-vous psychologue : trois mots ou situations à noter, ce qui aide déjà, ce qui pèse le plus. On peut commencer par « je ne sais pas par où commencer », ne pas tout dire et changer de praticien. Questions utiles : déroulement, durée, prix, confidentialité. Ni diagnostic ni interprétation. Danger immédiat : secours, sans attendre le rendez-vous." },
 ];
+
+/** Les sujets précis d'abord : « fièvre » mène à Fièvre et paludisme avant Information santé. */
+export const COMPETENCES: Competence[] = [...SANTE.filter((c) => c.n[0] === 201), ...SANTE_SUITE, ...SANTE.filter((c) => c.n[0] !== 201)];

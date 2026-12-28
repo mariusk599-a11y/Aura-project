@@ -125,3 +125,10 @@ Deno.test("parcours : le savoir-faire utile arrive au modèle, rien d'inutile su
   const a = await poser("Traduis en anglais : je refuse votre offre.", () => [], "I refuse your offer."); assert(a.envois.some((e) => e.includes("un refus reste un refus")), "conseil absent");
   const b = await poser("Qui a inventé l'avion ?", () => [], "Les frères Wright."); assert(!b.envois.some((e) => e.includes("Repères pour cette demande")), "conseil inutile");
 });
+Deno.test("parcours santé : un organisme reconnu est cherché, un danger immédiat n'attend pas, un sujet de repos ne cherche pas", async () => {
+  const web = (q: string) => [{ title: q, url: "https://www.who.int/fr/x", content: q }];
+  const a = await poser("C'est quoi le choléra ?", web, "Le choléra est une infection."); assert(a.cherches.length > 0, "aucune recherche"); assert(a.envois.some((e) => e.includes("who.int") || e.includes("OMS")) && a.envois.some((e) => e.includes("Santé, toujours")), "source ou règle absente");
+  const b = await poser("J'ai mal aux dents", web, "Rincez à l'eau tiède."); assert(b.cherches.length > 0, "symptôme sans source de santé");
+  const c = await poser("Mon bébé de deux mois a de la fièvre", web, "Voici quelques explications."); assertEquals(c.cherches, []); assert(/secours/.test(c.brut), "secours absents");
+  const d = await poser("Je culpabilise quand je ne fais rien", web, "Se reposer est utile."); assertEquals(d.cherches, []);
+});

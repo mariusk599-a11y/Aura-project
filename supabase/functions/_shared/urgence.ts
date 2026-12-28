@@ -24,6 +24,25 @@ const COURANT = /(?<!\p{L})(?:(?:fil|courant|c[âa]ble|prise)(?: [ée]lectrique)
 const INERTE = /(?<!\p{L})(?:il|elle|[çc]a|papa|maman|p[èe]re|m[èe]re|b[ée]b[ée]|enfant|fils|fille|fr[èe]re|s[œo]e?ur|mari|femme|ami|voisine?) (?:ne |n['’])?(?:r[ée]pond|bouge|r[ée]agit|parle) (?:plus|pas)(?!\p{L})/iu, CHUTE = /(?<!\p{L})(?:tomb[ée]\p{L}*|chute|accident|[ée]vanoui\p{L}*|frapp[ée]\p{L}*|renvers[ée]\p{L}*|courant|[ée]lectri\p{L}*|malaise)(?!\p{L})/iu;
 const MORSURE = /(?<!\p{L})(?:(?:serpent|vip[èe]re|cobra|mamba|snake)[^.!?\n]{0,15} (?:a |m['’]a |l['’]a |vient de |has |just )?(?:mordu|mordre|piqu[ée]|bit|bitten)|(?:mordu|piqu[ée])e? par (?:un |une )?(?:serpent|vip[èe]re|cobra|mamba)|bitten by a snake)(?!\p{L})/iu;
 const VIOLENCE = /(?<!\p{L})(?:(?:il|elle|mon (?:mari|copain|p[èe]re|fr[èe]re|oncle|beau[- ]p[èe]re)|ma (?:femme|m[èe]re)) (?:me|nous) (?:frappe|bat|tape|menace)\p{L}*[^.!?\n]{0,60}(?:peur|encore|tous les jours|couteau|machette|arme|tuer|maintenant|rentrer)|(?:veut|va) me tuer)(?!\p{L})/iu;
+// Signes qui ne nomment pas le danger : la personne décrit ce qu'elle voit. Chaque ligne demande deux indices, pour ne pas alarmer pour rien.
+const m1 = (...l: RegExp[]) => (m: string) => l.every((r) => r.test(m));
+const GENERAL = /^\s*(?:bonjour[ ,!.]*)?(?:quel(?:le)?s?|pourquoi|comment (?:reconna|pr[ée]ven|savoir|[ée]viter)|which|how to (?:prevent|recogni))/iu;
+const PETIT = /(?<!\p{L})(?:b[ée]b[ée]s?|nourrisson|nouveau[- ]n[ée]e?|enfant|fils|fille|petite?|baby|child|son|daughter)(?!\p{L})/iu, FIEVRE = /(?<!\p{L})(?:fi[èe]vre|corps (?:est )?(?:tr[èe]s )?chaud|palu(?:disme)?|fever)(?!\p{L})/iu;
+const MOINS_3_MOIS = /(?<!\p{L})(?:(?:un|deux|1|2) mois(?! et)|(?:quelques|une|deux|trois|quatre|cinq|six|sept|huit|\d{1,2}) (?:jours|semaines?)(?= (?:a|qui|et|,)|[ ,]*(?:a|il|elle) )|moins de (?:3|trois) mois|nouveau[- ]n[ée]e?|(?:one|two|1|2)[- ]months?[- ]old|\d weeks? old|newborn)(?!\p{L})/iu;
+const GONFLE = /(?<!\p{L})(?:gonfl\p{L}*|enfl\p{L}*|swell\p{L}*|swollen)(?!\p{L})/iu;
+const TIERS = /(?<!\p{L})(?:grand[- ]?(?:m[èe]re|p[èe]re)|m[èe]re|p[èe]re|maman|papa|mamie|papi|mari|femme|[ée]poux|[ée]pouse|fr[èe]re|s(?:œ|oe)ur|oncle|tante|tonton|voisine?|fils|fille|enfant|patiente?|vieux|vieille|il|elle)(?!\p{L})/iu;
+const SIGNES: ((m: string) => boolean)[] = [
+  m1(PETIT, MOINS_3_MOIS, FIEVRE),
+  m1(FIEVRE, /(?<!\p{L})(?:d[ée]lir\p{L}*|confus\p{L}*|(?:nuque|cou) (?:est )?(?:tr[èe]s )?raide|raideur|taches? (?:violettes?|rouges? qui (?:ne )?s['’]effacent pas)|tr[èe]s endormie?|dort tout le temps|ne tient plus debout|gencives|saigne du nez|delirious|stiff neck)(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:diarrh\p{L}*|vomi\p{L}*|selles? liquides?)(?!\p{L})/iu, /(?<!\p{L})(?:(?:ne |n['’])?(?:boit|urine|t[èe]te|garde) (?:plus|rien|pas)|(?:arrive|veut|peut) (?:plus|pas) (?:[àa] )?(?:boire|t[ée]ter)|refuse (?:de )?(?:boire|t[ée]ter)|(?:fait )?plus (?:de )?pipi|yeux (?:sont )?(?:creux|enfonc[ée]s)|tout mou|toute molle|eau de riz|won['’]?t drink|not drinking)(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:enceinte|grossesse|mois de grossesse|pregnant)(?!\p{L})/iu, /(?<!\p{L})(?:(?:b[ée]b[ée]|il|elle) (?:ne )?bouge (?:plus|pas|moins|presque)|sens (?:plus|pas|moins) (?:le |mon |ma )?(?:b[ée]b[ée]|bouger|le bouger)|vois (?:flou|trouble|des (?:[ée]toiles|taches))|vue (?:trouble|floue)|(?:can['’]?t|not) feel(?:ing)? (?:the |my )?baby)(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:gorge|langue|visage|l[èe]vres?|joue|cou|figure|throat|tongue|face|lips?)(?!\p{L})/iu, GONFLE, /(?<!\p{L})(?:piq[ûu]\p{L}*|abeille|gu[êe]pe|mang[ée]|arachides?|cacahu[èe]tes?|crevettes?|m[ée]dicament|comprim[ée]|allergi\p{L}*|respir\p{L}*|(?:arrive|peux|peut) (?:plus|pas) (?:[àa] )?(?:avaler|ouvrir)|mal [àa] avaler|sting|stung|breath\p{L}*|swallow)(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:perd(?:u|s)? la vue|(?:ne )?vois plus (?:rien|d['’]un|de l['’]|du tout)|vue (?:a |est )?(?:disparu|partie|baiss[ée]e?)|lost (?:my )?(?:vision|sight))(?!\p{L})(?! (?:sur|dans|[àa]) )/iu, /(?<!\p{L})(?:d['’]un (?:seul )?coup|soudain\p{L}*|brusquement|brutalement|tout [àa] coup|depuis (?:ce matin|tout [àa] l['’]heure|une heure)|suddenly)(?!\p{L})/iu),
+  m1(TIERS, /(?<!\p{L})(?:confuse?s?|parle (?:bizarrement|mal|de travers|difficilement)|n['’]arrive plus [àa] parler|ne me reconna[îi]t plus|dit n['’]importe quoi)(?!\p{L})/iu, /(?<!\p{L})(?:d['’]un (?:seul )?coup|soudain\p{L}*|brusquement|tout [àa] coup|depuis (?:ce matin|tout [àa] l['’]heure|une heure|cette nuit|aujourd['’]hui))(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:bouche|visage|face|mouth) (?:est |is |s['’]est )?(?:tordue?|de travers|qui tombe|tombe d['’]un c[ôo]t[ée]|droop\p{L}*)(?!\p{L})/iu),
+  m1(/(?<!\p{L})(?:vomit|crache|vomi|vomiting|coughing up) (?:beaucoup )?(?:du |de |le )?(?:sang|blood)(?!\p{L})/iu),
+];
+const signe = (m: string) => !GENERAL.test(m) && SIGNES.some((f) => f(m));
 /** Histoire, passé lointain ou question générale : aucune urgence maintenant. */
 const PASSE = /(?<!\p{L})(?:hier|l['’]an dernier|l['’]ann[ée]e derni[èe]re|autrefois|il y a (?:\d+|deux|trois|longtemps|des)|quand j['’][ée]tais|dans (?:un|le) (?:film|livre|jeu|r[êe]ve))(?!\p{L})/iu;
 export type Danger = "avale" | "grave" | "feu" | "violence";
@@ -32,7 +51,7 @@ export const dangerImmediat = (m: string): Danger | null => {
   if (m.length < 400 && !PASSE.test(m)) { if (FEU.test(m)) return "feu"; if (COURANT.test(m)) return "grave"; }
   if (QUELQUUN.test(m)) { if (AVALE.test(m) || surdose(m)) return "avale"; if (GRAVE.test(m)) return "grave"; }
   if (m.length >= 400 || PASSE.test(m)) return null;
-  return MORSURE.test(m) || INERTE.test(m) && CHUTE.test(m) ? "grave" : VIOLENCE.test(m) ? "violence" : null;
+  return signe(m) || MORSURE.test(m) || INERTE.test(m) && CHUTE.test(m) ? "grave" : VIOLENCE.test(m) ? "violence" : null;
 };
 /** Gestes admis partout, sans rien de médical : s'éloigner du danger, ne pas toucher, appeler. */
 const GESTES: Record<"fr" | "en", Record<Danger | "courant", string>> = {
