@@ -174,6 +174,9 @@ const SANS_SOURCE = new Set([204, 206, 207, 209, 210, ...Array.from({ length: 12
 const ALIMENT = / (cafe|the|alcool|biere|vin|eau|lait|sucre|sel|huile|viande|poisson|oeufs?|riz|pain|fruits?|legumes?|miel|cacao|chocolat|gingembre|bissap|kinkeliba|moringa|ail|citron|coffee|tea|alcohol|sugar|salt|milk) /, EFFET = / (coeur|sante|tension|diabete|cholesterol|foie|reins?|estomac|sommeil|grossesse|enceinte|cancer|maladies?|dangereux|dangereuse|nocif|nocive|guerit|soigne|soigner|protege|heart|health|blood pressure|harmful) /, CUISINE = / (recettes?|cuisiner|preparer|cuire|cuisson|recipe) /;
 const alimentEtSante = (t: string) => ALIMENT.test(t) && EFFET.test(t) && !CUISINE.test(t);
 export const santeAChercher = (message: string): boolean => alimentEtSante(plat(message)) || choisirConseils({ message }).some((c) => sante(c) && !SANS_SOURCE.has(c.n[0]));
+/** Demande de plusieurs choix : l'application présente alors une carte par choix, à faire défiler. */
+const PLUSIEURS = / (?:(?:des|\d{1,2}|plusieurs|quelques|deux|trois|quatre|cinq|six|sept|huit) (?:\w+ )?(?:idees?|options?|choix|propositions?|activites?|destinations?|cadeaux?|recettes?|modeles?|formules?|pistes?|offres?|produits?|ideas|gifts|recipes)|(?:propose|suggere|recommande|conseille)[sz]? (?:moi )?(?:un|une|des|quelques|plusieurs|\d{1,2}) .{0,40}(?:a acheter|a offrir|a faire|a visiter|a vendre)|quels? \w+ (?:acheter|choisir|offrir)|quelles? \w+ (?:acheter|choisir|offrir)) /;
+export const plusieursChoix = (message: string): boolean => PLUSIEURS.test(plat(message)) && !/ (tableau|compare\w*|etapes?|liste simple|quiz|qcm|exercices?|noms?|titres?|slogans?) /.test(plat(message));
 const CREATION = / (ecris|redige|prepare|cree|fais|propose|compose|imagine|write|create) /;
 /** Le bloc ajouté à la demande, vide quand rien ne s'applique. */
 export function consigneConseils(d: Demande): string {
@@ -182,6 +185,7 @@ export function consigneConseils(d: Demande): string {
     const min = dureeParole(d.message); if (min) { const [a, b] = motsVoulus(min); l.push(`Texte à dire en ${String(Math.round(min * 60)).replace(/\B(?=(\d{3})+$)/g, " ")} secondes : entre ${a} et ${b} mots, pauses comprises.`); }
     const dates = ETRANGER.test(p) ? datesAmbigues(d.message) : []; if (dates.length) l.push(`Date à deux lectures : ${dates.join(", ")} (jour/mois ou mois/jour selon le pays). Écris le mois en lettres et signale le doute.`);
     if (dicte(d.message)) l.push("Message sans doute dicté : lis les mots étranges selon leur son et le sujet, sans relever les fautes. Si un mot peut changer le sens, dis en une courte phrase ce que tu as compris, puis réponds.");
+    if (plusieursChoix(d.message)) l.push("Plusieurs choix indépendants : un titre « ### Option 1 : nom » pour chacun, trois à huit en tout, puis deux à quatre lignes courtes sous chaque titre. Jamais pour des étapes ou un texte à lire dans l'ordre.");
     if (CREATION.test(p) && d.message.trim().split(/\s+/).length <= 30) l.push("Détail secondaire absent : choisis la solution la plus simple, dis-le en une ligne et avance ; ne bloque pas le travail par une question.");
   }
   if (choisis.some(sante)) l.push(REGLE_SANTE);

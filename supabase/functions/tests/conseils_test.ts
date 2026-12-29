@@ -1,5 +1,5 @@
 // Les savoir-faire d'Aura Core : chacun arrive au bon moment, jamais sans raison, et la sécurité passe devant.
-import { adresse, choisirConseils, CONSEILS, consigneConseils, datesAmbigues, dicte, dureeParole, motsVoulus } from "../_shared/conseils.ts";
+import { adresse, plusieursChoix, choisirConseils, CONSEILS, consigneConseils, datesAmbigues, dicte, dureeParole, motsVoulus } from "../_shared/conseils.ts";
 import { MODELES, champs, remplir } from "../../../web/src/prompts.js";
 import { demandeSeule } from "../_shared/prompt_cadre.ts";
 import { exemples } from "./prompt_exemples.ts";
@@ -70,4 +70,10 @@ Deno.test("programme et scénario : le total des durées est recalculé et corri
 });
 Deno.test("discours trop court : le passage manquant est demandé", () => {
   const m = "Écris un discours de 2 minutes pour le mariage de ma sœur", mots = (n: number) => Array(n).fill("mot").join(" "); ok(/entre 260 et 300/.test(ecartsDemande(m, mots(90)).join()) && !ecartsDemande(m, mots(270)).length && !ecartsDemande("Donne des idées pour un discours de 2 minutes", mots(90)).length, "longueur");
+});
+
+Deno.test("plusieurs choix : des cartes pour des idées, jamais pour des étapes, des noms ou un tableau", () => {
+  for (const m of ["Donne-moi 5 idées de cadeaux pour ma mère", "Propose-moi des activités pour samedi", "Quel téléphone acheter ?", "Je veux plusieurs recettes avec du riz", "Quelle voiture choisir ?"]) ok(plusieursChoix(m), m);
+  for (const m of ["Quelles sont les étapes pour refaire un passeport ?", "Donne-moi 10 noms de boutique", "Compare des modèles dans un tableau", "Combien d'eau boire par jour ?", "Écris une lettre à mon propriétaire", "Fais-moi 10 exercices de maths"]) ok(!plusieursChoix(m), m);
+  ok(consigneConseils({ message: "Donne-moi 5 idées de cadeaux" }).includes("### Option 1"), "consigne présente"); ok(!consigneConseils({ message: "Donne-moi 5 idées de cadeaux", oral: true }).includes("### Option 1"), "jamais à l'oral");
 });

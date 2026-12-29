@@ -1,5 +1,7 @@
 // AURA — interface principale.
 import { poserChoix } from './choix.js';
+import { envoler, hautNaturel, montrerQuestion, preparerQuestion } from './mouvement.js';
+import { fleches as flechesRangee, placesRangees, poserRangees } from './rangees.js';
 import { contexteNoms, corrigerNoms, nomsDiscussion } from './noms.js';
 import { poussees } from './notifications.js';
 import { archive, controler, donner, nomFichier, nomSur, svgEnPng } from './creer/fichiers.js';
@@ -529,7 +531,7 @@ function dateSource(d) {
 function renderSources(li, sources) {
   li._sources = sources;
   const box = li.querySelector('.sources');
-  box.hidden = !sources.length;
+  box.hidden = !sources.length; if (sources.length) flechesRangee(box);
   box.innerHTML = sources.map((s) => {
     const tag = s.type === 'local' ? '<span class="tag local">Vérifié</span>' : s.type === 'file' ? '<span class="tag file">Vos fichiers</span>' : '';
     const warn = s.suspicious ? '<span class="tag warn" title="Cette page contient des consignes suspectes : Aura les a ignorées.">Suspect</span>' : '';
@@ -604,7 +606,9 @@ function fillAssistant(li, text, sources, final) {
   const { html, blocks } = renderMarkdown(text, (li._sources ?? []).length);
   li._text = text; li._blocks = blocks;
   const body = li.querySelector('.body');
+  const places = placesRangees(body);
   body.innerHTML = html || '<span class="typing"><i></i><i></i><i></i></span>';
+  poserRangees(body, { places, fini: final, arrive: final && Boolean(S.streaming), choisir: (nom) => { const e = $('#input'), t = `Je choisis « ${nom} ». `; e.value = e.value.trim() ? `${e.value.trimEnd()}\n${t}` : t; autosize(); e.focus(); e.setSelectionRange(e.value.length, e.value.length); } });
   body.classList.toggle('caret', !final && Boolean(html));
   hydrateImages(body);
   if (final) {
@@ -634,17 +638,18 @@ function deplierCode(fig, ouvert) {
 // ------------------------------------------------------------------ Défilement : l'écran reste où la personne lit ; il ne suit la réponse que si elle est descendue tout en bas
 const defil = { suivre: true, haut: 0, place: null, montee: 0 };
 const resteEnBas = () => { const t = $('#thread'); return t.scrollHeight - t.scrollTop - t.clientHeight; };
-const hautDans = (li) => li.getBoundingClientRect().top - $('#thread').getBoundingClientRect().top;
+const hautDans = (li) => hautNaturel(li, $('#thread'));
 function defiler(top, doux) { const t = $('#thread'); t.scrollTo({ top, behavior: doux && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' }); defil.haut = t.scrollTop; majFleches(); }
 function allerEnBas(doux = false) { defil.suivre = true; defil.place = null; compacter(false); defiler($('#thread').scrollHeight, doux); }
 /** Mes messages au-dessus de l'écran : la flèche du haut remonte de l'un à l'autre. */
 const precedent = () => [...document.querySelectorAll('#messages > .msg.user')].findLast((li) => hautDans(li) < -4);
-function majFleches() { const vide = !$('#messages').childElementCount, bas = $('#basBtn'); bas.hidden = vide || resteEnBas() < 200; if (bas.hidden) bas.classList.remove('neuve'); $('#precBtn').hidden = vide || !precedent(); }
+function majFleches() { const vide = !$('#messages').childElementCount, bas = $('#basBtn'); bas.hidden = vide || resteEnBas() < 200; if (bas.hidden) bas.classList.remove('neuve'); $('#precBtn').hidden = vide || !precedent();
+  const lue = vide ? null : [...document.querySelectorAll('#messages > .msg.user')].findLast((li) => hautDans(li) < 90); montrerQuestion(lue && hautDans(lue) + lue.offsetHeight < 12 ? lue : null); }
 /** Message envoyé : il se pose en haut de l'écran et la réponse s'écrit dessous, sans que la page bouge. */
 function poserEnHaut(li) {
   const t = $('#thread'), rep = li.nextElementSibling; if (!rep) return;
   defil.suivre = false; defil.place = li; const utile = t.clientHeight - parseFloat(getComputedStyle(t).paddingBottom), vu = Math.min(li.offsetHeight, utile * 0.4), ecart = rep.offsetTop - li.offsetTop - li.offsetHeight;
-  rep.style.minHeight = `${Math.max(0, Math.floor(utile - vu - ecart - 14))}px`; defiler(t.scrollTop + hautDans(li) + li.offsetHeight - vu - 12);
+  rep.style.minHeight = `${Math.max(0, Math.floor(utile - vu - ecart - parseFloat(getComputedStyle(li).scrollMarginTop) - 2))}px`; defiler(t.scrollTop + hautDans(li) + li.offsetHeight - vu - parseFloat(getComputedStyle(li).scrollMarginTop));
 }
 /** En remontant pour lire, la zone d'écriture se réduit et le clavier du téléphone se ferme ; un toucher ou le bas de la conversation la rouvre. */
 function compacter(oui) {
@@ -661,6 +666,7 @@ function surveillerDefilement() {
     majFleches();
   }, { passive: true });
   $('#basBtn').addEventListener('click', () => allerEnBas(true));
+  preparerQuestion((li) => { defil.suivre = false; defil.place = null; defiler(t.scrollTop + hautDans(li) - 12, true); });
   $('#precBtn').addEventListener('click', () => { const li = precedent(); if (li) { defil.suivre = false; defil.place = null; defiler(t.scrollTop + hautDans(li) - 12, true); } });
   // Clavier ouvert ou fermé, image qui arrive, réponse terminée : chacun reste où il est.
   const tenir = () => { if (!$('#messages').childElementCount) return majFleches(); if ($('.app').classList.contains('avec-etabli') && !matchMedia('(min-width: 1024px)').matches && defil.place) allerEnBas(); else if (defil.place?.isConnected && !S.streaming?.text) poserEnHaut(defil.place); else if (defil.suivre) allerEnBas(); else majFleches(); };
@@ -732,13 +738,13 @@ async function send() {
   if (pieces.length === 1 && /\.doc[xm]$/i.test(pieces[0].nom) && pieces[0].original && corrigeSeulement(text)) { input.value = ''; autosize(); S.pieces = []; renderContext(); return openPanel('document', [pieces[0].original], { corriger: true }); }
   if (dictation.active) dictation.stop();
   speaker.stop(); if (!S.oral) S.vocal?.taire();   // question écrite pendant la conversation orale
-  input.value = ''; autosize();
+  input.value = ''; autosize(); document.body.classList.remove('redige');
   $('#welcome').hidden = true; $('#suggestion').hidden = true;
   // Elle lisait plus haut : l'écran ne bouge pas, la flèche mène à la réponse. Sinon son message se pose en haut de l'écran.
   const lisait = !S.oral && !S.modifie && $('#messages').childElementCount > 0 && resteEnBas() > 200; for (const x of document.querySelectorAll('#messages > [style]')) x.style.minHeight = '';
   const mien = addUser(text, pieces); if (pieces.length) S.pieces = [];
   const li = addAssistant();
-  if (S.oral) allerEnBas(); else if (lisait) { defil.suivre = false; defil.place = null; $('#basBtn').classList.add('neuve'); majFleches(); } else { compacter(false); poserEnHaut(mien); }
+  if (S.oral) allerEnBas(); else if (lisait) { defil.suivre = false; defil.place = null; $('#basBtn').classList.add('neuve'); majFleches(); } else { compacter(false); poserEnHaut(mien); envoler(mien, li); }
   peindreVoix();
   const payload = { message: text, conversation_id: S.conversationId, project_id: S.projectId, mode: S.mode, use_web: $('#webToggle').checked, use_files: $('#filesToggle').checked, ...S.portee, document_id: S.documentId, model_id: null, ...choixModele(),
     attachment_name: S.attachment?.name ?? null, attachment_text: S.attachment?.text ?? null, ...(S.attachment?.document ? { attachment_document: true } : {}), ...(S.oral?.opts ?? {}) };
