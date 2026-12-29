@@ -10,8 +10,8 @@
   "background_color": "#0c0c0d",
   "theme_color": "#0b0f14",
   "icons": [
-    { "src": "/assets/icones/aura-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/icones/aura-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/icones/aura-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/assets/icones/cristal-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icones/cristal-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icones/cristal-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
