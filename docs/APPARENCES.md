@@ -44,7 +44,7 @@ Lecture et comparaison de chiffres seulement : aucune connexion aux automates, a
 Un relevé ne se modifie pas : il se supprime et se refait. Deux relevés du même paramètre à la même heure : le premier est gardé et la personne est prévenue.
 
 ### Installer Aura (`web/manifest.webmanifest`, `web/src/installer.js`)
-Le navigateur propose lui-même l'installation. Le bouton des Réglages n'apparaît que si elle est possible. Icônes : `web/assets/icones/` (le cristal ; dessin source `aura.svg`, repris dans l’onglet et le menu).
+Le navigateur propose lui-même l'installation. Le bouton des Réglages n'apparaît que si elle est possible. Icônes : `web/assets/icones/` (le cristal ; dessin source `aura.svg`).
 
 ## Zone d'écriture, Excel et entrée en matière
 - La zone d'écriture tient sur une ligne tant que le texte y tient (`autosize`, classe `ligne`), puis grandit. Au téléphone, une ligne : le choix du modèle est dans « + ».
