@@ -80,6 +80,21 @@ export class RemoteBackend {
     if (r.status !== 200) return [];
     const { modeles = [], aura = [] } = await r.json(); return Object.assign([...modeles], { aura });
   }
+  /**
+   * Clé refusée par le serveur (401) alors que le téléphone la croit bonne : elle est renouvelée. Cas réel : la double vérification de la
+   * console ferme les autres sessions du même compte. Rend « ok », « invite » (nouvelle session d'invité), « perdue » (il faut se reconnecter) ou « panne ».
+   */
+  renouveler() {
+    return this.renouvellement ??= (async () => {
+      const { data, error } = await this.db.auth.refreshSession().catch((e) => ({ data: {}, error: e }));
+      if (data?.session) return 'ok';
+      if (!error || error.name === 'AuthRetryableFetchError' || error.status >= 500 || error.status === 429) return 'panne';
+      if (this.user && !this.user.is_anonymous) return 'perdue';   // jamais un compte invité à la place d'un vrai compte : ses conversations sembleraient effacées
+      const neuf = await this.db.auth.signInAnonymously().catch(() => null);
+      if (!neuf?.data?.session) return 'panne';
+      this.user = neuf.data.session.user; return 'invite';
+    })().finally(() => { this.renouvellement = null; });
+  }
   async token() { const { data } = await this.db.auth.getSession(); return data.session?.access_token ?? ''; }
   /** Réveille les fonctions avant la première question (au plus toutes les 4 minutes) : aucun quota, aucun message. */
   async reveiller(...fonctions) {
@@ -249,6 +264,12 @@ export class RemoteBackend {
     const call = async (fn) => fetch(`${this.url}/functions/v1/${fn}${this.region}`, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: JSON.stringify({ ...payload, ...(this.rappel ? {} : { rappel: false }), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(localStorage.getItem('aura-voir-public') === 'oui' ? { as_public: true } : {}) }) });
     (async () => {
       let res = await call('aura-fiches');
+      if (res.status === 401) {
+        const r = await this.renouveler();
+        if (r === 'perdue') return onEvent('error', { code: 'session', message: 'Votre connexion à Aura a pris fin sur cet appareil. Reconnectez-vous pour continuer : votre question est gardée.' });
+        if (r === 'invite') payload = { ...payload, conversation_id: undefined, project_id: undefined };   // rattachés à l'ancienne session
+        if (r !== 'panne') res = await call('aura-fiches');
+      }
       if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await call('aura-fiches'); }   // région en panne : la plus proche
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({}));
@@ -322,7 +343,8 @@ export class RemoteBackend {
   async transcribe(file, lang, mode, usuelles, contexte) {
     const form = new FormData(); form.append('file', file, file.name); if (lang) form.append('language', lang); if (mode) form.append('mode', mode); if (usuelles?.length) form.append('usuelles', usuelles.join(',')); if (contexte) form.append('contexte', contexte.slice(-400));
     const envoyer = async () => fetch(`${this.url}/functions/v1/aura-media${this.region}`, { method: 'POST', headers: { Authorization: `Bearer ${await this.token()}`, apikey: this.key }, body: form });
-    let res = await envoyer(); if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await envoyer(); }
+    let res = await envoyer(); if (res.status === 401 && ['ok', 'invite'].includes(await this.renouveler())) res = await envoyer();
+    if (this.region && (res.status === 502 || res.status === 504)) { this.region = ''; res = await envoyer(); }
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || 'Transcription impossible.');
     return j;

@@ -140,6 +140,7 @@ async function boot() {
     ({ user: S.user } = await S.backend.init());
     banner(/anonymous/i.test(e.message) ? 'Aura ouvre bientôt ses portes : en attendant, le mode hors ligne est disponible.' : `Serveur Aura injoignable (${e.message}). Mode hors ligne activé.`);
   }
+  const gardee = sessionStorage.getItem('aura-question-gardee'); if (gardee) { sessionStorage.removeItem('aura-question-gardee'); if (!$('#input').value) { $('#input').value = gardee; autosize(); } }   // question refusée avant la reconnexion
   if (S.backend.linkResult === 'ok') setTimeout(() => toast('Vous êtes connecté. Bienvenue !'), 400);
   else if (S.backend.linkResult === 'expire') setTimeout(() => toast('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau dans « Mon compte ».', true), 400);
   const pub = await S.backend.publicSettings().catch(() => ({}));
@@ -914,8 +915,8 @@ async function activateLocalAI(model, silent = false) {
 function fail(st, data) {
   const li = st.li; etape('arret');
   if (st.text) fillAssistant(li, st.text, null, true); else li.querySelector('.body').innerHTML = '';
-  li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice error">${esc(data.message ?? 'Erreur.')}</p>${data.code !== 'refus' ? `<div class="msg-actions"><button type="button" data-act="retry">${ICON.retry}<span>Réessayer</span></button>${data.code === 'credits' ? '<button type="button" data-panel="credits">Recharger</button>' : ''}</div>` : ''}`);
-  S.lastFailed = st.payload;
+  li.querySelector('.notices').insertAdjacentHTML('beforeend', `<p class="notice error">${esc(data.message ?? 'Erreur.')}</p>${data.code !== 'refus' ? `<div class="msg-actions">${data.code === 'session' ? '<button type="button" data-panel="account">Se reconnecter</button>' : ''}<button type="button" data-act="retry">${ICON.retry}<span>Réessayer</span></button>${data.code === 'credits' ? '<button type="button" data-panel="credits">Recharger</button>' : ''}</div>` : ''}`);
+  S.lastFailed = st.payload; if (data.code === 'session') S.deconnecte = true;
   if (data.code === 'modele') loadModels();
   resetSend(); setAura('error'); setTimeout(() => { if (!S.streaming) setAura('idle'); }, 1800);
   if (data.balance) refreshBalance(data.balance);
@@ -1441,7 +1442,7 @@ async function checkPaymentReturn() {
 
 /** Connexion en un seul geste : un e-mail, un lien. Les conversations de l'invité sont conservées. */
 function renderAccount(body) {
-  if (S.user?.anonymous === false) {
+  if (S.user?.anonymous === false && !S.deconnecte) {
     body.innerHTML = `<img class="aura-visual" src="${VISUAL('02-connexion')}" alt="" width="1344" height="756"><p>Connecté : <strong>${esc(S.user?.email ?? '')}</strong></p><p class="small muted">Vos conversations, fichiers et abonnement vous suivent sur tous vos appareils.</p>
       <div class="row-gap"><button type="button" class="btn" data-panel-go="settings">Réglages</button><button type="button" class="btn" data-logout>Se déconnecter</button></div>`;
     body.querySelector('[data-logout]').onclick = async () => { await S.backend.signOut(); location.reload(); };
@@ -1452,11 +1453,12 @@ function renderAccount(body) {
     <form id="acctOne" class="field"><label for="acctOneEmail">E-mail</label><input id="acctOneEmail" class="input" type="email" required autocomplete="email" placeholder="vous@exemple.com">
     <button class="btn primary" type="submit" style="margin-top:10px">Recevoir mon lien</button></form>
     <p class="small muted">Nouveau ? Votre compte est créé automatiquement, et ce que vous avez déjà fait ici est conservé. <a href="/confidentialite">Politique de confidentialité</a></p>`;
+  if (S.deconnecte) body.querySelector('#acctOneEmail').value = S.user?.email ?? '';
   body.querySelector('#acctOne').onsubmit = async (e) => {
     e.preventDefault();
     const email = body.querySelector('#acctOneEmail').value.trim();
     const btn = e.target.querySelector('button'); btn.disabled = true;
-    try { await S.backend.upgradeEmail(email); askCode(body, email); }
+    try { if (S.deconnecte) throw 0; await S.backend.upgradeEmail(email); askCode(body, email); }
     catch {
       try { await S.backend.signInEmail(email); askCode(body, email); }
       catch (err) { toast(err.message, true); btn.disabled = false; }
@@ -1488,7 +1490,7 @@ function askCode(body, email) {
   body.querySelector('#acctCode').onsubmit = async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button'); btn.disabled = true;
-    try { await S.backend.verifyCode(email, body.querySelector('#acctCodeIn').value); toast('Vous êtes connecté.'); setTimeout(() => location.reload(), 600); }
+    try { await S.backend.verifyCode(email, body.querySelector('#acctCodeIn').value); toast('Vous êtes connecté.'); if (S.deconnecte && S.lastFailed?.message) sessionStorage.setItem('aura-question-gardee', S.lastFailed.message); setTimeout(() => location.reload(), 600); }
     catch (err) { toast(err.message, true); btn.disabled = false; }
   };
 }
