@@ -115,6 +115,8 @@ export async function ouvrirEcoute({ brut = false, onNiveau = () => {}, onDebut 
   return {
     /** Une prise de parole est en cours (ou en train d'être vérifiée). */
     get parle() { return enCours > 0; },
+    /** Une phrase vient de finir et son enregistrement est en cours de contrôle : elle arrive dans un instant. */
+    get controle() { return enCours > (prise ? 1 : 0); },
     /** … et c'est bien une voix. */
     get confirme() { return confirme; },
     get niveau() { return pic; }, get moteur() { return ac.state; }, get echo() { return dernierEcho; },

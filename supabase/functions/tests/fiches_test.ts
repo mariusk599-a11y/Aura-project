@@ -1370,5 +1370,11 @@ Deno.test("entraînement et sujets, dans une vraie conversation : commence seul,
     const g = await dire("Fabrique-moi une cabane en bois avec un banc pour Fatou Zoulabra");
     assertEquals(g.sujets.length, 1); assert(/bois/.test(g.sujets[0]) && !/fatou|zoulabra/i.test(g.sujets[0]), "un sujet, jamais le message");
     assertEquals((await dire("Bonjour")).sujets, []);
-  } finally { globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); }
+    // « kpoclé » (29/12/2026) : la recherche internet part dès la première question et sur demande ; sans source, Aura ne devine pas.
+    Deno.env.set("TAVILY_API_KEY", "tvly-essai1234567890");
+    const h = await dire("Pkoclé en côte d’ivoire"); assert(h.web > 0, "mot peu connu cherché sur internet"); assert(/Ne devine jamais un sens/.test(h.envoye), "aucun sens deviné");
+    const dit = [{ role: "user", content: "Fille de joi c’est ca une kpoclé en côte d’ivoire" }, { role: "assistant", content: "Il désigne la première fille née." }];
+    for (const m of ["Non cela designe une prostitué", "Non pour tes recherches vas au dela du local et vas sur internet"]) assert((await dire(m, null, dit)).web > 0, m);
+    assertEquals((await dire("Merci beaucoup", null, dit)).web, 0);
+  } finally { Deno.env.delete("TAVILY_API_KEY"); globalThis.fetch = vraiFetch; Deno.resolveDns = vraiDns; for (const k of Object.keys(cles)) Deno.env.delete(k); resetCatalog(); }
 });

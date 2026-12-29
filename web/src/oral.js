@@ -44,8 +44,7 @@ const SALUT_MS = 1800;
  * Le 29/12/2026, une phrase déjà comprise attendait encore 7 secondes sa réponse.
  */
 const attenteSuite = (t) => {
-  if (amorce(t)) return 3500;
-  if (t && inachevee(t.replace(/[\s.…,]+$/, ''))) return 2800;   // finie par « à », « pour », « avec » : il manque vraiment un mot
+  if (amorce(t) || t && inachevee(t.replace(/[\s.…,]+$/, ''))) return 3500;   // finie par « à », « pour », « avec » : il manque vraiment un mot
   return t.split(/\s+/).length >= 9 ? 900 : 1800;
 };
 const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
@@ -210,7 +209,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
     ecoute = e;
   };
   const e_fini = () => st.closed || !ecoute;
-  /** Attend une phrase de la personne ; null si elle ne dit rien pendant `ms`. `suite` : on guette la fin d'une phrase déjà comprise, un simple bruit ne fait pas attendre. */
+  /** Attend une phrase de la personne ; null si elle ne dit rien pendant `ms`. `suite` : on guette la fin d'une phrase déjà comprise, un son qui commence a 1,5 s pour s'avérer être une voix, un simple bruit ne fait pas attendre plus. */
   const entendre = async (ms, gen, suite = false) => {
     let fin = performance.now() + ms, ouvertures = 0;
     for (;;) {
@@ -223,7 +222,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         $('.oral-hint').textContent = st.muets < 3 ? '' : 'Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent.';
       }
       const p = ecoute.parle ? 'hearing' : 'listening'; if (st.phase !== p) phase(p);
-      const reste = fin - performance.now(), tient = suite ? ecoute.confirme : ecoute.parle; if (!tient && reste <= 0) return null;
+      const reste = fin - performance.now(), tient = suite ? ecoute.confirme || ecoute.controle || ecoute.parle && reste > -1500 : ecoute.parle; if (!tient && reste <= 0) return null;
       await evenement(ecoute.parle ? (suite ? 150 : 500) : reste);
     }
   };

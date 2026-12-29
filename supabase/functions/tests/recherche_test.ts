@@ -73,3 +73,15 @@ Deno.test("une information à contrôler est cherchée, avec ses propres mots", 
   for (const [m, x] of [["Vérifie si cette information est vraie : le café est mauvais pour le cœur", "le café est mauvais pour le cœur"], ["Peux-tu vérifier cette info : « la tour Eiffel mesure 330 mètres »", "la tour Eiffel mesure 330 mètres"], ["Est-ce vrai que les requins ne dorment jamais ?", "les requins ne dorment jamais"], ["c'est vrai qu'on utilise 10 % du cerveau ?", "on utilise 10 % du cerveau"], ["Is it true that bats are blind?", "bats are blind"]]) { assertEquals(affirmation(m), x, m); assertEquals(aVerifier(m, false), "fait", m); assertEquals(sujetAVerifier(m, "fait", [m]), x, m); }
   for (const m of ["Vérifie mon texte : les enfants jouent dehors", "C'est vrai que je suis fatigué ce soir", "Vérifie cette information : mon numéro de compte est le bon", "Vérifie si cette information est vraie : [information]"]) assertEquals(aVerifier(m, false), null, m);
 });
+
+Deno.test("un mot peu connu est cherché sur internet, jamais deviné (« kpoclé », 29/12/2026)", () => {
+  const fil = ["Pkoclé en côte d’ivoire", "Ne coupe pas le mot faitvma recherche sur le mot complet", "Fille de joi c’est ca une kpoclé en côte d’ivoire", "Non cela designe une prostitué", "Ces un termes utilisé en nouchi et faut aujourd’hui parti des termes familiers"];
+  for (const m of [fil[0], fil[2], "kpoclé ça veut dire quoi ?", "Que signifie enjailler en nouchi ?", "vas sur internet et cherche le prix du cacao"]) assert(chercherDabord(m), m);
+  for (const m of [fil[3], fil[4], "Tu devais juste faire tes recherche sur internet pour avoir ce resultat comme gemini", "Non pour tes recherches vas au dela du local et vas sur internet", "fait ma recherche sur le mot complet"]) {
+    const avant = [...fil.slice(0, fil.includes(m) ? fil.indexOf(m) : 5), m], v = aVerifier(m, true, avant); assertEquals(v, "doute", m);
+    const s = sujetAVerifier(m, v, avant); assert(/kpoclé/i.test(s) || avant.length < 4 && /pkoclé/i.test(s), `${m} → ${s}`); assert(!/internet|gemini|recherche|familiers/i.test(s), s);
+  }
+  assert(/nouchi/.test(sujetAVerifier("vas sur internet", "doute", [...fil, "vas sur internet"])));
+  assert(aveuIgnorance("Je n’ai trouvé aucune information fiable sur le terme « pkoclé »."));
+  for (const m of ["J'habite en Côte d'Ivoire", "Écris une lettre à la mairie en France", "Bonjour", "c'est bien", "Fais une image en ligne claire", "il est gentil", "Une blague en Côte d'Ivoire"]) assert(!chercherDabord(m) && aVerifier(m, true, ["Parle-moi de Dakar", m]) === null, m);
+});
