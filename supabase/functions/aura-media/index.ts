@@ -1,7 +1,7 @@
 // « aura-media » : transcription d'un audio ou d'une vidéo envoyé(e) par la personne (Whisper, via Groq, offre gratuite).
 // Le texte obtenu est renvoyé au navigateur, qui le joint à la question suivante. Le fichier n'est pas conservé.
 // Sécurité : session obligatoire, 25 Mo au plus, formats audio et vidéo seulement, quota par personne et pour le site.
-import { amorceEcoute, apostrophes, contexteEcoute, ecouter, estBruit, incertaine, lireEcoute, malEntendus, sansEspagnol, repeteContexte } from "../_shared/ecoute.ts";
+import { amorceEcoute, apostrophes, contexteEcoute, deuxEcoutes, ecouter, estBruit, incertaine, lireEcoute, malEntendus, sansEspagnol, repeteContexte } from "../_shared/ecoute.ts";
 import { parseWaitMs } from "../_shared/heberge.ts";
 import { adminClient, SupabaseStore } from "../_shared/store.ts";
 import { corsHeaders, json } from "../_shared/sse.ts";
@@ -48,21 +48,23 @@ Deno.serve(async (req) => {
   // Phrase parlée : le modèle le plus précis d'abord ; l'autre prend le relais s'il est saturé.
   const choisi = Deno.env.get("GROQ_WHISPER_MODEL"), modeles = [...new Set(oral ? [choisi ?? "whisper-large-v3", "whisper-large-v3-turbo"] : [choisi ?? "whisper-large-v3-turbo", "whisper-large-v3"])];
   let statut = 0;
-  const transcrire = async (langue?: string) => {
-    for (const modele of modeles) {
+  let servi = "";   // modèle qui a répondu
+  const transcrire = async (langue?: string, seul?: string) => {
+    for (const modele of seul ? [seul] : modeles) {
       if ((enPause.get(modele) ?? 0) > Date.now()) { statut = 429; continue; }
       const form = new FormData();
       form.append("file", son, nom); form.append("model", modele); form.append("temperature", "0");
       form.append("response_format", "verbose_json");   // donne aussi la langue détectée et la fiabilité
       if (langue) form.append("language", langue);
       if (oral && contexte) form.append("prompt", contexte);
-      const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, oral ? 12_000 : 120_000).catch(() => null);
+      const res = await safeFetch("https://api.groq.com/openai/v1/audio/transcriptions", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form }, ["api.groq.com"], undefined, seul ? 3_000 : oral ? 12_000 : 120_000).catch(() => null);
       if (!res) { statut = 504; continue; }
-      if (res.ok) return await res.json();
+      if (res.ok) { servi = modele; return await res.json(); }
       if (res.status === 429) enPause.set(modele, Date.now() + Math.min(3_600_000, Math.max(5_000, parseWaitMs(res.headers) ?? 60_000)));
       statut = res.status; await res.body?.cancel().catch(() => {});
       if (statut !== 429 && statut < 500) break;
     }
+    if (seul) throw new Error("seconde écoute indisponible");
     // Service principal saturé ou en panne : même modèle d'écoute chez Cloudflare (déjà utilisé par Aura), pour les sons courts.
     const compte = (Deno.env.get("CLOUDFLARE_ACCOUNT_ID") ?? "").trim(), jeton = (Deno.env.get("CLOUDFLARE_API_TOKEN") ?? "").trim();
     if (statut !== 400 && /^[a-f0-9]{32}$/i.test(compte) && jeton.length > 10 && son.size <= 3 * 1024 * 1024) {
@@ -76,12 +78,15 @@ Deno.serve(async (req) => {
   };
   try {
     if (oral) {
-      const e = await ecouter(async (l) => lireEcoute(await transcrire(l)), usuelles);
+      const premiere = await ecouter(async (l) => lireEcoute(await transcrire(l)), usuelles);
+      // Mal entendue : l'autre modèle réécoute la même phrase. Aura reçoit les deux versions et comprend d'après le sens.
+      const second = modeles.find((m) => m !== servi), relire = Boolean(premiere.text) && Boolean(servi) && Boolean(second) && incertaine(premiere) && !estBruit(premiere);
+      const e = deuxEcoutes(premiere, relire ? await transcrire(premiere.code ?? usuelles[0], second).then(lireEcoute).catch(() => null) : null);
       // Fiabilité mesurée, sans le texte écarté : sert à régler les seuils et à comprendre une phrase mal entendue.
       const mesure = { confiance: +e.confiance.toFixed(2), silence: +e.silence.toFixed(3), duree: +e.duree.toFixed(1) };
-      console.log("aura-ecoute", JSON.stringify({ ...mesure, octets: file.size, code: e.code }));   // jamais le texte
+      console.log("aura-ecoute", JSON.stringify({ ...mesure, octets: file.size, code: e.code, relue: relire }));   // jamais le texte
       if (estBruit(e) || contexte && repeteContexte(e, contexte)) return json({ text: "", language: null, mesure }, 200, cors);
-      return json({ text: sansEspagnol(malEntendus(e.text), e.code).slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), mesure }, 200, cors);
+      return json({ text: sansEspagnol(malEntendus(e.text), e.code).slice(0, 40000), name: file.name.slice(0, 200), language: e.language, code: e.code, sure: e.sure, incertaine: incertaine(e), ...(e.autre && !(contexte && repeteContexte({ ...e, text: e.autre }, contexte)) ? { autre: sansEspagnol(malEntendus(e.autre), e.code).slice(0, 600) } : {}), mesure }, 200, cors);
     }
     const out = await transcrire(language || undefined), text = apostrophes(String(out?.text ?? "")).trim();
     if (!text) return json({ error: "Aucune parole détectée dans ce fichier." }, 422, cors);

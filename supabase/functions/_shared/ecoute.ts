@@ -54,6 +54,15 @@ export const repeteContexte = (e: Ecoute, contexte: string) => mots(e.text) >= 3
 /** Phrase gardée, mais mal entendue : Aura doit faire confirmer au lieu de deviner. */
 export const incertaine = (e: Ecoute) => e.confiance < -0.55;
 
+/**
+ * Phrase peu nette, entendue par deux modèles : la plus sûre est gardée, l'autre accompagne la question pour qu'Aura comprenne d'après les deux.
+ * `autre` est vide quand les deux disent la même chose, ou quand la seconde écoute n'est qu'un bruit.
+ */
+export function deuxEcoutes<T extends Ecoute>(a: T, b: Ecoute | null): T & { autre: string } {
+  if (!b || estBruit(b) || plat(a.text) === plat(b.text)) return { ...a, autre: "" };
+  return b.confiance > a.confiance + 0.1 ? { ...a, text: b.text, confiance: b.confiance, silence: b.silence, autre: a.text } : { ...a, autre: b.text };
+}
+
 /** La phrase suffit-elle à elle seule pour affirmer que la langue a changé ? */
 export const langueClaire = (e: Ecoute, usuelles: string[]) => Boolean(e.language) && e.confiance > -0.55 && e.silence < 0.4 && mots(e.text) >= (e.code && usuelles.includes(e.code) ? 3 : 4);
 

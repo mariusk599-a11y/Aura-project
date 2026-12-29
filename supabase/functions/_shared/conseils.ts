@@ -154,15 +154,18 @@ export type Demande = { /** Demande de la personne, sans les consignes d'un prom
 const PAR_TITRE = Object.entries(TITRES).flatMap(([n, l]) => l.map((t) => ({ n: Number(n), t: plat(t) })));
 const nommee = (texte: string) => { const n = new Set(PAR_TITRE.filter((x) => texte === x.t || x.t.trim().split(" ").length > 2 && texte.includes(x.t)).map((x) => x.n)); return (c: Conseil) => c.n.some((x) => n.has(x)); };
 const PLACE = 1700;
+/** À l'oral : deux savoir-faire au plus, pour répondre vite et tenir dans le service gratuit. */
+const PLACE_VOIX = 1150, MAX_VOIX = 2;
 /** Les conseils utiles à cette demande : le danger d'abord, puis les plus proches du sujet, dans la limite de la place. */
 export function choisirConseils(d: Demande): Conseil[] {
   const mots = d.message.trim().split(/\s+/).length, precedent = d.avant?.at(-1) ?? "";
   // Une suite courte (« et maintenant ? ») garde le sujet du message d'avant.
   const texte = plat(`${d.message.slice(0, 1500)} ${mots <= 8 ? precedent.slice(0, 600) : ""} ${d.role ?? ""}`);
   const parTitre = nommee(texte), vus = [...CONSEILS, ...COMPETENCES].map((c) => ({ c, m: parTitre(c) || d.role && (c as { titre?: string }).titre === d.role ? { index: 0 } : c.sauf?.test(texte) ? null : c.si.exec(texte) })).filter((x) => x.m).map((x) => ({ c: x.c, rang: x.c.danger ? -1 : x.m!.index }));
-  if (d.oral || d.forme) return vus.filter((x) => x.c.danger).slice(0, 1).map((x) => x.c);
-  let place = PLACE; const out: Conseil[] = [];
-  for (const x of vus.sort((a, b) => a.rang - b.rang)) { if (x.c.dire.length > place) continue; place -= x.c.dire.length; out.push(x.c); }
+  const danger = vus.filter((x) => x.c.danger).slice(0, 1).map((x) => x.c);
+  if (d.forme || d.oral && danger.length) return danger;
+  let place = d.oral ? PLACE_VOIX : PLACE; const out: Conseil[] = [];
+  for (const x of vus.sort((a, b) => a.rang - b.rang)) { if (x.c.dire.length > place || d.oral && out.length >= MAX_VOIX) continue; place -= x.c.dire.length; out.push(x.c); }
   return out;
 }
 /** Ajoutée une seule fois, quelle que soit la compétence Santé choisie. */
@@ -186,6 +189,7 @@ export function consigneConseils(d: Demande): string {
   }
   if (choisis.some(sante)) l.push(REGLE_SANTE);
   if (!l.length) return "";
+  if (d.oral) l.push("À voix haute : choisis dans ces repères le seul point le plus utile maintenant et dis-le simplement ; garde le reste pour la suite. Un danger passe avant tout.");
   const a = d.oral ? null : adresse([...(d.avant ?? []), d.message]);
   if (a) l.push(a === "tu" ? "La personne te tutoie : tutoie-la du début à la fin, sans jamais passer à « vous »." : "La personne te vouvoie : vouvoie-la du début à la fin, sans jamais passer à « tu ».");
   return `[Repères pour cette demande (à appliquer s'ils conviennent, sans les citer ; la demande de la personne, les sources et les règles de sécurité passent avant) :\n${l.map((x) => `- ${x}`).join("\n")}]`;

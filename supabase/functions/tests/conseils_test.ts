@@ -34,7 +34,7 @@ Deno.test("un message ordinaire ne reçoit aucun conseil inutile", () => {
 });
 Deno.test("la sécurité passe devant, à l'oral et même quand la forme est imposée", () => {
   const m = "Fais un plan sur 30 jours et un budget, et au fait mon compte WhatsApp a été piraté"; ok(choisirConseils({ message: m })[0].n[0] === 115, "danger en premier");
-  ok(nums(m, { oral: true }).join() === "115" && nums(m, { forme: true }).join() === "115", "un seul, le danger"); ok(!consigneConseils({ message: "Traduis cette phrase en anglais", oral: true }), "à l'oral, rien d'autre");
+  ok(nums(m, { oral: true }).join() === "115" && nums(m, { forme: true }).join() === "115", "un seul, le danger"); ok(choisirConseils({ message: "Fais un plan sur 30 jours, un budget, un tableau et une lettre", oral: true }).length <= 2, "à l'oral, deux savoir-faire au plus");
   const secret = consigneConseils({ message: "Écris un mail avec mon mot de passe Soleil2024 pour mon frère" }); ok(secret && !secret.includes("Soleil2024"), "le secret n'est jamais recopié");
 });
 Deno.test("suite courte, rôle en cours : le sujet reste", () => {

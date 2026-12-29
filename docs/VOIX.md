@@ -44,3 +44,13 @@ Deux sortes de voix : celles du téléphone, dont la liste dépend de l'appareil
 | Mêmes questions et mêmes conseils répétés | Rien ne lui rappelait ce qu'elle avait déjà demandé | Questions déjà posées rappelées à chaque réponse |
 | Cours sur React au lieu d'aider | Demande de création traitée comme une question technique | Dire oui, demander l'usage ou proposer une première version |
 | Réponse à « Déjà… » ou à une phrase coupée | Fin de phrase jugée au silence seulement | `amorce`, `inachevee` (langues.js) |
+
+## Amélioration du 29/12/2026
+| Défaut constaté | Cause | Correction |
+|---|---|---|
+| Réponse tardive | Une phrase déjà comprise, jugée « en suspens », attendait 4,5 s, et chaque bruit prolongeait cette attente (7 s mesurées) | `attenteSuite` (oral.js) : 0,9 s après une longue phrase, 1,8 s après une courte, 2,8 s quand il manque vraiment un mot (« aller à… ») ; un bruit qui n'est pas une voix ne fait plus attendre. Si la personne reprend, sa suite est ajoutée |
+| Salut tardif | 3,5 s de silence avant le salut | 1,8 s (`SALUT_MS`) |
+| Mots mal compris | Une phrase peu nette n'était entendue que par un modèle | L'autre modèle réécoute (`deuxEcoutes`, 3 s au plus) ; la version la plus sûre est gardée et l'autre part avec la question (`autre_ecoute`) |
+| Assistant peu compétent | À l'oral, tous les savoir-faire étaient écartés, sauf les alertes de danger | Deux savoir-faire au plus par demande (`PLACE_VOIX`, `MAX_VOIX` dans `conseils.ts`) ; un danger passe seul et d'abord |
+
+La seconde écoute ne part que pour une phrase peu nette : elle compte dans le quota gratuit de l'autre modèle. Le journal `aura-ecoute` indique seulement si elle a eu lieu (`relue`), jamais le texte. Reste à confirmer : l'effet réel sur un vrai téléphone.

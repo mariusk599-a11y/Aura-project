@@ -37,6 +37,17 @@ export function toSpeech(md) {
     .replace(/\[\d{1,2}(,\s*\d{1,2})*\]/g, '').replace(/[#>*_|`~]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([.,!?;:])/g, '$1').trim();
 }
 
+/** Silence laissé à la personne à l'ouverture avant qu'Aura la salue. */
+const SALUT_MS = 1800;
+/**
+ * Temps laissé pour finir une phrase restée en suspens. Court : si la personne reprend quand même, sa suite est ajoutée et Aura répond au tout.
+ * Le 29/12/2026, une phrase déjà comprise attendait encore 7 secondes sa réponse.
+ */
+const attenteSuite = (t) => {
+  if (amorce(t)) return 3500;
+  if (t && inachevee(t.replace(/[\s.…,]+$/, ''))) return 2800;   // finie par « à », « pour », « avec » : il manque vraiment un mot
+  return t.split(/\s+/).length >= 9 ? 900 : 1800;
+};
 const francais = (texte, langue) => (langueTexte(texte) ?? langue) === 'french';
 
 /**
@@ -199,8 +210,8 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
     ecoute = e;
   };
   const e_fini = () => st.closed || !ecoute;
-  /** Attend une phrase de la personne ; null si elle ne dit rien pendant `ms`. */
-  const entendre = async (ms, gen) => {
+  /** Attend une phrase de la personne ; null si elle ne dit rien pendant `ms`. `suite` : on guette la fin d'une phrase déjà comprise, un simple bruit ne fait pas attendre. */
+  const entendre = async (ms, gen, suite = false) => {
     let fin = performance.now() + ms, ouvertures = 0;
     for (;;) {
       if (gen !== st.gen || st.closed) return null;
@@ -212,8 +223,8 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         $('.oral-hint').textContent = st.muets < 3 ? '' : 'Votre micro ne transmet aucun son. Fermez les autres applications qui l’utilisent.';
       }
       const p = ecoute.parle ? 'hearing' : 'listening'; if (st.phase !== p) phase(p);
-      const reste = fin - performance.now(); if (!ecoute.parle && reste <= 0) return null;
-      await evenement(ecoute.parle ? 500 : reste);
+      const reste = fin - performance.now(), tient = suite ? ecoute.confirme : ecoute.parle; if (!tient && reste <= 0) return null;
+      await evenement(ecoute.parle ? (suite ? 150 : 500) : reste);
     }
   };
 
@@ -278,7 +289,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
       while (alive()) {
         if (!enMain) {
           if (st.phase !== 'hearing') phase('opening'); $('.oral-you').textContent = '';
-          const son = await entendre(st.greeted ? 9000 : 3500, gen);
+          const son = await entendre(st.greeted ? 9000 : SALUT_MS, gen);
           if (!alive()) return;
           if (!son) {
             if (!st.greeted) { st.greeted = true; const s = await repondre(gen, st.lang, async () => greeting(st.lang, name)); if (!alive()) return; enMain = s.suite ?? null; continue; }
@@ -290,18 +301,19 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
           enMain = { r, t: (r?.text ?? '').trim() };
         }
         st.greeted = true; quiet = 0;
-        let { r, t: heard } = enMain, incertaine = Boolean(r?.incertaine); const remplace = Boolean(debut); enMain = null;
+        let { r, t: heard } = enMain, incertaine = Boolean(r?.incertaine), autre = r?.autre ?? ''; const remplace = Boolean(debut); enMain = null;
         // Rien à répondre : elle demande d'attendre, ou acquiesce alors qu'aucune question n'est posée.
         if (!debut && heard && (demandeSilence(heard) || acquiesce(heard) && !/\?\s*$/.test(st.dernier ?? '?'))) { phase('listening'); continue; }
-        if (amorces) { heard = heard ? recoller(amorces, heard) : ''; amorces = ''; }
-        if (debut) { heard = heard ? recoller(debut, heard) : debut; debut = ''; }
+        if (amorces) { heard = heard ? recoller(amorces, heard) : ''; autre &&= recoller(amorces, autre); amorces = ''; }
+        if (debut) { heard = heard ? recoller(debut, heard) : debut; autre &&= recoller(debut, autre); debut = ''; }
         // Elle parle déjà de nouveau, ou cherche ses mots (« je voudrais aller à… ») : on la laisse finir au lieu de répondre à une demi-phrase.
-        for (let k = 0; k < 6 && (recu.length || ecoute?.confirme || heard && inachevee(heard)); k++) {
+        for (let k = 0; k < 4 && (recu.length || ecoute?.confirme || heard && inachevee(heard)); k++) {
           if (heard) $('.oral-you').textContent = `${heard.replace(/[\s.…,]+$/, '')}…`;
-          const son = await entendre(heard && inachevee(heard) ? 4500 : 3000, gen); if (!alive()) return;
+          const son = await entendre(attenteSuite(heard), gen, true); if (!alive()) return;
           if (!son) break;
           phase('thinking'); const suite = await comprendre(son, gen, heard); if (!alive()) return;
           const t = suite?.text?.trim(); if (!t) break;
+          if (autre || suite.autre) autre = recoller(autre || heard, suite.autre || t);
           heard = heard ? recoller(heard, t) : t; r = suite; incertaine ||= Boolean(suite.incertaine);
         }
         if (amorce(heard)) { amorces = heard; phase('listening'); continue; }   // « ah, tu sais… » : on attend la suite
@@ -311,7 +323,7 @@ export function openOral({ ask, transcribe, toast, name = '', dock = null, redui
         if (r?.language && (LANGS[r.language] || r.code)) { LANGS[r.language] ??= { code: r.code, voices: [] }; if (!incertaine) lang = r.language; }   // mal entendu : ce n'est jamais une raison de changer de langue
         if (r?.sure !== false && lang !== st.lang) { st.lang = lang; warm(voiceId()); }
         $('.oral-you').textContent = heard; $('.oral-aura').textContent = ''; phase('thinking');
-        const opts = { voice: true, ...(incertaine ? { mal_entendu: true } : {}), ...(remplace ? { remplace: true } : {}), ...(interrompu ? { interrompu: interrompu.slice(-500) } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) };
+        const opts = { voice: true, ...(incertaine ? { mal_entendu: true, ...(autre && autre !== heard ? { autre_ecoute: autre.slice(0, 600) } : {}) } : {}), ...(remplace ? { remplace: true } : {}), ...(interrompu ? { interrompu: interrompu.slice(-500) } : {}), tone: st.tone, ...(LANGS[lang].name ? { lang: LANGS[lang].name } : {}) };
         interrompu = '';
         const s = await repondre(gen, lang, (voix) => ask(heard, opts, (t, fin) => { if (alive()) voix.ajouter(t, fin); }));
         if (!alive()) return;

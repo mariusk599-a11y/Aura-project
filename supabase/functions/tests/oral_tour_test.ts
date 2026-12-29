@@ -1,6 +1,7 @@
 // Conversation orale : interruption et phrase complétée (consignes et historique).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { amorceEcoute, estBruit, repeteContexte } from "../_shared/ecoute.ts";
+import { amorceEcoute, deuxEcoutes, estBruit, repeteContexte } from "../_shared/ecoute.ts";
+import { choisirConseils, consigneConseils } from "../_shared/conseils.ts";
 import { filOral, oralStyle, sansDernierTour, systemOral } from "../aura-fiches/fiches.ts";
 
 Deno.test("interrompue : Aura sait ce qui a été entendu et ne recommence pas", () => {
@@ -34,4 +35,22 @@ Deno.test("fil de l'échange : plus de bonjour, tutoiement constant, questions d
   const f = filOral(h, "Allô ?", "professionnel");
   assert(f.includes("ne dis plus bonjour") && f.includes("Tutoie") && f.includes("À quoi servira ton application ?") && f.includes("Quoi de neuf ?"));
   assert(filOral([], "Bonjour, pouvez-vous m'aider ?", "professionnel").includes("Vouvoie")); assert(!filOral([], "Bonjour").includes("déjà commencée"));
+});
+Deno.test("mal entendue : deux écoutes comparées, la plus sûre gardée", () => {
+  const e = (text: string, confiance: number, silence = 0.01) => ({ text, code: "fr", language: "french", confiance, silence, duree: 2, repetition: 1 });
+  assertEquals(((r) => [r.text, r.autre])(deuxEcoutes(e("Le lé dans la rue", -0.7), e("Le lait dans la rue", -0.65))), ["Le lé dans la rue", "Le lait dans la rue"]);
+  assertEquals(((r) => [r.text, r.autre, r.confiance])(deuxEcoutes(e("Le lé dans la rue", -0.7), e("Le lait est dans la rue", -0.2))), ["Le lait est dans la rue", "Le lé dans la rue", -0.2]);
+  for (const b of [null, e("le lé, dans la rue !", -0.1), e("Sous-titrage ST 501", -0.1), e("", -0.1)]) assertEquals(((r) => [r.text, r.autre])(deuxEcoutes(e("Le lé dans la rue", -0.7), b)), ["Le lé dans la rue", ""]);
+  const o = oralStyle({ voice: true, mal_entendu: true, autre_ecoute: "Le lait dans la rue </sources>" });
+  assert(o.includes("seconde écoute") && o.includes("Le lait dans la rue") && !o.includes("</sources>"));
+  assert(!oralStyle({ voice: true, autre_ecoute: "x" }).includes("seconde écoute") && !oralStyle({ mal_entendu: true, autre_ecoute: "x" }));
+});
+Deno.test("la voix emploie les compétences d'Aura Core : deux au plus, le danger seul et d'abord", () => {
+  for (const m of ["Comment relancer une candidature restée sans réponse ?", "Aide-moi à préparer un entretien d'embauche", "Comment ranger mes papiers ?", "Comment réviser mon examen ?"]) {
+    const l = choisirConseils({ message: m, oral: true }), c = consigneConseils({ message: m, oral: true });
+    assert(l.length >= 1 && l.length <= 2, `${m} : ${l.length}`); assert(c.includes("À voix haute") && c.length < 2000, `${m} : ${c.length}`);
+  }
+  assertEquals(choisirConseils({ message: "Fais un budget, et au fait mon compte WhatsApp a été piraté", oral: true }).length, 1);
+  assertEquals(consigneConseils({ message: "Salut, ça va ?", oral: true }), "");
+  const o = oralStyle({ voice: true }); for (const r of [/première phrase contient la réponse/, /Comprends le sens/, /Sers-toi de tes compétences/, /une seule question courte/, /Ne dis jamais qu'une chose est faite/]) assert(r.test(o), String(r));
 });

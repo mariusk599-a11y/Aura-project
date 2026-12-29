@@ -157,6 +157,13 @@ async function scenario(name, wav, check, prep, essai = 1, partage = false) {
   await lancer('phrase mal entendue : Aura est prévenue pour faire confirmer', 'oral-immediat-faible.wav', async (calls) => {
     assert(calls.fiches[0].mal_entendu === true, 'doute non transmis');
   }, { media: { text: 'Le lé dans la rue', language: 'french', code: 'fr', sure: true, incertaine: true } });
+  await lancer('phrase mal entendue : la seconde écoute part avec la question', 'oral-immediat-faible.wav', async (calls) => {
+    assert(calls.fiches[0].autre_ecoute === 'Le lait dans la rue', `seconde écoute : ${calls.fiches[0].autre_ecoute}`);
+  }, { media: { text: 'Le lé dans la rue', autre: 'Le lait dans la rue', language: 'french', code: 'fr', sure: true, incertaine: true } });
+  await lancer('longue phrase finie par des points de suspension : la réponse part en moins de 2,5 s', 'oral-immediat-faible.wav', async (calls, steps) => {
+    const quand = (p, d = 0) => parseFloat(steps.slice(d).find((x) => p.test(x)) ?? 'NaN'), i = steps.findIndex((x) => /s thinking/.test(x));
+    assert(i >= 0 && calls.fiches.length === 1, 'aucune question'); const attente = quand(/Très bien/, i) - quand(/s thinking/); assert(attente < 2.5, `attente : ${attente} s`);
+  }, { media: { text: 'Je voudrais savoir comment on fait pour ouvrir une petite boutique…', language: 'french', code: 'fr', sure: true } });
   // ---------------------------------------------------------------- tour de parole : qui parle, qui écoute
   // Voix du téléphone simulée : chaque phrase dure 2,5 s, comme sur un vrai appareil ; tout ce qui est lu ou coupé est noté.
   const telephone = () => {
